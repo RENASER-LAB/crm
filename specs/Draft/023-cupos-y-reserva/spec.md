@@ -176,6 +176,38 @@ La 023 ya está unida a la 022 ampliada (rama `feat/022b-niubiz-medios-de-pago`)
 - El orden de candados (campaña, luego orden) debe respetarse en el código nuevo que toque órdenes y cupos.
 - Pendiente: probar con el sandbox real de Niubiz que la pasarela rechaza el link pasada la hora de la reserva (la doc no lo detalla).
 
+## Correcciones de la revisión independiente (27/10/2026)
+
+- **Espera en A, pago en B:** al reservar, ocupar o confirmar un pago en una campaña, la persona deja de esperar (RETIRADA) en las demás
+  campañas del mismo evento; `enEspera` solo bloquea si no tiene un cupo ocupado o reservado vigente. Si una entrega de pago recibe el
+  rechazo «pago pendiente» sobre un pago ya aplicado, queda en la auditoría (`ENTREGA_RECHAZADA`) y en el log de errores.
+- **Seguridad:** el resumen y la duración de la reserva van bajo `/api/admin/campanas/{id}/cupos` (el proxy protege `/api/admin*`).
+- **Código de Yape:** mientras haya un pago por Yape en curso (desde que el bot pide el código hasta 15 minutos después del último intento)
+  se oculta ANTES de guardar cualquier mensaje de texto con seis dígitos (solos, con «código:», con espacios o guiones). El valor espera
+  **cifrado con AES-GCM** y su clave sale de `CONVERSATION_PAGOS_YAPE_CLAVE`; sin ella se deriva del secreto de la app de Meta. Elegí
+  cifrar con una clave compartida y no «solo en memoria» porque el API (que recibe el mensaje) y el worker (que corre el turno) son
+  procesos distintos: una clave en memoria no serviría, y un valor en memoria del API no llegaría al turno.
+- **Mismo pago por dos caminos:** si una orden ya pagada recibe otro cobro por un método distinto se audita `PAGO_DUPLICADO`, se programa
+  la devolución de ESE segundo cobro (Yape por reversa, tarjeta por la API de devoluciones, CIP al equipo) y se avisa a la persona.
+  **No se anula en Niubiz el link o el CIP de los otros métodos** al pagar con uno: el cliente de Niubiz del CRM no tiene la llamada de
+  anulación y su contrato no está verificado; queda pendiente de la 022 (basta una anulación de orden pendiente al pagar).
+- **Yape:** un solo intento a la vez por orden (marca `EN_CURSO` en la fila de la orden) y, tras un resultado incierto, ningún otro
+  intento hasta que el equipo lo resuelva. La orden guarda la compra que cobró y la reversa usa esa compra, no `intentosYape()`.
+- **Yape que cobra sin cupo:** se devuelve solo y el bot recibe `SIN_CUPO` con los datos del «no hay aforo» (sin EN_REVISION ni derivar).
+- **Bloqueos:** `SolicitarCobro`, `Cobros` (al cambiar de oferta, las campañas ordenadas por id), `ElegirMetodoDePago` y `RecibirAvisoPago`
+  bloquean primero la campaña y después la orden.
+- **Devoluciones:** al agotar los intentos pasan a `EQUIPO` (auditoría y aviso si la ventana está abierta); nunca quedan `PENDIENTE`.
+- **CIP:** amplía la reserva una sola vez por orden y DESPUÉS de crearse (si Niubiz falla, no se amplía).
+- **Guardia de pagos del bot:** invertida: cualquier frase con el pago y un verbo de recepción, confirmación o acreditación en pasado se
+  bloquea y se reemplaza por el texto determinista (salvo condicionales, negaciones y preguntas).
+- **Moneda inesperada** en la consulta de Niubiz: el pago queda en revisión (`PAGO_MONTO_DISTINTO`) en lugar de un error 500.
+- **Aviso de CIP con una cuenta inexistente:** 401, igual que con un token malo.
+- **Otras puertas de entrada (M8):**
+  - La landing y el formulario web (`IntakeService`) ahora ocupan cupo al inscribir a quien no paga y, lleno, lo dejan esperando.
+  - **Hotmart y otros pagos externos NO pasan por los cupos:** el aviso de Hotmart trae el producto (que es del evento), no la campaña,
+    y el cobro ocurre afuera antes de que el CRM sepa nada, así que no hay reserva previa ni forma de devolver automáticamente. Una campaña
+    con cupos que además vende por Hotmart puede pasarse de su aforo. Si hace falta, el equipo debe poner el aforo del enlace de afuera.
+
 ## Supuestos
 
 - La campaña de una persona se resuelve como en `Cobros` (su atribución o la única que cobra) y, en un evento gratuito, por su
