@@ -70,6 +70,23 @@ class AgendaServiceTest {
     }
 
     @Test
+    @DisplayName("quien se inscribio sin recibir mensajes no tiene nada proactivo programado (specs/021)")
+    void sinMensajesNoSeProgramaNada() {
+        com.renaser.crm.renaser_crm.shared.ports.MessagingContext base = Fixtures.contexto();
+        given(contextos.loadForMessaging(any())).willReturn(Optional.of(
+                new com.renaser.crm.renaser_crm.shared.ports.MessagingContext(base.asistenteId(), base.nombre(),
+                        base.telefonoE164(), base.evento(), base.dias(), base.inscripcion(), false)));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+
+        agenda.programarConfirmacion(Fixtures.ASISTENTE);
+        agenda.programarParaDias(Fixtures.ASISTENTE, List.of(Fixtures.DIA));
+        agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, java.util.UUID.randomUUID());
+        agenda.programarConEntrada(Fixtures.ASISTENTE, Fixtures.DIA);
+
+        org.mockito.Mockito.verifyNoInteractions(insercion);
+    }
+
+    @Test
     @DisplayName("AsistenteRegistrado programa la confirmacion de inmediato")
     void registradoProgramaConfirmacionInmediata() {
         given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());

@@ -110,7 +110,12 @@ def ofrecer(h, t, *partes):
 
 
 def ids(contenido):
-    return [o.id for o in (contenido.buttons or contenido.rows)]
+    """Las opciones de aceptar (sin «Sin recibir mensajes», que tiene sus propias pruebas)."""
+    return [o.id for o in (contenido.buttons or contenido.rows) if not o.id.startswith("inscribir-sin:")]
+
+
+def ids_sin_mensajes(contenido):
+    return [o.id for o in (contenido.buttons or contenido.rows) if o.id.startswith("inscribir-sin:")]
 
 
 def dia_de_semana(publicacion, indice):
@@ -126,11 +131,39 @@ def test_un_dia_mantiene_el_boton_de_hoy(herramientas):
     assert p.contenido.buttons[0].title == "Acepto e inscribo"
 
 
-def test_dos_dias_mantienen_todos_mas_cada_dia(herramientas):
+def test_dos_dias_van_en_lista_para_que_quepa_sin_recibir_mensajes(herramientas):
     pub, _, dias = evento(2)
-    p = ofrecer(herramientas, turno(pub, "quiero ir el jueves"))
-    assert ids(p.contenido) == [f"inscribir:{pub['id']}", *(f"inscribir:{pub['id']}:{d}" for d in dias)]
-    assert p.contenido.buttons[0].title == "Acepto: todos"
+    p = ofrecer(herramientas, turno(pub))
+    assert ids(p.contenido) == [*(f"inscribir:{pub['id']}:{d}" for d in dias), f"inscribir:{pub['id']}"]
+    assert p.contenido.rows[-2].title == "Todos los días"
+    assert ids_sin_mensajes(p.contenido) == [f"inscribir-sin:{pub['id']}"]
+
+
+def test_un_dia_ofrece_aceptar_o_inscribirse_sin_mensajes(herramientas):
+    pub, _, _ = evento(1)
+    p = ofrecer(herramientas, turno(pub))
+    assert [b.title for b in p.contenido.buttons] == ["Acepto e inscribo", "Sin recibir mensajes"]
+    assert ids_sin_mensajes(p.contenido) == [f"inscribir-sin:{pub['id']}"]
+
+
+def test_con_dia_nombrado_la_opcion_sin_mensajes_es_de_ese_dia(herramientas):
+    pub, _, dias = evento(7)
+    p = ofrecer(herramientas, turno(pub, f"quiero ir el {dia_de_semana(pub, 3)}"))
+    assert [b.title for b in p.contenido.buttons][-1] == "Sin recibir mensajes"
+    assert ids_sin_mensajes(p.contenido) == [f"inscribir-sin:{pub['id']}:{dias[3]}"]
+
+
+def test_la_lista_trae_sin_recibir_mensajes_para_todos_los_dias(herramientas):
+    pub, _, _ = evento(7)
+    c = ofrecer(herramientas, turno(pub)).contenido
+    assert c.rows[-1].title == "Sin recibir mensajes" and len(c.rows) == 9
+    assert ids_sin_mensajes(c) == [f"inscribir-sin:{pub['id']}"]
+    assert "Sin recibir mensajes" in c.body
+
+
+def test_la_oferta_con_sin_mensajes_sigue_cabiendo_en_el_cuerpo(herramientas):
+    pub, _, _ = evento(7)
+    assert len(ofrecer(herramientas, turno(pub)).contenido.body) <= 1024
 
 
 def test_siete_dias_sin_dia_nombrado_dan_lista_con_todos_los_dias(herramientas):
@@ -139,7 +172,7 @@ def test_siete_dias_sin_dia_nombrado_dan_lista_con_todos_los_dias(herramientas):
     c = p.contenido
     assert c.rows and not c.buttons and c.button_text == "Elegir día"
     assert ids(c) == [*(f"inscribir:{pub['id']}:{d}" for d in dias), f"inscribir:{pub['id']}"]
-    assert c.rows[-1].title == "Todos los días"
+    assert c.rows[-2].title == "Todos los días"
     assert CONSENTIMIENTO in c.body
     assert len(c.body) <= 1024
 
@@ -178,7 +211,7 @@ def test_otro_dia_muestra_la_lista_aunque_el_texto_nombre_un_dia(herramientas):
     pub, _, dias = evento(7)
     nombre = dia_de_semana(pub, 3)
     c = ofrecer(herramientas, turno(pub, f"el {nombre}"), "evento", str(pub["id"]), "lista").contenido
-    assert c.rows and len(c.rows) == 8
+    assert c.rows and len(c.rows) == 9
 
 
 def test_boton_de_evento_con_tercera_parte_desconocida_se_rechaza(herramientas):
@@ -187,12 +220,13 @@ def test_boton_de_evento_con_tercera_parte_desconocida_se_rechaza(herramientas):
         ofrecer(herramientas, turno(pub), "evento", str(pub["id"]), "otra")
 
 
-def test_mas_de_nueve_dias_recortan_la_lista_a_diez_filas(herramientas):
+def test_mas_de_ocho_dias_recortan_la_lista_a_diez_filas(herramientas):
     pub, _, dias = evento(12)
     c = ofrecer(herramientas, turno(pub)).contenido
     assert len(c.rows) == 10
     assert ids(c)[-1] == f"inscribir:{pub['id']}"
-    assert f"inscribir:{pub['id']}:{dias[9]}" not in ids(c)
+    assert f"inscribir:{pub['id']}:{dias[8]}" not in ids(c)
+    assert ids_sin_mensajes(c) == [f"inscribir-sin:{pub['id']}"]
 
 
 def con_campana(monkeypatch, dias):
@@ -213,7 +247,7 @@ def test_campana_de_dos_dias_ofrece_solo_esos(herramientas, monkeypatch):
     pub, _, dias = evento(7)
     con_campana(monkeypatch, dias[:2])
     p = ofrecer(herramientas, turno(pub, "quiero ir"))
-    assert ids(p.contenido) == [f"inscribir:{pub['id']}", *(f"inscribir:{pub['id']}:{d}" for d in dias[:2])]
+    assert ids(p.contenido) == [*(f"inscribir:{pub['id']}:{d}" for d in dias[:2]), f"inscribir:{pub['id']}"]
 
 
 def test_campana_de_cuatro_dias_lista_solo_esos(herramientas, monkeypatch):

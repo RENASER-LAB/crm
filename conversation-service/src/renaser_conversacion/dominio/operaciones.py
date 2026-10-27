@@ -41,6 +41,10 @@ from renaser_conversacion.dominio.modelos import (
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 TIPOS_QR = ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION")
+# Lo mismo que `entrega_entradas`, para el SQL del acuse y de la entrega privada (alias `n`).
+ENTREGA_DE_ENTRADAS_SQL = """n.tipo IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
+    OR (n.tipo='INSCRIBIR' AND coalesce(n.datos->'operation'->>'sin_mensajes','false')='true'
+        AND coalesce(n.resultado->>'reason','')<>'pago_pendiente')"""
 MAX_INTENTOS_QR = 5
 VIGENCIA_QR = timedelta(hours=24)
 NOMBRE_LITERAL = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,4}$")
@@ -65,6 +69,15 @@ ENTRADA_DE_CADA_DIA = (
     "Tu inscripción quedó registrada. Te llega la entrada de cada día la víspera; "
     "si la quieres antes, pídela aquí."
 )
+# Inscribirse sin recibir mensajes (spec 021, D2): las entradas llegan ahora y no se programa nada proactivo.
+SIN_MENSAJES_AVISO = (
+    "Tu inscripción quedó registrada. No te enviaremos recordatorios. "
+    "Si cambias de opinión, escríbenos ACEPTO."
+)
+MENSAJES_ACEPTADOS = (
+    "¡Gracias! Desde ahora te enviaremos los recordatorios de tus días, y tu entrada la víspera de cada uno."
+)
+NADA_QUE_ACEPTAR = "nada_que_aceptar"
 DIA_YA_LIBERADO = "dia_ya_liberado"
 DIA_FUERA_DE_INSCRIPCION = "Ese día ya no está en tu inscripción. Si quieres ir, escríbeme el día y lo vemos."
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
@@ -87,6 +100,19 @@ ENTRADA_PAGO_PENDIENTE = (
 GRUPO_DEL_EVENTO = (
     "🙌 Únete al grupo de WhatsApp del evento; ahí compartimos los avisos y novedades:\n{enlace}"
 )
+
+
+def entrega_entradas(s, r=None) -> bool:
+    """Si el acuse lleva las imágenes de las entradas: pedir una, confirmar la participación o inscribirse
+    sin recibir mensajes (spec 021), que las recibe en el momento. Sin pago no hay entrada."""
+    operacion = s.operation
+    if operacion.type in TIPOS_QR:
+        return True
+    return (
+        operacion.type == "INSCRIBIR"
+        and bool(operacion.sin_mensajes)
+        and (r is None or r.reason != PAGO_PENDIENTE)
+    )
 
 
 class PropuestaInteractiva(Propuesta):
@@ -302,20 +328,31 @@ def textos_del_tramo(historial: list[dict], entradas: list[dict], momento: datet
 
 
 MAX_FILAS_DE_ENTRADAS = 10  # una lista de WhatsApp admite 10 filas
-MAX_FILAS_DE_DIAS = 9  # una lista admite 10 filas y la última es «Todos los días»
+# Una lista admite 10 filas: los días, «Todos los días» y «Sin recibir mensajes».
+MAX_FILAS_DE_DIAS = 8
+SIN_MENSAJES = "Sin recibir mensajes"
+SIN_MENSAJES_AYUDA = (
+    "Si prefieres no recibir recordatorios, elige «Sin recibir mensajes»: "
+    "te inscribes y te doy tus entradas aquí."
+)
+INSCRIBIR_SIN_MENSAJES = "inscribir-sin"
+ACEPTO = re.compile(r"^\W*acepto\W*$")
 
 
 def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
-    """Con más de dos días, cada sesión es una inscripción: el día nombrado (con «Otro día») o una lista."""
+    """Con más de un día, cada sesión es una inscripción: el día nombrado (con «Otro día») o una lista.
+
+    Siempre con «Sin recibir mensajes» (spec 021, D2): sin recordatorios, con sus entradas aquí."""
     if nombrado:
         d = next(d for d in dias if d["id"] == nombrado)
         botones = [
             {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {_nombre_dia(d)}")},
             {"id": f"evento:{pid}:lista", "title": "Otro día"},
+            {"id": f"{INSCRIBIR_SIN_MENSAJES}:{pid}:{d['id']}", "title": SIN_MENSAJES},
         ]
         return (
             f"Día: {_nombre_dia(d)}",
-            "Si estás de acuerdo, pulsa «Acepto» para inscribirte.",
+            "Si estás de acuerdo, pulsa «Acepto» para inscribirte. " + SIN_MENSAJES_AYUDA,
             botones,
             None,
         )
@@ -326,8 +363,15 @@ def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
     filas.append(
         {"id": f"inscribir:{pid}", "title": "Todos los días", "description": f"Los {len(dias)} días"}
     )
+    filas.append(
+        {
+            "id": f"{INSCRIBIR_SIN_MENSAJES}:{pid}",
+            "title": SIN_MENSAJES,
+            "description": "Todos los días, sin recordatorios",
+        }
+    )
     resumen = f"Hay {len(dias)} días de evento."
-    cierre = "Elige tu día en la lista: elegirlo es aceptar e inscribirte."
+    cierre = "Elige tu día en la lista: elegirlo es aceptar e inscribirte. " + SIN_MENSAJES_AYUDA
     if len(dias) > MAX_FILAS_DE_DIAS:
         cierre += " Para otro día de los siguientes, el equipo puede ayudarte."
     return resumen, cierre, None, filas
@@ -415,6 +459,7 @@ class HerramientasNegocio:
                 )
             boton = opcion_elegida(fuente["contenido"])
             op = s.operation
+            inscribir_con = INSCRIBIR_SIN_MENSAJES if getattr(op, "sin_mensajes", None) else "inscribir"
             permitidos = {
                 "CONFIRMAR_PARTICIPACION": lambda: f"confirmar:{op.registro_id}",
                 "CONFIRMAR_DIA": lambda: f"{CONFIRMO_DIA}:{op.dia_id}",
@@ -435,11 +480,21 @@ class HerramientasNegocio:
                 # «Acepto: todos» o un día concreto; el día viaja literal en el ID del botón.
                 "INSCRIBIR": lambda: (
                     boton
-                    if boton in (f"inscribir:{publicacion_id}", f"inscribir:{publicacion_id}:{op.dias[0]}")
+                    if boton
+                    in (
+                        f"{inscribir_con}:{publicacion_id}",
+                        f"{inscribir_con}:{publicacion_id}:{op.dias[0]}",
+                    )
                     else None
                 ),
+                # ACEPTO se escribe: el texto exacto es la autorización, no un botón.
+                "ACEPTAR_MENSAJES": lambda: "",
             }
-            if not boton or boton != permitidos[op.type]():
+            if op.type == "ACEPTAR_MENSAJES":
+                autorizado = not boton and bool(ACEPTO.match(sin_tildes(fuente["texto"] or "")))
+            else:
+                autorizado = bool(boton) and boton == permitidos[op.type]()
+            if not autorizado:
                 raise ErrorDominio(
                     "confirmacion_requerida", "La acción exige una selección explícita del usuario", 422
                 )
@@ -588,6 +643,7 @@ class HerramientasNegocio:
             "nombre": nombre["valor"],
             "evento_id": datos["evento_id"],
             "dias": dias,
+            **({"sin_mensajes": True} if boton.startswith(f"{INSCRIBIR_SIN_MENSAJES}:") else {}),
             "consentimiento": datos["consentimiento"]
             | {
                 "occurred_at": mensaje["occurred_at"],
@@ -602,6 +658,27 @@ class HerramientasNegocio:
             lambda r: r.registro_id == registro_id,
             ("registro_no_visible", "El registro no corresponde a este canal"),
         )
+
+    async def _registro_sin_mensajes(self, sujeto):
+        """El registro de esta persona que se inscribió sin recibir mensajes (el CRM lo marca)."""
+        return await self._buscar_registro(
+            sujeto,
+            lambda r: bool(r.sin_mensajes) and r.estado in ("REGISTRADO", "CONFIRMADO"),
+            (NADA_QUE_ACEPTAR, "No hay una inscripción sin mensajes"),
+        )
+
+    @staticmethod
+    def _consentimiento_del_evento(turno, mensaje, registro) -> dict:
+        """El texto de consentimiento que se le mostró al inscribirse (el del evento publicado)."""
+        for publicacion in turno["publicaciones"]:
+            datos = _inscribible(publicacion["contenido"])
+            if datos and datos["evento_id"] == str(registro.evento_id):
+                return datos["consentimiento"] | {
+                    "occurred_at": mensaje["occurred_at"],
+                    "message_id": mensaje["id"],
+                    "origen": "WHATSAPP",
+                }
+        raise ErrorDominio(NADA_QUE_ACEPTAR, "El evento ya no está publicado", 422)
 
     async def _registro_del_dia(self, sujeto, dia_id):
         """El registro de esta persona que tiene ese día (la entrada de un día no dice el registro)."""
@@ -762,23 +839,16 @@ class HerramientasNegocio:
             dias = [d for d in dias if d["id"] in propios]
             if not dias:
                 return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
-        if len(dias) > 2:
+        if len(dias) > 1:
             nombrado = None if lista_pedida else dia_del_tramo(textos, _con_fecha(dias), momento)
             resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado)
         else:
             botones = [
-                {
-                    "id": f"inscribir:{pid}",
-                    "title": "Acepto e inscribo" if len(dias) == 1 else "Acepto: todos",
-                }
+                {"id": f"inscribir:{pid}", "title": "Acepto e inscribo"},
+                {"id": f"{INSCRIBIR_SIN_MENSAJES}:{pid}", "title": SIN_MENSAJES},
             ]
-            if len(dias) == 2:
-                botones += [
-                    {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {d['etiqueta']}")}
-                    for d in dias
-                ]
             resumen = f"Fechas: {', '.join(d['etiqueta'] for d in dias)}"
-            cierre = "Si estás de acuerdo, pulsa una opción para aceptar e inscribirte."
+            cierre = "Si estás de acuerdo, pulsa una opción para aceptar e inscribirte. " + SIN_MENSAJES_AYUDA
             filas = None
         cuerpo = (
             f"Inscripción: {datos['nombre']}\n{resumen}\n\n{datos['consentimiento']['texto']}\n\n{cierre}"
@@ -800,10 +870,6 @@ class HerramientasNegocio:
         return PropuestaInteractiva(
             respuesta=cuerpo, contenido=contenido, datos=captados, motivo="oferta_consentimiento"
         )
-
-    def _de_su_campana(self, turno, evento_id) -> set[str] | None:
-        with self.almacen.conexion() as conn:
-            return _dias_de_su_campana(conn, turno["ambito"], turno["id"], evento_id)
 
     async def _registros_de(self, turno, mensaje) -> list | None:
         """Las inscripciones de esta persona según el CRM; `None` si no se pudo saber."""
@@ -853,6 +919,10 @@ class HerramientasNegocio:
             contenido=ContenidoInteractivo.model_validate(contenido),
             motivo="oferta_entrada_del_dia",
         )
+
+    def _de_su_campana(self, turno, evento_id) -> set[str] | None:
+        with self.almacen.conexion() as conn:
+            return _dias_de_su_campana(conn, turno["ambito"], turno["id"], evento_id)
 
     async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
         """De quien ya está inscrito: «también el viernes» ofrece sumar ese día sin perder los suyos;
@@ -919,17 +989,25 @@ class HerramientasNegocio:
             or turno.get("intencion") == "inscribir"
             or (not boton and self._quiere_inscribirse(turno))
         )
-        if not ofrecer and partes[0] not in {
-            "inscribir",
-            "confirmar",
-            "cancelar",
-            "dias",
-            "sumar",
-            "cambiar",
-            "qr",
-            CONFIRMO_DIA,
-            NO_PODRE_DIA,
-        }:
+        # ACEPTO escrito: quien se inscribió sin recibir mensajes acepta ahora (spec 021, D2).
+        aceptar = not boton and not ofrecer and bool(ACEPTO.match(sin_tildes(mensaje["texto"] or "")))
+        if (
+            not ofrecer
+            and not aceptar
+            and partes[0]
+            not in {
+                "inscribir",
+                "confirmar",
+                "cancelar",
+                "dias",
+                "sumar",
+                "cambiar",
+                "qr",
+                INSCRIBIR_SIN_MENSAJES,
+                CONFIRMO_DIA,
+                NO_PODRE_DIA,
+            }
+        ):
             if not boton:
                 return await self._ofrecer_entrada(turno, mensaje) or await self._ofrecer_sumar_dia(
                     turno, mensaje
@@ -955,10 +1033,19 @@ class HerramientasNegocio:
             s = await asyncio.to_thread(self._peticion_guardada, sujeto)
             publicacion_id = None
             if s is None:
-                if partes[0] == "inscribir" and len(partes) in (2, 3):
+                if partes[0] in ("inscribir", INSCRIBIR_SIN_MENSAJES) and len(partes) in (2, 3):
                     publicacion_id = UUID(partes[1])
                     op = await asyncio.to_thread(self._inscripcion, turno, mensaje, publicacion_id, boton)
                     vinculo, version = None, None
+                elif aceptar:
+                    async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                        identidad, registro = await self._registro_sin_mensajes(sujeto)
+                    vinculo, version = identidad.vinculo_id, registro.business_version
+                    op = {
+                        "type": "ACEPTAR_MENSAJES",
+                        "registro_id": registro.registro_id,
+                        "consentimiento": self._consentimiento_del_evento(turno, mensaje, registro),
+                    }
                 elif partes[0] in (CONFIRMO_DIA, NO_PODRE_DIA):
                     if len(partes) != 2:
                         raise ValueError("Botón inválido")
@@ -1018,6 +1105,8 @@ class HerramientasNegocio:
                 motivo="solicitud_comercial_guardada",
             )
         except ErrorDominio as error:
+            if error.code == NADA_QUE_ACEPTAR:
+                return None  # ACEPTO de quien no tiene nada que aceptar: lo atiende el flujo de siempre
             if error.code == DIA_YA_LIBERADO:
                 # Un botón viejo de una entrada que ya soltó: se le dice, no se pasa al equipo.
                 return Propuesta(respuesta=DIA_FUERA_DE_INSCRIPCION, motivo=DIA_YA_LIBERADO)
@@ -1142,8 +1231,11 @@ class HerramientasNegocio:
                 return {"ELEGIR_DIAS": DIA_LIBERADO, "CANCELAR_PARTICIPACION": ULTIMO_DIA_LIBERADO}[
                     s.operation.type
                 ]
+            if s.operation.type == "INSCRIBIR" and getattr(s.operation, "sin_mensajes", None):
+                return SIN_MENSAJES_AVISO
             return {
                 "INSCRIBIR": ENTRADA_DE_CADA_DIA,
+                "ACEPTAR_MENSAJES": MENSAJES_ACEPTADOS,
                 "CONFIRMAR_PARTICIPACION": "Tu participación quedó confirmada.",
                 "CONFIRMAR_DIA": DIA_CONFIRMADO,
                 "CANCELAR_PARTICIPACION": "Tu participación quedó cancelada.",
@@ -1186,7 +1278,12 @@ class HerramientasNegocio:
                 facts = (publicada["contenido"].get("facts") or {}) if publicada else {}
                 etiquetas = {d["id"]: _nombre_dia(d) for d in _dias_publicados(facts)}
             dias = [str(d) for d in s.operation.dias]
-            salidas = [("resultado", self._pedir_entrada(registro, dias, etiquetas, texto))]
+            entregadas = self._imagenes_de_entradas(conn, row) if entrega_entradas(s, r) else []
+            if entregadas:
+                # Sin recibir mensajes: todas sus entradas ya, en este mismo acuse (spec 021, D2).
+                salidas = [("resultado", {"type": "text", "body": texto}), *entregadas]
+            else:
+                salidas = [("resultado", self._pedir_entrada(registro, dias, etiquetas, texto))]
             if grupo := self._grupo_del_evento(conn, row, facts.get("evento_id") if publicacion_id else None):
                 salidas.append(("grupo", {"type": "text", "body": GRUPO_DEL_EVENTO.format(enlace=grupo[1])}))
             return salidas, False
@@ -1200,24 +1297,29 @@ class HerramientasNegocio:
                 }
                 return [("resultado", lista)], False
         if tipo in TIPOS_QR:
-            qr = row["autorizacion"].get("qr") or {}
-            medios = conn.execute(
-                """SELECT id,dia_id FROM medio_saliente WHERE solicitud_id=%s AND eliminado_at IS NULL
-                AND expires_at>now() ORDER BY created_at,id""",
-                (row["id"],),
-            ).fetchall()
-            if qr.get("estado") == "LISTO" and medios:
-                imagenes = [
-                    (
-                        f"qr:{m['dia_id']}",
-                        {"type": "image", "private_media_id": str(m["id"]), "caption": LEYENDA_QR},
-                    )
-                    for m in medios
-                ]
+            if imagenes := self._imagenes_de_entradas(conn, row):
                 return [("resultado", {"type": "text", "body": texto})] + imagenes, False
             aviso = texto + " El equipo te ayudará a recibir el QR."
             return [("resultado", {"type": "text", "body": aviso})], True
         return [("resultado", {"type": "text", "body": texto})], False
+
+    @staticmethod
+    def _imagenes_de_entradas(conn, row) -> list[tuple[str, dict]]:
+        """Las entradas ya resueltas de esta operación, como imágenes privadas; vacío si no están listas."""
+        if (row["autorizacion"].get("qr") or {}).get("estado") != "LISTO":
+            return []
+        medios = conn.execute(
+            """SELECT id,dia_id FROM medio_saliente WHERE solicitud_id=%s AND eliminado_at IS NULL
+            AND expires_at>now() ORDER BY created_at,id""",
+            (row["id"],),
+        ).fetchall()
+        return [
+            (
+                f"qr:{m['dia_id']}",
+                {"type": "image", "private_media_id": str(m["id"]), "caption": LEYENDA_QR},
+            )
+            for m in medios
+        ]
 
     @staticmethod
     def _boton_de_origen(conn, s) -> str:
@@ -1336,7 +1438,9 @@ class HerramientasNegocio:
                         AND NOT EXISTS(SELECT 1 FROM envio e WHERE e.conversacion_id=c.id
                             AND e.estado IN ('PENDIENTE','DESPACHANDO','INCIERTO'))
                         -- El acuse de una operación con QR espera a que la imagen esté resuelta.
-                        AND (n.estado<>'APLICADA' OR n.tipo NOT IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
+                        AND (n.estado<>'APLICADA' OR NOT("""
+                + ENTREGA_DE_ENTRADAS_SQL
+                + """)
                             OR coalesce(n.autorizacion->'qr'->>'estado','PENDIENTE')<>'PENDIENTE')))
                 ORDER BY n.created_at LIMIT 1"""
             ).fetchone()
@@ -1389,7 +1493,7 @@ class HerramientasNegocio:
             )
             if (
                 r.estado == "APLICADA"
-                and s.operation.type in TIPOS_QR
+                and entrega_entradas(s, r)
                 and (row["autorizacion"].get("qr") or {}).get("estado", "PENDIENTE") == "PENDIENTE"
             ):
                 return False
@@ -1530,7 +1634,9 @@ class HerramientasNegocio:
                 """SELECT n.*,i.interlocutor,c.cuenta_id,c.atencion,a.bot_pausado,a.fase
                 FROM solicitud_negocio n JOIN conversacion c ON c.id=n.conversacion_id
                 JOIN identidad_canal i ON i.id=c.identidad_id JOIN cuenta_canal a ON a.id=c.cuenta_id
-                WHERE n.estado='APLICADA' AND n.tipo IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
+                WHERE n.estado='APLICADA' AND ("""
+                + ENTREGA_DE_ENTRADAS_SQL
+                + """)
                 AND NOT(n.autorizacion ? 'notificacion')
                 AND coalesce(n.autorizacion->'qr'->>'estado','PENDIENTE')='PENDIENTE'
                 AND coalesce((n.autorizacion->'qr'->>'next_at')::timestamptz,'-infinity')<=now()
@@ -1559,7 +1665,8 @@ class HerramientasNegocio:
 
     @staticmethod
     def _validar_entradas(s, r, entradas) -> list[tuple]:
-        if entradas.operation_id != s.operation_id or entradas.registro_id != s.operation.registro_id:
+        registro = getattr(s.operation, "registro_id", None) or r.crm_ids.get("registro_id")
+        if entradas.operation_id != s.operation_id or entradas.registro_id != registro:
             raise ErrorDominio("crm_protocolo_invalido", "Las entradas no corresponden a la operación", 502)
         if entradas.business_version != r.business_version:
             # Otro cambio comercial posterior manda; no se envía un QR de un estado ya superado.

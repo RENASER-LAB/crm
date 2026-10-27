@@ -128,7 +128,7 @@ public class AgendaBienvenida {
             return Optional.empty();
         }
         Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
-        if (contexto.isEmpty()) {
+        if (contexto.isEmpty() || !contexto.get().mensajesAceptados()) {
             return Optional.empty();
         }
         UUID eventoId = contexto.get().evento().id();

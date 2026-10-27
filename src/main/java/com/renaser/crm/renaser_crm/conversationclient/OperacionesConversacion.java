@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.attendee.*;
+import com.renaser.crm.renaser_crm.consent.AceptacionDeMensajes;
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
 import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
@@ -8,6 +9,7 @@ import com.renaser.crm.renaser_crm.pagos.Cobros;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckin;
@@ -49,6 +51,7 @@ public class OperacionesConversacion {
     private final AtribucionesConversacion atribuciones;
     private final PoliticaEntrada politica;
     private final Cobros cobros;
+    private final AceptacionDeMensajes aceptacion;
     private final ApplicationEventPublisher eventosDominio;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
@@ -56,7 +59,8 @@ public class OperacionesConversacion {
             EventoRepository eventos, DiaEventoRepository dias, IntakeService intake, TicketService tickets,
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
-            PoliticaEntrada politica, Cobros cobros, ApplicationEventPublisher eventosDominio) {
+            PoliticaEntrada politica, Cobros cobros, AceptacionDeMensajes aceptacion,
+            ApplicationEventPublisher eventosDominio) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
@@ -64,6 +68,7 @@ public class OperacionesConversacion {
         this.auditoria = auditoria; this.entidades = entidades; this.reloj = reloj;
         this.atribuciones = atribuciones; this.politica = politica; this.cobros = cobros;
         this.eventosDominio = eventosDominio;
+        this.aceptacion = aceptacion;
     }
 
     @Transactional
@@ -123,7 +128,7 @@ public class OperacionesConversacion {
         JsonNode op = n.path("operation"); String tipo = c.texto(op, "type", 64);
         switch (tipo) {
             case "INSCRIBIR" -> {
-                c.campos(op, Set.of("type", "nombre", "evento_id", "dias", "consentimiento"), Set.of());
+                c.campos(op, Set.of("type", "nombre", "evento_id", "dias", "consentimiento"), Set.of("sin_mensajes"));
                 c.texto(op, "nombre", 256); c.id(op, "evento_id", false); c.dias(op);
                 JsonNode consentimiento = op.path("consentimiento");
                 c.campos(consentimiento, Set.of("texto", "version", "occurred_at", "origen", "message_id"), Set.of());
@@ -131,6 +136,15 @@ public class OperacionesConversacion {
                 Instant f = c.fecha(consentimiento, "occurred_at");
                 if (f.isAfter(reloj.instant().plusSeconds(60)) || !Set.of("WHATSAPP", "LANDING").contains(c.texto(consentimiento, "origen", 16))
                         || !c.id(consentimiento, "message_id", true).equals(c.id(n.path("subject_ref"), "message_id", true))) {
+                    throw new ErrorIntegracion(422, "consentimiento_incoherente");
+                }
+            }
+            case "ACEPTAR_MENSAJES" -> {
+                c.campos(op, Set.of("type", "registro_id", "consentimiento"), Set.of());
+                JsonNode consentimiento = op.path("consentimiento");
+                c.campos(consentimiento, Set.of("texto", "version", "occurred_at", "origen", "message_id"), Set.of());
+                c.texto(consentimiento, "texto", 4096); c.texto(consentimiento, "version", 4096);
+                if (!c.id(consentimiento, "message_id", true).equals(c.id(n.path("subject_ref"), "message_id", true))) {
                     throw new ErrorIntegracion(422, "consentimiento_incoherente");
                 }
             }
@@ -192,6 +206,17 @@ public class OperacionesConversacion {
                         && politica.puedeTenerEntrada(id);
                 if (conEntrada) elegidos.forEach(d -> tickets.emitirSiFalta(id, d));
             }
+            case "ACEPTAR_MENSAJES" -> {
+                // ACEPTO (specs/021): consentimiento nuevo y, ya con permiso, se programa lo que falte de los días que
+                // no pasaron (cada ticket vigente se anuncia otra vez); si ya estaba confirmado, también sus recordatorios.
+                JsonNode cons = op.path("consentimiento");
+                if (aceptacion.aceptar(id, cons.path("version").asString(), cons.path("texto").asString(), p.actor())) {
+                    tickets.anunciarVigentes(id);
+                    if (a.getEstado() == Estado.CONFIRMADO) {
+                        eventosDominio.publishEvent(new AsistenteConfirmado(id, estados.diasDe(id)));
+                    }
+                }
+            }
             case "CONFIRMAR_DIA" -> {
                 // «Confirmo» en la entrada de un día (specs/021): solo ese día. Sin pago no hay entrada (R0).
                 if (!politica.puedeTenerEntrada(id)) { rechazo(r, "RECHAZADA", EntradaSinPagoException.RAZON); return; }
@@ -222,8 +247,10 @@ public class OperacionesConversacion {
         var previo = asistentes.findByTelefonoNormalizadoAndEventoId(telefono, eventoId);
         if (previo.isPresent() && previo.get().getEstado() == Estado.BAJA) { rechazo(r, "RECHAZADA", "sujeto_suprimido"); return; }
         JsonNode cons = op.path("consentimiento");
-        var datos = new SolicitudIntake.DatosConsentimiento(true, cons.path("version").asString(), cons.path("texto").asString(),
-                null, CanalOrigen.WHATSAPP);
+        // «Inscribirme sin recibir mensajes» (specs/021, D2): se inscribe, pero el consentimiento queda como no aceptado.
+        boolean sinMensajes = op.path("sin_mensajes").asBoolean(false);
+        var datos = new SolicitudIntake.DatosConsentimiento(!sinMensajes, cons.path("version").asString(),
+                cons.path("texto").asString(), null, CanalOrigen.WHATSAPP, sinMensajes);
         // Si llegó por el enlace (c:…) de una campaña de este evento, el intake atribuye el registro (PAR-06).
         String campana = atribuciones.codigoPara(telefono, eventoId).orElse(null);
         var solicitud = new SolicitudIntake(e.getSlug(), op.path("nombre").asString(), telefono, null,

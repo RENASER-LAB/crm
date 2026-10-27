@@ -242,14 +242,20 @@ async def test_recorrido_completo_oferta_consentimiento_inscripcion_y_qr_privado
     assert await turnos.una_vez()
     oferta = salientes(almacen)[-1]
     assert oferta["tipo"] == "interactive" and CONSENTIMIENTO in oferta["contenido"]["body"]
-    ids = [b["id"] for b in oferta["contenido"]["buttons"]]
-    assert ids == [f"inscribir:{pub}", f"inscribir:{pub}:{dia1}", f"inscribir:{pub}:{dia2}"]
+    # Con dos días la oferta es una lista (caben «Todos los días» y «Sin recibir mensajes», spec 021).
+    ids = [f["id"] for f in oferta["contenido"]["rows"]]
+    assert ids == [
+        f"inscribir:{pub}:{dia1}",
+        f"inscribir:{pub}:{dia2}",
+        f"inscribir:{pub}",
+        f"inscribir-sin:{pub}",
+    ]
     despachar(almacen, canal)
     assert any(c.get("type") == "interactive" for c in canal.enviados.values())
     # El modelo se consulta una vez, para entender «quiero inscribirme»; el resto es determinista.
     assert not crm.aplicadas and modelo.llamadas == 1
 
-    titulo = oferta["contenido"]["buttons"][1]["title"]
+    titulo = oferta["contenido"]["rows"][0]["title"]
     almacen.ingresar([boton("i3", f"inscribir:{pub}:{dia1}", titulo)])
     assert await turnos.una_vez()
     await drenar(herramientas, almacen, canal)
@@ -303,7 +309,7 @@ async def test_varios_eventos_muestran_menu_y_la_eleccion_ofrece_solo_ese_consen
     almacen.ingresar([boton("m4", f"evento:{pub2}", "Taller B")])
     await turnos.una_vez()
     oferta = salientes(almacen)[-1]["contenido"]
-    assert [b["id"] for b in oferta["buttons"]] == [f"inscribir:{pub2}"]
+    assert [b["id"] for b in oferta["buttons"]] == [f"inscribir:{pub2}", f"inscribir-sin:{pub2}"]
     assert "Taller B" in oferta["body"] and CONSENTIMIENTO in oferta["body"]
     with almacen.conexion() as con:
         assert con.execute("SELECT valor FROM observacion WHERE campo='nombre'").fetchone()["valor"] == "Rosa"
@@ -318,7 +324,7 @@ async def test_enlace_con_slug_elige_el_evento_sin_menu(almacen, cuenta):
     almacen.ingresar([texto("s1", "Me llamo Rosa"), texto("s2", "Hola, vengo por (taller-b-26)")])
     await turnos.una_vez()
     contenido = salientes(almacen)[-1]["contenido"]
-    assert [b["id"] for b in contenido["buttons"]] == [f"inscribir:{pub2}"]
+    assert [b["id"] for b in contenido["buttons"]] == [f"inscribir:{pub2}", f"inscribir-sin:{pub2}"]
 
 
 @pytest.mark.asyncio

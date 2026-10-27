@@ -19,7 +19,17 @@ public record MessagingContext(
         String telefonoE164,
         Evento evento,
         List<Dia> dias,
-        Inscripcion inscripcion) {
+        Inscripcion inscripcion,
+        boolean mensajesAceptados) {
+
+    /**
+     * Con consentimiento: la forma de siempre. {@code mensajesAceptados} falso es quien se inscribió «sin recibir
+     * mensajes» (specs/021): la agenda no le programa nada proactivo.
+     */
+    public MessagingContext(UUID asistenteId, String nombre, String telefonoE164, Evento evento, List<Dia> dias,
+                            Inscripcion inscripcion) {
+        this(asistenteId, nombre, telefonoE164, evento, dias, inscripcion, true);
+    }
 
     public record Evento(UUID id, String slug, String nombre, String sede) {
     }

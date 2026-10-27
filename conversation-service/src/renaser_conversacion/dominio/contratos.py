@@ -414,6 +414,16 @@ class Inscribir(Contrato):
     evento_id: UUID
     dias: list[UUID] = Field(min_length=1, max_length=100)
     consentimiento: Consentimiento
+    # Spec 021 (D2): se inscribe pero NO acepta que le escribamos; el CRM no le programa nada proactivo.
+    sin_mensajes: bool | None = None
+
+
+class AceptarMensajes(Contrato):
+    """ACEPTO (spec 021): quien se inscribió sin recibir mensajes acepta ahora, con el texto mostrado."""
+
+    type: Literal["ACEPTAR_MENSAJES"]
+    registro_id: UUID
+    consentimiento: Consentimiento
 
 
 class ConfirmarParticipacion(Contrato):
@@ -447,7 +457,13 @@ class ConfirmarDia(Contrato):
 
 
 Operacion = Annotated[
-    Inscribir | ConfirmarParticipacion | CancelarParticipacion | ElegirDias | ReenviarQR | ConfirmarDia,
+    Inscribir
+    | ConfirmarParticipacion
+    | CancelarParticipacion
+    | ElegirDias
+    | ReenviarQR
+    | ConfirmarDia
+    | AceptarMensajes,
     Field(discriminator="type"),
 ]
 
@@ -467,7 +483,7 @@ class SolicitudOperacion(Contrato):
         if self.operation.type != "INSCRIBIR" and (self.vinculo_id is None or self.expected_version is None):
             raise ValueError("La operación exige vínculo y versión comerciales")
         if (
-            isinstance(self.operation, Inscribir)
+            isinstance(self.operation, Inscribir | AceptarMensajes)
             and self.operation.consentimiento.message_id != self.subject_ref.message_id
         ):
             raise ValueError("Consentimiento no corresponde al mensaje acreditado")
@@ -632,6 +648,8 @@ class RegistroCRM(Contrato):
         description="Opcional (spec 012). true solo si el registro proviene de una compra de Hotmart "
         "APROBADA; false si fue ANULADA; ausente en eventos gratuitos.",
     )
+    # Spec 021: true si se inscribió «sin recibir mensajes» y todavía no escribió ACEPTO.
+    sin_mensajes: bool | None = None
 
 
 class AsistenciaCRM(Contrato):

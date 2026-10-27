@@ -307,7 +307,7 @@ class ClienteCRM:
         GET /operaciones/{operation_id}/entradas?account_id=... -> EntradasQR, Cache-Control no-store.
         """
         self.exigir_sujeto(solicitud.subject_ref)
-        if solicitud.operation.type not in ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION"):
+        if solicitud.operation.type not in ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION", "INSCRIBIR"):
             raise ErrorDominio("qr_no_aplicable", "La operación no entrega entradas", 422)
         response = await self._request(
             "GET",
@@ -320,9 +320,10 @@ class ClienteCRM:
         if response.status_code != 200:
             raise ErrorDominio("crm_protocolo_invalido", "Entradas del CRM fuera de contrato", 502)
         entradas = self._modelo(response, EntradasQR)
-        if (
-            entradas.operation_id != solicitud.operation_id
-            or entradas.registro_id != solicitud.operation.registro_id
+        # Una inscripción no trae registro: lo dice el resultado y lo comprueba quien entrega.
+        if entradas.operation_id != solicitud.operation_id or (
+            solicitud.operation.type != "INSCRIBIR"
+            and entradas.registro_id != solicitud.operation.registro_id
         ):
             raise ErrorDominio("crm_protocolo_invalido", "Las entradas no corresponden a la operación", 502)
         try:

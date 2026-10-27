@@ -130,6 +130,8 @@ public class ConsultasConversacion {
                         .put("business_version", a.getVersionConversacion()).put("as_of", reloj.instant().toString());
                 Boolean pago = pagoConfirmado(a.getId());
                 if (pago != null) item.put("pago_confirmado", pago);
+                // Inscrita «sin recibir mensajes» (specs/021): el bot le ofrece ACEPTO para sumarse después.
+                if (!aceptaMensajes(a.getId())) item.put("sin_mensajes", true);
                 var dias = item.putArray("dias");
                 jdbc.sql("select dia_evento_id from crm.inscripcion_dia where asistente_id = ? order by dia_evento_id")
                         .param(a.getId()).query(UUID.class).list().forEach(id -> dias.add(id.toString()));
@@ -166,6 +168,11 @@ public class ConsultasConversacion {
      * viaja) si el registro no viene de una compra o está pendiente: un gratuito nunca lo lleva. Es un hecho del
      * CRM que el bot lee para fijar PAGO_CONFIRMADO (o volver a CHECKOUT); la IA no lo decide.
      */
+    private boolean aceptaMensajes(UUID asistente) {
+        return jdbc.sql("select exists(select 1 from crm.consentimiento where asistente_id = ? and aceptado = true"
+                + " and revocado_en is null)").param(asistente).query(Boolean.class).single();
+    }
+
     private Boolean pagoConfirmado(UUID asistente) {
         return pagos.hechoDePago(asistente).orElse(null);
     }

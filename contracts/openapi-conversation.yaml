@@ -2818,6 +2818,17 @@ components:
           anyOf:
           - $ref: '#/components/schemas/MedioEnlace'
           - type: 'null'
+        quick_replies:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 256
+              minLength: 1
+            type: array
+            maxItems: 3
+            minItems: 1
+          - type: 'null'
+          title: Quick Replies
       additionalProperties: false
       type: object
       required:

@@ -311,6 +311,11 @@ public class AgendaService {
                     asistenteId);
             return Optional.empty();
         }
+        if (!contexto.get().mensajesAceptados()) {
+            // Se inscribió «sin recibir mensajes» (specs/021): nada proactivo, ni recordatorios ni entrada.
+            log.info("schedule.sin_mensajes asistenteId={} - no se programa nada", asistenteId);
+            return Optional.empty();
+        }
         String slug = contexto.get().evento().slug();
         EventConfig config = cargarConfig(slug);
         if (config == null) {

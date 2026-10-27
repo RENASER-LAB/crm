@@ -60,12 +60,14 @@ public class EntradasConversacion {
                 .optional().orElseThrow(() -> new ErrorIntegracion(404, "operacion_no_visible"));
         JsonNode r = op.resultado();
         if (!"APLICADA".equals(r.path("estado").asString())) throw new ErrorIntegracion(409, "operacion_no_aplicada");
-        if (!Set.of("REENVIAR_QR", "CONFIRMAR_PARTICIPACION").contains(op.tipo())) throw new ErrorIntegracion(409, "operacion_sin_entradas");
+        if (!Set.of("REENVIAR_QR", "CONFIRMAR_PARTICIPACION", "INSCRIBIR").contains(op.tipo())) throw new ErrorIntegracion(409, "operacion_sin_entradas");
         UUID registro = c.id(r.path("crm_ids"), "registro_id", false);
         Asistente a = asistentes.findById(registro).orElseThrow(() -> new ErrorIntegracion(409, "registro_no_vigente"));
         p.evento(a.getEventoId());
         long version = r.path("business_version").asLong();
-        if (a.getEstado() != Estado.CONFIRMADO) throw new ErrorIntegracion(409, "registro_no_confirmado");
+        // Inscribirse sin recibir mensajes entrega todas las entradas en el momento (specs/021): sigue REGISTRADO.
+        boolean alInscribirse = op.tipo().equals("INSCRIBIR") && a.getEstado() == Estado.REGISTRADO;
+        if (a.getEstado() != Estado.CONFIRMADO && !alInscribirse) throw new ErrorIntegracion(409, "registro_no_confirmado");
         if (a.getVersionConversacion() != version) throw new ErrorIntegracion(409, "registro_cambio_desde_la_operacion");
 
         List<TicketCheckin> vigentes = new ArrayList<>();
