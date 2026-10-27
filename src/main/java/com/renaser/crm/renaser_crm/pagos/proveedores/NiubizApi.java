@@ -156,7 +156,9 @@ class NiubizApi {
      */
     CipNiubiz crearCip(Credenciales c, String externalTransactionId, BigDecimal monto, String nombre, String correo) {
         var cuerpo = json.createObjectNode().put("channel", "web").put("email", correo).put("firstName", nombre)
-                .put("amount", monto).put("externalTransactionId", externalTransactionId);
+                // Como texto con dos decimales: con número el sandbox responde «Amount not found» (probado el 27/10/2026).
+                .put("amount", monto.setScale(2, java.math.RoundingMode.UNNECESSARY).toPlainString())
+                .put("externalTransactionId", externalTransactionId);
         Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.pagoefectivo/v1/create/"
                 + c.merchantId(), json.writeValueAsBytes(cuerpo));
         try {

@@ -270,7 +270,7 @@ class NiubizMetodosTest {
                 .contains("PagoEfectivo").contains(creado.cip()).doesNotContain("http");
         // PagoEfectivo lo vence el 28/10 a las 23:59 (hora de Lima), pero la orden vence antes: vale el de la orden.
         assertThat(creado.instruccion().venceEn()).isEqualTo(AHORA.plus(Duration.ofHours(24)));
-        assertThat(NIUBIZ.cuerposCip().getFirst()).contains("\"amount\":30.00").contains(codigo.valor());
+        assertThat(NIUBIZ.cuerposCip().getFirst()).contains("\"amount\":\"30.00\"").contains(codigo.valor());
     }
 
     @Test
@@ -350,5 +350,15 @@ class NiubizMetodosTest {
         AvisoPago aviso = niubiz.leerAviso(avisoCip(PAGADO.replace("30.00", "25.00"), TOKEN_CIP), cuenta);
 
         assertThat(aviso.importe()).isEqualTo(Dinero.soles("25.00"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void elNombreDelCipEsUnaSolaPalabraSinTildes() {
+        // Lo que acepta el sandbox de PagoEfectivo (27/10/2026): «Ana» sí; «Ana Maria» y «José» no.
+        assertThat(NiubizPasarela.nombreParaCip("María José Pérez")).isEqualTo("Maria");
+        assertThat(NiubizPasarela.nombreParaCip("  Ñuñez ")).isEqualTo("Nunez");
+        assertThat(NiubizPasarela.nombreParaCip("O'Brien")).isEqualTo("OBrien");
+        assertThat(NiubizPasarela.nombreParaCip("123")).isEqualTo("Participante");
+        assertThat(NiubizPasarela.nombreParaCip(null)).isEqualTo("Participante");
     }
 }
