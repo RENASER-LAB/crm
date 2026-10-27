@@ -77,14 +77,45 @@ CAPTURA = (
 ENTRE_CAPTURAS = timedelta(minutes=5)
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
 # PAGADA).
-AFIRMA_PAGO = re.compile(
-    r"(?i)(\b(tu|su|el)\s+pago\b[^.!?\n]{0,40}\b(est[aá]|fue|ha sido|qued[oó]|ya)\s+(ya\s+)?"
-    r"(confirmad|recibid|acreditad|registrad|aprobad|exitos|pagad)"
-    r"|\b(recibimos|confirmamos|registramos|acreditamos|verificamos)\s+tu\s+pago"
-    r"|\bpago\s+(confirmado|exitoso|recibido|acreditado|realizado)"
-    r"|(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente"
-    r"|\b(tu\s+)?pago\s+lleg[oó]\b|\bse\s+confirm[oó]\s+tu\s+pago)"
+_SOBRE_EL_PAGO = re.compile(r"(?i)\b(pago|pagos|abono|dep[oó]sito|transferencia|yape|dinero|plata)\b")
+# Verbos de recepción, confirmación o acreditación en pasado o perfecto: lo que solo el CRM puede afirmar. No incluye el subjuntivo
+# («cuando se confirme tu pago») ni el gerundio («estamos verificando»).
+_VERBOS_DE_PAGO = re.compile(
+    r"(?i)\b(recib[ií]|recibi[oó]|recibimos|recibieron|recibido|recibida"
+    r"|lleg[oó]|llegaron|llegado|llegada"
+    r"|confirm[eé]|confirm[oó]|confirmamos|confirmaron|confirmado|confirmada"
+    r"|acredit[oó]|acreditamos|acreditaron|acreditado|acreditada"
+    r"|verific[oó]|verificamos|verificado|verificada"
+    r"|registr[oó]|registramos|registrado|registrada"
+    r"|aprob[oó]|aprobamos|aprobado|aprobada"
+    r"|proces[oó]|procesamos|procesado|procesada"
+    r"|abon[oó]|abonamos|abonado|abonada|efectu[oó]|efectuado|efectuada"
+    r"|exitos[oa]|completad[oa]|realizad[oa]|pagad[oa]|correctamente)\b"
 )
+# Lo que vuelve condicional, negativo o pregunta a una frase: ahí no se afirma nada.
+_NO_AFIRMA = re.compile(
+    r"(?i)(\bno\b|todav[ií]a|\ba[uú]n\b|\bsi\b|\bcuando\b|\bapenas\b|en cuanto|hasta que|[?¿]"
+    r"|\bpodr[aá]|\bpuede|\bdeber[ií]a|\bespera|verificando|revisa|revisando)"
+)
+_YA_PAGASTE = re.compile(r"(?i)(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente")
+
+
+class _AfirmaPago:
+    """Invertida (spec 023, revisión): en lugar de buscar frases conocidas, se bloquea CUALQUIER frase que hable del pago con un verbo
+    de recepción, confirmación o acreditación («recibí tu pago», «tu pago se acreditó», «pago verificado»…), salvo que sea
+    condicional, negativa o una pregunta. Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM."""
+
+    @staticmethod
+    def search(texto: str):
+        for frase in re.split(r"[.!\n]+", texto or ""):
+            if _NO_AFIRMA.search(frase) and not _YA_PAGASTE.search(frase):
+                continue
+            if _YA_PAGASTE.search(frase) or (_SOBRE_EL_PAGO.search(frase) and _VERBOS_DE_PAGO.search(frase)):
+                return frase
+        return None
+
+
+AFIRMA_PAGO = _AfirmaPago()
 SIN_CONFIRMACION = (
     "Todavía no tengo la confirmación de tu pago. Apenas llegue te aviso por aquí; "
     "si ya pagaste, puedes seguir esperando o escribir «persona» para hablar con el equipo."

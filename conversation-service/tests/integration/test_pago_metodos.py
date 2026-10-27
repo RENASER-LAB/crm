@@ -434,9 +434,29 @@ def test_la_guardia_cambia_cualquier_afirmacion_de_pago_que_no_venga_del_crm():
         "Ya pagaste, todo listo",
         "Tu pago llegó correctamente",
         "Se confirmó tu pago",
+        # Frases que la guardia anterior no detectaba (revisión de la spec 023).
+        "Recibí tu pago, gracias",
+        "Confirmé tu pago hace un momento",
+        "¡Llegó tu pago! Te esperamos",
+        "Tu pago se acreditó sin problema",
+        "Tu pago ha llegado",
+        "Pago verificado ✅",
+        "Ya recibimos tu pago de S/ 30.00",
+        "Tu abono quedó registrado",
     ):
         dicha = pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=frase, motivo="modelo"))
         assert dicha.respuesta == pagos_metodos.SIN_CONFIRMACION, frase
+    # Lo condicional, negativo o en pregunta no afirma nada: la IA puede decirlo.
+    for libre in (
+        "Apenas se confirme tu pago te llega tu entrada",
+        "Todavía no recibí tu pago",
+        "¿Ya hiciste tu pago?",
+        "Estamos verificando tu pago con el banco",
+        "Si ya pagaste, espera la confirmación",
+    ):
+        assert (
+            pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=libre, motivo="modelo")).respuesta == libre
+        ), libre
     # El texto determinista que sale de un hecho del CRM sí puede decirlo.
     ok = Propuesta(respuesta="¡Tu pago de S/ 30.00 llegó con éxito! ✅", motivo="pago_confirmado_yape")
     assert pagos_metodos.sin_afirmar_pago(ok) == ok
