@@ -247,6 +247,14 @@ public class Cupos implements ListaDeEspera {
                 .param(campanaId).query(UUID.class).list();
     }
 
+    /** ¿Espera pasando delante de los demás porque ya había reservado o pagado antes? */
+    @Transactional(readOnly = true)
+    public boolean conPrioridad(UUID campanaId, UUID asistenteId) {
+        return jdbc.sql("select count(*) from crm.lista_espera where campana_id = ? and asistente_id = ? "
+                + "and estado = 'ESPERANDO' and prioridad = 1").params(campanaId, asistenteId)
+                .query(Long.class).single() > 0;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public boolean enEspera(UUID asistenteId) {

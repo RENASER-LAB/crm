@@ -318,7 +318,7 @@ public class OperacionesConversacion {
     }
 
     private boolean primeraEnLaFila(UUID campanaId, UUID asistenteId) {
-        return cupos.filaDeEspera(campanaId).indexOf(asistenteId) == 0;
+        return cupos.conPrioridad(campanaId, asistenteId);
     }
 
     private String nombreDe(UUID asistenteId) {

@@ -145,7 +145,7 @@ public class Cobros {
         String nombre = asistentes.findById(asistenteId).map(a -> a.getNombre()).orElse(null);
         return new InstruccionDePago(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, null, null, null, nombre,
                 politica == null ? null : politica.nombre(), alternativas,
-                cupos.filaDeEspera(campanaId).indexOf(asistenteId) == 0);
+                cupos.conPrioridad(campanaId, asistenteId));
     }
 
     private Optional<UUID> campanaQueCobra(UUID asistenteId) {
