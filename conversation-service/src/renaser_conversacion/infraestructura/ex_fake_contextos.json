@@ -1,0 +1,1246 @@
+{
+ "_descripcion": "Contextos del EX simulado v2 (spec 014, C-9). La clave es una postulacionRef o su prefijo («fx-vencida-<n>» toma «fx-vencida»). Fechas relativas: @ahora, @ahora+2d, @ahora-90m, @lima+2d 23:59. Más de 9 postulaciones: vincular 10 o más referencias al mismo número; el listado pagina de 9 en 9.",
+ "contextos": {
+  "fx-mismo-titulo-1": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "TURNO_CANDIDATO",
+    "titulo": "Prueba del puesto habilitada",
+    "texto": "El cronómetro empieza cuando confirmes y no se detiene al cerrar la página.",
+    "actualizadaEn": "@ahora-2h"
+   },
+   "accion": {
+    "tipo": "PRUEBA_PUESTO",
+    "estado": "HABILITADA",
+    "instrucciones": "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.",
+    "ingreso": "Inicia sesión con tu correo y tu contraseña de siempre y abre «Asistente Contable» en «Mis procesos».",
+    "enlace": "https://portal.renaser.example/mis-procesos",
+    "modalidad": "CRONOMETRADA",
+    "duracionMinutos": 90,
+    "plazoDias": null,
+    "empezarAntesDe": "@lima+2d 23:59",
+    "iniciadaEn": null,
+    "entregarAntesDe": null,
+    "zonaHoraria": "America/Lima"
+   },
+   "resultado": null
+  },
+  "fx-mismo-titulo-2": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "Miraflores · Turno tarde",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "Miraflores, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a sábado, de 14:00 a 22:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PERFIL_INTEGRAL",
+    "momento": "CALIFICANDO",
+    "titulo": "Estamos revisando tu evaluación",
+    "texto": "Revisamos tus respuestas de la evaluación inicial.",
+    "actualizadaEn": "@ahora-5h"
+   },
+   "accion": null,
+   "resultado": null
+  },
+  "fx-vencida": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "POR_CONFIRMAR",
+    "titulo": "Prueba del puesto sin completar",
+    "texto": "El plazo para entregar la prueba terminó.",
+    "actualizadaEn": "@ahora-1d"
+   },
+   "accion": {
+    "tipo": "PRUEBA_PUESTO",
+    "estado": "VENCIDA",
+    "instrucciones": "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.",
+    "ingreso": "Inicia sesión con tu correo y tu contraseña de siempre y abre «Asistente Contable» en «Mis procesos».",
+    "enlace": null,
+    "modalidad": "CRONOMETRADA",
+    "duracionMinutos": 90,
+    "plazoDias": null,
+    "empezarAntesDe": null,
+    "iniciadaEn": null,
+    "entregarAntesDe": "@lima-1d 23:59",
+    "zonaHoraria": "America/Lima"
+   },
+   "resultado": null
+  },
+  "fx-en-curso": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "TURNO_CANDIDATO",
+    "titulo": "Prueba del puesto habilitada",
+    "texto": "El cronómetro empieza cuando confirmes y no se detiene al cerrar la página.",
+    "actualizadaEn": "@ahora-2h"
+   },
+   "accion": {
+    "tipo": "PRUEBA_PUESTO",
+    "estado": "EN_CURSO",
+    "instrucciones": "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.",
+    "ingreso": "Inicia sesión con tu correo y tu contraseña de siempre y abre «Asistente Contable» en «Mis procesos».",
+    "enlace": "https://portal.renaser.example/mis-procesos",
+    "modalidad": "CRONOMETRADA",
+    "duracionMinutos": 90,
+    "plazoDias": null,
+    "empezarAntesDe": "@lima+2d 23:59",
+    "iniciadaEn": "@ahora-30m",
+    "entregarAntesDe": "@ahora+60m",
+    "zonaHoraria": "America/Lima"
+   },
+   "resultado": null
+  },
+  "fx-sin-fecha": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "TURNO_CANDIDATO",
+    "titulo": "Prueba del puesto habilitada",
+    "texto": "El cronómetro empieza cuando confirmes y no se detiene al cerrar la página.",
+    "actualizadaEn": "@ahora-2h"
+   },
+   "accion": {
+    "tipo": "PRUEBA_PUESTO",
+    "estado": "HABILITADA",
+    "instrucciones": "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.",
+    "ingreso": "Inicia sesión con tu correo y tu contraseña de siempre y abre «Asistente Contable» en «Mis procesos».",
+    "enlace": "https://portal.renaser.example/mis-procesos",
+    "modalidad": "CRONOMETRADA",
+    "duracionMinutos": 90,
+    "plazoDias": null,
+    "empezarAntesDe": null,
+    "iniciadaEn": null,
+    "entregarAntesDe": null,
+    "zonaHoraria": "America/Lima"
+   },
+   "resultado": null
+  },
+  "fx-sin-accion": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "CALIFICANDO",
+    "titulo": "Estamos calificando tu prueba",
+    "texto": "Se revisa tu entregable y la explicación de tus decisiones.",
+    "actualizadaEn": "@ahora-3h"
+   },
+   "accion": null,
+   "resultado": null
+  },
+  "fx-no-continua": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "ACTUAL"
+    }
+   ],
+   "situacion": {
+    "estado": "FINAL",
+    "etapaCodigo": "DECISION",
+    "momento": null,
+    "titulo": "Proceso finalizado",
+    "texto": "En esta ocasión tu postulación no continuará en el proceso.",
+    "actualizadaEn": "@ahora-1d"
+   },
+   "accion": null,
+   "resultado": {
+    "tipo": "NO_CONTINUA",
+    "fecha": "@ahora-1d",
+    "revision": 1,
+    "explicacion": null,
+    "esCorreccion": false,
+    "consultableHasta": "@ahora+29d"
+   }
+  },
+  "fx-cerrada": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "ACTUAL"
+    }
+   ],
+   "situacion": {
+    "estado": "FINAL",
+    "etapaCodigo": "DECISION",
+    "momento": null,
+    "titulo": "Postulación cerrada",
+    "texto": "Tu postulación se cerró sin una decisión final.",
+    "actualizadaEn": "@ahora-1d"
+   },
+   "accion": null,
+   "resultado": {
+    "tipo": "CERRADA",
+    "fecha": "@ahora-1d",
+    "revision": 1,
+    "explicacion": null,
+    "esCorreccion": false,
+    "consultableHasta": "@ahora+29d"
+   }
+  },
+  "fx-contratado": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "ACTUAL"
+    }
+   ],
+   "situacion": {
+    "estado": "FINAL",
+    "etapaCodigo": "DECISION",
+    "momento": null,
+    "titulo": "Proceso finalizado",
+    "texto": "Tu postulación terminó con tu contratación.",
+    "actualizadaEn": "@ahora-1d"
+   },
+   "accion": null,
+   "resultado": {
+    "tipo": "CONTRATADO",
+    "fecha": "@ahora-1d",
+    "revision": 1,
+    "explicacion": null,
+    "esCorreccion": false,
+    "consultableHasta": "@ahora+29d"
+   }
+  },
+  "fx-convocatoria-cerrada": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "CERRADA",
+     "cerradaEn": "@ahora-1d",
+     "revision": 2
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Apoyarás el registro contable y la conciliación de cuentas del área de finanzas."
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Mantener al día la información contable de la empresa."
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales"
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "• Técnico o bachiller en Contabilidad\n• Excel intermedio"
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "San Isidro, Lima"
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Presencial"
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Lunes a viernes, de 9:00 a 18:00."
+     },
+     "remuneracion": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "tipoContrato": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     },
+     "beneficios": {
+      "estado": "NO_PUBLICADO",
+      "texto": null
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "CALIFICANDO",
+    "titulo": "Estamos calificando tu prueba",
+    "texto": "Se revisa tu entregable y la explicación de tus decisiones.",
+    "actualizadaEn": "@ahora-3h"
+   },
+   "accion": null,
+   "resultado": null
+  },
+  "fx-ficha-larga": {
+   "consultadoEn": "@ahora",
+   "actualizadoEn": "@ahora-2h",
+   "revisionContexto": 3,
+   "vacante": {
+    "ref": "vac-asistente-contable",
+    "titulo": "Asistente Contable",
+    "empresa": "Empresa de prueba",
+    "distintivo": "San Isidro · Turno mañana",
+    "convocatoria": {
+     "estado": "PUBLICADA",
+     "cerradaEn": null,
+     "revision": 1
+    },
+    "ficha": {
+     "descripcion": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. Texto publicado de descripcion. "
+     },
+     "proposito": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. Texto publicado de proposito. "
+     },
+     "responsabilidades": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. Texto publicado de responsabilidades. "
+     },
+     "requisitos": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. Texto publicado de requisitos. "
+     },
+     "ubicacion": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. Texto publicado de ubicacion. "
+     },
+     "modalidad": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. Texto publicado de modalidad. "
+     },
+     "horario": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. Texto publicado de horario. "
+     },
+     "remuneracion": {
+      "estado": "PUBLICADO",
+      "texto": "S/ 1 800 al mes."
+     },
+     "tipoContrato": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. Texto publicado de tipoContrato. "
+     },
+     "beneficios": {
+      "estado": "PUBLICADO",
+      "texto": "Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. Texto publicado de beneficios. "
+     }
+    }
+   },
+   "procedimiento": [
+    {
+     "codigo": "PERFIL_INTEGRAL",
+     "nombre": "Evaluación inicial",
+     "explicacion": "Respondes preguntas sobre tu experiencia y tus intereses.",
+     "orden": 1,
+     "estado": "HECHA"
+    },
+    {
+     "codigo": "PRUEBA_PUESTO",
+     "nombre": "Prueba del puesto",
+     "explicacion": "Resuelves un caso parecido al trabajo real.",
+     "orden": 2,
+     "estado": "ACTUAL"
+    },
+    {
+     "codigo": "SIMULACION",
+     "nombre": "Simulación",
+     "explicacion": "Participas en una situación de trabajo simulada con el equipo.",
+     "orden": 3,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "VALIDACION",
+     "nombre": "Periodo de validación",
+     "explicacion": "Trabajas unos días acompañado para confirmar el encaje.",
+     "orden": 4,
+     "estado": "PREVISTA"
+    },
+    {
+     "codigo": "DECISION",
+     "nombre": "Decisión final",
+     "explicacion": "El equipo revisa todo tu proceso y decide.",
+     "orden": 5,
+     "estado": "PREVISTA"
+    }
+   ],
+   "situacion": {
+    "estado": "ACTIVA",
+    "etapaCodigo": "PRUEBA_PUESTO",
+    "momento": "TURNO_CANDIDATO",
+    "titulo": "Prueba del puesto habilitada",
+    "texto": "El cronómetro empieza cuando confirmes y no se detiene al cerrar la página.",
+    "actualizadaEn": "@ahora-2h"
+   },
+   "accion": {
+    "tipo": "PRUEBA_PUESTO",
+    "estado": "HABILITADA",
+    "instrucciones": "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.",
+    "ingreso": "Inicia sesión con tu correo y tu contraseña de siempre y abre «Asistente Contable» en «Mis procesos».",
+    "enlace": "https://portal.renaser.example/mis-procesos",
+    "modalidad": "CRONOMETRADA",
+    "duracionMinutos": 90,
+    "plazoDias": null,
+    "empezarAntesDe": "@lima+2d 23:59",
+    "iniciadaEn": null,
+    "entregarAntesDe": null,
+    "zonaHoraria": "America/Lima"
+   },
+   "resultado": null
+  }
+ }
+}

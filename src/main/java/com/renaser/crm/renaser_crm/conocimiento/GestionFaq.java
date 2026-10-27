@@ -40,17 +40,24 @@ public class GestionFaq {
     static final String FAQ_PUBLICADA = "FAQ_PUBLICADA";
     static final String FAQ_RETIRADA = "FAQ_RETIRADA";
 
-    /** Lo que llega de la consola (FaqNueva / FaqCambio del contrato). */
-    public record Cuerpo(String pregunta, List<String> palabras, String respuesta) {
+    /**
+     * Lo que llega de la consola (FaqNueva / FaqCambio del contrato). {@code publico} («Para quién», spec 014) es
+     * opcional: sin él, {@code GENERAL}, como todas las que existían.
+     */
+    public record Cuerpo(String pregunta, List<String> palabras, String respuesta, String publico) {
+
+        public Cuerpo(String pregunta, List<String> palabras, String respuesta) {
+            this(pregunta, palabras, respuesta, null);
+        }
     }
 
     /** Lo que ve la consola. {@code elBotLaConoce}: el bot ya consultó el feed con esta revisión. */
-    public record Vista(UUID id, String pregunta, List<String> palabras, String respuesta, long revision, boolean retirada,
-                        String aprobadaPor, Instant aprobadaEn, Boolean elBotLaConoce) {
+    public record Vista(UUID id, String pregunta, List<String> palabras, String respuesta, String publico, long revision,
+                        boolean retirada, String aprobadaPor, Instant aprobadaEn, Boolean elBotLaConoce) {
 
         static Vista de(ConocimientoFaq f, Boolean elBotLaConoce) {
-            return new Vista(f.id(), f.pregunta(), f.palabras(), f.respuesta(), f.revision(), f.retirada(), f.aprobadaPor(),
-                    f.aprobadaEn(), elBotLaConoce);
+            return new Vista(f.id(), f.pregunta(), f.palabras(), f.respuesta(), f.publico(), f.revision(), f.retirada(),
+                    f.aprobadaPor(), f.aprobadaEn(), elBotLaConoce);
         }
     }
 
@@ -120,7 +127,7 @@ public class GestionFaq {
                 var previa = repositorio.buscar(id);
                 if (previa.isPresent()) return repeticion(previa.get(), limpio);
                 ConocimientoFaq nueva = new ConocimientoFaq(id, limpio.pregunta(), limpio.palabras(), limpio.respuesta(), 1,
-                        false, ACTOR, ahora(), null);
+                        false, ACTOR, ahora(), null, limpio.publico());
                 repositorio.insertar(nueva);
                 auditar(FAQ_PUBLICADA, nueva);
                 return nueva;
@@ -143,7 +150,7 @@ public class GestionFaq {
                 throw new FaqEnConflicto("faq_retirada",
                         "Esta pregunta está retirada: el bot ya no la usa. Si hace falta, créala de nuevo.", Vista.de(actual, null));
             }
-            boolean igual = actual.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta());
+            boolean igual = actual.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta(), limpio.publico());
             if (actual.revision() != revisionVista) {
                 // Repetir un cambio que ya entró (se perdió la respuesta) no es un conflicto.
                 if (igual && actual.revision() == revisionVista + 1) return actual;
@@ -153,7 +160,7 @@ public class GestionFaq {
             }
             if (igual) return actual;
             ConocimientoFaq nueva = new ConocimientoFaq(id, limpio.pregunta(), limpio.palabras(), limpio.respuesta(),
-                    actual.revision() + 1, false, ACTOR, ahora(), actual.importadaDe());
+                    actual.revision() + 1, false, ACTOR, ahora(), actual.importadaDe(), limpio.publico());
             if (!repositorio.actualizar(nueva, actual.revision())) {
                 throw new FaqEnConflicto("revision_obsoleta", "Otra persona cambió esta pregunta. Recarga para ver sus cambios.", null);
             }
@@ -169,7 +176,7 @@ public class GestionFaq {
                     .orElseThrow(() -> new RecursoNoEncontradoException("Esa pregunta ya no existe."));
             if (actual.retirada()) return;
             ConocimientoFaq retirada = new ConocimientoFaq(id, actual.pregunta(), actual.palabras(), actual.respuesta(),
-                    actual.revision() + 1, true, ACTOR, ahora(), actual.importadaDe());
+                    actual.revision() + 1, true, ACTOR, ahora(), actual.importadaDe(), actual.publico());
             repositorio.actualizar(retirada, actual.revision());
             auditar(FAQ_RETIRADA, retirada);
         });
@@ -181,7 +188,7 @@ public class GestionFaq {
     }
 
     private ConocimientoFaq repeticion(ConocimientoFaq previa, Cuerpo limpio) {
-        if (previa.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta())) return previa;
+        if (previa.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta(), limpio.publico())) return previa;
         throw new FaqEnConflicto("clave_reutilizada",
                 "Esa solicitud ya se usó con otros datos. Vuelve a pulsar «Guardar».", null);
     }
@@ -190,6 +197,7 @@ public class GestionFaq {
         Map<String, Object> detalle = new LinkedHashMap<>();
         detalle.put("revision", f.revision());
         detalle.put("pregunta", f.pregunta());
+        detalle.put("publico", f.publico());
         detalle.put("aprobadaPor", f.aprobadaPor());
         auditoria.registrar(f.aprobadaPor(), accion, "FAQ", f.id(), null, json.writeValueAsString(detalle));
     }
@@ -239,8 +247,13 @@ public class GestionFaq {
                     ? "Escribe la respuesta que dará el bot (al menos 5 letras)."
                     : "La respuesta es muy larga: hasta 2000 letras.");
         }
+        String publico = cuerpo.publico() == null || cuerpo.publico().isBlank() ? ConocimientoFaq.GENERAL
+                : cuerpo.publico().strip().toUpperCase(Locale.ROOT);
+        if (!ConocimientoFaq.GENERAL.equals(publico) && !ConocimientoFaq.POSTULANTES.equals(publico)) {
+            errores.put("publico", "Elige para quién es: «Todos» o «Postulantes de EX».");
+        }
         if (!errores.isEmpty()) throw new FaqInvalida(errores);
-        return new Cuerpo(pregunta, palabras, respuesta);
+        return new Cuerpo(pregunta, palabras, respuesta, publico);
     }
 
     /** Letras como las cuenta la base ({@code char_length}), no unidades UTF-16. */

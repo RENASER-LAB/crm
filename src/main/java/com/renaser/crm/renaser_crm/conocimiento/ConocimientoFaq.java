@@ -14,16 +14,24 @@ import java.util.UUID;
  * @param retirada    el bot ya no la usa (tombstone en el feed); sigue en la lista
  * @param aprobadaPor quién la aprobó (hoy «consola»: la consola no tiene usuario por persona)
  * @param importadaDe {@code source/external_entity} de la que se publicó antes desde la bandeja aparte
+ * @param publico     «Para quién» (spec 014): {@code GENERAL} (la IA general) o {@code POSTULANTES} (solo la IA de
+ *                    postulantes de EX)
  */
 public record ConocimientoFaq(UUID id, String pregunta, List<String> palabras, String respuesta, long revision,
-                              boolean retirada, String aprobadaPor, Instant aprobadaEn, String importadaDe) {
+                              boolean retirada, String aprobadaPor, Instant aprobadaEn, String importadaDe,
+                              String publico) {
+
+    public static final String GENERAL = "GENERAL";
+    public static final String POSTULANTES = "POSTULANTES";
 
     public ConocimientoFaq {
         palabras = List.copyOf(palabras);
+        publico = publico == null ? GENERAL : publico;
     }
 
-    /** Lo que escribe la persona: si esto no cambia, no hay revisión nueva. */
-    boolean mismoContenido(String otraPregunta, List<String> otrasPalabras, String otraRespuesta) {
-        return pregunta.equals(otraPregunta) && palabras.equals(otrasPalabras) && respuesta.equals(otraRespuesta);
+    /** Lo que escribe la persona: si esto no cambia, no hay revisión nueva. Cambiar «Para quién» sí la sube. */
+    boolean mismoContenido(String otraPregunta, List<String> otrasPalabras, String otraRespuesta, String otroPublico) {
+        return pregunta.equals(otraPregunta) && palabras.equals(otrasPalabras) && respuesta.equals(otraRespuesta)
+                && publico.equals(otroPublico);
     }
 }

@@ -18,9 +18,10 @@ function variable(nombre: string): string {
 }
 
 const SECRETO_EX = 'solo-desarrollo-ex-entrada';
-const BIENVENIDA = '¡Hola, Postulante de prueba! Ya estamos conectados.';
-const LINEA_FAKE = 'Tu postulación a Vacante de prueba: Estamos calificando tus respuestas. Suele tardar poco.';
-const OTRAS_DUDAS = 'Para otras dudas sobre tu proceso, responde al último correo que te enviamos.';
+const BIENVENIDA = '¡Hola, Postulante de prueba! 👋 Ya estamos conectados.';
+// Spec 014: una tarjeta por novedad (vacante en negrita) y la lista «Ver opciones».
+const TARJETA_FAKE = '📌 *Vacante de prueba*\nEstamos calificando tus respuestas. Suele tardar poco.';
+const ELEGIR = 'Elige una opción en «Ver opciones» 👇';
 const SIN_PROCESOS = 'No tienes procesos activos con avisos por WhatsApp. Puedes ver todo en el portal, en «Mis procesos».';
 
 type Mensaje = { direction: 'ENTRANTE' | 'SALIENTE'; source: string; execution: string | null; content: Record<string, unknown> };
@@ -62,6 +63,15 @@ class Entorno {
   async ex(ruta: string, cuerpo: unknown, cabeceras?: Record<string, string>) {
     const texto = typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo);
     return this.api.post(ruta, { data: texto, headers: cabeceras ?? firmaEx(ruta, texto) });
+  }
+
+  /** La versión del contrato con EX del bot (CONVERSATION_EX_VERSION): con la 1, /v1/ex/resultados responde
+   * 404 ruta_no_disponible (AC-38); con la 2, un cuerpo vacío firmado no cumple el contrato (400 validacion). */
+  async versionEx(): Promise<1 | 2> {
+    const respuesta = await this.ex('/v1/ex/resultados', {});
+    const { code } = (await respuesta.json()) as { code: string };
+    expect([`${respuesta.status()} ${code}`]).toEqual([expect.stringMatching(/^(404 ruta_no_disponible|400 validacion)$/)]);
+    return respuesta.status() === 400 ? 2 : 1;
   }
 
   espera(numero: string, ref: string, caducaEn = new Date(Date.now() + 24 * 3600 * 1000)) {
@@ -122,11 +132,16 @@ class Entorno {
     return ((await respuesta.json()) as Pagina<Mensaje>).items.filter((m) => m.direction === 'SALIENTE');
   }
 
-  /** Espera a que haya `n` mensajes salientes y devuelve el texto del último. */
-  async esperarSaliente(numero: string, n: number): Promise<string> {
+  /** Espera a que haya `n` mensajes salientes y devuelve el contenido del n-ésimo. */
+  async esperarContenido(numero: string, n: number): Promise<Record<string, unknown>> {
     await expect.poll(async () => (await this.salientes(numero)).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(n);
     const salientes = await this.salientes(numero);
-    return String(salientes[n - 1]!.content['body'] ?? '');
+    return salientes[n - 1]!.content;
+  }
+
+  /** Espera a que haya `n` mensajes salientes y devuelve el texto del n-ésimo. */
+  async esperarSaliente(numero: string, n: number): Promise<string> {
+    return String((await this.esperarContenido(numero, n))['body'] ?? '');
   }
 
   async vincular(numero: string, ref: string) {
@@ -155,23 +170,36 @@ test('recorrido completo con el EX simulado: anuncio, bienvenida, novedades, avi
   const refA = `e2e-a-${numero}`;
   const refB = `e2e-b-${numero}`;
 
-  // Anuncio y primer mensaje: bienvenida con una línea, sin IA ni persona, y marca de postulante.
+  // Anuncio y primer mensaje: bienvenida con su tarjeta y la lista, sin IA ni persona, y marca de postulante.
   await entorno.anunciar(numero, refA);
   await entorno.texto(numero, 'Hola, vengo del portal por la vacante');
-  expect(await entorno.esperarSaliente(numero, 1)).toBe(`${BIENVENIDA}\n${LINEA_FAKE}\nEscríbenos cuando quieras para saber cómo va. Y cuando te toque hacer algo, te lo diremos por aquí. Si quieres dejar de recibir estos mensajes, escribe BAJA.`);
+  expect(await entorno.esperarSaliente(numero, 1)).toBe(`${BIENVENIDA}\n\n${TARJETA_FAKE}\n\nTe avisaremos por aquí cuando te toque hacer algo.\n\n${ELEGIR}`);
   const conversacion = (await entorno.lista({ search: numero, postulantes: 'solo' })).items[0];
   expect(conversacion?.state).toBe('AUTOMATICA');
   expect((await entorno.lista({ search: numero })).items).toHaveLength(0);
 
-  // Mensaje posterior: novedades y el texto para otras dudas.
+  // Mensaje posterior: su proceso con formato y la lista; ningún «último correo» (spec 014, AC-03). Con el
+  // contrato v1 son las novedades de EX; con el v2, la situación que da /contexto (C-3): la etapa actual, qué
+  // significa y qué le toca hacer (AC-24) con la prueba del contexto por defecto del EX simulado (C-9).
   await entorno.texto(numero, '¿Cómo va mi proceso?');
-  expect(await entorno.esperarSaliente(numero, 2)).toBe(`${LINEA_FAKE}\n${OTRAS_DUDAS}`);
+  const novedades = await entorno.esperarSaliente(numero, 2);
+  if ((await entorno.versionEx()) === 2) {
+    const cabecera = '*Tu proceso en RENASER* 💼\n\n📌 *Vacante de prueba*\nEstás en *Prueba del puesto*. Resuelves un caso parecido al trabajo real.\n';
+    expect(novedades.slice(0, cabecera.length)).toBe(cabecera);
+    expect(novedades).toContain('*Qué te toca:* Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.\n⏰ Puedes empezarla hasta el *');
+    expect(novedades).toContain('(hora de Lima).');
+    expect(novedades.slice(-ELEGIR.length - 2)).toBe(`\n\n${ELEGIR}`);
+    expect(novedades).not.toContain(TARJETA_FAKE);
+  } else {
+    expect(novedades).toBe(`*Tu proceso en RENASER* 💼\n\n${TARJETA_FAKE}\n\n${ELEGIR}`);
+  }
+  expect(novedades).not.toContain('último correo');
 
   // Anunciado para B estando vinculado a A: bienvenida con una línea por postulación.
   await entorno.anunciar(numero, refB);
   await entorno.texto(numero, 'Postulé a otra vacante');
   const bienvenidaDoble = await entorno.esperarSaliente(numero, 3);
-  expect(bienvenidaDoble.split('\n').filter((linea) => linea === LINEA_FAKE)).toHaveLength(2);
+  expect(bienvenidaDoble.split(TARJETA_FAKE)).toHaveLength(3);
 
   // Aviso con la ventana abierta: sale el texto de EX como envío POSTULACION.
   const { cuerpo, respuesta } = await entorno.avisar(numero, refA);
@@ -254,7 +282,7 @@ test('un botón de un vinculado sigue el flujo de siempre (AC-19)', async () => 
   await entorno.vincular(numero, `e2e-i-${numero}`);
   await entorno.escribir(numero, { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'inscribirme', title: 'Inscribirme' } } });
   const respuesta = await entorno.esperarSaliente(numero, 2);
-  expect(respuesta).not.toContain('Tu postulación a');
+  expect(respuesta).not.toContain('Tu proceso en RENASER');
   expect(respuesta).not.toBe(SIN_PROCESOS);
 });
 
@@ -280,12 +308,19 @@ test('tope diario, revocación y proceso terminado (AC-20, AC-21, AC-22)', async
   expect(respuesta.status()).toBe(202);
   expect((await entorno.salientes(numero)).length).toBe(antes);
 
-  // Con el proceso terminado hace menos de 30 días, contesta «sin procesos activos».
+  // Con el proceso terminado hace menos de 30 días, contesta «sin procesos activos» con los tres botones del
+  // menú general (punto 25, AC-14), con el contrato v1 o el v2: un cierre legado sin resultado no se presenta
+  // como una postulación en curso ni como un descarte.
   await entorno.texto(numero, '¿Cómo va mi proceso?');
-  expect(await entorno.esperarSaliente(numero, antes + 1)).toBe(SIN_PROCESOS);
+  const sinProcesos = await entorno.esperarContenido(numero, antes + 1);
+  expect(sinProcesos['body']).toBe(SIN_PROCESOS);
+  expect((sinProcesos['buttons'] as { id: string }[] | undefined)?.map((b) => b.id)).toEqual(['menu:eventos', 'menu:inscribir', 'menu:persona']);
 });
 
 test('la bandeja pagina con «Postulantes» y muestra sin filtro a quien espera a una persona (AC-23)', async ({ page }) => {
+  // Recorre de una en una todas las conversaciones de la base, que crece con cada ejecución sobre el mismo
+  // clon: los 30 s por defecto no alcanzan.
+  test.setTimeout(180_000);
   const automatico = numeroNuevo();
   const conPersona = numeroNuevo();
   const metricasAntes = await entorno.metricas();

@@ -352,6 +352,38 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     }
 
     @Test
+    void unaPreguntaParaPostulantesViajaConPublicoYLasGeneralesNoSeRepublican() throws Exception {
+        UUID general = crearFaq("""
+                {"pregunta":"¿Dónde quedan?","palabras":["dónde quedan"],"respuesta":"Estamos en Av. Ejército 101, Arequipa."}
+                """);
+        String cursor = recorrer(null, 50).cursor();
+        UUID postulantes = crearFaq("""
+                {"pregunta":"¿Cuánto tarda el proceso?","palabras":["cuánto tarda","cuánto tiempo"],
+                 "respuesta":"Suele tardar unas dos semanas.","publico":"POSTULANTES"}
+                """);
+        JsonNode nuevos = feed(cursor, 50);
+        // Solo llega la nueva: la general no cambia su contenido ni se republica (AC-17).
+        assertThat(nuevos.path("items")).hasSize(1);
+        JsonNode item = nuevos.path("items").get(0);
+        assertThat(item.path("external_entity").asString()).isEqualTo("faq:" + postulantes);
+        assertThat(item.path("content").path("publico").asString()).isEqualTo("POSTULANTES");
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "faq:" + general).path("content").has("publico")).isFalse();
+        assertThat(faqEnConsola(postulantes).path("publico").asString()).isEqualTo("POSTULANTES");
+        assertThat(faqEnConsola(general).path("publico").asString()).isEqualTo("GENERAL");
+
+        // Cambiar «Para quién» sube la revisión y la republica.
+        cursor = nuevos.path("next_cursor").asString();
+        mvc.perform(put(FAQ + "/" + general).contentType(MediaType.APPLICATION_JSON).content("""
+                {"pregunta":"¿Dónde quedan?","palabras":["dónde quedan"],"respuesta":"Estamos en Av. Ejército 101, Arequipa.",
+                 "publico":"POSTULANTES","expectedRevision":1}
+                """)).andExpect(status().isOk());
+        JsonNode cambio = feed(cursor, 50);
+        assertThat(cambio.path("items")).hasSize(1);
+        assertThat(cambio.path("items").get(0).path("revision").asLong()).isEqualTo(2);
+        assertThat(cambio.path("items").get(0).path("content").path("publico").asString()).isEqualTo("POSTULANTES");
+    }
+
+    @Test
     void unaPreguntaSinAprobarNoSePublicaYUnaRetiradaSinPublicarNoDejaRastro() throws Exception {
         UUID sinAprobar = Uuid7.nuevo();
         jdbc.sql("insert into crm.conocimiento_faq (id, pregunta, palabras, respuesta) values (?, ?, ?, ?)")

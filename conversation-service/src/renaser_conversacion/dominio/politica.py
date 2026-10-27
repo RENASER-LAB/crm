@@ -30,6 +30,15 @@ def es_baja(texto: str) -> bool:
     return " ".join(plano.split()) in {" ".join(f.split()) for f in FRASES_BAJA}
 
 
+def es_baja_de_lista(tipo: str, contenido: dict | None) -> bool:
+    """«🔕 Dejar de recibir» de la lista de postulantes (spec 014): la misma baja que escribir BAJA."""
+    if tipo != "interactive":
+        return False
+    interactivo = (contenido or {}).get("interactive") or {}
+    respuesta = interactivo.get("list_reply") or interactivo.get("button_reply") or {}
+    return respuesta.get("id") == "postulante:baja"
+
+
 def decision_calendario(contexto: dict, ahora: datetime) -> calendario.Decision | None:
     """Decisión del calendario de contacto para un envío proactivo, o None si no aplica (no es proactivo
     o el contexto no trae `calendario`). El contexto aporta `calendario` (Configuracion), `conteos`

@@ -196,6 +196,41 @@ class FaqAdminIT extends PruebaDeIntegracion {
         assertThat(conflicto.path("code").asString()).isEqualTo("faq_retirada");
     }
 
+    private static final String TARDA = """
+            {"pregunta":"¿Cuánto tarda el proceso?","palabras":["cuánto tarda","cuánto tiempo"],
+             "respuesta":"Suele tardar unas dos semanas desde que terminas la prueba.","publico":"%s"%s}
+            """;
+
+    @Test
+    @DisplayName("«Para quién»: GENERAL por defecto, POSTULANTES se guarda y cambiarlo sube la revisión (spec 014)")
+    void paraQuien() throws Exception {
+        String general = Uuid7.nuevo().toString();
+        assertThat(leer(crear(general, DONDE).andExpect(status().isCreated())).path("publico").asString())
+                .isEqualTo("GENERAL");
+        assertThat(jdbc.sql("select publico from crm.conocimiento_faq where id = ?").param(UUID.fromString(general))
+                .query(String.class).single()).isEqualTo("GENERAL");
+
+        String postulantes = Uuid7.nuevo().toString();
+        JsonNode creada = leer(crear(postulantes, TARDA.formatted("POSTULANTES", "")).andExpect(status().isCreated()));
+        assertThat(creada.path("publico").asString()).isEqualTo("POSTULANTES");
+        // Repetir la misma clave para otro público es otro cuerpo.
+        assertThat(leer(crear(postulantes, TARDA.formatted("GENERAL", "")).andExpect(status().isConflict()))
+                .path("code").asString()).isEqualTo("clave_reutilizada");
+
+        // Cambiar solo «Para quién» es un cambio: sube la revisión y queda en la auditoría.
+        JsonNode cambio = leer(mvc.perform(put(BASE + "/" + postulantes).contentType(MediaType.APPLICATION_JSON)
+                .content(TARDA.formatted("GENERAL", ",\"expectedRevision\":1"))).andExpect(status().isOk()));
+        assertThat(cambio.path("revision").asLong()).isEqualTo(2);
+        assertThat(cambio.path("publico").asString()).isEqualTo("GENERAL");
+        // Ahora las dos son para todos.
+        JsonNode lista = leer(mvc.perform(get(BASE)).andExpect(status().isOk()));
+        assertThat(lista.valueStream().map(f -> f.path("publico").asString()).toList()).containsOnly("GENERAL");
+
+        JsonNode malo = leer(crear(Uuid7.nuevo().toString(), TARDA.formatted("TODOS", ""))
+                .andExpect(status().isUnprocessableEntity()));
+        assertThat(malo.path("campos").path("publico").asString()).contains("Postulantes de EX");
+    }
+
     /** Lee {@code palabras} tal como quedó en la base (text ARRAY en H2 y en PostgreSQL). */
     record GestionFaqLectura(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         List<String> palabras(UUID id) {

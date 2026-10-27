@@ -15,9 +15,12 @@ import {
   Faq,
   FaqApi,
   LIMITES,
+  PUBLICOS,
+  Publico,
   estadoEnElBot,
   leerErrorFaq,
   palabrasDesde,
+  publicoDe,
   textoDePalabras,
 } from '../../core/conocimiento/faq-api';
 import { nuevoId } from '../../shared/id';
@@ -36,7 +39,12 @@ interface Editor {
   pregunta: string;
   palabras: string;
   respuesta: string;
+  /** «Para quién» (spec 014). */
+  publico: Publico;
 }
+
+/** El filtro de la lista: todas las vigentes o solo las de postulantes de EX. */
+type FiltroFaq = 'todas' | 'postulantes';
 
 /** Cada cuánto se mira si el bot ya aprendió lo guardado, y hasta cuándo. Él consulta cada 60 s. */
 export const SONDEO_MS = 15_000;
@@ -50,6 +58,10 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
  *
  * Guardar no se confirma (se cambia otra vez si hace falta); retirar sí, dentro de la tarjeta. Tras
  * guardar, la lista se vuelve a mirar cada 15 s, solo mientras algo espera a que el bot lo aprenda.
+ *
+ * Spec 014: cada pregunta dice «Para quién» es: «Todos» (la IA general) o «Postulantes de EX» (solo el
+ * bot con quienes postularon por EX, para las dudas de su proceso). Las de postulantes llevan su
+ * etiqueta y la lista se puede filtrar por ellas.
  */
 @Component({
   selector: 'app-faq-bot',
@@ -79,15 +91,29 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
           <button type="button" class="agregar" (click)="nueva()">Agregar una pregunta</button>
         }
 
+        @if (postulantes().length) {
+          <div class="filtros" role="group" aria-label="Filtrar las preguntas">
+            <button type="button" class="chip" [class.activo]="filtro() === 'todas'" [attr.aria-pressed]="filtro() === 'todas'"
+                    (click)="filtro.set('todas')">Todas <span class="num">{{ vigentes().length }}</span></button>
+            <button type="button" class="chip" [class.activo]="filtro() === 'postulantes'"
+                    [attr.aria-pressed]="filtro() === 'postulantes'" (click)="filtro.set('postulantes')">
+              Postulantes <span class="num">{{ postulantes().length }}</span>
+            </button>
+          </div>
+        }
+
         <ul class="lista">
-          @for (f of vigentes(); track f.id) {
+          @for (f of visibles(); track f.id) {
             <li class="faq" [attr.data-faq]="f.id">
               @if (editor()?.id === f.id) {
                 <ng-container [ngTemplateOutlet]="formulario" />
               } @else {
                 <div class="cabeza">
                   <b class="pregunta" [attr.title]="f.pregunta">{{ f.pregunta }}</b>
-                  <app-etiqueta [texto]="estado(f).texto" [tono]="estado(f).tono" />
+                  <span class="etiquetas">
+                    @if (esDePostulantes(f)) { <app-etiqueta texto="Postulantes de EX" tono="info" /> }
+                    <app-etiqueta [texto]="estado(f).texto" [tono]="estado(f).tono" />
+                  </span>
                 </div>
                 <p class="respuesta">{{ f.respuesta }}</p>
                 <p class="palabras"><span class="muted">Responde si le escriben:</span> {{ unidas(f.palabras) }}</p>
@@ -112,8 +138,13 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
           } @empty {
             @if (!editor()) {
               <li class="sin-faq">
-                <app-estado-vacio titulo="El bot todavía no sabe nada general"
-                                  texto="Agrega lo que más les preguntan y no depende del evento, como la dirección de la oficina o cómo se paga." />
+                @if (filtro() === 'postulantes') {
+                  <app-estado-vacio titulo="Aún no hay preguntas para postulantes de EX"
+                                    texto="Agrega una y elige «Postulantes de EX» en «Para quién»." />
+                } @else {
+                  <app-estado-vacio titulo="El bot todavía no sabe nada general"
+                                    texto="Agrega lo que más les preguntan y no depende del evento, como la dirección de la oficina o cómo se paga." />
+                }
               </li>
             }
           }
@@ -129,7 +160,10 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
                 <li class="faq">
                   <div class="cabeza">
                     <b class="pregunta" [attr.title]="f.pregunta">{{ f.pregunta }}</b>
-                    <app-etiqueta [texto]="estado(f).texto" [tono]="estado(f).tono" />
+                    <span class="etiquetas">
+                      @if (esDePostulantes(f)) { <app-etiqueta texto="Postulantes de EX" tono="info" /> }
+                      <app-etiqueta [texto]="estado(f).texto" [tono]="estado(f).tono" />
+                    </span>
                   </div>
                   <p class="respuesta">{{ f.respuesta }}</p>
                 </li>
@@ -173,6 +207,20 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
             <small class="muted num">{{ e.respuesta.length }}/{{ limites.respuesta }}</small>
             @if (error()?.campos?.respuesta; as m) { <small class="error-campo">{{ m }}</small> }
           </label>
+          <fieldset class="campo para-quien">
+            <legend class="etiqueta">Para quién</legend>
+            <div class="segmentos">
+              @for (p of publicos; track p.valor) {
+                <label [class.elegido]="e.publico === p.valor">
+                  <input type="radio" name="publico-faq" class="sr-only" [value]="p.valor" [checked]="e.publico === p.valor"
+                         (change)="elegirPublico(p.valor)" [disabled]="guardando()" />
+                  {{ p.etiqueta }}
+                </label>
+              }
+            </div>
+            <small class="muted">«Postulantes de EX»: el bot solo la usa con quienes postularon a una vacante, para dudas de su proceso.</small>
+            @if (error()?.campos?.publico; as m) { <small class="error-campo">{{ m }}</small> }
+          </fieldset>
           <div class="pie">
             <button type="button" (click)="cerrar()" [disabled]="guardando()">Cancelar</button>
             <button type="submit" class="primary" [disabled]="guardando()">
@@ -200,6 +248,8 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
     .faq { display: grid; gap: var(--e-2); padding: var(--e-3) 0; border-top: 1px solid var(--borde); min-width: 0; }
     .lista:not(.retiradas) .faq:first-child { border-top: 0; }
     .cabeza { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center; justify-content: space-between; min-width: 0; }
+    .etiquetas { display: inline-flex; flex-wrap: wrap; gap: var(--e-1); min-width: 0; max-width: 100%; }
+    .filtros { display: flex; flex-wrap: wrap; gap: var(--e-2); }
     .pregunta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .respuesta { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .palabras { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -221,6 +271,13 @@ export const SONDEO_MAXIMO_MS = 5 * 60_000;
     }
     .confirmar p { margin: 0; font-weight: 550; }
     .campo { display: grid; gap: var(--e-1); }
+    fieldset.campo { margin: 0; padding: 0; border: 0; min-width: 0; }
+    legend { padding: 0; margin-bottom: var(--e-1); }
+    .segmentos { display: inline-flex; flex-wrap: wrap; justify-self: start; padding: 3px; gap: 3px; border-radius: var(--r-md); background: var(--c-100); max-width: 100%; }
+    .segmentos label { padding: 0.35rem 0.8rem; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 550; color: var(--texto-sec); cursor: pointer; }
+    .segmentos label.elegido { background: var(--superficie); color: var(--texto); box-shadow: var(--sombra-1); }
+    .segmentos label:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 1px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .campo small { font-size: var(--fs-xs); }
     textarea {
       width: 100%; font: inherit; padding: var(--e-2); border: 1px solid var(--borde-fuerte);
@@ -240,6 +297,8 @@ export class FaqBot {
   private readonly injector = inject(Injector);
 
   protected readonly limites = LIMITES;
+  protected readonly publicos = PUBLICOS;
+  protected readonly filtro = signal<FiltroFaq>('todas');
   protected readonly lista = signal<Faq[]>([]);
   protected readonly cargando = signal(false);
   protected readonly errorCarga = signal(false);
@@ -254,6 +313,11 @@ export class FaqBot {
 
   protected readonly vigentes = computed(() => this.lista().filter((f) => !f.retirada));
   protected readonly retiradas = computed(() => this.lista().filter((f) => f.retirada));
+  protected readonly postulantes = computed(() => this.vigentes().filter((f) => publicoDe(f) === 'POSTULANTES'));
+  /** Lo que se ve según el filtro; sin preguntas de postulantes el filtro no se muestra y se ven todas. */
+  protected readonly visibles = computed(() =>
+    this.filtro() === 'postulantes' && this.postulantes().length ? this.postulantes() : this.vigentes(),
+  );
   protected readonly ocupado = computed(() => this.guardando() || this.retirando() !== null || this.editor() !== null);
   protected readonly palabrasEditor = computed(() => palabrasDesde(this.editor()?.palabras ?? ''));
 
@@ -288,11 +352,21 @@ export class FaqBot {
   // ------------------------------------------------------------------ editar
 
   protected nueva(): void {
-    this.abrir({ id: null, revision: null, clave: nuevoId(), pregunta: '', palabras: '', respuesta: '' });
+    // Con el filtro «Postulantes» puesto, la nueva nace para postulantes.
+    const publico: Publico = this.filtro() === 'postulantes' && this.postulantes().length ? 'POSTULANTES' : 'GENERAL';
+    this.abrir({ id: null, revision: null, clave: nuevoId(), pregunta: '', palabras: '', respuesta: '', publico });
   }
 
   protected cambiar(f: Faq): void {
-    this.abrir({ id: f.id, revision: f.revision, clave: null, pregunta: f.pregunta, palabras: textoDePalabras(f.palabras), respuesta: f.respuesta });
+    this.abrir({
+      id: f.id,
+      revision: f.revision,
+      clave: null,
+      pregunta: f.pregunta,
+      palabras: textoDePalabras(f.palabras),
+      respuesta: f.respuesta,
+      publico: publicoDe(f),
+    });
   }
 
   private abrir(e: Editor): void {
@@ -306,6 +380,18 @@ export class FaqBot {
   protected cerrar(): void {
     this.editor.set(null);
     this.error.set(null);
+  }
+
+  protected elegirPublico(publico: Publico): void {
+    const e = this.editor();
+    if (!e) return;
+    this.editor.set({ ...e, publico });
+    const err = this.error();
+    if (err?.campos.publico) {
+      const campos = { ...err.campos };
+      delete campos.publico;
+      this.error.set({ ...err, campos });
+    }
   }
 
   protected escribir(campo: 'pregunta' | 'palabras' | 'respuesta', valor: string): void {
@@ -324,7 +410,12 @@ export class FaqBot {
   async guardar(): Promise<void> {
     const e = this.editor();
     if (!e || this.guardando()) return;
-    const cuerpo = { pregunta: e.pregunta.trim(), palabras: palabrasDesde(e.palabras), respuesta: e.respuesta.trim() };
+    const cuerpo = {
+      pregunta: e.pregunta.trim(),
+      palabras: palabrasDesde(e.palabras),
+      respuesta: e.respuesta.trim(),
+      publico: e.publico,
+    };
     this.guardando.set(true);
     this.aviso.set(null);
     try {
@@ -398,6 +489,10 @@ export class FaqBot {
 
   protected estado(f: Faq) {
     return estadoEnElBot(f);
+  }
+
+  protected esDePostulantes(f: Faq): boolean {
+    return publicoDe(f) === 'POSTULANTES';
   }
 
   protected unidas(palabras: readonly string[]): string {

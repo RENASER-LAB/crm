@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Faq, FaqApi, estadoEnElBot, leerErrorFaq, palabrasDesde, textoDePalabras } from './faq-api';
+import { Faq, FaqApi, PUBLICOS, estadoEnElBot, leerErrorFaq, palabrasDesde, publicoDe, textoDePalabras } from './faq-api';
 
 const FAQ: Faq = {
   id: '0199a5c4-1234-7abc-8def-0123456789ab', pregunta: '¿Dónde quedan?', palabras: ['dónde quedan', 'dirección'],
@@ -25,6 +25,16 @@ describe('estado en el bot', () => {
     expect(estadoEnElBot({ retirada: false }).tono).toBe('aviso');
     expect(estadoEnElBot({ retirada: true, elBotLaConoce: true }).texto).toBe('Retirada · el bot ya no la usa');
     expect(estadoEnElBot({ retirada: true, elBotLaConoce: false }).texto).toBe('Retirada · el bot la deja en un minuto');
+  });
+});
+
+describe('para quién (spec 014)', () => {
+  it('sin el campo es para todos y las opciones son «Todos» y «Postulantes de EX»', () => {
+    expect(publicoDe({})).toBe('GENERAL');
+    expect(publicoDe({ publico: 'POSTULANTES' })).toBe('POSTULANTES');
+    expect(PUBLICOS.map((p) => [p.valor, p.etiqueta])).toEqual([['GENERAL', 'Todos'], ['POSTULANTES', 'Postulantes de EX']]);
+    const e = leerErrorFaq(new HttpErrorResponse({ status: 422, error: { campos: { publico: 'Elige para quién es.' } } }));
+    expect(e.campos.publico).toBe('Elige para quién es.');
   });
 });
 

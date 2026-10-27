@@ -1,9 +1,10 @@
-"""Rutas que llama EX (spec 007, `contracts/integracion-ex-v1.md`).
+"""Rutas que llama EX (spec 007, `contracts/integracion-ex-v1.md`; spec 014, `integracion-ex-v2.md`).
 
 No usan `principal()`: leen el cuerpo crudo, comprueban la firma HMAC (`X-Renaser-Marca` y
 `X-Renaser-Firma`, secreto de entrada) y solo después lo validan. Una petición sin firma válida nunca
 llega a la validación. Se registran siempre, para que estén en el contrato; con
-`CONVERSATION_EX_MODE=disabled` responden `404`.
+`CONVERSATION_EX_MODE=disabled` responden `404`. `/v1/ex/resultados` (v2) responde además `404
+ruta_no_disponible` mientras `CONVERSATION_EX_VERSION` no sea 2.
 """
 
 from fastapi import APIRouter, Request, Response
@@ -11,7 +12,14 @@ from pydantic import BaseModel, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.esquemas import ErrorEstandar
-from renaser_conversacion.dominio.contrato_ex import AvisoAceptado, AvisoEX, EsperaEX, RevocacionEX
+from renaser_conversacion.dominio.contrato_ex import (
+    AvisoAceptado,
+    AvisoEX,
+    EsperaEX,
+    EventoAceptado,
+    EventoResultadoEX,
+    RevocacionEX,
+)
 from renaser_conversacion.dominio.modelos import ErrorDominio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.infraestructura.ex import firma_valida
@@ -67,10 +75,12 @@ def _openapi(modelo: type[BaseModel]) -> dict:
     }
 
 
-async def _firmado(request: Request, ruta: str) -> bytes:
+async def _firmado(request: Request, ruta: str, version: int = 1) -> bytes:
     settings = request.app.state.settings
     if settings.ex_mode == "disabled":
         raise ErrorDominio("ruta_no_disponible", "La integración con EX está apagada", 404)
+    if settings.ex_version < version:
+        raise ErrorDominio("ruta_no_disponible", "El contrato v2 con EX no está activo", 404)
     partes, largo = [], 0
     async for parte in request.stream():
         largo += len(parte)
@@ -124,3 +134,23 @@ async def revocaciones(request: Request):
     body = _validar(RevocacionEX, await _firmado(request, "/v1/ex/revocaciones"))
     await run_in_threadpool(PostulantesEX(request.app.state.almacen).revocar, body)
     return Response(status_code=204)
+
+
+@router.post(
+    "/resultados",
+    status_code=202,
+    response_model=EventoAceptado,
+    responses=ERRORES
+    | {
+        404: {"model": ErrorEstandar, "description": "Integración con EX apagada o contrato v2 inactivo"},
+        409: {"model": ErrorEstandar, "description": "`evento_distinto`"},
+    },
+    openapi_extra=_openapi(EventoResultadoEX),
+)
+async def resultados(request: Request):
+    """Un resultado final o un cierre de convocatoria (contrato v2, C-4). Repetido igual, `202`; con
+    otro contenido, `409 evento_distinto`. Se registra con el resultado consultable y, como mucho, un
+    aviso, en una sola transacción (C-5)."""
+    body = _validar(EventoResultadoEX, await _firmado(request, "/v1/ex/resultados", version=2))
+    evento_id = await run_in_threadpool(PostulantesEX(request.app.state.almacen).resultado, body)
+    return EventoAceptado(eventoId=evento_id)

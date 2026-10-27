@@ -1,14 +1,14 @@
-"""Contrato con EX v1 (`contracts/integracion-ex-v1.md`), el mismo de la spec de EX.
+"""Contrato con EX v1 (`contracts/integracion-ex-v1.md`) y v2 (`contracts/integracion-ex-v2.md`).
 
 Lo que EX manda al bot (`/v1/ex/…`) se valida estricto: un campo de más es `400 validacion`. Lo que
-EX responde al bot se lee tolerante a campos nuevos, pero con los límites del contrato: si los
-incumple es `ex_protocolo_invalido`.
+EX responde al bot en v1 se lee tolerante a campos nuevos, pero con los límites del contrato: si los
+incumple es `ex_protocolo_invalido`. El contexto v2 se lee estricto (ver más abajo).
 """
 
-from datetime import UTC
+from datetime import UTC, timedelta
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from renaser_conversacion.dominio.contratos import Contrato, IdNuevo
 
@@ -124,3 +124,292 @@ class RechazoVinculo(BaseModel):
     model_config = ConfigDict(frozen=True)
     codigo: Literal["SIN_ANUNCIO", "PROCESO_TERMINADO", "BETA_APAGADA"]
     texto: TextoLargo
+
+
+# --------------------------------------------------------------------------------------------------
+# Contrato EX v2 (spec 014, `contracts/integracion-ex-v2.md`): contexto de vacantes y resultados.
+#
+# Lo que EX responde a `/contexto` se lee ESTRICTO: un campo de más, un límite incumplido, un importe
+# en una remuneración no publicada o un enlace con parámetros es `ex_protocolo_invalido` y no se
+# muestra ninguno de sus datos (AC-40). Así no puede colarse una nota interna o un dato de otra persona.
+
+Codigo = Annotated[str, Field(min_length=1, max_length=64)]
+EstadoCampo = Literal["PUBLICADO", "NO_PUBLICADO", "NO_APLICA", "POR_DEFINIR"]
+CodigoEtapa = Literal["PERFIL_INTEGRAL", "PRUEBA_PUESTO", "SIMULACION", "VALIDACION", "DECISION"]
+TipoResultado = Literal["CONTRATADO", "NO_CONTINUA", "CERRADA"]
+CAMPOS_FICHA = (
+    "descripcion",
+    "proposito",
+    "responsabilidades",
+    "requisitos",
+    "ubicacion",
+    "modalidad",
+    "horario",
+    "remuneracion",
+    "tipoContrato",
+    "beneficios",
+)
+
+
+def _texto(maximo: int, nulo: bool = False):
+    tipo = Annotated[str, Field(min_length=1, max_length=maximo)]
+    return tipo | None if nulo else tipo
+
+
+class ContratoEX(BaseModel):
+    """Respuesta de EX v2: estricta y sin campos de más."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Campo(ContratoEX):
+    estado: EstadoCampo
+    texto: _texto(600, True) = None
+
+    @model_validator(mode="after")
+    def _texto_solo_publicado(self):
+        # Una remuneración oculta va NO_PUBLICADO sin ningún importe: un texto fuera de PUBLICADO es
+        # un dato que EX no autorizó a mostrar.
+        if (self.estado == "PUBLICADO") != (self.texto is not None):
+            raise ValueError("El texto de un campo va solo, y siempre, con PUBLICADO")
+        return self
+
+
+class Ficha(ContratoEX):
+    descripcion: Campo
+    proposito: Campo
+    responsabilidades: Campo
+    requisitos: Campo
+    ubicacion: Campo
+    modalidad: Campo
+    horario: Campo
+    remuneracion: Campo
+    tipoContrato: Campo
+    beneficios: Campo
+
+
+class Convocatoria(ContratoEX):
+    estado: Literal["PUBLICADA", "CERRADA"]
+    cerradaEn: FechaZona | None = None
+    revision: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _cierre(self):
+        if (self.estado == "CERRADA") != (self.cerradaEn is not None):
+            raise ValueError("cerradaEn va solo, y siempre, con una convocatoria CERRADA")
+        return self
+
+
+class VacanteEX(ContratoEX):
+    ref: Codigo
+    titulo: Vacante
+    empresa: _texto(60, True) = None
+    distintivo: _texto(72, True) = None
+    convocatoria: Convocatoria
+    ficha: Ficha
+
+
+class Etapa(ContratoEX):
+    codigo: CodigoEtapa
+    nombre: _linea(60)
+    explicacion: _texto(300)
+    orden: int = Field(ge=0, le=100)
+    estado: Literal["HECHA", "ACTUAL", "PREVISTA"]
+
+
+class Situacion(ContratoEX):
+    estado: Literal["ACTIVA", "FINAL"]
+    etapaCodigo: CodigoEtapa | None = None
+    momento: Literal["POR_HABILITAR", "TURNO_CANDIDATO", "CALIFICANDO", "POR_CONFIRMAR"] | None = None
+    titulo: _texto(80)
+    texto: _texto(300)
+    actualizadaEn: FechaZona
+
+
+def enlace_publico(enlace: str) -> str:
+    """La URL fija de «Mis procesos»: https, sin credenciales, parámetros ni fragmento (C-3)."""
+    from urllib.parse import urlsplit
+
+    partes = urlsplit(enlace)
+    if (
+        partes.scheme != "https"
+        or not partes.hostname
+        or partes.username
+        or partes.password
+        or "?" in enlace
+        or "#" in enlace
+        or any(c.isspace() for c in enlace)
+    ):
+        raise ValueError("El enlace de EX debe ser una URL https sin credenciales, parámetros ni fragmento")
+    return enlace
+
+
+class Accion(ContratoEX):
+    tipo: Literal[
+        "EVALUACION_INICIAL", "PRUEBA_PUESTO", "CUESTIONARIO_TECNICO", "SIMULACION", "VALIDACION", "OTRA"
+    ]
+    estado: Literal["HABILITADA", "EN_CURSO", "COMPLETADA", "VENCIDA"]
+    instrucciones: _texto(600)
+    ingreso: _texto(600)
+    enlace: Annotated[str, Field(max_length=300), AfterValidator(enlace_publico)] | None = None
+    modalidad: Literal["CRONOMETRADA", "PLAZO_ABIERTO"] | None = None
+    duracionMinutos: int | None = Field(default=None, ge=1, le=100_000)
+    plazoDias: int | None = Field(default=None, ge=1, le=3650)
+    empezarAntesDe: FechaZona | None = None
+    iniciadaEn: FechaZona | None = None
+    entregarAntesDe: FechaZona | None = None
+    zonaHoraria: Literal["America/Lima"]
+
+    @property
+    def abierta(self) -> bool:
+        return self.estado in ("HABILITADA", "EN_CURSO")
+
+    @model_validator(mode="after")
+    def _enlace_segun_estado(self):
+        if self.abierta != (self.enlace is not None):
+            raise ValueError("El enlace es obligatorio con HABILITADA o EN_CURSO, y nulo en otro estado")
+        return self
+
+
+class ResultadoEX(ContratoEX):
+    tipo: TipoResultado
+    fecha: FechaZona
+    revision: int = Field(ge=1)
+    explicacion: _texto(300, True) = None
+    esCorreccion: bool
+    consultableHasta: FechaZona
+
+
+class ContextoEX(ContratoEX):
+    """`200` de `/contexto` con `postulacionRef`: lo autorizado de UNA postulación propia."""
+
+    postulacionRef: RefPostulacion
+    consultadoEn: FechaZona
+    actualizadoEn: FechaZona
+    revisionContexto: int = Field(ge=0)
+    vacante: VacanteEX
+    procedimiento: list[Etapa] = Field(max_length=8)
+    situacion: Situacion
+    accion: Accion | None = None
+    resultado: ResultadoEX | None = None
+
+    @model_validator(mode="after")
+    def _coherente(self):
+        if self.accion and self.accion.enlace and self.postulacionRef in self.accion.enlace:
+            # El enlace es el mismo para todas las personas: nunca lleva la referencia.
+            raise ValueError("El enlace no puede identificar a la persona ni a la postulación")
+        if (self.situacion.estado == "FINAL") != (self.resultado is not None):
+            raise ValueError("Una situación FINAL lleva su resultado, y solo ella")
+        return self
+
+    def etapa_actual(self) -> Etapa | None:
+        actual = [e for e in self.procedimiento if e.estado == "ACTUAL"]
+        if actual:
+            return actual[0]
+        codigo = self.situacion.etapaCodigo
+        return next((e for e in self.procedimiento if e.codigo == codigo), None)
+
+
+class VacanteResumen(ContratoEX):
+    titulo: Vacante
+    distintivo: _texto(72, True) = None
+
+
+class Resumen(ContratoEX):
+    postulacionRef: RefPostulacion
+    vacante: VacanteResumen
+    situacion: Literal["ACTIVA", "FINAL"]
+    resultado: TipoResultado | None = None
+    convocatoria: Literal["PUBLICADA", "CERRADA"]
+    actualizadaEn: FechaZona
+
+    @model_validator(mode="after")
+    def _coherente(self):
+        if (self.situacion == "FINAL") != (self.resultado is not None):
+            raise ValueError("Una postulación FINAL lleva su resultado, y solo ella")
+        return self
+
+
+class ListadoEX(ContratoEX):
+    """`200` de `/contexto` sin referencia: hasta 9 postulaciones consultables, más recientes primero."""
+
+    postulaciones: list[Resumen] = Field(max_length=9)
+    cursor: Annotated[str, Field(min_length=1, max_length=200)] | None
+    consultadoEn: FechaZona
+
+    @model_validator(mode="after")
+    def _sin_repetidas(self):
+        refs = [p.postulacionRef for p in self.postulaciones]
+        if len(set(refs)) != len(refs):
+            raise ValueError("Una postulación aparece dos veces en el listado")
+        return self
+
+
+class SinAccesoEX(BaseModel):
+    """`404 SIN_ACCESO`: la referencia o el cursor no existe, es ajeno o ya no tiene acceso."""
+
+    model_config = ConfigDict(frozen=True)
+    codigo: Literal["SIN_ACCESO"] = "SIN_ACCESO"
+
+
+class PeticionContexto(Contrato):
+    telefono: Telefono
+    postulacionRef: RefPostulacion | None = None
+    cursor: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+
+    @model_validator(mode="after")
+    def _uno_u_otro(self):
+        if self.postulacionRef is not None and self.cursor is not None:
+            raise ValueError("postulacionRef y cursor no se combinan")
+        return self
+
+
+# EX llama al bot: `POST /v1/ex/resultados` (C-4). Estricto, como el resto de `/v1/ex/*`.
+class ResultadoFinal(Contrato):
+    tipo: TipoResultado
+    fecha: FechaZona
+    revision: int = Field(ge=1)
+    explicacion: _texto(300, True) = None
+    esCorreccion: bool
+    consultableHasta: FechaZona
+
+
+class ConvocatoriaCerrada(Contrato):
+    cerradaEn: FechaZona
+    revision: int = Field(ge=1)
+
+
+class AutorizacionAvisoFinal(Contrato):
+    autorizado: bool
+    caducaEn: FechaZona
+
+
+class EventoResultadoEX(Contrato):
+    """Un resultado final o un cierre de convocatoria. `eventoId` (UUIDv7) es la clave de idempotencia."""
+
+    eventoId: IdNuevo
+    tipo: Literal["RESULTADO", "CONVOCATORIA_CERRADA"]
+    telefono: Telefono
+    postulacionRef: RefPostulacion
+    nombre: Nombre
+    vacante: Vacante
+    ocurridoEn: FechaZona
+    resultado: ResultadoFinal | None = None
+    convocatoria: ConvocatoriaCerrada | None = None
+    aviso: AutorizacionAvisoFinal
+    cierraVinculo: bool
+
+    @model_validator(mode="after")
+    def _segun_tipo(self):
+        if self.tipo == "RESULTADO":
+            if self.resultado is None or self.convocatoria is not None or not self.cierraVinculo:
+                raise ValueError("RESULTADO lleva resultado y cierraVinculo=true")
+        elif self.convocatoria is None or self.resultado is not None or self.cierraVinculo:
+            raise ValueError("CONVOCATORIA_CERRADA lleva convocatoria y cierraVinculo=false")
+        if self.aviso.caducaEn > self.ocurridoEn + timedelta(hours=24):
+            raise ValueError("La autorización del aviso final dura como mucho 24 h desde el hecho")
+        return self
+
+
+class EventoAceptado(Contrato):
+    eventoId: IdNuevo

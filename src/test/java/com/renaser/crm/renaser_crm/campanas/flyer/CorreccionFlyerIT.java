@@ -94,6 +94,12 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
         return flyers.findById(campana).map(f -> f.getVersionEnUsoId()).orElse(null);
     }
 
+    /** Un día que la campaña no tiene, en el mismo mes que el suyo (si cambia de mes, el hallazgo es MES_INCORRECTO). */
+    private LocalDate otroDiaDelMismoMes() {
+        LocalDate siguiente = dia.getFecha().plusDays(1);
+        return siguiente.getMonth() == dia.getFecha().getMonth() ? siguiente : dia.getFecha().minusDays(1);
+    }
+
     @Test
     @DisplayName("desde cero (la IA caída): versión de una persona, sin base, y la v1 entra en uso sola")
     void desdeCero() {
@@ -133,7 +139,7 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
     @DisplayName("una fecha que la campaña no tiene: el mismo hallazgo que con la IA, y la base sigue en uso")
     void fechaFuera() {
         VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
-        String otroDia = FormatoParaPersonas.fecha(dia.getFecha().plusDays(1));
+        String otroDia = FormatoParaPersonas.fecha(otroDiaDelMismoMes());
 
         VersionFlyer v2 = escribir(v1.getId(), texto("Llevas años decidiendo", "Te esperamos el " + otroDia)).version();
 

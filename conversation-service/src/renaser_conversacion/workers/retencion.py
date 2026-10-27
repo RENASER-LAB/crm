@@ -3,7 +3,8 @@
 `eliminar_sujeto` borra, en una sola transacción y bajo el lock del sujeto, todo lo que el servicio
 guarda de una persona en un ámbito: conversaciones, mensajes, adjuntos (fila y archivo privado),
 observaciones, capturas pendientes, solicitudes comerciales, envíos y acuses, tareas, comandos,
-ejecuciones de IA, autorizaciones de envío y lo de EX (anuncios, vínculos y avisos). Deja un
+ejecuciones de IA, autorizaciones de envío y lo de EX (anuncios, vínculos, avisos, resultados y eventos
+finales). Deja un
 tombstone mínimo (hash del sujeto, fecha y sistemas pendientes de propagar) para que un evento
 anterior —un reintento del webhook, una importación de historial— no vuelva a crear lo eliminado.
 
@@ -76,6 +77,12 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
             "DELETE FROM aviso_ex WHERE conversacion_id=ANY(%(ids)s) "
             "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
         ),
+        # Spec 014: los eventos finales de EX referencian su envío y la conversación.
+        (
+            "evento_resultado_ex",
+            "DELETE FROM evento_resultado_ex WHERE conversacion_id=ANY(%(ids)s) "
+            "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
+        ),
         ("vinculo_postulante", "DELETE FROM vinculo_postulante WHERE conversacion_id=ANY(%(ids)s)"),
         ("acuse", "DELETE FROM acuse WHERE cuenta_id::text||':'||provider_id=ANY(%(prov)s)"),
         ("envio", "DELETE FROM envio WHERE conversacion_id=ANY(%(ids)s)"),
@@ -139,6 +146,15 @@ class Retencion:
                     "DELETE FROM aviso_ex WHERE ambito=%s AND telefono=%s", (ambito, telefono)
                 ).rowcount
             )
+            # Spec 014: el resultado consultable y los eventos finales de ese número.
+            for tabla in ("evento_resultado_ex", "postulacion_ex"):
+                conteos[tabla] = (
+                    conteos.get(tabla, 0)
+                    + conn.execute(
+                        f"DELETE FROM {tabla} WHERE ambito=%s AND telefono=%s",  # noqa: S608
+                        (ambito, telefono),
+                    ).rowcount
+                )
             conteos["autorizacion_envio"] = conn.execute(
                 "DELETE FROM autorizacion_envio WHERE ambito=%s AND interlocutor=%s", (ambito, interlocutor)
             ).rowcount

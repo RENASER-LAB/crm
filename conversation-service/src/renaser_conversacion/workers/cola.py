@@ -12,7 +12,7 @@ from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion,
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
-from renaser_conversacion.dominio.postulantes import EfectosVinculo, aplicar_vinculo
+from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
 from renaser_conversacion.dominio.vinculo_red import aplicar_efecto as aplicar_efecto_vinculo
 from renaser_conversacion.dominio.vinculo_red import suprimida
@@ -57,11 +57,15 @@ class Cola:
                 (token, self.almacen.settings.lease_seconds, turno["id"]),
             )
             turno["worker_token"] = token
+            # Los avisos de EX (envíos POSTULACION) no son parte del trámite: un aviso que llega a mitad de
+            # una inscripción no cambia el último mensaje del bot que ese trámite está esperando (spec 014).
             turno["historial"] = list(
                 reversed(
                     conn.execute(
-                        """SELECT * FROM mensaje WHERE conversacion_id=%s
-                AND secuencia<=%s AND procedencia='VIVO' ORDER BY secuencia DESC LIMIT 40""",
+                        """SELECT * FROM mensaje m WHERE m.conversacion_id=%s
+                AND m.secuencia<=%s AND m.procedencia='VIVO'
+                AND NOT EXISTS(SELECT 1 FROM envio e WHERE e.mensaje_id=m.id AND e.origen='POSTULACION')
+                ORDER BY m.secuencia DESC LIMIT 40""",
                         (turno["id"], turno["ultima_entrada_secuencia"]),
                     ).fetchall()
                 )
@@ -139,10 +143,12 @@ class Cola:
         propuesta: Propuesta,
         modelo: str,
         consumo=None,
-        efectos: EfectosVinculo | None = None,
+        efectos: EfectosVinculo | EfectosPostulante | None = None,
+        config_version: str | None = None,
     ) -> bool:
-        """Confirma el turno en una transacción. `efectos` son los del vínculo con EX (spec 007): se
-        aplican aquí, junto a la respuesta, o no se aplican si el turno se descarta."""
+        """Confirma el turno en una transacción. `efectos` son los del vínculo con EX (spec 007) y, desde
+        la spec 014, el modo flujo normal y el contexto del postulante: se aplican aquí, junto a la
+        respuesta, o no se aplican si el turno se descarta (entró otro mensaje)."""
         with self.almacen.conexion() as conn:
             # Orden compartido con ingreso/despacho: sujeto -> cuenta -> conversación -> envío.
             bloquear_sujeto(conn, turno["ambito"], turno["interlocutor"])
@@ -166,7 +172,9 @@ class Cola:
                         (turno["id"],),
                     )
                 return False
-            postulante = aplicar_vinculo(conn, turno, efectos) if efectos else False
+            postulante, flujo_normal, contexto = (
+                aplicar_efectos(conn, turno, efectos) if efectos else (False, None, None)
+            )
             en_red = canal["proveedor"] != "whatsapp"
             for dato in propuesta.datos:
                 mensaje = next(m for m in turno["entradas"] if m["texto"] == dato.evidencia)
@@ -310,7 +318,7 @@ class Cola:
                     turno["id"],
                     turno["ultima_entrada_secuencia"],
                     modelo,
-                    INSTRUCCIONES_VERSION,
+                    config_version or INSTRUCCIONES_VERSION,
                     Jsonb(propuesta.fuentes),
                     propuesta.motivo,
                     # Sin consumo medido queda NULL: costo desconocido, no cero.
@@ -319,16 +327,25 @@ class Cola:
                 ),
             )
             conn.execute(
-                """UPDATE conversacion SET secuencia=%s,revision=%s,procesada_hasta=%s,
-                worker_token=NULL,lease_until=NULL,atencion=%s,postulante=postulante OR %s WHERE id=%s""",
-                (
-                    secuencia,
-                    revision,
-                    turno["ultima_entrada_secuencia"],
-                    "PENDIENTE_HUMANO" if propuesta.derivar else "AUTOMATICA",
-                    postulante,
-                    turno["id"],
-                ),
+                """UPDATE conversacion SET secuencia=%(secuencia)s,revision=%(revision)s,
+                procesada_hasta=%(procesada)s,worker_token=NULL,lease_until=NULL,atencion=%(atencion)s,
+                postulante=postulante OR %(postulante)s,
+                flujo_normal_desde=CASE WHEN %(modo)s::boolean IS TRUE THEN coalesce(flujo_normal_desde,now())
+                  WHEN %(modo)s::boolean IS FALSE THEN NULL ELSE flujo_normal_desde END,
+                contexto_postulante=CASE WHEN %(cambia)s THEN %(contexto)s::jsonb
+                  ELSE contexto_postulante END
+                WHERE id=%(id)s""",
+                {
+                    "secuencia": secuencia,
+                    "revision": revision,
+                    "procesada": turno["ultima_entrada_secuencia"],
+                    "atencion": "PENDIENTE_HUMANO" if propuesta.derivar else "AUTOMATICA",
+                    "postulante": postulante,
+                    "modo": flujo_normal,
+                    "cambia": contexto is not None,
+                    "contexto": Jsonb(contexto) if contexto else None,
+                    "id": turno["id"],
+                },
             )
             return True
 

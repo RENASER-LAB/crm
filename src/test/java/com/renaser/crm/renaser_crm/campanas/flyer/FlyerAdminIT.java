@@ -99,6 +99,12 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         return "/api/admin/campanas/" + campanaId + "/flyer";
     }
 
+    /** Un día que la campaña no tiene, en el mismo mes que el suyo (si cambia de mes, el hallazgo es MES_INCORRECTO). */
+    private LocalDate otroDiaDelMismoMes() {
+        LocalDate siguiente = dia.getFecha().plusDays(1);
+        return siguiente.getMonth() == dia.getFecha().getMonth() ? siguiente : dia.getFecha().minusDays(1);
+    }
+
     @Test
     @DisplayName("sin flyer todavía: las filas de la campaña, la marca RENASER y nada inventado")
     void sinFlyer() throws Exception {
@@ -528,10 +534,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("POST a mano: 201; una fecha que la campaña no tiene da un hallazgo y 409 al ponerla en uso o descargarla")
     void manual() throws Exception {
-        // Otro día del mismo mes: si fuera del mes siguiente, el primer hallazgo sería MES_INCORRECTO (falla a fin de mes).
-        LocalDate fecha = dia.getFecha();
-        String otroDia = FormatoParaPersonas.fecha(fecha.getDayOfMonth() < fecha.lengthOfMonth()
-                ? fecha.plusDays(1) : fecha.minusDays(1));
+        String otroDia = FormatoParaPersonas.fecha(otroDiaDelMismoMes());
         String id = com.jayway.jsonpath.JsonPath.read(aMano("""
                 {"idPeticion":"%s","angulo":"ESPEJO","contenido":{"antetitulo":"SESIÓN PRIVADA",\
                 "titular":"Llevas años decidiendo","titularAcento":"por todos menos por ti",\

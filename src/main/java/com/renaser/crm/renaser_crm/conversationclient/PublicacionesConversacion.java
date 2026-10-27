@@ -174,17 +174,21 @@ public class PublicacionesConversacion {
     }
 
     /**
-     * Las preguntas frecuentes aprobadas y no retiradas (spec 011, T026). Una retirada no entra: el
+     * Las preguntas frecuentes aprobadas y no retiradas (spec 011, T026), con {@code "publico": "POSTULANTES"} las que son
+     * solo para postulantes de EX (spec 014). Una retirada no entra: el
      * barrido de arriba la retira con un tombstone porque ya no está entre lo vigente. Se leen por SQL:
      * {@code conocimiento} no se importa desde aquí (es él quien pregunta {@link #faqEntregada}).
      */
     private List<Vigente> faqs() {
         return jdbc.sql("""
-                select id, pregunta, palabras, respuesta, revision, aprobada_por from crm.conocimiento_faq
+                select id, pregunta, palabras, respuesta, revision, aprobada_por, publico from crm.conocimiento_faq
                 where retirada = false and aprobada_por is not null order by id
                 """).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "FAQ");
+                    // Spec 014: solo las de postulantes llevan «publico»; las GENERAL no cambian su contenido (ni su
+                    // hash), así que no se republican.
+                    if ("POSTULANTES".equals(rs.getString("publico"))) contenido.put("publico", "POSTULANTES");
                     ArrayNode palabras = contenido.putArray("palabras");
                     java.sql.Array arreglo = rs.getArray("palabras");
                     if (arreglo != null) {

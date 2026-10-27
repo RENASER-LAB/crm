@@ -144,17 +144,24 @@ como máximo).
 
 ## Qué contesta el bot
 
-Textos fijos, sin IA, sin atención humana y sin nada hacia el CRM de Java.
+Descriptivo: estos textos no cambian ninguna llamada. Desde la spec 014 (postulantes hacia eventos)
+los mensajes llevan formato de WhatsApp (`*negrita*`) y,
+salvo los rechazos de EX y los avisos, la lista «Ver opciones» del chat de postulantes (📋 Mi proceso ·
+💼 Sobre la vacante · 🧭 Etapas del proceso · 📅 Eventos de RENASER · ❓ Dudas del proceso · 🙋 Hablar con
+alguien · 🔕 Dejar de recibir). Nada va al CRM de Java.
 
-- Bienvenida, al vincular: `¡Hola, {nombre}! Ya estamos conectados.`, una línea
-  `Tu postulación a {vacante}: {texto}` por novedad, en el orden de EX, y el cierre «Escríbenos
-  cuando quieras…».
-- Novedades: una línea por novedad y «Para otras dudas sobre tu proceso, responde al último correo
-  que te enviamos.».
+- Bienvenida, al vincular: «¡Hola, {nombre}! 👋 Ya estamos conectados.», una tarjeta
+  `📌 *{vacante}*` + `{texto}` por novedad, en el orden de EX, «Te avisaremos por aquí cuando te toque
+  hacer algo.» y «Elige una opción en «Ver opciones» 👇».
+- Novedades: «*Tu proceso en RENASER* 💼», una tarjeta por novedad y «Elige una opción en «Ver
+  opciones» 👇». Con el tope de 1024 caracteres entran las que caben y después «Y {n} más: míralas en
+  el portal, en «Mis procesos».».
 - Sin procesos activos: «No tienes procesos activos con avisos por WhatsApp. Puedes ver todo en el
-  portal, en «Mis procesos».».
-- EX no responde: «Ahora no podemos consultar tu proceso. Inténtalo en unos minutos o revisa el
-  portal.».
+  portal, en «Mis procesos».», con los tres botones del menú general.
+- EX no responde: «Ahora no podemos consultar tu proceso 😕. Inténtalo en unos minutos o revisa el
+  portal, en «Mis procesos».», con la lista.
+- Los rechazos de `/vinculos` (`SIN_ANUNCIO`, `PROCESO_TERMINADO`, `BETA_APAGADA`) se contestan con su
+  `texto`, sin lista; los avisos de `/v1/ex/avisos` salen tal cual dentro de la ventana.
 
 ## EX simulado
 

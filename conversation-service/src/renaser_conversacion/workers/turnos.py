@@ -7,6 +7,7 @@ from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
@@ -36,8 +37,11 @@ class Turnos:
         self.precios = Precios(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
-        # Paso de postulantes de EX (spec 007); None con CONVERSATION_EX_MODE=disabled.
+        # Paso de postulantes de EX (spec 007); None con CONVERSATION_EX_MODE=disabled. Su IA (spec 014)
+        # es el mismo coordinador, con sus propias instrucciones.
         self.postulantes = postulantes
+        if postulantes is not None and getattr(postulantes, "coordinador", None) is None:
+            postulantes.coordinador = coordinador
         # Recorridos por campaña (spec 012): sin ninguno publicado no hacen nada y todo sigue igual.
         self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
         self.recorridos.a_whatsapp = self.continuar_por_whatsapp
@@ -139,6 +143,11 @@ class Turnos:
         campana = campana_de_la_cuenta(turno) if red else None
         if campana:
             turno = recortar_a_campana(turno, campana)
+        # Las preguntas frecuentes para postulantes de EX (spec 014) son solo de la IA de postulantes: el
+        # flujo general (menú, captación, recorridos, IA general) no las ve.
+        publicaciones = turno.get("publicaciones", [])
+        turno["faqs_postulantes"] = [p for p in publicaciones if es_faq_postulantes(p)]
+        turno["publicaciones"] = [p for p in publicaciones if not es_faq_postulantes(p)]
         # Solo se comparte contexto de esta conversación; nunca leases o credenciales.
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
@@ -149,7 +158,7 @@ class Turnos:
             # documentos sí (suelen ser comprobantes de pago que alguien del equipo revisa).
             detalle = DETALLES.get(medio.get("motivo") or "", "")
             propuesta = menu.medio_sin_texto(medio["tipo"], propuesta.motivo, detalle)
-        efectos = None
+        efectos = config_version = None
         if not propuesta:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
@@ -162,7 +171,13 @@ class Turnos:
             # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.
             resultado = await self.postulantes.atender(turno)
             if resultado:
-                (propuesta, efectos), modelo = resultado, self.postulantes.MODELO
+                # Sin respuesta pero con efectos (un botón general o una campaña): el turno sigue como hoy
+                # y la conversación entra en el modo flujo normal al completarse.
+                propuesta, efectos = resultado
+                if propuesta:
+                    modelo = getattr(resultado, "modelo", self.postulantes.MODELO)
+                    consumo = getattr(resultado, "consumo", None) or consumo
+                    config_version = getattr(resultado, "config_version", None)
         if not propuesta:
             # La respuesta a «¿de qué ciudad eres?» o «¿qué grupo te paso?»: antes que los recorridos,
             # para que un
@@ -224,5 +239,7 @@ class Turnos:
             propuesta = menu.no_lo_se(propuesta.motivo)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
-        await asyncio.to_thread(self.cola.completar, turno, propuesta, modelo, consumo, efectos)
+        await asyncio.to_thread(
+            self.cola.completar, turno, propuesta, modelo, consumo, efectos, config_version
+        )
         return True

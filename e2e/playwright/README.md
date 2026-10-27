@@ -38,6 +38,19 @@ espera a una persona. Cada prueba usa sus propios números y postulaciones y no 
 las conversaciones de postulantes quedan en el clon, ocultas de la bandeja por defecto salvo la que
 la última prueba deja esperando a una persona (`PENDIENTE_HUMANO`), que sí aparece sin filtro.
 
+`postulantes-eventos.spec.ts` (spec 014) pide lo mismo y además el CRM (`E2E_CRM_URL`, gestión de eventos
+encendida): publica un evento propio de la corrida (despublica antes los de corridas anteriores de este archivo,
+que empiezan por «A Charla postulantes e2e») y espera a que el bot lo lea del feed (hasta ~3 min). Recorre la lista
+«Ver opciones», «📅 Eventos de RENASER» igual que «📅 Próximos eventos», «📝 Inscribirme» con la inscripción completa
+por texto mientras EX manda un aviso y una espera, la vuelta con «¿Cómo va mi postulación?», «🙋 Hablar con alguien»
+en la Bandeja y la baja por la lista. Sus pruebas de vacante, etapas y resultados (horario, sueldo no publicado,
+etapas, dos postulaciones con el mismo título, prueba vencida y un descarte) detectan la versión del contrato con EX
+y comprueban la activa: con `CONVERSATION_EX_VERSION=2` (el preview del harness), los hechos del EX simulado (los
+contextos salen de `conversation-service/src/renaser_conversacion/infraestructura/ex_fake_contextos.json`, o de
+`CONVERSATION_EX_FAKE_CONTEXTO`); con la 1, que esa información no está disponible (AC-38). No se omite ninguna.
+`postulantes-recorrido.spec.ts` hace lo mismo con «¿Cómo va mi proceso?»: novedades con v1 y la etapa y lo que le
+toca con v2.
+
 El informe JUnit queda en `.harness/reports/e2e-junit.xml`, fuera de `test-results/` (Playwright lo
 vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
 

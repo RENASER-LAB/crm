@@ -12,5 +12,10 @@ export interface FaqNueva {
    * Título para el equipo
    */
   pregunta: string;
+
+  /**
+   * Para quién (spec 014): GENERAL la usa la IA general; POSTULANTES, solo la IA de postulantes de EX. Cambiarlo sube la revisión
+   */
+  publico?: 'GENERAL' | 'POSTULANTES';
   respuesta: string;
 }

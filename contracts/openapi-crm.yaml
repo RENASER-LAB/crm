@@ -3623,6 +3623,11 @@ components:
           description: 'Cómo lo pregunta la gente; va a content.palabras del feed (Conocimiento del bot)'
           items: { type: string, minLength: 2, maxLength: 60 }
         respuesta: { type: string, minLength: 5, maxLength: 2000 }
+        publico:
+          type: string
+          enum: [GENERAL, POSTULANTES]
+          default: GENERAL
+          description: 'Para quién (spec 014): GENERAL la usa la IA general; POSTULANTES, solo la IA de postulantes de EX. Cambiarlo sube la revisión'
     FaqCambio:
       allOf:
         - $ref: '#/components/schemas/FaqNueva'

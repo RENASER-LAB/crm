@@ -9,6 +9,11 @@ El circuito evita que, con EX caído, el worker (un bucle secuencial) espere el 
 turno: tras `circuito_fallos` errores reintentables seguidos deja de llamar `circuito_abierto_s`.
 
 Con `CONVERSATION_EX_MODE=fake`, `ExFake` responde desde la base del servicio, sin red.
+
+Contrato v2 (spec 014): `contexto` llama a `/api/v2/integraciones/whatsapp/contexto` solo con
+`CONVERSATION_EX_VERSION=2`; con 1 no se llama nunca (`ex_version_1`). `404 SIN_ACCESO` se interpreta
+(`SinAccesoEX`); una respuesta fuera de contrato es `ex_protocolo_invalido` y no se usa ninguno de sus
+datos.
 """
 
 import asyncio
@@ -22,18 +27,24 @@ import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from renaser_conversacion.dominio.contrato_ex import (
+    ContextoEX,
     ErrorEX,
+    ListadoEX,
     NovedadesEX,
     NovedadEX,
+    PeticionContexto,
     PeticionTelefono,
     PeticionVinculo,
     PostulacionEX,
     RechazoVinculo,
+    SinAccesoEX,
     VinculoEX,
 )
-from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
+from renaser_conversacion.infraestructura import ex_simulado
 
 PREFIJO = "/api/v1/integraciones/whatsapp"
+PREFIJO_V2 = "/api/v2/integraciones/whatsapp"
 VENTANA_FIRMA_S = 300
 MAX_RESPUESTA = 64 * 1024
 RECHAZOS_VINCULO = {404: {"SIN_ANUNCIO"}, 409: {"PROCESO_TERMINADO", "BETA_APAGADA"}}
@@ -94,6 +105,7 @@ class ClienteEX:
         circuito_abierto_s: float = 60,
         transport=None,
         reloj=time.monotonic,
+        version: int = 1,
     ):
         url = httpx.URL(base_url)
         if url.scheme != "https":
@@ -104,6 +116,7 @@ class ClienteEX:
             raise ValueError("Secreto de salida y timeout de EX requeridos")
         self._secreto = secreto_salida.get_secret_value().encode()
         self.timeout_s = timeout_s
+        self.version = version
         self.circuito = Circuito(circuito_fallos, circuito_abierto_s, reloj)
         self.semaforo = asyncio.BoundedSemaphore(4)
         self.http = httpx.AsyncClient(
@@ -118,10 +131,10 @@ class ClienteEX:
     async def aclose(self):
         await self.http.aclose()
 
-    async def _post(self, ruta: str, peticion: BaseModel) -> httpx.Response:
+    async def _post(self, ruta: str, peticion: BaseModel, prefijo: str = PREFIJO) -> httpx.Response:
         if self.circuito.abierto():
             raise ErrorDominio("ex_temporal", "EX no disponible (circuito abierto)", 503, True)
-        path = PREFIJO + ruta
+        path = prefijo + ruta
         cuerpo = peticion.model_dump_json().encode()
         marca = str(int(time.time()))
         cabeceras = {
@@ -187,6 +200,24 @@ class ClienteEX:
         if response.status_code >= 300:
             raise self._rechazo(response)
 
+    async def contexto(
+        self, telefono, postulacion_ref: str | None = None, cursor: str | None = None
+    ) -> ListadoEX | ContextoEX | SinAccesoEX:
+        """C-3: el listado (sin referencia) o el detalle de una postulación propia. Solo lectura."""
+        if self.version != 2:
+            raise ErrorDominio("ex_version_1", "La integración con EX no ofrece el contrato v2", 404)
+        peticion = PeticionContexto(telefono=telefono, postulacionRef=postulacion_ref, cursor=cursor)
+        response = await self._post("/contexto", peticion, PREFIJO_V2)
+        if response.status_code == 200:
+            return self._leer(response, ContextoEX if postulacion_ref else ListadoEX)
+        if response.status_code == 404:
+            if self._leer(response, ErrorEX).codigo != "SIN_ACCESO":
+                raise _protocolo()
+            return SinAccesoEX()
+        if response.status_code < 300:
+            raise _protocolo()
+        raise self._rechazo(response)
+
 
 class ExFake:
     """EX simulado para desarrollo, pruebas y QA: responde desde la base del servicio, sin red.
@@ -194,6 +225,7 @@ class ExFake:
     `/vinculos` devuelve, con una espera vigente, una postulación y una novedad por cada espera
     vigente (y por cada vínculo ya activo, como el EX real); sin espera, `404 SIN_ANUNCIO`.
     `/novedades` devuelve una novedad por vínculo activo. `/bajas` responde `204` y queda registrada.
+    `/contexto` (v2, spec 014): ver `infraestructura/ex_simulado.py`.
     """
 
     NOMBRE = "Postulante de prueba"
@@ -204,9 +236,11 @@ class ExFake:
     )
     SIN_ANUNCIO = "No encontramos tu aviso. Vuelve a pulsar «Escribir por WhatsApp» en el portal."
 
-    def __init__(self, almacen):
+    def __init__(self, almacen, version: int = 1, fixtures: str = ""):
         self.almacen = almacen
         self.bajas: list[str] = []
+        self.version = version
+        self.fixtures = ex_simulado.cargar_fixtures(fixtures)
 
     def _postulaciones(self, telefono: str) -> tuple[list[str], list[str]]:
         with self.almacen.conexion() as conn:
@@ -244,6 +278,22 @@ class ExFake:
         self.bajas.append(PeticionTelefono(telefono=telefono).telefono)
         logger.info("EX simulado: baja registrada (%s en total)", len(self.bajas))
 
+    def _contexto(self, peticion: PeticionContexto) -> ListadoEX | ContextoEX | SinAccesoEX:
+        momento = ahora()
+        with self.almacen.conexion() as conn:
+            contextos = ex_simulado.consultables(conn, peticion.telefono, self.fixtures, momento)
+        if peticion.postulacionRef is not None:
+            return contextos.get(peticion.postulacionRef) or SinAccesoEX()
+        return ex_simulado.listado(list(contextos.values()), peticion.cursor, momento) or SinAccesoEX()
+
+    async def contexto(
+        self, telefono, postulacion_ref: str | None = None, cursor: str | None = None
+    ) -> ListadoEX | ContextoEX | SinAccesoEX:
+        if self.version != 2:
+            raise ErrorDominio("ex_version_1", "La integración con EX no ofrece el contrato v2", 404)
+        peticion = PeticionContexto(telefono=telefono, postulacionRef=postulacion_ref, cursor=cursor)
+        return await asyncio.to_thread(self._contexto, peticion)
+
     async def aclose(self):
         return None
 
@@ -253,11 +303,12 @@ def cliente_ex(settings, almacen) -> ClienteEX | ExFake | None:
     if settings.ex_mode == "disabled":
         return None
     if settings.ex_mode == "fake":
-        return ExFake(almacen)
+        return ExFake(almacen, settings.ex_version, settings.ex_fake_contexto)
     return ClienteEX(
         settings.ex_base_url,
         settings.ex_secreto_salida,
         timeout_s=settings.ex_timeout_s,
         circuito_fallos=settings.circuito_fallos,
         circuito_abierto_s=settings.circuito_abierto_s,
+        version=settings.ex_version,
     )

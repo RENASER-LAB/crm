@@ -2006,6 +2006,234 @@ paths:
               title: RevocacionEX
               type: object
       x-implementation-status: implemented
+  /v1/ex/resultados:
+    post:
+      tags:
+      - ex
+      summary: Resultados
+      description: 'Un resultado final o un cierre de convocatoria (contrato v2, C-4).
+        Repetido igual, `202`; con
+
+        otro contenido, `409 evento_distinto`. Se registra con el resultado consultable
+        y, como mucho, un
+
+        aviso, en una sola transacción (C-5).'
+      operationId: resultados_v1_ex_resultados_post
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventoAceptado'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: '`evento_distinto`'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin un único número en NUEVO (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Integración con EX apagada o contrato v2 inactivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: Un resultado final o un cierre de convocatoria. `eventoId`
+                (UUIDv7) es la clave de idempotencia.
+              properties:
+                eventoId:
+                  format: uuid
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+                  title: Eventoid
+                  type: string
+                tipo:
+                  enum:
+                  - RESULTADO
+                  - CONVOCATORIA_CERRADA
+                  title: Tipo
+                  type: string
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                postulacionRef:
+                  maxLength: 64
+                  minLength: 1
+                  title: Postulacionref
+                  type: string
+                nombre:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Nombre
+                  type: string
+                vacante:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Vacante
+                  type: string
+                ocurridoEn:
+                  format: date-time
+                  title: Ocurridoen
+                  type: string
+                resultado:
+                  anyOf:
+                  - additionalProperties: false
+                    properties:
+                      tipo:
+                        enum:
+                        - CONTRATADO
+                        - NO_CONTINUA
+                        - CERRADA
+                        title: Tipo
+                        type: string
+                      fecha:
+                        format: date-time
+                        title: Fecha
+                        type: string
+                      revision:
+                        minimum: 1
+                        title: Revision
+                        type: integer
+                      explicacion:
+                        anyOf:
+                        - maxLength: 300
+                          minLength: 1
+                          type: string
+                        - type: 'null'
+                        title: Explicacion
+                      esCorreccion:
+                        title: Escorreccion
+                        type: boolean
+                      consultableHasta:
+                        format: date-time
+                        title: Consultablehasta
+                        type: string
+                    required:
+                    - tipo
+                    - fecha
+                    - revision
+                    - esCorreccion
+                    - consultableHasta
+                    title: ResultadoFinal
+                    type: object
+                  - type: 'null'
+                convocatoria:
+                  anyOf:
+                  - additionalProperties: false
+                    properties:
+                      cerradaEn:
+                        format: date-time
+                        title: Cerradaen
+                        type: string
+                      revision:
+                        minimum: 1
+                        title: Revision
+                        type: integer
+                    required:
+                    - cerradaEn
+                    - revision
+                    title: ConvocatoriaCerrada
+                    type: object
+                  - type: 'null'
+                aviso:
+                  additionalProperties: false
+                  properties:
+                    autorizado:
+                      title: Autorizado
+                      type: boolean
+                    caducaEn:
+                      format: date-time
+                      title: Caducaen
+                      type: string
+                  required:
+                  - autorizado
+                  - caducaEn
+                  title: AutorizacionAvisoFinal
+                  type: object
+                cierraVinculo:
+                  title: Cierravinculo
+                  type: boolean
+              required:
+              - eventoId
+              - tipo
+              - telefono
+              - postulacionRef
+              - nombre
+              - vacante
+              - ocurridoEn
+              - aviso
+              - cierraVinculo
+              title: EventoResultadoEX
+              type: object
+      x-implementation-status: implemented
   /v1/recorridos:
     get:
       summary: Recorridos
@@ -3198,6 +3426,18 @@ components:
       - state
       - revision
       title: EstadoAtencion
+    EventoAceptado:
+      properties:
+        eventoId:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Eventoid
+      additionalProperties: false
+      type: object
+      required:
+      - eventoId
+      title: EventoAceptado
     Fila:
       properties:
         id:

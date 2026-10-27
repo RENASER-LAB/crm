@@ -1,9 +1,10 @@
-"""Ayudas de prueba de los postulantes de EX (spec 007): firma, cuerpos del contrato y un EX al otro
-lado de `httpx.MockTransport`. Números y nombres ficticios."""
+"""Ayudas de prueba de los postulantes de EX (specs 007 y 014): firma, cuerpos del contrato v1 y v2 y un
+EX al otro lado de `httpx.MockTransport`. Números y nombres ficticios."""
 
+import copy
 import json
 import time
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi.testclient import TestClient
@@ -13,7 +14,8 @@ from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.dominio.contrato_ex import EsperaEX
 from renaser_conversacion.dominio.modelos import Entrada, ahora, nuevo_id
 from renaser_conversacion.dominio.postulantes import PostulantesEX
-from renaser_conversacion.infraestructura.ex import PREFIJO, ClienteEX, firma_valida, firmar
+from renaser_conversacion.infraestructura import ex_simulado
+from renaser_conversacion.infraestructura.ex import PREFIJO, PREFIJO_V2, ClienteEX, firma_valida, firmar
 
 ENTRADA = "solo-desarrollo-ex-entrada"
 SALIDA = "solo-desarrollo-ex-salida"
@@ -89,8 +91,9 @@ def mensaje(
     )
 
 
-def app_ex(almacen, modo="fake") -> TestClient:
-    return TestClient(crear_app(almacen.settings.model_copy(update={"ex_mode": modo}), almacen))
+def app_ex(almacen, modo="fake", version=1) -> TestClient:
+    ajustes = almacen.settings.model_copy(update={"ex_mode": modo, "ex_version": version})
+    return TestClient(crear_app(ajustes, almacen))
 
 
 def novedad(vacante="Asistente Contable", texto="Estamos calificando tus respuestas. Suele tardar poco."):
@@ -131,7 +134,7 @@ class EXHttp:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
-        assert path.startswith(PREFIJO) and request.method == "POST"
+        assert path.startswith((PREFIJO, PREFIJO_V2)) and request.method == "POST"
         assert firma_valida(
             SALIDA.encode(),
             request.headers["X-Renaser-Marca"],
@@ -139,7 +142,7 @@ class EXHttp:
             path,
             request.content,
         )
-        ruta = path.removeprefix(PREFIJO)
+        ruta = path.removeprefix(PREFIJO).removeprefix(PREFIJO_V2)
         self.peticiones.append((ruta, json.loads(request.content)))
         cola = self.colas.get(ruta)
         respuesta = cola.pop(0) if cola else self.por_defecto[ruta]
@@ -151,3 +154,86 @@ class EXHttp:
         return ClienteEX(
             "https://ex.invalid", SecretStr(SALIDA), transport=httpx.MockTransport(self), **opciones
         )
+
+
+# ------------------------------------------------------------------ contrato v2 (spec 014)
+
+FIXTURES = ex_simulado.cargar_fixtures()
+
+
+def contexto_json(ref="pw_" + "a" * 32, fixture: str | None = None, **cambios) -> dict:
+    """Un `200` de `/contexto` con referencia (C-3): el de un fixture del EX simulado o el por defecto."""
+    momento = datetime.now(UTC)
+    fixtures = {ref: FIXTURES[fixture]} if fixture else {}
+    datos = json.loads(ex_simulado.contexto(ref, fixtures, None, momento).model_dump_json())
+    for clave, valor in cambios.items():
+        destino, *ruta = clave.split("__")
+        nodo = datos
+        for paso in [destino, *ruta][:-1]:
+            nodo = nodo[paso]
+        nodo[[destino, *ruta][-1]] = copy.deepcopy(valor)
+    return datos
+
+
+def resumen_json(
+    ref,
+    titulo="Vacante de prueba",
+    distintivo=None,
+    situacion="ACTIVA",
+    resultado=None,
+    convocatoria="PUBLICADA",
+) -> dict:
+    return {
+        "postulacionRef": ref,
+        "vacante": {"titulo": titulo, "distintivo": distintivo},
+        "situacion": situacion,
+        "resultado": resultado,
+        "convocatoria": convocatoria,
+        "actualizadaEn": ahora().isoformat(),
+    }
+
+
+def listado_json(*resumenes, cursor=None) -> dict:
+    return {"postulaciones": list(resumenes), "cursor": cursor, "consultadoEn": ahora().isoformat()}
+
+
+def evento(
+    telefono=TELEFONO,
+    ref="post-A",
+    tipo="RESULTADO",
+    resultado="NO_CONTINUA",
+    revision=1,
+    evento_id=None,
+    autorizado=True,
+    caduca_horas: float = 20,
+    correccion=False,
+    explicacion=None,
+) -> dict:
+    """Un evento final de EX (`POST /v1/ex/resultados`, C-4)."""
+    ocurrido = ahora() - timedelta(minutes=5)
+    cuerpo = {
+        "eventoId": str(evento_id or nuevo_id()),
+        "tipo": tipo,
+        "telefono": telefono,
+        "postulacionRef": ref,
+        "nombre": "Ana",
+        "vacante": "Asistente Contable",
+        "ocurridoEn": ocurrido.isoformat(),
+        "aviso": {
+            "autorizado": autorizado,
+            "caducaEn": (ocurrido + timedelta(hours=caduca_horas)).isoformat(),
+        },
+        "cierraVinculo": tipo == "RESULTADO",
+    }
+    if tipo == "RESULTADO":
+        cuerpo["resultado"] = {
+            "tipo": resultado,
+            "fecha": ocurrido.isoformat(),
+            "revision": revision,
+            "explicacion": explicacion,
+            "esCorreccion": correccion,
+            "consultableHasta": (ocurrido + timedelta(days=30)).isoformat(),
+        }
+    else:
+        cuerpo["convocatoria"] = {"cerradaEn": ocurrido.isoformat(), "revision": revision}
+    return cuerpo
