@@ -62,6 +62,8 @@ public final class Acciones {
     /** La persona eligió pagar con Yape o con un CIP (specs/022); el código de Yape nunca se anota. */
     /** Un pago que no hubo cupo para recibir y que la pasarela no devuelve por API: lo devuelve el equipo a mano (specs/023). */
     public static final String DEVOLUCION_PARA_EL_EQUIPO = "DEVOLUCION_PARA_EL_EQUIPO";
+    /** Un pago aplicado cuya entrada no se pudo activar: alguien del equipo tiene que mirarlo. */
+    public static final String ENTREGA_RECHAZADA = "ENTREGA_RECHAZADA";
     public static final String PAGO_METODO_ELEGIDO = "PAGO_METODO_ELEGIDO";
     /** Yape no respondió a tiempo y no se sabe si cobró: lo revisa una persona. */
     public static final String PAGO_YAPE_INCIERTO = "PAGO_YAPE_INCIERTO";

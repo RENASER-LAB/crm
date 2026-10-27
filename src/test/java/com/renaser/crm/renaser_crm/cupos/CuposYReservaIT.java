@@ -397,6 +397,58 @@ class CuposYReservaIT extends PruebaDeIntegracion {
         org.mockito.Mockito.verify(simulador, org.mockito.Mockito.times(1)).devolver(any(), any(), any());
     }
 
+    // ------------------------------------------------------------------ revisión: espera en una campaña, paga en otra
+
+    @Test
+    void quienEsperaEnUnaCampanaYPagaEnOtraDelEventoRecibeSuEntrada() throws Exception {
+        Campana a = campanaDePago("Campaña A", 1);
+        Campana b = campanaDePago("Campaña B", 2);
+        UUID ana = inscrito(true);
+        UUID bea = inscrito(true);
+        solicitar.para(ana, a.getId(), null);
+        assertThat(solicitar.para(bea, a.getId(), null).estado()).isEqualTo(SolicitarCobro.Estado.SIN_CUPO);
+        assertThat(cupos.enEspera(bea)).isTrue();
+
+        OrdenPago deBea = solicitar.para(bea, b.getId(), null).orden();
+        mvc.perform(post("/api/admin/simulador-pagos/" + deBea.codigo().valor() + "/pagar"))
+                .andExpect(status().isOk()).andExpect(content().string("PROCESADO"));
+
+        assertThat(entradas(bea)).as("pagó en B: tiene su entrada").isEqualTo(1);
+        assertThat(cupos.enEspera(bea)).as("ya no espera en A").isFalse();
+        assertThat(jdbc.sql("select estado from crm.lista_espera where asistente_id = ? and campana_id = ?")
+                .params(bea, a.getId()).query(String.class).single()).isEqualTo("RETIRADA");
+    }
+
+    @Test
+    void enUnEventoGratuitoQuienEsperaEnUnaCampanaYEntraEnOtraTieneEntrada() throws Exception {
+        Campana a = campanaGratuita("Gratis A", 1);
+        Campana b = campanaGratuita("Gratis B", 2);
+        UUID ana = inscrito(false);
+        UUID bea = inscrito(false);
+        cupos.ocupar(a.getId(), ana, relojMovil.ahora);
+        assertThat(cupos.ocupar(a.getId(), bea, relojMovil.ahora).hayCupo()).isFalse();
+        cupos.esperar(a.getId(), bea, false, relojMovil.ahora);
+        assertThat(politicaEntrada.puedeTenerEntrada(bea)).isFalse();
+
+        assertThat(cupos.ocupar(b.getId(), bea, relojMovil.ahora).hayCupo()).isTrue();
+
+        assertThat(politicaEntrada.puedeTenerEntrada(bea)).isTrue();
+        assertThat(cupos.filaDeEspera(a.getId())).isEmpty();
+    }
+
+    @Test
+    void elResumenDeCuposSoloSeLeeBajoRutaAdmin() throws Exception {
+        Campana c = campanaDePago("Taller", 3);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/admin/campanas/" + c.getId() + "/cupos"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.libres").value(3));
+        // La ruta vieja no existe más: quedaba fuera de lo que protege el proxy (todo lo administrativo va bajo /api/admin).
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/campanas/" + c.getId() + "/cupos"))
+                .andExpect(status().is4xxClientError());
+    }
+
     // ------------------------------------------------------------------ caso 5
 
     @Test

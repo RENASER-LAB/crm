@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.cupos;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -66,9 +67,11 @@ public class Cupos implements ListaDeEspera {
     private final PoliticaDeCupos politicas;
     private final CuposProperties propiedades;
     private final ApplicationEventPublisher publicador;
+    private final Clock reloj;
 
     public Cupos(JdbcClient jdbc, PoliticaDeCupos politicas, CuposProperties propiedades,
-                 ApplicationEventPublisher publicador) {
+                 ApplicationEventPublisher publicador, Clock reloj) {
+        this.reloj = reloj;
         this.jdbc = jdbc;
         this.politicas = politicas;
         this.propiedades = propiedades;
@@ -98,6 +101,7 @@ public class Cupos implements ListaDeEspera {
         Instant vence = ahora.plus(duracion(p, medio));
         guardar(campanaId, asistenteId, propia, "RESERVADO", medio.name(), vence, ahora);
         atendida(campanaId, asistenteId, ahora);
+        retirarDeLasDemas(p, asistenteId, ahora);
         log.info("cupos.reservado campana={} asistente={} medio={} vence={}", campanaId, asistenteId, medio, vence);
         return new Resultado(Estado.RESERVADO, vence);
     }
@@ -145,6 +149,7 @@ public class Cupos implements ListaDeEspera {
         }
         guardar(campanaId, asistenteId, propia, "OCUPADO", null, null, ahora);
         atendida(campanaId, asistenteId, ahora);
+        retirarDeLasDemas(p, asistenteId, ahora);
         log.info("cupos.ocupado campana={} asistente={}", campanaId, asistenteId);
         return new Resultado(Estado.OCUPADO, null);
     }
@@ -170,6 +175,7 @@ public class Cupos implements ListaDeEspera {
         }
         guardar(campanaId, asistenteId, propia, "OCUPADO", null, null, ahora);
         atendida(campanaId, asistenteId, ahora);
+        retirarDeLasDemas(p, asistenteId, ahora);
         return new Resultado(Estado.OCUPADO, null);
     }
 
@@ -281,11 +287,26 @@ public class Cupos implements ListaDeEspera {
                 .query(Long.class).single() > 0;
     }
 
+    /**
+     * Espera un cupo y no tiene ninguno: quien ya ocupa o tiene reservado un cupo vigente en otra campaña del evento
+     * (por ejemplo, esperaba en la A y pagó en la B) no está bloqueado.
+     */
     @Override
     @Transactional(readOnly = true)
     public boolean enEspera(UUID asistenteId) {
-        return jdbc.sql("select count(*) from crm.lista_espera where asistente_id = ? and estado = 'ESPERANDO'")
+        boolean espera = jdbc.sql("select count(*) from crm.lista_espera where asistente_id = ? and estado = 'ESPERANDO'")
                 .param(asistenteId).query(Long.class).single() > 0;
+        return espera && jdbc.sql("select count(*) from crm.cupo where asistente_id = ? and (estado = 'OCUPADO' "
+                        + "or (estado = 'RESERVADO' and vence_en > ?))")
+                .params(asistenteId, ts(reloj.instant())).query(Long.class).single() == 0;
+    }
+
+    /** Al tomar un cupo en una campaña, deja de esperar en las demás campañas del mismo evento. */
+    private void retirarDeLasDemas(Politica p, UUID asistenteId, Instant ahora) {
+        jdbc.sql("update crm.lista_espera set estado = 'RETIRADA', actualizada_en = ? where asistente_id = ? "
+                        + "and estado = 'ESPERANDO' and campana_id <> ? "
+                        + "and campana_id in (select id from crm.campana where evento_id = ?)")
+                .params(ts(ahora), asistenteId, p.campanaId(), p.eventoId()).update();
     }
 
     private void atendida(UUID campanaId, UUID asistenteId, Instant ahora) {
