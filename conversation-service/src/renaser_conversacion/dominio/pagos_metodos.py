@@ -228,7 +228,7 @@ class MetodosDePago:
 
     async def atender(self, turno) -> Propuesta | None:
         if (
-            self.herramientas is None
+            getattr(self.herramientas, "crm", None) is None
             or not turno["entradas"]
             or turno.get("proveedor", "whatsapp") != "whatsapp"
         ):
@@ -396,7 +396,7 @@ class MetodosDePago:
         reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin pago pendiente:
         flujo normal."""
         if (
-            self.herramientas is None
+            getattr(self.herramientas, "crm", None) is None
             or not turno["entradas"]
             or turno.get("proveedor", "whatsapp") != "whatsapp"
         ):
