@@ -16,9 +16,11 @@ import com.renaser.crm.renaser_crm.cupos.Cupos;
 /**
  * Para la consola: cuántos cupos de la campaña están ocupados, reservados y libres, cuántas personas esperan, y cuánto
  * dura la reserva de esa campaña. Solo cuenta; no decide nada.
+ *
+ * <p>Bajo {@code /api/admin}: es lo administrativo y es lo que el proxy protege con la sesión de la consola.
  */
 @RestController
-@RequestMapping("/api/campanas/{campanaId}/cupos")
+@RequestMapping("/api/admin/campanas/{campanaId}/cupos")
 public class CuposController {
 
     private final Cupos cupos;

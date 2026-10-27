@@ -37,7 +37,7 @@ link o el CIP venzan junto con la reserva) y solo en último caso **devolver** u
 
    Los dos tiempos se configuran **por campaña** (`campana.reserva_link_min`, `campana.reserva_cip_min`, 1 a 1440; `NULL` =
    el valor por defecto de `renaser.cupos.reserva-link: 10m` y `reserva-cip: 60m` en `application.yaml`). Se cambian con
-   `PUT /api/campanas/{id}/cupos/reserva`.
+   `PUT /api/admin/campanas/{id}/cupos/reserva`.
 3. **Sin cupo no hay orden.** Si no queda cupo libre no se crea la orden, no se le pide nada a la pasarela y la persona queda
    en la lista de espera. El bot se lo explica con amabilidad.
 4. **La orden vence cuando vence la reserva**, y el link o el CIP de la pasarela reciben ese mismo `venceEn`, así que la
@@ -64,7 +64,7 @@ link o el CIP venzan junto con la reserva) y solo en último caso **devolver** u
    interés en RENASER 🙌.» («primero» solo si ya había reservado antes; si no, «en la lista de espera»). Si el evento tiene
    otras campañas con cupo, se mencionan como alternativa. **El texto lo arma el bot** con los datos que manda el CRM (nombre,
    campaña, alternativas, si pasa primero); el modelo no inventa nada.
-10. **Consola.** `GET /api/campanas/{id}/cupos` devuelve `cupos`, `ocupados`, `reservados`, `libres` y `enEspera`. **Queda
+10. **Consola.** `GET /api/admin/campanas/{id}/cupos` devuelve `cupos`, `ocupados`, `reservados`, `libres` y `enEspera`. **Queda
     pendiente** mostrarlo en la ficha de la campaña de Angular y el campo para editar los minutos de reserva (ver «Pendiente»).
 
 ## Decisiones y su porqué
