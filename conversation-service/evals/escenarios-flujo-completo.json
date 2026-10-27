@@ -348,6 +348,64 @@
        "{dow:E1:4}"
       ]
      }
+    },
+    {
+     "id": "B8-gratis",
+     "titulo": "se inscribe «sin recibir mensajes» (diario)",
+     "persona": {
+      "evento_clave": "E1",
+      "sin_mensajes": true
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": "todos",
+      "sin_mensajes": true,
+      "contiene": [
+       "ACEPTO"
+      ]
+     }
+    },
+    {
+     "id": "B9-gratis",
+     "titulo": "pide su entrada del sábado con 7 días inscritos",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mándame mi entrada del {dow:E1:5}"
+      },
+      {
+       "autopiloto": true,
+       "pide_entrada": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": "todos",
+      "contiene": [
+       "Tu entrada fue reemitida"
+      ]
+     }
     }
    ]
   },
@@ -1128,6 +1186,67 @@
       "evento": "E1",
       "dias": [
        "{dow:E1:4}"
+      ]
+     }
+    },
+    {
+     "id": "B8-pago",
+     "titulo": "se inscribe «sin recibir mensajes» (diario)",
+     "persona": {
+      "evento_clave": "E1",
+      "sin_mensajes": true
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": "todos",
+      "sin_mensajes": true,
+      "contiene": [
+       "escríbenos y te mandamos tu entrada"
+      ]
+     }
+    },
+    {
+     "id": "B9-pago",
+     "titulo": "pide su entrada del sábado con 7 días inscritos",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      },
+      {
+       "dice": "mándame mi entrada del {dow:E1:5}"
+      },
+      {
+       "autopiloto": true,
+       "pide_entrada": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": "todos",
+      "contiene": [
+       "Tu entrada fue reemitida"
       ]
      }
     }

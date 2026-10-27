@@ -148,8 +148,9 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
     void conElInterruptorEncendidoNadaVencidoSeMandaAQuienSeInscribeTarde() throws Exception {
         recordarSinConfirmar();
         LocalTime inicio = LocalTime.now(zona).plusHours(3).withSecond(0).withNano(0);
-        org.junit.jupiter.api.Assumptions.assumeTrue(inicio.isAfter(LocalTime.now(zona)),
-                "el evento de hoy tiene que caer antes de medianoche");
+        org.junit.jupiter.api.Assumptions.assumeTrue(inicio.isAfter(LocalTime.now(zona))
+                        && inicio.plusMinutes(30).isAfter(inicio),
+                "el evento de hoy (y su fin) tiene que caer antes de medianoche");
         crearDia(evento, LocalDate.now(zona), inicio, inicio.plusMinutes(30));
         UUID ana = inscribir();
 

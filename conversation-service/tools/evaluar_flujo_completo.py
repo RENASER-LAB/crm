@@ -344,7 +344,22 @@ def elegir_boton(botones, persona: dict, datos: dict, dias_pedidos: list[str]):
         if "Inscribirme" in t and i.startswith("menu") and not persona.get("_menu"):
             persona["_menu"] = True
             return i, t, "el bot no entendió y tocó «Inscribirme» del menú"
-    if any(t.startswith("Acepto") for _, t in botones):
+    if persona.get("sin_mensajes"):
+        # Spec 021: este escenario es de quien elige «Sin recibir mensajes»; nadie más lo toca nunca.
+        for i, t in botones:
+            if es_sin_mensajes(i):
+                return i, t, ""
+    if persona.get("pide_entrada"):
+        # Spec 021: pidió su entrada de un día y el bot le ofrece el botón «Entrada …».
+        for i, t in botones:
+            if i.startswith("qr:") and t.startswith("Entrada "):
+                return i, t, ""
+    for i, t in botones:
+        # Spec 020: la persona ya pidió el cambio o el día extra; el bot le pide confirmarlo con un botón.
+        if t.startswith(("Cambiar a", "Sumar ")):
+            return i, t, ""
+    if any(es_aceptar(i, t) for i, t in botones):
+        botones = [(i, t) for i, t in botones if es_aceptar(i, t) or t == "Otro día"]
         if ev and dias_pedidos:
             fechas = [
                 date.fromisoformat(ev["fechas"][ev["semana"].index(d)])
@@ -355,13 +370,23 @@ def elegir_boton(botones, persona: dict, datos: dict, dias_pedidos: list[str]):
                 if any(f.strftime("%d/%m") in t for f in fechas):
                     return i, t, ""
             for i, t in botones:
-                if "todos" in t or "inscribo" in t:
+                if "todos" in t.lower() or "inscribo" in t:
                     return i, t, "quería " + "/".join(dias_pedidos) + " y solo pudo aceptar «" + t + "»"
         for i, t in botones:
-            if "todos" in t or "inscribo" in t:
+            if "todos" in t.lower() or "inscribo" in t:
                 return i, t, ""
         return botones[0][0], botones[0][1], ""
     return None
+
+
+def es_sin_mensajes(ident: str) -> bool:
+    """La opción «Sin recibir mensajes» (spec 021): sin recordatorios y con sus entradas al instante."""
+    return ident.startswith("inscribir-sin:")
+
+
+def es_aceptar(ident: str, titulo: str) -> bool:
+    """Lo que inscribe: «Acepto…» o, desde la spec 020, una fila de día o «Todos los días» de la lista."""
+    return titulo.startswith("Acepto") or ident.startswith("inscribir:")
 
 
 def instantanea(tel: str, datos: dict) -> dict:
@@ -397,6 +422,12 @@ def instantanea(tel: str, datos: dict) -> dict:
             orden = con.execute(
                 "SELECT codigo, estado FROM orden_pago WHERE asistente_id=%s ORDER BY creada_en", (aid,)
             ).fetchall()
+            consentimientos = [
+                c[0]
+                for c in con.execute(
+                    "SELECT aceptado FROM consentimiento WHERE asistente_id=%s ORDER BY otorgado_en", (aid,)
+                ).fetchall()
+            ]
             fechas = [f[0] for f in dias]
             ev = datos["eventos"].get(nombres.get(str(evento), ""), {})
             res["registros"].append(
@@ -414,6 +445,7 @@ def instantanea(tel: str, datos: dict) -> dict:
                     "atribucion": [camp.get(str(a[0]), str(a[0])) for a in atrib],
                     "agenda": {p: {"filas": n, "dias": d, "tarde": t} for p, n, d, t in agenda},
                     "tickets": tickets,
+                    "consentimiento": consentimientos,
                     "ordenes": [list(o) for o in orden],
                 }
             )
@@ -455,6 +487,7 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
                 persona["dias"] = [sustituir(d, datos) for d in paso["dias"]]
             if "evento" in paso:
                 persona["evento"] = paso["evento"]
+            persona["pide_entrada"] = bool(paso.get("pide_entrada"))
             for _ in range(paso.get("max", 6)):
                 if not ultimo:
                     break
@@ -471,8 +504,13 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
                 if nota:
                     notas.append(nota)
                 # Al aceptar, el CRM aplica la solicitud y el bot avisa unos segundos después.
-                ultimo = decir(f"[boton:{ident}|{titulo}]", calma=7.0 if titulo.startswith("Acepto") else 2.0)
-                if titulo.startswith("Acepto"):
+                final = (
+                    es_aceptar(ident, titulo)
+                    or es_sin_mensajes(ident)
+                    or titulo.startswith(("Cambiar a", "Sumar ", "Entrada "))
+                )
+                ultimo = decir(f"[boton:{ident}|{titulo}]", calma=7.0 if final else 2.0)
+                if final:
                     break
         elif paso.get("pagar"):
             snap_pre = instantanea(tel, datos)
@@ -529,6 +567,12 @@ def juzgar(esc: dict, r: dict, datos: dict) -> list[str]:
                 f.append(f"atribución {reg['atribucion']}, se esperaba {quiere}")
         if espera.get("estado") and reg["estado"] not in espera["estado"]:
             f.append(f"estado {reg['estado']}, se esperaba {espera['estado']}")
+        if espera.get("sin_mensajes"):
+            # Spec 021: sin recibir mensajes no queda nada proactivo programado y no aceptó el consentimiento.
+            if reg["agenda"]:
+                f.append(f"tenía agenda programada: {resumen_agenda(reg['agenda'])}")
+            if not reg["consentimiento"] or reg["consentimiento"][-1]:
+                f.append(f"consentimiento {reg['consentimiento']}, se esperaba no aceptado")
         if espera.get("bienvenida") is not None:
             hay = any(p.startswith("bienvenida") for p in reg["agenda"])
             if hay != espera["bienvenida"]:

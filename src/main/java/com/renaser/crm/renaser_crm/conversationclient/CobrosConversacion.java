@@ -41,7 +41,9 @@ public class CobrosConversacion {
         Asistente a = asistentes.findById(registro).filter(x -> x.getTelefonoNormalizado().equals(telefono))
                 .orElseThrow(() -> new ErrorIntegracion(404, "registro_no_visible"));
         p.evento(a.getEventoId());
-        Cobros.InstruccionDePago i = cobros.instruccionPara(registro);
+        // Con varias ofertas distintas la persona elige una (specs/021); sin elección, la que resuelve el CRM.
+        Cobros.InstruccionDePago i = n.hasNonNull("campana_id")
+                ? cobros.instruccionPara(registro, c.id(n, "campana_id", false)) : cobros.instruccionPara(registro);
         ObjectNode r = c.json.createObjectNode().put("estado", i.estado());
         if (i.lista()) {
             r.put("codigo", i.codigo()).put("texto", i.texto()).put("vence_en", i.venceEn().toString())

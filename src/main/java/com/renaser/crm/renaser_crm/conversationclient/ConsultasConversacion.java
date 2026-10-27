@@ -123,6 +123,8 @@ public class ConsultasConversacion {
                 .filter(a -> p.eventos().contains(a.getEventoId()) && (evento == null || evento.equals(a.getEventoId())))
                 .sorted(Comparator.comparing(a -> a.getId().toString())).toList();
         var filas = new java.util.ArrayList<Fila>();
+        Set<UUID> sinMensajes = asistencia ? Set.of()
+                : sinMensajes(visibles.stream().map(Asistente::getId).toList());
         for (Asistente a : visibles) {
             if (!asistencia) {
                 ObjectNode item = c.json.createObjectNode().put("registro_id", a.getId().toString())
@@ -130,6 +132,8 @@ public class ConsultasConversacion {
                         .put("business_version", a.getVersionConversacion()).put("as_of", reloj.instant().toString());
                 Boolean pago = pagoConfirmado(a.getId());
                 if (pago != null) item.put("pago_confirmado", pago);
+                // Inscrita «sin recibir mensajes» (specs/021): el bot le ofrece ACEPTO para sumarse después.
+                if (sinMensajes.contains(a.getId())) item.put("sin_mensajes", true);
                 var dias = item.putArray("dias");
                 jdbc.sql("select dia_evento_id from crm.inscripcion_dia where asistente_id = ? order by dia_evento_id")
                         .param(a.getId()).query(UUID.class).list().forEach(id -> dias.add(id.toString()));
@@ -158,6 +162,22 @@ public class ConsultasConversacion {
         else r.putNull("next_cursor");
         auditoria.registrar(p.actor(), "CONVERSACION_LECTURA", "VINCULO", vinculo, asistencia ? "ASISTENCIA" : "REGISTRO", null);
         return r;
+    }
+
+    /**
+     * Quiénes de estas personas se inscribieron «sin recibir mensajes» (specs/021): tienen un consentimiento no
+     * aceptado y ninguno aceptado y vigente. Una sola consulta para todas, no una por registro.
+     */
+    private Set<UUID> sinMensajes(List<UUID> asistentes) {
+        if (asistentes.isEmpty()) {
+            return Set.of();
+        }
+        return new java.util.HashSet<>(jdbc.sql("""
+                select asistente_id from crm.consentimiento where asistente_id in (:ids)
+                group by asistente_id
+                having sum(case when aceptado = false then 1 else 0 end) > 0
+                   and sum(case when aceptado = true and revocado_en is null then 1 else 0 end) = 0
+                """).param("ids", asistentes).query(UUID.class).list());
     }
 
     /**

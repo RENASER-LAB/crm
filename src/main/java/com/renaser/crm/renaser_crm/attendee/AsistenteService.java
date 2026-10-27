@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
+import com.renaser.crm.renaser_crm.shared.events.DiaConfirmado;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -134,6 +135,33 @@ public class AsistenteService {
         encontrado.get().registrarCambioInscripcion(reloj.instant());
         auditoria.registrar(actor, Acciones.DIAS_ACTUALIZADOS, "ASISTENTE", asistenteId, null,
                 "dias=" + diasElegidos);
+    }
+
+    /**
+     * «Confirmo» en la entrada de un día (specs/021): marca solo ese día, sin tocar el estado de la inscripción
+     * ni los demás días. Lo pide quien está inscrito (no cancelado ni de baja) y puede tener entrada (R0); el día
+     * tiene que ser uno de los suyos. Confirmar dos veces no hace nada más. Publica {@link DiaConfirmado} para que
+     * la agenda le recuerde ese día.
+     *
+     * @return true si el día quedó confirmado (ahora o antes)
+     */
+    @Transactional
+    public boolean confirmarDia(UUID asistenteId, UUID diaEventoId, String actor) {
+        Optional<Asistente> encontrado = asistentes.findById(asistenteId);
+        boolean inscrito = encontrado.map(a -> a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
+                .orElse(false);
+        Optional<InscripcionDia> delDia = inscripciones.findByAsistenteIdAndDiaEventoId(asistenteId, diaEventoId);
+        if (!inscrito || delDia.isEmpty() || !politica.puedeTenerEntrada(asistenteId)) {
+            auditoria.registrar(actor, Acciones.TRANSICION_RECHAZADA, "ASISTENTE", asistenteId,
+                    "DIA_NO_CONFIRMABLE", "dia=" + diaEventoId);
+            return false;
+        }
+        if (delDia.get().getConfirmadoEn() == null) {
+            delDia.get().confirmar(reloj.instant());
+            auditoria.registrar(actor, Acciones.DIA_CONFIRMADO, "ASISTENTE", asistenteId, null, "dia=" + diaEventoId);
+            eventos.publishEvent(new DiaConfirmado(asistenteId, diaEventoId));
+        }
+        return true;
     }
 
     /** @return true si la inscripción no existía y se creó. */

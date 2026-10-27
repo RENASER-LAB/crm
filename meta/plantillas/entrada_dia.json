@@ -1,0 +1,40 @@
+{
+  "name": "entrada_dia",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "IMAGE",
+      "example": {
+        "header_handle": [
+          "REEMPLAZAR_POR_EL_HANDLE_DE_LA_IMAGEN"
+        ]
+      }
+    },
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, aquí tienes tu entrada para {{2}}.\nTe esperamos el {{3}}. Muéstrala en la puerta y no la compartas.\n¿Vienes?",
+      "example": {
+        "body_text": [
+          [
+            "María",
+            "Congreso IA 2026",
+            "Jueves 30 de octubre, 6:00 p. m."
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        { "type": "QUICK_REPLY", "text": "Confirmo" },
+        { "type": "QUICK_REPLY", "text": "No podré" }
+      ]
+    }
+  ]
+}
