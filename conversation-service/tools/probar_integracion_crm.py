@@ -1703,7 +1703,7 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                 await elegir(t15, f"inscribir:{pub_l}:{dl[6]}")
                 reg15 = registro_de(t15, ev_l)
                 assert dias_de("inscripcion_dia", reg15) == {dl[6]}
-                # La atribución no depende del día elegido: la misma que tiene quien se inscribió en el día de la campaña.
+                # La atribución no depende del día: es la de quien se inscribió en el día de la campaña.
                 atribucion = (
                     "SELECT count(*) FROM crm.campana_atribucion WHERE asistente_id=%s AND campana_id=%s"
                 )
