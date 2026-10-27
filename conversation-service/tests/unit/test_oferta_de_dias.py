@@ -530,3 +530,18 @@ def test_el_evento_dicho_antes_del_nombre_tambien_se_recuerda(herramientas):
     t["publicaciones"] = [pub, otro]
     esperado = [f"inscribir:{pub['id']}:{dias[2]}", f"evento:{pub['id']}:lista"]
     assert ids(ofrecer(herramientas, t).contenido) == esperado
+
+
+def test_todos_los_dias_dice_cuantos_inscribe_de_verdad_con_un_enlace_de_campana(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[:3])
+    # «Todos» inscribe los 3 días de la campaña, no los que muestre la lista.
+    c = ofrecer(herramientas, turno(pub), "evento", str(pub["id"]), "lista").contenido
+    todos = next(f for f in c.rows if f.title == "Todos los días")
+    assert todos.description == "Los 3 días"
+
+
+def test_todos_los_dias_sin_campana_cuenta_los_de_la_lista(herramientas):
+    pub, _, _ = evento(5)
+    c = ofrecer(herramientas, turno(pub)).contenido
+    assert next(f for f in c.rows if f.title == "Todos los días").description == "Los 5 días"

@@ -29,6 +29,7 @@ from renaser_conversacion.dominio.dia_nombrado import (
     dia_del_tramo,
     dia_nombrado,
     etiqueta_del_dia,
+    fecha_en_lima,
     sin_tildes,
 )
 from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
@@ -350,7 +351,7 @@ INSCRIBIR_SIN_MENSAJES = "inscribir-sin"
 ACEPTO = re.compile(r"^\W*acepto\W*$")
 
 
-def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
+def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None, inscribe_todos: int | None = None):
     """Con más de un día, cada sesión es una inscripción: el día nombrado (con «Otro día») o una lista.
 
     Siempre con «Sin recibir mensajes» (spec 021, D2): sin recordatorios, con sus entradas aquí."""
@@ -372,7 +373,12 @@ def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
         for d in dias[:MAX_FILAS_DE_DIAS]
     ]
     filas.append(
-        {"id": f"inscribir:{pid}", "title": "Todos los días", "description": f"Los {len(dias)} días"}
+        {
+            "id": f"inscribir:{pid}",
+            "title": "Todos los días",
+            # Los que de verdad inscribe: con un enlace de campaña son los de la campaña, no los de la lista.
+            "description": f"Los {len(dias) if inscribe_todos is None else inscribe_todos} días",
+        }
     )
     filas.append(
         {
@@ -871,6 +877,7 @@ class HerramientasNegocio:
         pid = publicacion["id"]
         with self.almacen.conexion() as conn:
             propios = _dias_de_su_campana(conn, turno["ambito"], turno["id"], datos["evento_id"])
+        inscribe_todos = len(dias) if propios is None else sum(1 for d in dias if d["id"] in propios)
         if propios is not None:
             # Llegó por el enlace (c:…) de una campaña limitada a días: solo esos, salvo que la persona
             # nombre otro día abierto del evento: gana la persona y se le propone ese (la campaña sigue
@@ -881,7 +888,7 @@ class HerramientasNegocio:
                 return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         if len(dias) > 1:
             nombrado = None if lista_pedida else dia_del_tramo(textos, _con_fecha(dias), momento)
-            resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado)
+            resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado, inscribe_todos)
         else:
             botones = [
                 {"id": f"inscribir:{pid}", "title": "Acepto e inscribo"},
@@ -946,6 +953,9 @@ class HerramientasNegocio:
                 etiquetas = {
                     d["id"]: d for d in _dias_publicados(datos["facts"]) if UUID(d["id"]) in registro.dias
                 }
+        # Un día que ya pasó (por la fecha de Lima) no tiene entrada que pedir.
+        hoy = fecha_en_lima(ahora())
+        etiquetas = {i: d for i, d in etiquetas.items() if d["fecha"] is None or d["fecha"] >= hoy}
         if not etiquetas:
             return None
         nombrado = dia_nombrado(texto, _con_fecha(list(etiquetas.values())), ahora())
@@ -1341,13 +1351,17 @@ class HerramientasNegocio:
                 ).fetchone()
                 facts = (publicada["contenido"].get("facts") or {}) if publicada else {}
                 etiquetas = {d["id"]: _nombre_dia(d) for d in _dias_publicados(facts)}
-            dias = [str(d) for d in s.operation.dias]
+            hoy = fecha_en_lima(ahora())
+            fechas = {d["id"]: d["fecha"] for d in _dias_publicados(facts)}
+            dias = [str(d) for d in s.operation.dias if fechas.get(str(d)) is None or fechas[str(d)] >= hoy]
             entregadas = self._imagenes_de_entradas(conn, row) if entrega_entradas(s, r) else []
             if entregadas:
                 # Sin recibir mensajes: todas sus entradas ya, en este mismo acuse (spec 021, D2).
                 salidas = [("resultado", {"type": "text", "body": texto}), *entregadas]
-            else:
+            elif dias:
                 salidas = [("resultado", self._pedir_entrada(registro, dias, etiquetas, texto))]
+            else:
+                salidas = [("resultado", {"type": "text", "body": texto})]
             if grupo := self._grupo_del_evento(conn, row, facts.get("evento_id") if publicacion_id else None):
                 salidas.append(("grupo", {"type": "text", "body": GRUPO_DEL_EVENTO.format(enlace=grupo[1])}))
             return salidas, False

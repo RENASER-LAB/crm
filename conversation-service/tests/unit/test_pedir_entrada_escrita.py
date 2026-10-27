@@ -111,3 +111,20 @@ def test_no_se_confunde_con_pedir_la_suya(texto):
     h, registro = _con_registro(pub, evento_id, dias)
 
     assert _pide(h, turno(pub, texto)) is None
+
+
+def test_no_ofrece_la_entrada_de_un_dia_que_ya_paso():
+    pub, evento_id, dias = evento(4, inicio=-2)  # anteayer, ayer, hoy, mañana
+    h, registro = _con_registro(pub, evento_id, dias)
+
+    p = _pide(h, turno(pub, "mi entrada"))
+
+    ofrecidos = [o.id for o in (p.contenido.buttons or p.contenido.rows)]
+    assert ofrecidos == [f"qr:{registro.registro_id}:{d}" for d in dias[2:]]
+
+
+def test_si_todos_sus_dias_ya_pasaron_no_ofrece_nada():
+    pub, evento_id, dias = evento(2, inicio=-5)
+    h, _ = _con_registro(pub, evento_id, dias)
+
+    assert _pide(h, turno(pub, "mi entrada")) is None
