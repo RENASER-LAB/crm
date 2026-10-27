@@ -24,8 +24,10 @@ def _solicitud(tipo, **campos):
     return SimpleNamespace(operation=SimpleNamespace(type=tipo, **campos))
 
 
-def _aplicada(reason=None):
-    return SimpleNamespace(estado="APLICADA", reason=reason, instruccion_pago=None)
+def _aplicada(reason=None, aceptados=None, instruccion=None):
+    return SimpleNamespace(
+        estado="APLICADA", reason=reason, instruccion_pago=instruccion, mensajes_aceptados=aceptados
+    )
 
 
 @pytest.mark.parametrize("texto", ["ACEPTO", "acepto", "Acepto.", "  ¡Acepto! "])
@@ -178,3 +180,35 @@ def test_sin_el_evento_publicado_acepto_no_se_inventa_un_texto():
         )
 
     assert error.value.code == NADA_QUE_ACEPTAR
+
+
+def test_quien_ya_habia_aceptado_conserva_sus_mensajes_aunque_elija_sin_mensajes():
+    sin = _solicitud("INSCRIBIR", sin_mensajes=True)
+    texto = HerramientasNegocio._texto_resultado(sin, _aplicada(aceptados=True))
+
+    assert "No te enviaremos" not in texto and "víspera" in texto
+    # Y por eso el CRM le programa su agenda: el bot no le manda las entradas de golpe.
+    assert not entrega_entradas(sin, _aplicada(aceptados=True))
+    assert entrega_entradas(sin, _aplicada(aceptados=False))
+    assert entrega_entradas(sin, _aplicada(aceptados=None))
+
+
+def test_sin_mensajes_y_pago_pendiente_dice_la_verdad_de_cuando_llega_la_entrada():
+    sin = _solicitud("INSCRIBIR", sin_mensajes=True)
+    instruccion = SimpleNamespace(texto="Para pagar S/ 30.00 usa el código RN-7K4Q2M.")
+
+    sin_codigo = HerramientasNegocio._texto_resultado(sin, _aplicada(PAGO_PENDIENTE))
+    con_codigo = HerramientasNegocio._texto_resultado(sin, _aplicada(PAGO_PENDIENTE, instruccion=instruccion))
+
+    assert "escríbenos y te mandamos tu entrada" in sin_codigo
+    assert "RN-7K4Q2M" in con_codigo and "escríbenos y te mandamos tu entrada" in con_codigo
+    assert "te llega tu entrada por aquí" not in con_codigo
+
+
+def test_con_mensajes_y_pago_pendiente_el_texto_no_cambia():
+    con = _solicitud("INSCRIBIR", sin_mensajes=None)
+    instruccion = SimpleNamespace(texto="Para pagar S/ 30.00 usa el código RN-7K4Q2M.")
+
+    texto = HerramientasNegocio._texto_resultado(con, _aplicada(PAGO_PENDIENTE, instruccion=instruccion))
+
+    assert "Apenas se confirme tu pago te llega tu entrada por aquí" in texto

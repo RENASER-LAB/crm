@@ -48,6 +48,7 @@ TIPOS_QR = ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION")
 # Lo mismo que `entrega_entradas`, para el SQL del acuse y de la entrega privada (alias `n`).
 ENTREGA_DE_ENTRADAS_SQL = """n.tipo IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
     OR (n.tipo='INSCRIBIR' AND coalesce(n.datos->'operation'->>'sin_mensajes','false')='true'
+        AND coalesce(n.resultado->>'mensajes_aceptados','false')<>'true'
         AND coalesce(n.resultado->>'reason','')<>'pago_pendiente')"""
 MAX_INTENTOS_QR = 5
 VIGENCIA_QR = timedelta(hours=24)
@@ -82,6 +83,14 @@ MENSAJES_ACEPTADOS = (
     "¡Gracias! Desde ahora te enviaremos los recordatorios de tus días, y tu entrada la víspera de cada uno."
 )
 OFERTA_ELEGIDA = "{instruccion} Apenas se confirme tu pago te llega tu entrada por aquí."
+# Sin recibir mensajes nadie le escribe solo: la entrada se pide cuando el pago ya esté confirmado (spec 021).
+SIN_MENSAJES_ESCRIBE = "Cuando se confirme tu pago, escríbenos y te mandamos tu entrada."
+OFERTA_ELEGIDA_SIN_MENSAJES = "{instruccion} " + SIN_MENSAJES_ESCRIBE
+INSCRITO_CON_COBRO_SIN_MENSAJES = "Tu inscripción quedó registrada. {instruccion} " + SIN_MENSAJES_ESCRIBE
+INSCRITO_PAGO_PENDIENTE_SIN_MENSAJES = (
+    "Tu inscripción quedó registrada. Tu entrada se activa cuando se confirme tu pago. "
+    + SIN_MENSAJES_ESCRIBE
+)
 OFERTA_SIN_COBRO = (
     "No pude generar tu código de pago en este momento. Alguien del equipo te escribe por aquí para ayudarte."
 )
@@ -114,17 +123,23 @@ GRUPO_DEL_EVENTO = (
 )
 
 
+def sin_mensajes(s, r=None) -> bool:
+    """Se inscribió «sin recibir mensajes» y el CRM la dejó así (quien ya aceptó conserva el permiso)."""
+    operacion = s.operation
+    return (
+        operacion.type == "INSCRIBIR"
+        and bool(getattr(operacion, "sin_mensajes", None))
+        and not (r is not None and getattr(r, "mensajes_aceptados", None))
+    )
+
+
 def entrega_entradas(s, r=None) -> bool:
     """Si el acuse lleva las imágenes de las entradas: pedir una, confirmar la participación o inscribirse
     sin recibir mensajes (spec 021), que las recibe en el momento. Sin pago no hay entrada."""
     operacion = s.operation
     if operacion.type in TIPOS_QR:
         return True
-    return (
-        operacion.type == "INSCRIBIR"
-        and bool(operacion.sin_mensajes)
-        and (r is None or r.reason != PAGO_PENDIENTE)
-    )
+    return sin_mensajes(s, r) and (r is None or r.reason != PAGO_PENDIENTE)
 
 
 class PropuestaInteractiva(Propuesta):
@@ -1032,14 +1047,15 @@ class HerramientasNegocio:
         try:
             registro_id, campana_id = UUID(partes[1]), UUID(partes[2])
             async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
-                identidad, _ = await self._registro(self._sujeto(turno, mensaje), registro_id)
+                identidad, registro = await self._registro(self._sujeto(turno, mensaje), registro_id)
                 cobro = await self.crm.cobro(identidad, registro_id, campana_id)
         except (ErrorDominio, TimeoutError, ValueError, IndexError):
             return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo="oferta_cobro_sin_crm")
         if cobro.estado != "LISTA" or not cobro.texto:
             motivo = "oferta_cobro_" + cobro.estado.lower()
             return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo=motivo)
-        return Propuesta(respuesta=OFERTA_ELEGIDA.format(instruccion=cobro.texto), motivo="oferta_cobro_crm")
+        plantilla = OFERTA_ELEGIDA_SIN_MENSAJES if registro.sin_mensajes else OFERTA_ELEGIDA
+        return Propuesta(respuesta=plantilla.format(instruccion=cobro.texto), motivo="oferta_cobro_crm")
 
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
@@ -1286,16 +1302,20 @@ class HerramientasNegocio:
     @staticmethod
     def _texto_resultado(s, r, boton: str = ""):
         if r.reason == PAGO_PENDIENTE:
+            sin = sin_mensajes(s, r)
             if r.estado == "APLICADA" and r.instruccion_pago is not None:
                 # Spec 018: la campaña cobra con el CRM y la orden ya existe: cómo pagar, sin esperar a nadie.
-                return INSCRITO_CON_COBRO.format(instruccion=r.instruccion_pago.texto)
-            return INSCRITO_PAGO_PENDIENTE if r.estado == "APLICADA" else ENTRADA_PAGO_PENDIENTE
+                plantilla = INSCRITO_CON_COBRO_SIN_MENSAJES if sin else INSCRITO_CON_COBRO
+                return plantilla.format(instruccion=r.instruccion_pago.texto)
+            if r.estado == "APLICADA":
+                return INSCRITO_PAGO_PENDIENTE_SIN_MENSAJES if sin else INSCRITO_PAGO_PENDIENTE
+            return ENTRADA_PAGO_PENDIENTE
         if r.estado == "APLICADA":
             if boton.startswith(f"{NO_PODRE_DIA}:"):
                 return {"ELEGIR_DIAS": DIA_LIBERADO, "CANCELAR_PARTICIPACION": ULTIMO_DIA_LIBERADO}[
                     s.operation.type
                 ]
-            if s.operation.type == "INSCRIBIR" and getattr(s.operation, "sin_mensajes", None):
+            if sin_mensajes(s, r):
                 return SIN_MENSAJES_AVISO
             return {
                 "INSCRIBIR": ENTRADA_DE_CADA_DIA,

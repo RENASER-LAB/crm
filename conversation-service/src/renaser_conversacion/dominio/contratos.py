@@ -519,6 +519,9 @@ class ResultadoOperacion(Contrato):
     as_of: FechaUTC
     # Spec 018: al inscribirse en una campaña que cobra con el CRM, cómo pagar (opcional).
     instruccion_pago: InstruccionPago | None = None
+    # Spec 021: tras INSCRIBIR, si la persona quedó con consentimiento para que le escribamos (quien ya había
+    # aceptado antes lo conserva aunque elija «Sin recibir mensajes»).
+    mensajes_aceptados: bool | None = None
 
     @model_validator(mode="after")
     def prueba_aplicacion(self):

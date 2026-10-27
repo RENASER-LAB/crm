@@ -31,15 +31,17 @@ from renaser_conversacion.workers.turnos import Turnos
 class CRMSinMensajes(CRMConEvento):
     """Entrega las entradas de una inscripción y marca el registro `sin_mensajes` hasta que acepta."""
 
-    def __init__(self, cuenta_id, pago_pendiente=False):
+    def __init__(self, cuenta_id, pago_pendiente=False, ya_acepto=False):
         super().__init__(cuenta_id)
         self.pago = pago_pendiente
+        self.ya_acepto = ya_acepto
         self.sin_mensajes = False
 
     async def aplicar(self, s):
         resultado = await super().aplicar(s)
         if s.operation.type == "INSCRIBIR" and s.operation.sin_mensajes:
-            self.sin_mensajes = True
+            self.sin_mensajes = not self.ya_acepto
+            resultado.mensajes_aceptados = self.ya_acepto
             if self.pago:
                 resultado.reason = "pago_pendiente"
         if s.operation.type == "ACEPTAR_MENSAJES":
@@ -122,6 +124,32 @@ async def test_sin_mensajes_inscribe_y_entrega_todas_las_entradas_en_el_momento(
     assert len(canal.imagenes) == 3
     with almacen.conexion() as con:
         assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+
+
+@pytest.mark.asyncio
+async def test_quien_ya_habia_aceptado_conserva_sus_mensajes_y_no_recibe_las_entradas_de_golpe(
+    almacen, cuenta
+):
+    pub, ids, crm, canal, turnos, herramientas = await oferta(almacen, cuenta, 3, ya_acepto=True)
+
+    almacen.ingresar([boton("p3", f"inscribir-sin:{pub}", "Sin recibir mensajes")])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+
+    assert not crm.pedidos_qr and not canal.imagenes
+    acuse = ultimo(almacen)["contenido"]
+    assert "No te enviaremos" not in acuse["body"] and "víspera" in acuse["body"]
+
+
+@pytest.mark.asyncio
+async def test_sin_mensajes_con_pago_pendiente_le_dice_que_escriba_cuando_pague(almacen, cuenta):
+    pub, ids, crm, canal, turnos, herramientas = await oferta(almacen, cuenta, 3, pago_pendiente=True)
+
+    almacen.ingresar([boton("p3", f"inscribir-sin:{pub}", "Sin recibir mensajes")])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+
+    assert "escríbenos y te mandamos tu entrada" in ultimo(almacen)["texto"]
 
 
 @pytest.mark.asyncio
