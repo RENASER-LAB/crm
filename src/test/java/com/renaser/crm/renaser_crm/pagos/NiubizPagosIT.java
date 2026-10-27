@@ -72,6 +72,7 @@ class NiubizPagosIT extends PruebaDeIntegracion {
 
     @Autowired private SolicitarCobro solicitar;
     @Autowired private Cobros cobros;
+    @Autowired private com.renaser.crm.renaser_crm.pagos.aplicacion.ElegirMetodoDePago elegir;
     @Autowired private CambiarCuentaActiva cuentas;
     @Autowired private OrdenesPago ordenes;
     @Autowired private TareasDePago tareas;
@@ -379,6 +380,28 @@ class NiubizPagosIT extends PruebaDeIntegracion {
         }
         assertThat(NIUBIZ.llamadasYape() + NIUBIZ.llamadasCrear() + NIUBIZ.tokensEmitidos() + NIUBIZ.cipsCreados()).isZero();
         assertThat(entradas(luis)).isEqualTo(1);
+    }
+
+    @Test
+    void conLaReservaVencidaNoSeCobraConYapeNiSeDaCipNiLinkYNoSeLlamaAYape() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        OrdenPago orden = solicitar.para(ana, campana.getId(), null).orden();
+        // La reserva venció (la 023 hará vencer la orden): su plazo ya pasó aunque siga PENDIENTE.
+        jdbc.sql("update crm.orden_pago set creada_en = ?, vence_en = ? where codigo = ?")
+                .params(java.sql.Timestamp.from(reloj.instant().minusSeconds(7200)),
+                        java.sql.Timestamp.from(reloj.instant().minusSeconds(60)), orden.codigo().valor()).update();
+
+        var yape = elegir.yape(orden.id(), CELULAR, NiubizFalso.OTP_BUENO);
+        assertThat(yape.estado().name()).isEqualTo("SIN_CUPO");
+        assertThat(yape.texto()).contains("cupo").contains("no se te cobró nada");
+        assertThat(elegir.cip(orden.id(), "Ana", null).estado().name()).isEqualTo("SIN_CUPO");
+        assertThat(elegir.tarjeta(orden.id()).estado().name()).isEqualTo("SIN_CUPO");
+
+        assertThat(NIUBIZ.llamadasYape()).isZero();
+        assertThat(NIUBIZ.llamadasAutorizacion()).isZero();
+        assertThat(NIUBIZ.cipsCreados()).isZero();
+        assertThat(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().estado()).isNotEqualTo(EstadoOrden.PAGADA);
+        assertThat(entradas(ana)).isZero();
     }
 
     private org.springframework.test.web.servlet.ResultActions avisoCip(String cuerpo, String token) throws Exception {

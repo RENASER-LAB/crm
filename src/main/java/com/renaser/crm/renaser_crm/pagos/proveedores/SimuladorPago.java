@@ -27,6 +27,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -115,6 +116,18 @@ public class SimuladorPago implements ProveedorPago {
                 medio, operacion, ahora);
         cobrados.put(referencia, aviso);
         return firmado(aviso, cuenta);
+    }
+
+    /** Lo que el CRM devolvió por la pasarela simulada: código de orden → motivo (para las pruebas). */
+    private final Map<String, String> devueltos = new ConcurrentHashMap<>();
+
+    @Override
+    public void devolver(OrdenPago orden, CuentaCobro cuenta, String motivo) {
+        devueltos.put(orden.codigo().valor(), motivo);
+    }
+
+    public Map<String, String> devoluciones() {
+        return Map.copyOf(devueltos);
     }
 
     /** Un reembolso de la pasarela simulada, firmado. */

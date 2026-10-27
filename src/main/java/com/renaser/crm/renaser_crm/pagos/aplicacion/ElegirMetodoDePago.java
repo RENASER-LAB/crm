@@ -46,6 +46,8 @@ public class ElegirMetodoDePago {
         METODO_NO_DISPONIBLE,
         /** La orden ya no está pendiente (venció, se anuló o es de otra persona). */
         SIN_ORDEN,
+        /** Se acabó el cupo o la reserva venció: no se cobró nada ni se da ninguna instrucción (specs/023). */
+        SIN_CUPO,
         /** La pasarela no respondió. */
         PROVEEDOR_NO_RESPONDE,
         /** No se sabe si la pasarela cobró, o cobró un importe distinto: lo revisa una persona del equipo. */
@@ -104,6 +106,9 @@ public class ElegirMetodoDePago {
     public Resultado tarjeta(UUID ordenId) {
         return transaccion.execute(estado -> ordenes.paraActualizar(ordenId)
                 .map(o -> {
+                    if (o.estado() == EstadoOrden.PENDIENTE && !o.vigente(reloj.instant())) {
+                        return Resultado.de(Estado.SIN_CUPO, SIN_CUPO, o);
+                    }
                     if (o.estado() != EstadoOrden.PENDIENTE || o.instruccion() == null) {
                         return Resultado.de(o.estado() == EstadoOrden.PAGADA ? Estado.PAGADO : Estado.SIN_ORDEN, null, o);
                     }
@@ -119,6 +124,9 @@ public class ElegirMetodoDePago {
                 return Resultado.de(Estado.SIN_ORDEN, null, null);
             }
             OrdenPago orden = encontrada.get();
+            if (orden.estado() == EstadoOrden.PENDIENTE && !orden.vigente(reloj.instant())) {
+                return Resultado.de(Estado.SIN_CUPO, SIN_CUPO, orden);
+            }
             if (orden.estado() != EstadoOrden.PENDIENTE) {
                 return Resultado.de(orden.estado() == EstadoOrden.PAGADA ? Estado.PAGADO : Estado.SIN_ORDEN, null, orden);
             }
@@ -132,7 +140,7 @@ public class ElegirMetodoDePago {
             PagoConCip adaptador = (PagoConCip) proveedores.exigir(orden.proveedor());
             try {
                 PagoConCip.CipCreado cip = adaptador.crearCip(
-                        new PagoConCip.SolicitudCip(orden.codigo(), orden.importe(), cuenta, nombre, correo));
+                        new PagoConCip.SolicitudCip(orden.codigo(), orden.importe(), orden.venceEn(), cuenta, nombre, correo));
                 orden.registrarCip(cip.cip(), cip.instruccion());
                 ordenes.actualizar(orden);
                 auditoria.registrar(EntregaDePago.ACTOR, Acciones.PAGO_METODO_ELEGIDO, "ORDEN_PAGO", orden.id(), "CIP", null);
@@ -155,8 +163,10 @@ public class ElegirMetodoDePago {
             return intento.fallo();
         }
         PagoConYape adaptador = (PagoConYape) proveedores.exigir(intento.orden().proveedor());
+        // Justo antes de autorizar el cobro el adaptador vuelve a preguntar si la orden sigue pendiente y en plazo.
         PagoConYape.ResultadoYape r = adaptador.pagar(new PagoConYape.SolicitudYape(intento.orden().codigo(),
-                intento.orden().importe(), intento.numero(), intento.cuenta(), celular, codigoAprobacion));
+                intento.orden().importe(), intento.numero(), intento.cuenta(), celular, codigoAprobacion,
+                () -> sigueVigente(ordenId)));
         return switch (r) {
             case PagoConYape.ResultadoYape.Aprobado a -> aplicarPagoDeYape(intento.orden(), a.aviso());
             case PagoConYape.ResultadoYape.Incierto i -> {
@@ -164,6 +174,8 @@ public class ElegirMetodoDePago {
                         intento.orden().id(), "intento " + intento.numero(), null);
                 yield Resultado.de(Estado.EN_REVISION, i.texto(), intento.orden());
             }
+            case PagoConYape.ResultadoYape.Rechazado x when x.motivo() == PagoConYape.Motivo.SIN_CUPO ->
+                    Resultado.de(Estado.SIN_CUPO, SIN_CUPO, intento.orden());
             case PagoConYape.ResultadoYape.Rechazado x -> {
                 boolean quedan = intento.numero() < propiedades.yapeIntentos();
                 if (x.motivo() == PagoConYape.Motivo.CODIGO && !quedan) {
@@ -173,6 +185,14 @@ public class ElegirMetodoDePago {
                         intento.orden());
             }
         };
+    }
+
+    static final String SIN_CUPO = "Ya no hay cupo o tu reserva venció, y no se te cobró nada.";
+
+    /** En una transacción corta y con la fila bloqueada: la orden sigue pendiente y su plazo no ha pasado. */
+    private boolean sigueVigente(UUID ordenId) {
+        return Boolean.TRUE.equals(transaccion.execute(estado -> ordenes.paraActualizar(ordenId)
+                .map(o -> o.vigente(reloj.instant())).orElse(false)));
     }
 
     static final String AGOTADOS = "Ya probaste varias veces con Yape. Elige otra forma de pago: tarjeta o transferencia.";
@@ -187,6 +207,10 @@ public class ElegirMetodoDePago {
             return falla(Estado.SIN_ORDEN, null, null);
         }
         OrdenPago orden = encontrada.get();
+        // Antes de tocar a la pasarela: pendiente y en plazo. Si no, no se llama a Niubiz.
+        if (orden.estado() == EstadoOrden.PENDIENTE && !orden.vigente(reloj.instant())) {
+            return falla(Estado.SIN_CUPO, SIN_CUPO, orden);
+        }
         if (orden.estado() != EstadoOrden.PENDIENTE) {
             return falla(orden.estado() == EstadoOrden.PAGADA ? Estado.PAGADO : Estado.SIN_ORDEN, null, orden);
         }

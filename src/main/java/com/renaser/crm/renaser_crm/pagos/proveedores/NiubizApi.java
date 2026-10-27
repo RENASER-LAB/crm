@@ -175,7 +175,7 @@ class NiubizApi {
 
     /** Lo que respondió la API de Autorización al cobrar el pago de Yape. */
     record Autorizacion(boolean autorizada, String codigoAccion, String descripcion, BigDecimal importe,
-                        String moneda, String transaccion) {
+                        String moneda, String transaccion, String fecha) {
     }
 
     /**
@@ -232,9 +232,55 @@ class NiubizApi {
                     : orden.hasNonNull("amount") ? new BigDecimal(orden.path("amount").asString()) : null;
             return new Autorizacion(autorizada, accion, texto(mapa, "ACTION_DESCRIPTION"), importe,
                     orden.hasNonNull("currency") ? orden.path("currency").asString() : moneda,
-                    orden.hasNonNull("transactionId") ? orden.path("transactionId").asString() : texto(mapa, "TRANSACTION_ID"));
+                    orden.hasNonNull("transactionId") ? orden.path("transactionId").asString() : texto(mapa, "TRANSACTION_ID"),
+                    texto(orden, "transactionDate"));
         } catch (JacksonException | NumberFormatException e) {
             throw new PasarelaRechaza("Niubiz contestó algo ilegible al autorizar Yape: HTTP " + r.estado());
+        }
+    }
+
+    // ------------------------------------------------------------------ devoluciones
+
+    /**
+     * Reversa de un cobro autorizado por nosotros (Yape): {@code POST {seguridad}/api.authorization/v3/reverse/ecommerce/
+     * {merchantId}} con el número de compra y la fecha de la transacción (API de Reversa de la doc).
+     */
+    void reversar(Credenciales c, String purchaseNumber, String transactionDate) {
+        var cuerpo = json.createObjectNode().put("channel", "pasarela");
+        cuerpo.putObject("order").put("purchaseNumber", purchaseNumber).put("transactionDate", transactionDate);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad()
+                + "/api.authorization/v3/reverse/ecommerce/" + c.merchantId(), json.writeValueAsBytes(cuerpo), false);
+        try {
+            JsonNode orden = json.readTree(r.cuerpo()).path("order");
+            if (r.estado() == 200 && "000".equals(texto(orden, "actionCode"))) {
+                return;
+            }
+            throw new PasarelaRechaza("Niubiz no reversó " + purchaseNumber + ": HTTP " + r.estado() + " "
+                    + recortar(r.cuerpo()));
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible al reversar: HTTP " + r.estado());
+        }
+    }
+
+    /**
+     * Devolución de un pago ya abonado (solo Visa y Mastercard, hasta 6 meses): {@code POST {seguridad}/api.refund/v1/
+     * refund/{merchantId}/{transactionId}} con el RUC, el motivo, una referencia única y el importe. Solo registra la
+     * solicitud: cada banco la procesa a su ritmo.
+     */
+    void devolver(Credenciales c, String transactionId, String ruc, String motivo, String referencia, BigDecimal monto) {
+        var cuerpo = json.createObjectNode().put("ruc", ruc).put("comment", motivo).put("externalReferenceId", referencia)
+                .put("amount", monto);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.refund/v1/refund/" + c.merchantId()
+                + "/" + transactionId, json.writeValueAsBytes(cuerpo), false);
+        try {
+            JsonNode datos = json.readTree(r.cuerpo()).path("data");
+            if (r.estado() == 200 && "100".equals(texto(datos, "CODERROR"))) {
+                return;
+            }
+            throw new PasarelaRechaza("Niubiz no registró la devolución de " + referencia + ": HTTP " + r.estado() + " "
+                    + texto(datos, "DSCERROR"));
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible a la devolución: HTTP " + r.estado());
         }
     }
 

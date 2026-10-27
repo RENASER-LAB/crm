@@ -32,6 +32,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.proveedores.NiubizApi.Credenciales;
 import com.renaser.crm.renaser_crm.pagos.proveedores.NiubizApi.OrdenNiubiz;
 
@@ -143,7 +144,7 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         // Confirmación host a host: lo que dice el callback no basta.
         Optional<AvisoPago> confirmado;
         try {
-            confirmado = avisoDe(c, externalId);
+            confirmado = avisoDe(c, externalId, n.hasNonNull("transactionId") ? n.path("transactionId").asString() : null);
         } catch (NiubizApi.PasarelaNoResponde | NiubizApi.PasarelaRechaza e) {
             // Sin poder confirmar no se acepta: Niubiz reintenta y, si no, la reconciliación lo ve.
             throw new FirmaInvalida("no se pudo confirmar con Niubiz: " + e.getMessage());
@@ -202,7 +203,9 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         }
         NiubizApi.CipNiubiz creado = api.crearCip(c, s.codigo().valor(), s.importe().monto(), nombreParaCip(s.nombre()),
                 correo);
-        Instant vence = venceDelCip(creado.expiryDate());
+        // Vence con la orden. La doc no deja pedirle a PagoEfectivo un vencimiento: si el CIP vence antes, vale ese.
+        Instant deLaPasarela = venceDelCip(creado.expiryDate());
+        Instant vence = deLaPasarela.isBefore(s.venceEn()) ? deLaPasarela : s.venceEn();
         String texto = "Para pagar S/ " + s.importe().monto().toPlainString() + " desde tu banco o un agente, "
                 + "de cualquier banco:\nPago de servicios → PagoEfectivo → ingresa el código " + creado.cip()
                 + "\nVence el " + HORA.format(vence.atZone(zona)) + ".";
@@ -243,6 +246,12 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
             if (!y.aceptado()) {
                 return rechazoYape(y.codigoAccion(), y.duplicado());
             }
+            if (!s.sigueVigente().getAsBoolean()) {
+                // La reserva venció mientras validábamos el código: no se autoriza, no se cobra nada.
+                log.info("pagos.niubiz.yape_sin_cupo orden={}", s.codigo());
+                return new ResultadoYape.Rechazado("Ya no hay cupo o tu reserva venció, y no se te cobró nada.",
+                        Motivo.SIN_CUPO);
+            }
             NiubizApi.Autorizacion a = api.autorizarYape(c, y.token(), compra, s.importe().monto(), "PEN");
             if (!a.autorizada()) {
                 log.info("pagos.niubiz.yape_no_autorizado orden={} accion={}", s.codigo(), a.codigoAccion());
@@ -252,7 +261,7 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
             Dinero cobrado = a.importe() == null ? s.importe() : new Dinero(a.importe(), Dinero.SOLES);
             log.info("pagos.niubiz.yape_aprobado orden={} importe={}", s.codigo(), monto);
             return new ResultadoYape.Aprobado(new AvisoPago("YAPE:" + compra + ":" + a.transaccion(), s.codigo().valor(),
-                    s.codigo().valor(), AvisoPago.Tipo.PAGADO, cobrado, "YAPE", a.transaccion(), reloj.instant()));
+                    s.codigo().valor(), AvisoPago.Tipo.PAGADO, cobrado, "YAPE", a.transaccion(), fechaDeNiubiz(a.fecha())));
         } catch (NiubizApi.PasarelaNoResponde e) {
             // No sabemos si Niubiz alcanzó a cobrar: no se repite solo (podría cobrar dos veces).
             log.error("pagos.niubiz.yape_incierto orden={} intento={} causa={}", s.codigo(), s.intento(), e.getMessage());
@@ -264,6 +273,16 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         }
     }
 
+    /** {@code yyMMddHHmmSS} de Niubiz (se asume hora de Lima); si no viene o no se entiende, la de este reloj. */
+    private Instant fechaDeNiubiz(String texto) {
+        try {
+            return java.time.LocalDateTime.parse(texto, FECHA_NIUBIZ).atZone(zona).toInstant();
+        } catch (RuntimeException sinFecha) {
+            return reloj.instant();
+        }
+    }
+
+    private static final DateTimeFormatter FECHA_NIUBIZ = DateTimeFormatter.ofPattern("yyMMddHHmmss");
     private static final String YAPE_NO_DISPONIBLE = "Yape no está disponible en este momento. Elige otra forma de pago.";
 
     /** Los textos por código de acción de Yape (tabla de «Códigos de Acción» de la doc). Nunca repiten lo que escribió la persona. */
@@ -291,6 +310,42 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         };
     }
 
+    /**
+     * Devoluciones, según lo documentado por Niubiz: Yape se reversa con la API de Reversa (purchaseNumber = código de la
+     * orden y el intento que cobró, más la fecha de la transacción); una tarjeta pagada por el enlace se devuelve con la API
+     * de Devoluciones (solo Visa y Mastercard, ya abonada, con el transactionId del callback y el RUC); el CIP de
+     * PagoEfectivo no tiene API de devolución documentada.
+     */
+    @Override
+    public void devolver(OrdenPago orden, CuentaCobro cuenta, String motivo) {
+        Credenciales c = credenciales(cuenta);
+        String razon = motivo == null || motivo.isBlank() ? "Devolución" : motivo.strip();
+        razon = razon.length() > 100 ? razon.substring(0, 100) : razon;
+        try {
+            switch (orden.medio() == null ? "" : orden.medio()) {
+                case "YAPE" -> api.reversar(c.paraYape(secretos), orden.codigo().valor() + "-" + orden.intentosYape(),
+                        FECHA_NIUBIZ.format(orden.pagadaEn().atZone(zona)));
+                case "PAGOEFECTIVO" -> throw new DevolucionNoDisponible("Niubiz no documenta una API para devolver un "
+                        + "pago de PagoEfectivo (CIP): devuélvelo desde el panel de Niubiz o con tu ejecutivo. Orden "
+                        + orden.codigo());
+                default -> {
+                    if (propiedades.ruc().isBlank()) {
+                        throw new DevolucionNoDisponible("Falta renaser.pagos.niubiz.ruc, que la API de Devoluciones exige");
+                    }
+                    String transaccion = orden.numeroOperacion();
+                    if (transaccion == null || !transaccion.matches("\\d{15}")) {
+                        throw new DevolucionNoDisponible("La orden " + orden.codigo() + " no guardó el transactionId de la "
+                                + "tarjeta (se pagó sin callback): devuélvelo desde el panel de Niubiz");
+                    }
+                    api.devolver(c, transaccion, propiedades.ruc(), razon, orden.codigo().valor() + "-D",
+                            orden.importe().monto());
+                }
+            }
+        } catch (NiubizApi.PasarelaNoResponde | NiubizApi.PasarelaRechaza e) {
+            throw new IllegalStateException("Niubiz no devolvió la orden " + orden.codigo() + ": " + e.getMessage(), e);
+        }
+    }
+
     @Override
     public Optional<AvisoPago> consultar(String referencia, CuentaCobro cuenta) {
         return avisoDe(credenciales(cuenta), referencia);
@@ -298,13 +353,18 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
 
     /** El aviso de pago de esa orden si Niubiz la tiene {@code COMPLETED}; vacío si sigue pendiente, vencida o anulada. */
     private Optional<AvisoPago> avisoDe(Credenciales c, String externalId) {
+        return avisoDe(c, externalId, null);
+    }
+
+    /** @param transaccion el {@code transactionId} del callback, que la consulta no trae y la devolución necesita */
+    private Optional<AvisoPago> avisoDe(Credenciales c, String externalId, String transaccion) {
         return api.consultar(c, externalId).filter(OrdenNiubiz::completada).map(o -> {
             if (o.amount() == null) {
                 throw new NiubizApi.PasarelaRechaza("Niubiz dio la orden " + externalId + " sin importe");
             }
             return new AvisoPago(o.orderId() + ":COMPLETED", externalId, externalId, AvisoPago.Tipo.PAGADO,
                     new Dinero(o.amount(), java.util.Currency.getInstance(o.currency())), "NIUBIZ",
-                    o.orderId(), reloj.instant());
+                    transaccion != null ? transaccion : o.orderId(), reloj.instant());
         });
     }
 

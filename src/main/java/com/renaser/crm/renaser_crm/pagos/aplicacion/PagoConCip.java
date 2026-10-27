@@ -15,7 +15,8 @@ public interface PagoConCip {
     CipCreado crearCip(SolicitudCip solicitud);
 
     /** @param nombre y correo los pide la pasarela para el CIP; son los de la persona inscrita */
-    record SolicitudCip(CodigoOrden codigo, Dinero importe, CuentaCobro cuenta, String nombre, String correo) {
+    record SolicitudCip(CodigoOrden codigo, Dinero importe, java.time.Instant venceEn, CuentaCobro cuenta, String nombre,
+                        String correo) {
     }
 
     /** @param cip el número que la persona escribe en su banca; {@code instruccion} ya trae el texto para ella */

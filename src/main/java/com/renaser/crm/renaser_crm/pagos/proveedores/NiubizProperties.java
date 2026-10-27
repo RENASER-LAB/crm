@@ -24,6 +24,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param subdivision     ISO 3166-2, hasta 3 caracteres
  * @param pais            ISO 3166-1 alfa-3
  * @param codigoPostal    hasta 10 caracteres
+ * @param ruc             RUC de la empresa: la API de Devoluciones lo exige (specs/022, devolver)
  * @param correoCip       correo que se manda a PagoEfectivo cuando la persona no dejó uno (la doc no dice si es obligatorio)
  *
  * <p>{@code urlSeguridad} sirve también para las APIs de Yape, Autorización y PagoEfectivo (en el sandbox de la doc las
@@ -45,7 +46,8 @@ public record NiubizProperties(@DefaultValue("false") boolean habilitado,
                                @DefaultValue("LIM") String subdivision,
                                @DefaultValue("PER") String pais,
                                @DefaultValue("15001") String codigoPostal,
-                               @DefaultValue("") String correoCip) {
+                               @DefaultValue("") String correoCip,
+                               @DefaultValue("") String ruc) {
 
     public enum Ambiente {
         SANDBOX("https://apisandbox.vnforappstest.com", "https://apitestenv.vnforapps.com"),

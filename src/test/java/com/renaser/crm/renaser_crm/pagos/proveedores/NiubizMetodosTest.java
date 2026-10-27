@@ -28,6 +28,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.CodigoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.pagos.proveedores.NiubizProperties.Ambiente;
 
@@ -59,9 +60,13 @@ class NiubizMetodosTest {
     }
 
     private NiubizPasarela pasarela(String urlComercio, String correoCip) {
+        return pasarela(urlComercio, correoCip, "");
+    }
+
+    private NiubizPasarela pasarela(String urlComercio, String correoCip, String ruc) {
         NiubizProperties p = new NiubizProperties(true, Ambiente.SANDBOX, NIUBIZ.url(), NIUBIZ.url(),
                 Duration.ofSeconds(1), Duration.ofSeconds(2), 2, Duration.ofMillis(5), Duration.ofMinutes(45), true,
-                urlComercio, "Lima", "LIM", "PER", "15001", correoCip);
+                urlComercio, "Lima", "LIM", "PER", "15001", correoCip, ruc);
         return new NiubizPasarela(p, new ResolutorSecretos(entorno), JsonMapper.builder().build(), Clock.systemUTC(),
                 ZoneId.of("America/Lima"), entorno);
     }
@@ -170,11 +175,87 @@ class NiubizMetodosTest {
         assertThat(s.toString()).doesNotContain(NiubizFalso.OTP_BUENO).doesNotContain(NiubizFalso.CELULAR);
     }
 
+    @Test
+    void siLaReservaVenceEntreValidarYAutorizarNoSeCobraNada() {
+        CodigoOrden codigo = CodigoOrden.nuevo();
+        var solicitud = new PagoConYape.SolicitudYape(codigo, Dinero.soles("30.00"), 1, cuenta, NiubizFalso.CELULAR,
+                NiubizFalso.OTP_BUENO, () -> false);
+
+        ResultadoYape r = ((PagoConYape) niubiz).pagar(solicitud);
+
+        assertThat(r).isInstanceOfSatisfying(ResultadoYape.Rechazado.class, x -> {
+            assertThat(x.motivo()).isEqualTo(Motivo.SIN_CUPO);
+            assertThat(x.texto()).contains("cupo").contains("no se te cobró nada");
+        });
+        assertThat(NIUBIZ.llamadasAutorizacion()).isZero();
+        assertThat(NIUBIZ.cobrosYape()).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ devolver
+
+    private OrdenPago pagada(String medio, String numeroOperacion, boolean conIntentoYape) {
+        OrdenPago orden = OrdenPago.nueva(java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), java.util.UUID.randomUUID(),
+                cuenta, Dinero.soles("30.00"), "k" + System.nanoTime(), null, AHORA, Duration.ofHours(24));
+        if (conIntentoYape) {
+            orden.contarIntentoYape();
+        }
+        orden.aplicar(new AvisoPago("a" + System.nanoTime(), orden.codigo().valor(), orden.codigo().valor(),
+                AvisoPago.Tipo.PAGADO, Dinero.soles("30.00"), medio, numeroOperacion,
+                Instant.parse("2026-10-27T15:00:00Z")));
+        return orden;
+    }
+
+    @Test
+    void unPagoDeYapeSeDevuelveConLaReversaDeNiubiz() {
+        CodigoOrden codigo = CodigoOrden.nuevo();
+        assertThat(yape(codigo, 1, NiubizFalso.CELULAR, NiubizFalso.OTP_BUENO)).isInstanceOf(ResultadoYape.Aprobado.class);
+        assertThat(NIUBIZ.cobrosYape()).containsKey(codigo.valor() + "-1");
+
+        niubiz.devolver(pagadaConCodigo(codigo, "YAPE", "990000000001", true), cuenta, "Sin cupo");
+
+        assertThat(NIUBIZ.reversas()).containsKey(codigo.valor() + "-1");
+        assertThat(NIUBIZ.cobrosYape()).isEmpty();
+    }
+
+    private OrdenPago pagadaConCodigo(CodigoOrden codigo, String medio, String operacion, boolean yape) {
+        var o = new OrdenPago(java.util.UUID.randomUUID(), codigo, java.util.UUID.randomUUID(), java.util.UUID.randomUUID(),
+                java.util.UUID.randomUUID(), cuenta.id(), "NIUBIZ",
+                Dinero.soles("30.00"), "k3", AHORA, AHORA.plus(Duration.ofHours(24)), null,
+                com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden.PAGADA, codigo.valor(), null,
+                Instant.parse("2026-10-27T15:00:00Z"), medio, operacion, yape ? MetodoPago.YAPE : null, null, null,
+                yape ? 1 : 0);
+        return o;
+    }
+
+    @Test
+    void unPagoConTarjetaSeDevuelveConLaApiDeDevolucionesYConElRuc() {
+        NiubizPasarela conRuc = pasarela("https://comercio.prueba", "", "20123456789");
+        OrdenPago orden = pagada("NIUBIZ", NiubizFalso.TRANSACCION_TARJETA, false);
+
+        conRuc.devolver(orden, cuenta, "Sin cupo");
+
+        assertThat(NIUBIZ.devoluciones()).containsKey(NiubizFalso.TRANSACCION_TARJETA);
+        assertThat(NIUBIZ.devoluciones().get(NiubizFalso.TRANSACCION_TARJETA)).contains("\"ruc\":\"20123456789\"")
+                .contains("\"amount\":30.00").contains(orden.codigo().valor() + "-D");
+    }
+
+    @Test
+    void lasDevolucionesSinApiDocumentadaOSinDatosFallanConUnMensajeClaro() {
+        NiubizPasarela conRuc = pasarela("https://comercio.prueba", "", "20123456789");
+
+        assertThatThrownBy(() -> conRuc.devolver(pagada("PAGOEFECTIVO", "2556869", false), cuenta, "x"))
+                .isInstanceOf(ProveedorPago.DevolucionNoDisponible.class).hasMessageContaining("PagoEfectivo");
+        assertThatThrownBy(() -> conRuc.devolver(pagada("NIUBIZ", "000000000001", false), cuenta, "x"))
+                .isInstanceOf(ProveedorPago.DevolucionNoDisponible.class).hasMessageContaining("transactionId");
+        assertThatThrownBy(() -> niubiz.devolver(pagada("NIUBIZ", NiubizFalso.TRANSACCION_TARJETA, false), cuenta, "x"))
+                .isInstanceOf(ProveedorPago.DevolucionNoDisponible.class).hasMessageContaining("ruc");
+    }
+
     // ------------------------------------------------------------------ CIP
 
     private PagoConCip.CipCreado cip(CodigoOrden codigo, String correo) {
-        return ((PagoConCip) niubiz).crearCip(new PagoConCip.SolicitudCip(codigo, Dinero.soles("30.00"), cuenta,
-                "Ana Quispe", correo));
+        return ((PagoConCip) niubiz).crearCip(new PagoConCip.SolicitudCip(codigo, Dinero.soles("30.00"),
+                AHORA.plus(Duration.ofHours(24)), cuenta, "Ana Quispe", correo));
     }
 
     @Test
@@ -187,8 +268,8 @@ class NiubizMetodosTest {
         assertThat(creado.instruccion().tipo()).isEqualTo(Instruccion.Tipo.CODIGO);
         assertThat(creado.instruccion().textoParaPersona()).contains("S/ 30.00").contains("Pago de servicios")
                 .contains("PagoEfectivo").contains(creado.cip()).doesNotContain("http");
-        // 2026-10-28 23:59:59 hora de Lima.
-        assertThat(creado.instruccion().venceEn()).isEqualTo(Instant.parse("2026-10-29T04:59:59Z"));
+        // PagoEfectivo lo vence el 28/10 a las 23:59 (hora de Lima), pero la orden vence antes: vale el de la orden.
+        assertThat(creado.instruccion().venceEn()).isEqualTo(AHORA.plus(Duration.ofHours(24)));
         assertThat(NIUBIZ.cuerposCip().getFirst()).contains("\"amount\":30.00").contains(codigo.valor());
     }
 
@@ -240,7 +321,7 @@ class NiubizMetodosTest {
         MockEnvironment sinToken = new MockEnvironment().withProperty("NIUBIZ_TEST_USUARIO", NiubizFalso.USUARIO)
                 .withProperty("NIUBIZ_TEST_CLAVE", NiubizFalso.CLAVE).withProperty("NIUBIZ_TEST_MERCHANT_ID", NiubizFalso.MERCHANT);
         NiubizProperties p = new NiubizProperties(true, Ambiente.SANDBOX, NIUBIZ.url(), NIUBIZ.url(), Duration.ofSeconds(1),
-                Duration.ofSeconds(1), 0, Duration.ZERO, Duration.ofMinutes(1), true, "x", "Lima", "LIM", "PER", "15001", "");
+                Duration.ofSeconds(1), 0, Duration.ZERO, Duration.ofMinutes(1), true, "x", "Lima", "LIM", "PER", "15001", "", "");
         NiubizPasarela sin = new NiubizPasarela(p, new ResolutorSecretos(sinToken), JsonMapper.builder().build(),
                 Clock.systemUTC(), ZoneId.of("America/Lima"), sinToken);
 

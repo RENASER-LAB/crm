@@ -65,6 +65,10 @@ public class NiubizFalso implements AutoCloseable {
     private final List<String> cuerposAutorizacion = new ArrayList<>();
     private final List<String> cuerposCip = new ArrayList<>();
     private volatile boolean rechazarAutorizacion = false;
+    public static final String FECHA_YAPE = "261027100000";
+    public static final String TRANSACCION_TARJETA = "990172014359425";
+    private final Map<String, String> reversas = new ConcurrentHashMap<>();
+    private final Map<String, String> devoluciones = new ConcurrentHashMap<>();
     private volatile int fallos5xxPendientes = 0;
     private volatile int tokensRevocados = 0;
 
@@ -80,6 +84,8 @@ public class NiubizFalso implements AutoCloseable {
         servidor.createContext("/api.yape/v2/yape/transaction/" + MERCHANT, this::yape);
         servidor.createContext("/api.authorization/v3/authorization/ecommerce/" + MERCHANT, this::autorizar);
         servidor.createContext("/api.pagoefectivo/v1/create/" + MERCHANT, this::crearCip);
+        servidor.createContext("/api.authorization/v3/reverse/ecommerce/" + MERCHANT, this::reversar);
+        servidor.createContext("/api.refund/v1/refund/" + MERCHANT + "/", this::devolver);
         servidor.start();
     }
 
@@ -119,6 +125,8 @@ public class NiubizFalso implements AutoCloseable {
         cobrosYape.clear();
         cips.clear();
         cuerposAutorizacion.clear();
+        reversas.clear();
+        devoluciones.clear();
         cuerposCip.clear();
         rechazarAutorizacion = false;
         llamadasYape.set(0);
@@ -130,6 +138,16 @@ public class NiubizFalso implements AutoCloseable {
         cuerposCrear.clear();
         fallos5xxPendientes = 0;
         tokenVigente = null;
+    }
+
+    /** Compras de Yape reversadas: número de compra → fecha que se mandó. */
+    public Map<String, String> reversas() {
+        return reversas;
+    }
+
+    /** Devoluciones de tarjeta: transactionId → cuerpo recibido. */
+    public Map<String, String> devoluciones() {
+        return devoluciones;
     }
 
     public int llamadasYape() {
@@ -194,8 +212,7 @@ public class NiubizFalso implements AutoCloseable {
     public byte[] callbackDePago(String externalId) {
         Orden o = ordenes.get(externalId);
         return ("{\"externalId\":\"" + externalId + "\",\"orderId\":\"" + o.orderId() + "\",\"statusOrder\":\"COMPLETED\","
-                + "\"amount\":" + o.amount().toPlainString() + ",\"currency\":\"PEN\",\"transactionId\":\"TX"
-                + o.orderId() + "\",\"actionCode\":\"000\",\"actionDescription\":\"Aprobado\","
+                + "\"amount\":" + o.amount().toPlainString() + ",\"currency\":\"PEN\",\"transactionId\":\"" + TRANSACCION_TARJETA + "\",\"actionCode\":\"000\",\"actionDescription\":\"Aprobado\","
                 + "\"transactionDate\":\"261027103000\",\"card\":\"411111******1111\",\"brand\":\"visa\","
                 + "\"signature\":\"abc\"}").getBytes(StandardCharsets.UTF_8);
     }
@@ -326,7 +343,8 @@ public class NiubizFalso implements AutoCloseable {
         cobrosYape.put(compra, monto);
         responder(x, 200, "application/json", "{\"order\":{\"purchaseNumber\":\"" + compra + "\",\"amount\":\""
                 + monto.toPlainString() + "\",\"currency\":\"PEN\",\"authorizedAmount\":\"" + monto.toPlainString()
-                + "\",\"actionCode\":\"000\",\"transactionId\":\"TX" + compra.replace("-", "") + "\"},"
+                + "\",\"actionCode\":\"000\",\"transactionDate\":\"" + FECHA_YAPE + "\",\"transactionId\":\"990"
+                + String.format("%012d", Math.abs(compra.hashCode()) % 1_000_000_000L) + "\"},"
                 + "\"dataMap\":{\"STATUS\":\"Authorized\",\"ACTION_CODE\":\"000\",\"YAPE_ID\":\"Y1\"}}");
     }
 
@@ -345,6 +363,40 @@ public class NiubizFalso implements AutoCloseable {
         String cip = cips.computeIfAbsent(externo, k -> String.valueOf(siguienteCip.getAndIncrement()));
         responder(x, 200, "application/json", "{\"cip\":" + cip + ",\"cipUrl\":\"https://pre1a.payment.pagoefectivo.test/"
                 + cip + ".html\",\"expiryDate\":\"2026-10-28 23:59:59\"}");
+    }
+
+    private void reversar(HttpExchange x) throws IOException {
+        if (!autorizado(x)) {
+            return;
+        }
+        JsonNode orden = json.readTree(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).path("order");
+        String compra = orden.path("purchaseNumber").asString();
+        if (!cobrosYape.containsKey(compra) || !FECHA_YAPE.equals(orden.path("transactionDate").asString())) {
+            responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"No existe la transaccion\"}");
+            return;
+        }
+        cobrosYape.remove(compra);
+        reversas.put(compra, orden.path("transactionDate").asString());
+        responder(x, 200, "application/json", "{\"order\":{\"purchaseNumber\":\"" + compra + "\",\"actionCode\":\"000\"}}");
+    }
+
+    private void devolver(HttpExchange x) throws IOException {
+        if (!autorizado(x)) {
+            return;
+        }
+        String ruta = x.getRequestURI().getPath();
+        String transaccion = ruta.substring(ruta.lastIndexOf('/') + 1);
+        String cuerpo = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        JsonNode n = json.readTree(cuerpo);
+        if (!transaccion.matches("\\d{15}") || n.path("ruc").asString().length() != 11 || !n.hasNonNull("amount")
+                || n.path("externalReferenceId").asString().isBlank() || n.path("comment").asString().isBlank()) {
+            responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"x\",\"data\":{"
+                    + "\"CODERROR\":\"110\",\"DSCERROR\":\"El IDTRANSACCION ingresado no existe\"}}");
+            return;
+        }
+        devoluciones.put(transaccion, cuerpo);
+        responder(x, 200, "application/json", "{\"errorCode\":0,\"errorMessage\":\"OK\",\"data\":{\"CODERROR\":\"100\","
+                + "\"DSCERROR\":\"Devolución individual procesada con éxito\",\"IDTRANSACCION\":\"" + transaccion + "\"}}");
     }
 
     private boolean autorizado(HttpExchange x) throws IOException {
