@@ -3,6 +3,7 @@
 import asyncio
 import re
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
@@ -39,6 +40,7 @@ from renaser_conversacion.dominio.modelos import (
     digest,
     nuevo_id,
 )
+from renaser_conversacion.dominio.oferta_publicada import monto
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 TIPOS_QR = ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION")
@@ -77,6 +79,14 @@ SIN_MENSAJES_AVISO = (
 )
 MENSAJES_ACEPTADOS = (
     "¡Gracias! Desde ahora te enviaremos los recordatorios de tus días, y tu entrada la víspera de cada uno."
+)
+OFERTA_ELEGIDA = "{instruccion} Apenas se confirme tu pago te llega tu entrada por aquí."
+OFERTA_SIN_COBRO = (
+    "No pude generar tu código de pago en este momento. Alguien del equipo te escribe por aquí para ayudarte."
+)
+OFERTA_DE_PAGO = (
+    "Tu inscripción quedó registrada. Tu entrada se activa cuando pagues. "
+    "¿Cuál de estas ofertas quieres pagar? Elígela y te doy tu código de pago."
 )
 NADA_QUE_ACEPTAR = "nada_que_aceptar"
 DIA_YA_LIBERADO = "dia_ya_liberado"
@@ -993,6 +1003,20 @@ class HerramientasNegocio:
             return {"type": "CANCELAR_PARTICIPACION", "registro_id": registro.registro_id}
         return {"type": "ELEGIR_DIAS", "registro_id": registro.registro_id, "dias": quedan}
 
+    async def _cobrar_oferta(self, turno, mensaje, partes) -> Propuesta:
+        """La oferta de pago que la persona eligió en la lista: el CRM crea su orden y le da el código."""
+        try:
+            registro_id, campana_id = UUID(partes[1]), UUID(partes[2])
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                identidad, _ = await self._registro(self._sujeto(turno, mensaje), registro_id)
+                cobro = await self.crm.cobro(identidad, registro_id, campana_id)
+        except (ErrorDominio, TimeoutError, ValueError, IndexError):
+            return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo="oferta_cobro_sin_crm")
+        if cobro.estado != "LISTA" or not cobro.texto:
+            motivo = "oferta_cobro_" + cobro.estado.lower()
+            return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo=motivo)
+        return Propuesta(respuesta=OFERTA_ELEGIDA.format(instruccion=cobro.texto), motivo="oferta_cobro_crm")
+
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
         mensaje = turno["entradas"][-1]
@@ -1019,6 +1043,7 @@ class HerramientasNegocio:
                 "cambiar",
                 "qr",
                 INSCRIBIR_SIN_MENSAJES,
+                "oferta",
                 CONFIRMO_DIA,
                 NO_PODRE_DIA,
             }
@@ -1034,6 +1059,8 @@ class HerramientasNegocio:
                 derivar=True,
                 motivo="crm_cuenta_no_autorizada",
             )
+        if partes[0] == "oferta":
+            return await self._cobrar_oferta(turno, mensaje, partes)
         if ofrecer:
             try:
                 return await asyncio.to_thread(self._ofrecer_inscripcion, turno, partes)
@@ -1279,7 +1306,17 @@ class HerramientasNegocio:
         tipo = s.operation.type
         if r.reason == PAGO_PENDIENTE:
             # Inscrito sin entrada: nada de botones de QR. Con la instrucción de pago del CRM, la persona paga
-            # sola; sin ella, una persona del equipo sigue con el pago.
+            # sola; si el evento tiene varias ofertas distintas, elige una (spec 021); si no, una persona del
+            # equipo sigue con el pago.
+            if tipo == "INSCRIBIR" and r.instruccion_pago is None:
+                if filas := self._ofertas_de_pago(conn, row, r):
+                    lista = {
+                        "type": "interactive",
+                        "body": OFERTA_DE_PAGO,
+                        "button_text": "Elegir oferta",
+                        "rows": filas,
+                    }
+                    return [("resultado", lista)], False
             return [("resultado", {"type": "text", "body": texto})], r.instruccion_pago is None
         if tipo == "INSCRIBIR":
             registro = r.crm_ids["registro_id"]
@@ -1317,6 +1354,32 @@ class HerramientasNegocio:
             aviso = texto + " El equipo te ayudará a recibir el QR."
             return [("resultado", {"type": "text", "body": aviso})], True
         return [("resultado", {"type": "text", "body": texto})], False
+
+    @staticmethod
+    def _ofertas_de_pago(conn, row, r) -> list[dict]:
+        """Las ofertas de pago del evento que cobra el CRM, cuando son distintas y hay que elegir (spec 021).
+        Una fila por campaña: el precio y su nombre. Con menos de dos no hay nada que elegir."""
+        evento_id = str(r.crm_ids.get("evento_id"))
+        ofertas = []
+        for publicacion in conocimiento.publicaciones(conn, row["ambito"]):
+            contenido = publicacion["contenido"] or {}
+            facts = contenido.get("facts") or {}
+            if (
+                contenido.get("type") == "CAMPANA"
+                and str(facts.get("evento_id")) == evento_id
+                and facts.get("acceso") == "PAGO"
+                and facts.get("cobra_el_crm")
+                and (precio := monto(facts))
+            ):
+                fila = {
+                    "id": f"oferta:{r.crm_ids['registro_id']}:{facts['campana_id']}",
+                    "title": _titulo(precio, 24),
+                    "description": _titulo(facts.get("nombre") or "", 72) or None,
+                }
+                ofertas.append((Decimal(str(facts["precio"])), facts.get("nombre") or "", fila))
+        # De la más barata a la más cara: el mismo orden siempre, no el de llegada de las publicaciones.
+        filas = [fila for _, _, fila in sorted(ofertas, key=lambda o: o[:2])]
+        return filas[:MAX_FILAS_DE_ENTRADAS] if len(filas) > 1 else []
 
     @staticmethod
     def _imagenes_de_entradas(conn, row) -> list[tuple[str, dict]]:

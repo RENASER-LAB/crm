@@ -48,7 +48,23 @@ public class Cobros {
 
     @Transactional
     public InstruccionDePago instruccionPara(UUID asistenteId) {
-        Optional<UUID> campana = campanaQueCobra(asistenteId);
+        return instruccionPara(asistenteId, campanaQueCobra(asistenteId));
+    }
+
+    /**
+     * La instrucción de la oferta que la persona eligió (specs/021): solo una campaña de su evento que cobre con el CRM.
+     * Cualquier otra se trata como «no cobra el CRM», igual que sin elección.
+     */
+    @Transactional
+    public InstruccionDePago instruccionPara(UUID asistenteId, UUID campanaElegida) {
+        Optional<UUID> deSuEvento = asistentes.findById(asistenteId)
+                .flatMap(a -> condiciones.de(campanaElegida)
+                        .filter(c -> c.eventoId().equals(a.getEventoId()) && c.dePago() && c.cobraElCrm()))
+                .map(CondicionesDeCobro.Cobro::campanaId);
+        return instruccionPara(asistenteId, deSuEvento);
+    }
+
+    private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana) {
         if (campana.isEmpty()) {
             return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null);
         }

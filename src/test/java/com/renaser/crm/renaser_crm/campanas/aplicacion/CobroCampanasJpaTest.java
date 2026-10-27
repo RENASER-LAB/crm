@@ -18,6 +18,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
 
 /** Si se paga para entrar: por la campaña del código o, sin código, por el evento (specs/018, R0). */
 class CobroCampanasJpaTest {
@@ -73,6 +74,40 @@ class CobroCampanasJpaTest {
         given(campanas.findByEventoIdOrderByCreadoEnAsc(EVENTO)).willReturn(List.of(campana("a", true)));
 
         assertThat(cobro.esDePago(EVENTO, "otra")).isTrue();
+    }
+
+    @Test
+    void variasCampanasQueCobranLoMismoSeCobranPorCualquieraYDistintasNo() {
+        Campana a = cobradaPorElCrm("a", "30.00");
+        Campana b = cobradaPorElCrm("b", "30.0");
+        Campana otraOferta = cobradaPorElCrm("c", "50.00");
+        List.of(a, b, otraOferta).forEach(c -> given(campanas.findById(c.getId())).willReturn(Optional.of(c)));
+
+        given(campanas.findByEventoIdOrderByCreadoEnAsc(EVENTO)).willReturn(List.of(a, b));
+        assertThat(cobro.unicaQueCobraElCrm(EVENTO)).get().extracting(CondicionesDeCobro.Cobro::campanaId)
+                .isEqualTo(a.getId());
+
+        given(campanas.findByEventoIdOrderByCreadoEnAsc(EVENTO)).willReturn(List.of(a, b, otraOferta));
+        assertThat(cobro.unicaQueCobraElCrm(EVENTO)).isEmpty();
+    }
+
+    @Test
+    void lasQueNoCobranConElCrmNoCuentanParaElegirLaOferta() {
+        Campana conEnlace = campana("enlace", true);
+        Campana crm = cobradaPorElCrm("crm", "30.00");
+        List.of(conEnlace, crm).forEach(c -> given(campanas.findById(c.getId())).willReturn(Optional.of(c)));
+        given(campanas.findByEventoIdOrderByCreadoEnAsc(EVENTO)).willReturn(List.of(conEnlace, crm));
+
+        assertThat(cobro.unicaQueCobraElCrm(EVENTO)).get().extracting(CondicionesDeCobro.Cobro::campanaId)
+                .isEqualTo(crm.getId());
+    }
+
+    private static Campana cobradaPorElCrm(String codigo, String precio) {
+        Campana c = new Campana(UUID.randomUUID(), EVENTO, null, "Campaña " + codigo, codigo, null, "test", Instant.EPOCH);
+        c.fijarCondiciones(new CondicionesCampana(null, null, CondicionesCampana.Modalidad.PRESENCIAL,
+                CondicionesCampana.Acceso.PAGO, new BigDecimal(precio), "PEN", null, null, null, null,
+                CondicionesCampana.ModoCobro.CRM), Instant.EPOCH);
+        return c;
     }
 
     private static Campana campana(String codigo, boolean dePago) {

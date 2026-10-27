@@ -416,8 +416,12 @@ class ClienteCRM:
         except ValidationError:
             raise ErrorDominio("crm_protocolo_invalido", "Listado del CRM fuera de contrato", 502) from None
 
-    async def cobro(self, identidad: IdentidadResuelta, registro_id: UUID) -> CobroCRM:
-        """La instrucción de pago de un registro (spec 018). Crea la orden en el CRM si hace falta."""
+    async def cobro(
+        self, identidad: IdentidadResuelta, registro_id: UUID, campana_id: UUID | None = None
+    ) -> CobroCRM:
+        """La instrucción de pago de un registro (spec 018). Crea la orden en el CRM si hace falta.
+
+        `campana_id` (spec 021): la oferta que la persona eligió cuando el evento tiene varias distintas."""
         self.exigir_sujeto(identidad.subject_ref)
         if identidad.estado != "VINCULADA":
             raise ErrorDominio("cobro_no_autorizado", "Vínculo verificado requerido", 422)
@@ -428,7 +432,8 @@ class ClienteCRM:
                 "subject_ref": identidad.subject_ref.model_dump(mode="json", exclude_none=True),
                 "vinculo_id": str(identidad.vinculo_id),
                 "registro_id": str(registro_id),
-            },
+            }
+            | ({"campana_id": str(campana_id)} if campana_id else {}),
         )
         return self._modelo(response, CobroCRM)
 
