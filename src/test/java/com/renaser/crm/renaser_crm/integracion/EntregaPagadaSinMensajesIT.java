@@ -36,6 +36,7 @@ import com.renaser.crm.renaser_crm.scheduling.application.EnvioWorker;
 import com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy;
 import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
+import com.renaser.crm.renaser_crm.ticketing.TicketService;
 
 /**
  * La entrada de quien eligió «sin recibir mensajes» y paga (specs/021, D4), con el dominio real, la agenda real, el gate
@@ -63,6 +64,7 @@ class EntregaPagadaSinMensajesIT extends PruebaDeIntegracion {
     @Autowired private EnvioWorker worker;
     @Autowired private WhatsAppGateway gateway;
     @Autowired private AgendaService agenda;
+    @Autowired private TicketService tickets;
 
     private GatewayGrabador canal;
     private Evento evento;
@@ -139,6 +141,62 @@ class EntregaPagadaSinMensajesIT extends PruebaDeIntegracion {
 
         assertThat(despachar(reloj.instant().plus(Duration.ofDays(10)))).isEmpty();
         assertThat(plantillasProgramadas(ana)).isEmpty();
+    }
+
+    @Test
+    void siAceptaConLaEntregaPendienteLaMandaLaAgendaNormalYSaleUnaSolaPorDia() throws Exception {
+        UUID ana = inscribir(true, true);
+        pagar("PAGO-SM4");
+        assertThat(plantillasProgramadas(ana)).containsExactly("entrada_evento", "entrada_evento");
+
+        acepto(ana);
+
+        // Sigue habiendo una sola entrada por día, pendiente, y ya no sale ahora sino a la víspera de cada día.
+        assertThat(filasQr(ana, "PENDIENTE")).isEqualTo(2);
+        assertThat(jdbc.sql("select count(*) from crm.envio_programado where asistente_id = ? and plantilla = 'entrada_evento'")
+                .param(ana).query(Long.class).single()).isEqualTo(2);
+        assertThat(jdbc.sql("select count(*) from crm.envio_programado where asistente_id = ? and send_at > ?")
+                .params(ana, java.sql.Timestamp.from(reloj.instant().plusSeconds(3600))).query(Long.class).single())
+                .isEqualTo(2);
+        assertThat(jdbc.sql("select count(*) from crm.envio_programado where asistente_id = ? and estado = 'PENDIENTE'"
+                + " and offset_min = -1440").param(ana).query(Long.class).single()).isEqualTo(2);
+
+        despachar(en(segundo.plusDays(1), 23, 0));
+
+        assertThat(origenesDeLoEnviado(ana)).hasSize(2).doesNotContain("ENTREGA_PAGADA");
+        assertThat(filasQr(ana, "ENVIADO")).isEqualTo(2);
+        // Volver a anunciar no repite nada.
+        acepto(ana);
+        assertThat(despachar(en(segundo.plusDays(1), 23, 30))).isEmpty();
+        assertThat(origenesDeLoEnviado(ana)).hasSize(2);
+    }
+
+    @Test
+    void siAceptaConLaEntregaYaEnviadaNoSeReprogramaLaDeLaVispera() throws Exception {
+        UUID ana = inscribir(true, true);
+        pagar("PAGO-SM5");
+        assertThat(despachar(reloj.instant())).hasSize(2);
+
+        acepto(ana);
+
+        assertThat(filasQr(ana, "PENDIENTE")).isZero();
+        assertThat(filasQr(ana, "ENVIADO")).isEqualTo(2);
+        assertThat(despachar(en(segundo.plusDays(1), 23, 0))).isEmpty();
+        assertThat(origenesDeLoEnviado(ana)).containsExactly("ENTREGA_PAGADA", "ENTREGA_PAGADA");
+    }
+
+    /** ACEPTO: queda el consentimiento aceptado y se vuelven a anunciar sus entradas vigentes, como hace la operación. */
+    private void acepto(UUID asistente) {
+        if (!consentimientos.existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(asistente)) {
+            consentimientos.save(new Consentimiento(asistente, true, "v1", "Autorizo la entrada y los recordatorios.",
+                    "190.0.0.1", CanalOrigen.WHATSAPP, reloj.instant()));
+        }
+        tickets.anunciarVigentes(asistente);
+    }
+
+    private long filasQr(UUID asistente, String estado) {
+        return jdbc.sql("select count(*) from crm.envio_programado where asistente_id = ? and estado = ?"
+                + " and plantilla = 'entrada_evento'").params(asistente, estado).query(Long.class).single();
     }
 
     @Test

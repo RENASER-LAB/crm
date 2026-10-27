@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
+import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
@@ -203,7 +204,32 @@ public class AgendaService {
             return;
         }
         String plantilla = config.plantillas().qr();
-        boolean reemision = agenda.existsByAsistenteIdAndDiaEventoIdAndPlantilla(asistenteId, diaEventoId, plantilla);
+        if (!entregarYa) {
+            // Volver a anunciar el mismo ticket (ACEPTO tras haber pagado «sin mensajes», specs/021 D4): si su entrega
+            // pagada ya salió, no se reprograma la de la víspera; si sigue pendiente, la manda la agenda normal.
+            if (agenda.existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdAndEstado(asistenteId, diaEventoId,
+                    plantilla, ticketId, EstadoEnvio.ENVIADO)) {
+                log.info("schedule.qr_ya_entregada asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+                return;
+            }
+            Instant inicioDia = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
+            Instant cuandoSale = momentoDeLaEntrada(inicioDia, config.qrMin());
+            int offset = (int) -Duration.between(cuandoSale, inicioDia).toMinutes();
+            int canceladas = agenda.cancelarEntregaPendienteDelTicket(asistenteId, diaEventoId, plantilla, ticketId,
+                    offset);
+            // Con el mismo desfase la fila no puede repetirse: la pendiente pasa a la hora de la agenda normal.
+            int movidas = agenda.reprogramarEntregaPendienteDelTicket(asistenteId, diaEventoId, plantilla, ticketId,
+                    offset, cuandoSale);
+            if (canceladas + movidas > 0) {
+                log.info("schedule.entrega_pagada_reemplazada asistenteId={} diaEventoId={} canceladas={} movidas={}",
+                        asistenteId, diaEventoId, canceladas, movidas);
+            }
+            if (movidas > 0) {
+                return;
+            }
+        }
+        boolean reemision = agenda.existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdNot(asistenteId,
+                diaEventoId, plantilla, ticketId);
         if (reemision) {
             int cancelados = agenda.cancelarQrDeOtrosTickets(asistenteId, diaEventoId, plantilla, ticketId);
             log.info("schedule.qr_reemitido asistenteId={} diaEventoId={} pendientesCancelados={}",

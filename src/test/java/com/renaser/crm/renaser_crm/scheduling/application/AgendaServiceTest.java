@@ -87,6 +87,51 @@ class AgendaServiceTest {
     }
 
     @Test
+    @DisplayName("ACEPTO tras pagar sin mensajes: la entrega pagada ya enviada no se reprograma a la vispera (specs/021, D4)")
+    void entregaPagadaYaEnviadaNoSeReprograma() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+        java.util.UUID ticket = java.util.UUID.randomUUID();
+        given(repositorio.existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdAndEstado(any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq(ticket),
+                org.mockito.ArgumentMatchers.eq(com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio.ENVIADO)))
+                .willReturn(true);
+
+        agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticket);
+
+        org.mockito.Mockito.verifyNoInteractions(insercion);
+        org.mockito.Mockito.verify(repositorio, org.mockito.Mockito.never()).cancelarEntregaPendienteDelTicket(any(),
+                any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    @DisplayName("ACEPTO con la entrega pagada pendiente de otro desfase: se cancela y la agenda normal programa la suya")
+    void entregaPagadaPendienteConOtroDesfaseSeCancelaYSeProgramaLaNormal() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+        java.util.UUID ticket = java.util.UUID.randomUUID();
+        given(repositorio.cancelarEntregaPendienteDelTicket(any(), any(), any(), org.mockito.ArgumentMatchers.eq(ticket),
+                org.mockito.ArgumentMatchers.anyInt())).willReturn(1);
+
+        agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticket);
+
+        List<EnvioProgramadoEntity> creados = capturar(1);
+        assertThat(creados.get(0).getPlantilla()).isEqualTo("entrada_evento");
+        assertThat(creados.get(0).isAPedido()).isFalse();
+    }
+
+    @Test
+    @DisplayName("ACEPTO con la entrega pagada pendiente del mismo desfase: se pasa a la hora normal y no se duplica")
+    void entregaPagadaPendienteDelMismoDesfaseSePasaALaHoraNormal() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+        java.util.UUID ticket = java.util.UUID.randomUUID();
+        given(repositorio.reprogramarEntregaPendienteDelTicket(any(), any(), any(), org.mockito.ArgumentMatchers.eq(ticket),
+                org.mockito.ArgumentMatchers.anyInt(), any())).willReturn(1);
+
+        agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticket);
+
+        org.mockito.Mockito.verifyNoInteractions(insercion);
+    }
+
+    @Test
     @DisplayName("AsistenteRegistrado programa la confirmacion de inmediato")
     void registradoProgramaConfirmacionInmediata() {
         given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());

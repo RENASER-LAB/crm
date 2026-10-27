@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence;
 
 import java.time.Instant;
+import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import java.util.List;
 import java.util.UUID;
 
@@ -121,6 +122,54 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
                             @Param("nueva") String nueva);
 
     boolean existsByAsistenteIdAndDiaEventoIdAndPlantilla(UUID asistenteId, UUID diaEventoId, String plantilla);
+
+    /** ¿Hay una entrada de ese día con otro ticket? Es lo que distingue una reemisión de volver a anunciar el mismo ticket. */
+    boolean existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdNot(UUID asistenteId, UUID diaEventoId,
+                                                                        String plantilla, UUID ticketId);
+
+    boolean existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdAndEstado(UUID asistenteId, UUID diaEventoId,
+                                                                              String plantilla, UUID ticketId,
+                                                                              EstadoEnvio estado);
+
+    /**
+     * Quien estaba «sin mensajes», pagó y ahora acepta (specs/021, D4): la entrada de ese ticket que sigue pendiente
+     * por la entrega pagada se cancela para que la mande la agenda normal (si tiene otro desfase; con el mismo se
+     * reprograma, ver abajo), para no mandar dos.
+     */
+    @Modifying
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Query(value = """
+            UPDATE {h-schema}envio_programado
+            SET estado = 'CANCELADO', motivo = 'ACEPTO_MENSAJES_LA_MANDA_LA_AGENDA', resuelto_en = now()
+            WHERE asistente_id = :asistenteId AND dia_evento_id = :diaEventoId
+              AND plantilla = :plantilla AND ticket_id = :ticketId AND offset_min <> :offsetMin
+              AND estado IN ('PENDIENTE','DIFERIDO')
+            """, nativeQuery = true)
+    int cancelarEntregaPendienteDelTicket(@Param("asistenteId") UUID asistenteId,
+                                          @Param("diaEventoId") UUID diaEventoId,
+                                          @Param("plantilla") String plantilla,
+                                          @Param("ticketId") UUID ticketId,
+                                          @Param("offsetMin") int offsetMin);
+
+    /**
+     * Misma entrada pendiente de ese ticket con el mismo desfase que la normal: no se cancela (la clave única no admitiría
+     * otra igual), se pasa a la hora que le toca a la agenda normal.
+     */
+    @Modifying
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Query(value = """
+            UPDATE {h-schema}envio_programado
+            SET send_at = :cuando, momento_logico = :cuando
+            WHERE asistente_id = :asistenteId AND dia_evento_id = :diaEventoId
+              AND plantilla = :plantilla AND ticket_id = :ticketId AND offset_min = :offsetMin
+              AND estado IN ('PENDIENTE','DIFERIDO')
+            """, nativeQuery = true)
+    int reprogramarEntregaPendienteDelTicket(@Param("asistenteId") UUID asistenteId,
+                                             @Param("diaEventoId") UUID diaEventoId,
+                                             @Param("plantilla") String plantilla,
+                                             @Param("ticketId") UUID ticketId,
+                                             @Param("offsetMin") int offsetMin,
+                                             @Param("cuando") java.time.Instant cuando);
 
     boolean existsByAsistenteIdAndPlantillaAndOffsetMin(UUID asistenteId, String plantilla, int offsetMin);
 
