@@ -9,6 +9,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.CodigoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 /**
  * Lo único que el núcleo necesita de una pasarela. Conectar Niubiz, BCP, Culqi o Izipay es escribir una clase que
@@ -35,6 +36,17 @@ public interface ProveedorPago {
 
     /** Lo que la pasarela sabe hoy de ese cobro, para no depender solo del webhook. Vacío si sigue pendiente. */
     Optional<AvisoPago> consultar(String referencia, CuentaCobro cuenta);
+
+    /**
+     * Devuelve a la persona el dinero de una orden ya pagada (red de seguridad de la spec 023: llegó un pago confirmado
+     * y ya no hay cupo). Idempotente por orden: pedirla dos veces no devuelve dos veces. La firma es la de la spec 022.
+     *
+     * @throws UnsupportedOperationException si la pasarela todavía no sabe devolver (la de Niubiz llega con la 022)
+     * @throws RuntimeException              si la pasarela no responde: el CRM reintenta
+     */
+    default void devolver(OrdenPago orden, String motivo) {
+        throw new UnsupportedOperationException(codigo() + " no sabe devolver pagos todavía");
+    }
 
     record SolicitudCobro(CodigoOrden codigo, Dinero importe, Instant venceEn, CuentaCobro cuenta) {
     }

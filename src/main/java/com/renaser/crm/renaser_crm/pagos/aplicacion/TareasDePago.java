@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.renaser.crm.renaser_crm.cupos.Cupos;
 import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
@@ -41,10 +42,12 @@ public class TareasDePago {
     private final PagosProperties propiedades;
     private final TransactionTemplate transaccion;
     private final Clock reloj;
+    private final Cupos cupos;
 
     public TareasDePago(OrdenesPago ordenes, CuentasCobro cuentas, RegistroProveedores proveedores, AvisosPago avisos,
                         RecibirAvisoPago recibir, PagosProperties propiedades, PlatformTransactionManager transacciones,
-                        Clock reloj) {
+                        Clock reloj, Cupos cupos) {
+        this.cupos = cupos;
         this.ordenes = ordenes;
         this.cuentas = cuentas;
         this.proveedores = proveedores;
@@ -80,12 +83,16 @@ public class TareasDePago {
         Instant ahora = reloj.instant();
         int vencidas = 0;
         for (OrdenPago orden : ordenes.vencidasSinMarcar(ahora, propiedades.lote())) {
-            Boolean cambio = transaccion.execute(estado -> ordenes.paraActualizar(orden.id())
-                    .filter(o -> o.vencer(ahora))
-                    .map(o -> {
-                        ordenes.actualizar(o);
-                        return true;
-                    }).orElse(false));
+            Boolean cambio = transaccion.execute(estado -> {
+                // Si la orden guardaba un cupo reservado, se suelta primero (campaña y luego orden, specs/023).
+                cupos.liberarVencida(orden.campanaId(), orden.asistenteId(), ahora);
+                return ordenes.paraActualizar(orden.id())
+                        .filter(o -> o.vencer(ahora))
+                        .map(o -> {
+                            ordenes.actualizar(o);
+                            return true;
+                        }).orElse(false);
+            });
             if (Boolean.TRUE.equals(cambio)) {
                 vencidas++;
             }

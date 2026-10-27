@@ -1,7 +1,9 @@
 package com.renaser.crm.renaser_crm.pagos;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,12 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.cupos.Cupos;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.SolicitarCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
+import com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos;
 
 /**
  * La puerta pública del núcleo de pagos para los demás módulos (el bot, la consola): la instrucción de pago de una
@@ -26,9 +30,20 @@ import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
 @Service
 public class Cobros {
 
-    /** Lo que se le dice a la persona; {@code estado} es el de {@link SolicitarCobro.Estado}. */
+    /**
+     * Lo que se le dice a la persona; {@code estado} es el de {@link SolicitarCobro.Estado}.
+     *
+     * @param nombre       solo con {@code SIN_CUPO}: cómo se llama la persona, para el mensaje
+     * @param campana      solo con {@code SIN_CUPO}: el nombre de la campaña que se llenó
+     * @param alternativas solo con {@code SIN_CUPO}: otras campañas del mismo evento que todavía tienen cupo
+     */
     public record InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
-                                    String moneda) {
+                                    String moneda, String nombre, String campana, List<String> alternativas) {
+
+        InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
+                          String moneda) {
+            this(estado, codigo, texto, venceEn, monto, moneda, null, null, List.of());
+        }
 
         public boolean lista() {
             return SolicitarCobro.Estado.LISTA.name().equals(estado);
@@ -40,10 +55,17 @@ public class Cobros {
     private final AtribucionSink atribuciones;
     private final CondicionesDeCobro condiciones;
     private final OrdenesPago ordenes;
+    private final Cupos cupos;
+    private final PoliticaDeCupos politicas;
+    private final Clock reloj;
 
     public Cobros(SolicitarCobro solicitar, AsistenteRepository asistentes, AtribucionSink atribuciones,
-                  CondicionesDeCobro condiciones, OrdenesPago ordenes) {
+                  CondicionesDeCobro condiciones, OrdenesPago ordenes, Cupos cupos, PoliticaDeCupos politicas,
+                  Clock reloj) {
         this.ordenes = ordenes;
+        this.cupos = cupos;
+        this.politicas = politicas;
+        this.reloj = reloj;
         this.solicitar = solicitar;
         this.asistentes = asistentes;
         this.atribuciones = atribuciones;
@@ -52,7 +74,13 @@ public class Cobros {
 
     @Transactional
     public InstruccionDePago instruccionPara(UUID asistenteId) {
-        return instruccionPara(asistenteId, campanaQueCobra(asistenteId));
+        return instruccionPara(asistenteId, Cupos.Medio.LINK);
+    }
+
+    /** @param medio cómo va a pagar: de eso depende cuánto dura su reserva (specs/023). */
+    @Transactional
+    public InstruccionDePago instruccionPara(UUID asistenteId, Cupos.Medio medio) {
+        return instruccionPara(asistenteId, campanaQueCobra(asistenteId), medio);
     }
 
     /**
@@ -61,12 +89,17 @@ public class Cobros {
      */
     @Transactional
     public InstruccionDePago instruccionPara(UUID asistenteId, UUID campanaElegida) {
+        return instruccionPara(asistenteId, campanaElegida, Cupos.Medio.LINK);
+    }
+
+    @Transactional
+    public InstruccionDePago instruccionPara(UUID asistenteId, UUID campanaElegida, Cupos.Medio medio) {
         Optional<UUID> deSuEvento = asistentes.findById(asistenteId)
                 .flatMap(a -> condiciones.de(campanaElegida)
                         .filter(c -> c.eventoId().equals(a.getEventoId()) && c.dePago() && c.cobraElCrm()))
                 .map(CondicionesDeCobro.Cobro::campanaId);
         deSuEvento.ifPresent(elegida -> soltarLasOtrasOrdenes(asistenteId, elegida));
-        return instruccionPara(asistenteId, deSuEvento);
+        return instruccionPara(asistenteId, deSuEvento, medio);
     }
 
     /** Una persona no tiene dos códigos vivos para el mismo evento: al elegir una oferta, la orden pendiente de otra se suelta. */
@@ -75,21 +108,41 @@ public class Cobros {
         ordenes.deAsistente(asistenteId).stream()
                 .filter(o -> o.estado() == EstadoOrden.PENDIENTE && o.eventoId().equals(evento)
                         && !o.campanaId().equals(elegida))
-                .filter(OrdenPago::dejarDeEstarViva)
-                .forEach(ordenes::actualizar);
+                .forEach(o -> {
+                    // La reserva de esa oferta ya no hace falta: el cupo vuelve a quien lo espera (campaña primero, luego orden).
+                    cupos.soltar(o.campanaId(), asistenteId, reloj.instant());
+                    if (o.dejarDeEstarViva()) {
+                        ordenes.actualizar(o);
+                    }
+                });
     }
 
-    private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana) {
+    private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana, Cupos.Medio medio) {
         if (campana.isEmpty()) {
             return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null);
         }
-        SolicitarCobro.Resultado r = solicitar.para(asistenteId, campana.get(), null);
+        SolicitarCobro.Resultado r = solicitar.para(asistenteId, campana.get(), null, medio);
+        if (r.estado() == SolicitarCobro.Estado.SIN_CUPO) {
+            return sinCupo(asistenteId, campana.get());
+        }
         OrdenPago o = r.orden();
         if (o == null || o.instruccion() == null) {
             return new InstruccionDePago(r.estado().name(), o == null ? null : o.codigo().valor(), null, null, null, null);
         }
         return new InstruccionDePago(r.estado().name(), o.codigo().valor(), o.instruccion().textoParaPersona(),
                 o.venceEn(), o.importe().monto(), o.importe().moneda().getCurrencyCode());
+    }
+
+    /** Sin cupo: con lo que el bot arma un mensaje cálido, sin culpar a nadie, y las alternativas que sí tienen lugar. */
+    private InstruccionDePago sinCupo(UUID asistenteId, UUID campanaId) {
+        Instant ahora = reloj.instant();
+        PoliticaDeCupos.Politica politica = politicas.de(campanaId).orElse(null);
+        List<String> alternativas = politica == null ? List.of() : politicas.delEvento(politica.eventoId()).stream()
+                .filter(p -> !p.campanaId().equals(campanaId) && cupos.hayLibre(p.campanaId(), ahora))
+                .map(PoliticaDeCupos.Politica::nombre).toList();
+        String nombre = asistentes.findById(asistenteId).map(a -> a.getNombre()).orElse(null);
+        return new InstruccionDePago(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, null, null, null, nombre,
+                politica == null ? null : politica.nombre(), alternativas);
     }
 
     private Optional<UUID> campanaQueCobra(UUID asistenteId) {

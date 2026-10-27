@@ -297,8 +297,12 @@ public class Cupos implements ListaDeEspera {
         return p.minutosLink() != null ? Duration.ofMinutes(p.minutosLink()) : propiedades.reservaLink();
     }
 
-    /** El candado: la fila de la campaña. Quien llegue después espera aquí hasta que esta transacción termine. */
-    private void bloquear(UUID campanaId) {
+    /**
+     * El candado: la fila de la campaña. Quien llegue después espera aquí hasta que esta transacción termine.
+     * Orden de bloqueos en todo el sistema: primero la campaña, después la orden (así dos transacciones no se esperan
+     * en círculo).
+     */
+    public void bloquear(UUID campanaId) {
         jdbc.sql("select id from crm.campana where id = ? for update").param(campanaId).query(UUID.class).optional();
     }
 

@@ -45,8 +45,12 @@ public class SimuladorPagoController {
         this.reloj = reloj;
     }
 
-    /** @param monto si viene, se paga ese importe (para probar un pago con monto distinto) */
-    public record Pago(String monto, String medio, Boolean conAviso) {
+    /**
+     * @param monto         si viene, se paga ese importe (para probar un pago con monto distinto)
+     * @param desfaseReloj  segundos que el reloj de la pasarela va atrasado respecto al del CRM: con un desfase, la
+     *                      pasarela todavía acepta un pago que el CRM ya considera vencido (specs/023, red de seguridad)
+     */
+    public record Pago(String monto, String medio, Boolean conAviso, Integer desfaseReloj) {
     }
 
     @PostMapping("/{codigo}/pagar")
@@ -57,11 +61,17 @@ public class SimuladorPagoController {
             return ResponseEntity.notFound().build();
         }
         CuentaCobro cuenta = cuentas.porId(orden.cuentaCobroId()).orElseThrow();
-        Pago p = pago == null ? new Pago(null, null, null) : pago;
+        Pago p = pago == null ? new Pago(null, null, null, null) : pago;
         Dinero importe = p.monto() == null ? orden.importe()
                 : Dinero.de(p.monto(), orden.importe().moneda().getCurrencyCode());
-        ProveedorPago.AvisoCrudo aviso = sim.simularPago(orden.referenciaProveedor(), codigo, importe,
-                p.medio() == null ? "YAPE" : p.medio(), cuenta, reloj.instant());
+        ProveedorPago.AvisoCrudo aviso;
+        try {
+            aviso = sim.simularPago(orden.referenciaProveedor(), codigo, importe, p.medio() == null ? "YAPE" : p.medio(),
+                    cuenta, reloj.instant().minusSeconds(p.desfaseReloj() == null ? 0 : p.desfaseReloj()));
+        } catch (SimuladorPago.EnlaceVencido vencido) {
+            // La pasarela no cobró nada: no hay aviso que procesar.
+            return ResponseEntity.status(409).body("RECHAZADO_VENCIDO");
+        }
         if (Boolean.FALSE.equals(p.conAviso())) {
             return ResponseEntity.ok("COBRADO_SIN_AVISO");
         }

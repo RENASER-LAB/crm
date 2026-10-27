@@ -119,6 +119,18 @@ public final class OrdenPago {
         return true;
     }
 
+    /**
+     * El pago llegó pero ya no había cupo (specs/023): se devuelve y la orden queda {@code REEMBOLSADA}, sin entrada.
+     * @return si la orden cambió
+     */
+    public boolean devolverPorFaltaDeCupo() {
+        if (estado != EstadoOrden.PAGADA) {
+            return false;
+        }
+        estado = EstadoOrden.REEMBOLSADA;
+        return true;
+    }
+
     private ResultadoAviso pagar(AvisoPago aviso) {
         if (estado == EstadoOrden.PAGADA) {
             return ResultadoAviso.YA_ESTABA;

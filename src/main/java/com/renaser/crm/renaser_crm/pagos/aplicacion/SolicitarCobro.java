@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.pagos.aplicacion;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.renaser.crm.renaser_crm.cupos.Cupos;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.DatosFiscales;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
@@ -39,7 +41,9 @@ public class SolicitarCobro {
         /** No hay cuenta de cobro activa: el equipo tiene que configurar una. */
         SIN_CUENTA,
         /** La pasarela no respondió: la orden existe y se reintenta en el próximo pedido. */
-        PROVEEDOR_NO_RESPONDE
+        PROVEEDOR_NO_RESPONDE,
+        /** La campaña tiene cupos y no queda ninguno libre (specs/023): no se crea la orden y la persona queda en espera. */
+        SIN_CUPO
     }
 
     public record Resultado(Estado estado, OrdenPago orden) {
@@ -53,10 +57,12 @@ public class SolicitarCobro {
     private final RegistroProveedores proveedores;
     private final CondicionesDeCobro condiciones;
     private final PagosProperties propiedades;
+    private final Cupos cupos;
     private final Clock reloj;
 
     public SolicitarCobro(OrdenesPago ordenes, CuentasCobro cuentas, RegistroProveedores proveedores,
-                          CondicionesDeCobro condiciones, PagosProperties propiedades, Clock reloj) {
+                          CondicionesDeCobro condiciones, PagosProperties propiedades, Cupos cupos, Clock reloj) {
+        this.cupos = cupos;
         this.ordenes = ordenes;
         this.cuentas = cuentas;
         this.proveedores = proveedores;
@@ -65,8 +71,16 @@ public class SolicitarCobro {
         this.reloj = reloj;
     }
 
-    @Transactional
     public Resultado para(UUID asistenteId, UUID campanaId, DatosFiscales datosFiscales) {
+        return para(asistenteId, campanaId, datosFiscales, Cupos.Medio.LINK);
+    }
+
+    /**
+     * @param medio cómo va a pagar: de eso depende cuánto dura su reserva (10 min con link, 60 con CIP). La orden vence
+     *              exactamente cuando vence la reserva, y la pasarela recibe ese mismo vencimiento.
+     */
+    @Transactional
+    public Resultado para(UUID asistenteId, UUID campanaId, DatosFiscales datosFiscales, Cupos.Medio medio) {
         Optional<CondicionesDeCobro.Cobro> cobro = condiciones.de(campanaId)
                 .filter(c -> c.dePago() && c.cobraElCrm() && c.precio() != null);
         if (cobro.isEmpty()) {
@@ -84,9 +98,17 @@ public class SolicitarCobro {
             log.warn("pagos.sin_cuenta_activa campanaId={}", campanaId);
             return Resultado.sin(Estado.SIN_CUENTA);
         }
+        // Primero el cupo: sin cupo libre no se crea la orden ni se le pide nada a la pasarela.
+        Cupos.Resultado reserva = cupos.reservar(campanaId, asistenteId, medio, ahora);
+        if (!reserva.hayCupo()) {
+            cupos.esperar(campanaId, asistenteId, false, ahora);
+            log.info("pagos.sin_cupo campanaId={} asistenteId={}", campanaId, asistenteId);
+            return Resultado.sin(Estado.SIN_CUPO);
+        }
+        Duration vigencia = reserva.venceEn() == null ? propiedades.vigenciaOrden()
+                : Duration.between(ahora, reserva.venceEn());
         OrdenPago nueva = OrdenPago.nueva(asistenteId, campanaId, cobro.get().eventoId(), cuenta.get(),
-                importe(cobro.get()), asistenteId + ":" + campanaId, datosFiscales, ahora,
-                propiedades.vigenciaOrden());
+                importe(cobro.get()), asistenteId + ":" + campanaId, datosFiscales, ahora, vigencia);
         ordenes.insertar(nueva);
         return conInstruccion(nueva);
     }

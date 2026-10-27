@@ -7,9 +7,12 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.renaser.crm.renaser_crm.cupos.Cupos;
+import com.renaser.crm.renaser_crm.pagos.PagoSinCupo;
 import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
@@ -47,9 +50,16 @@ public class RecibirAvisoPago {
     private final EntregaDePago entrega;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final Cupos cupos;
+    private final Devoluciones devoluciones;
+    private final ApplicationEventPublisher publicador;
 
     public RecibirAvisoPago(CuentasCobro cuentas, RegistroProveedores proveedores, AvisosPago avisos,
-                            OrdenesPago ordenes, EntregaDePago entrega, AuditoriaService auditoria, Clock reloj) {
+                            OrdenesPago ordenes, EntregaDePago entrega, AuditoriaService auditoria, Clock reloj,
+                            Cupos cupos, Devoluciones devoluciones, ApplicationEventPublisher publicador) {
+        this.cupos = cupos;
+        this.devoluciones = devoluciones;
+        this.publicador = publicador;
         this.cuentas = cuentas;
         this.proveedores = proveedores;
         this.avisos = avisos;
@@ -90,7 +100,11 @@ public class RecibirAvisoPago {
     @Transactional
     public Optional<ResultadoAviso> aplicar(String codigoProveedor, AvisoPago aviso) {
         Optional<OrdenPago> encontrada = buscarOrden(codigoProveedor, aviso)
-                .flatMap(o -> ordenes.paraActualizar(o.id()));
+                .flatMap(o -> {
+                    // Primero la campaña y después la orden: el mismo orden de bloqueo que la tarea de cupos.
+                    cupos.bloquear(o.campanaId());
+                    return ordenes.paraActualizar(o.id());
+                });
         if (encontrada.isEmpty()) {
             avisos.anotarResultado(codigoProveedor, aviso.idAviso(), "SIN_ORDEN", null);
             log.warn("pagos.aviso_sin_orden proveedor={} referencia={} codigo={}", codigoProveedor,
@@ -99,6 +113,13 @@ public class RecibirAvisoPago {
         }
         OrdenPago orden = encontrada.get();
         ResultadoAviso resultado = orden.aplicar(aviso);
+        boolean tarde = resultado == ResultadoAviso.PAGADA_TARDE;
+        if (resultado.pago() && sinCupo(orden)) {
+            // Red de seguridad (specs/023): el pago entró pero el cupo ya no es suyo. Se devuelve, no se emite entrada y
+            // queda primera en la lista de espera. La devolución sale después de confirmar esta transacción.
+            orden.devolverPorFaltaDeCupo();
+            resultado = ResultadoAviso.DEVUELTA_SIN_CUPO;
+        }
         ordenes.actualizar(orden);
         avisos.anotarResultado(codigoProveedor, aviso.idAviso(), resultado.name(), orden.id());
         auditoria.registrar(EntregaDePago.ACTOR,
@@ -106,13 +127,27 @@ public class RecibirAvisoPago {
                 "ORDEN_PAGO", orden.id(), resultado.name(),
                 "{\"aviso\":\"" + aviso.idAviso() + "\",\"importe\":\"" + aviso.importe() + "\",\"orden\":\""
                         + orden.importe() + "\"}");
-        if (resultado.pago()) {
-            entrega.entregar(orden, resultado == ResultadoAviso.PAGADA_TARDE);
+        if (resultado == ResultadoAviso.DEVUELTA_SIN_CUPO) {
+            devoluciones.programar(orden, "SIN_CUPO", reloj.instant());
+            publicador.publishEvent(new PagoSinCupo(orden.id(), orden.asistenteId(), orden.campanaId(), orden.eventoId()));
+        } else if (resultado.pago()) {
+            entrega.entregar(orden, tarde);
         } else if (resultado.deshizoElPago()) {
             entrega.anular(orden);
+            cupos.soltar(orden.campanaId(), orden.asistenteId(), reloj.instant());
         }
         log.info("pagos.aviso_aplicado orden={} codigo={} resultado={}", orden.id(), orden.codigo(), resultado);
         return Optional.of(resultado);
+    }
+
+    /** Confirma el cupo de quien pagó; {@code true} si ya no hay (otra persona lo ocupó o lo tiene reservado). */
+    private boolean sinCupo(OrdenPago orden) {
+        Cupos.Resultado cupo = cupos.confirmarPago(orden.campanaId(), orden.asistenteId(), reloj.instant());
+        if (cupo.estado() != Cupos.Estado.SIN_CUPO) {
+            return false;
+        }
+        cupos.esperar(orden.campanaId(), orden.asistenteId(), true, reloj.instant());
+        return true;
     }
 
     private Optional<OrdenPago> buscarOrden(String proveedor, AvisoPago aviso) {

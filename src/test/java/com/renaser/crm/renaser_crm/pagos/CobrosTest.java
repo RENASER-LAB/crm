@@ -56,7 +56,8 @@ class CobrosTest {
                 new CondicionesDeCobro.Cobro(completa, EVENTO, true, true, new BigDecimal("50.00"), "PEN")));
         given(solicitar.para(any(), any(), any())).willReturn(
                 new SolicitarCobro.Resultado(SolicitarCobro.Estado.PROVEEDOR_NO_RESPONDE, null));
-        cobros = new Cobros(solicitar, asistentes, mock(AtribucionSink.class), condiciones, ordenes);
+        cobros = new Cobros(solicitar, asistentes, mock(AtribucionSink.class), condiciones, ordenes, mock(com.renaser.crm.renaser_crm.cupos.Cupos.class),
+                mock(com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos.class), java.time.Clock.systemUTC());
     }
 
     private OrdenPago pendiente(UUID campana, UUID evento) {
