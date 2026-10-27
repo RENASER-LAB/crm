@@ -193,16 +193,16 @@ def test_quien_ya_habia_aceptado_conserva_sus_mensajes_aunque_elija_sin_mensajes
     assert entrega_entradas(sin, _aplicada(aceptados=None))
 
 
-def test_sin_mensajes_y_pago_pendiente_dice_la_verdad_de_cuando_llega_la_entrada():
+def test_sin_mensajes_y_pago_pendiente_dice_que_la_entrada_le_llega_al_pagar():
     sin = _solicitud("INSCRIBIR", sin_mensajes=True)
     instruccion = SimpleNamespace(texto="Para pagar S/ 30.00 usa el código RN-7K4Q2M.")
 
     sin_codigo = HerramientasNegocio._texto_resultado(sin, _aplicada(PAGO_PENDIENTE))
     con_codigo = HerramientasNegocio._texto_resultado(sin, _aplicada(PAGO_PENDIENTE, instruccion=instruccion))
 
-    assert "escríbenos y te mandamos tu entrada" in sin_codigo
-    assert "RN-7K4Q2M" in con_codigo and "escríbenos y te mandamos tu entrada" in con_codigo
-    assert "te llega tu entrada por aquí" not in con_codigo
+    assert "te llega tu entrada por aquí" in sin_codigo
+    assert "RN-7K4Q2M" in con_codigo and "te llega tu entrada por aquí" in con_codigo
+    assert "escríbenos" not in con_codigo
 
 
 def test_con_mensajes_y_pago_pendiente_el_texto_no_cambia():

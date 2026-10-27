@@ -83,8 +83,11 @@ MENSAJES_ACEPTADOS = (
     "¡Gracias! Desde ahora te enviaremos los recordatorios de tus días, y tu entrada la víspera de cada uno."
 )
 OFERTA_ELEGIDA = "{instruccion} Apenas se confirme tu pago te llega tu entrada por aquí."
-# Sin recibir mensajes nadie le escribe solo: la entrada se pide cuando el pago ya esté confirmado (spec 021).
-SIN_MENSAJES_ESCRIBE = "Cuando se confirme tu pago, escríbenos y te mandamos tu entrada."
+# Sin recibir mensajes solo se le manda lo que pagó (spec 021, D4): al confirmarse el pago le llega la entrada
+# de cada día, sin recordatorios ni nada más.
+SIN_MENSAJES_ESCRIBE = (
+    "Apenas se confirme tu pago te llega tu entrada por aquí. No te enviaremos recordatorios."
+)
 OFERTA_ELEGIDA_SIN_MENSAJES = "{instruccion} " + SIN_MENSAJES_ESCRIBE
 INSCRITO_CON_COBRO_SIN_MENSAJES = "Tu inscripción quedó registrada. {instruccion} " + SIN_MENSAJES_ESCRIBE
 INSCRITO_PAGO_PENDIENTE_SIN_MENSAJES = (

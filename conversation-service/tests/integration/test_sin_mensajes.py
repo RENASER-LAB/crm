@@ -142,14 +142,14 @@ async def test_quien_ya_habia_aceptado_conserva_sus_mensajes_y_no_recibe_las_ent
 
 
 @pytest.mark.asyncio
-async def test_sin_mensajes_con_pago_pendiente_le_dice_que_escriba_cuando_pague(almacen, cuenta):
+async def test_sin_mensajes_con_pago_pendiente_le_dice_que_la_entrada_le_llega_al_pagar(almacen, cuenta):
     pub, ids, crm, canal, turnos, herramientas = await oferta(almacen, cuenta, 3, pago_pendiente=True)
 
     almacen.ingresar([boton("p3", f"inscribir-sin:{pub}", "Sin recibir mensajes")])
     await turnos.una_vez()
     await drenar(herramientas, almacen, canal)
 
-    assert "escríbenos y te mandamos tu entrada" in ultimo(almacen)["texto"]
+    assert "te llega tu entrada por aquí" in ultimo(almacen)["texto"]
 
 
 @pytest.mark.asyncio
