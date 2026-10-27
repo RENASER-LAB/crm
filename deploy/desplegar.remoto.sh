@@ -75,8 +75,11 @@ recrear_caddy() { docker compose up -d --force-recreate --no-deps caddy >/dev/nu
 base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
 # Firma de los enlaces con que Meta descarga los archivos de la bienvenida (spec 019). Si ya existe NO se toca: los
 # envíos pendientes llevan enlaces firmados con ella; cambiarla los deja en 404 y choca con la idempotencia del bot.
+# Con `set -e`, una función cuya última orden es `env_falta X && …` devuelve 1 cuando X ya existe y corta el
+# despliegue sin decir nada (27 oct: «Aplicar compose y Caddy» falló en silencio desde el segundo despliegue).
 secretos_crm() {
   env_falta RENASER_ARCHIVOS_SECRETO && env_set RENASER_ARCHIVOS_SECRETO "$(openssl rand -hex 32)"
+  return 0
 }
 
 secretos_redes() {
