@@ -982,7 +982,9 @@ def entradas_de(registro):
         ).fetchone()[0]
 
 
-async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_libre, dias_libre, niubiz):
+async def probar_metodos_de_pago(
+    base, cuenta, evento_pago, dias_pago, evento_libre, dias_libre, niubiz, cruce
+):
     """Pagar por Yape, por CIP y por tarjeta (spec 022) con Niubiz falso, y un evento gratuito que no lo toca.
 
     El bot elige el método con botones; aquí se prueba el contrato bot -> CRM real por HTTP: la instrucción
@@ -1089,8 +1091,11 @@ async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_li
             assert niubiz.llamadas == antes, (antes, niubiz.llamadas)
             resultados.append({"caso": "métodos: evento gratuito, sin pasarela", "llamadas": niubiz.llamadas})
             resultados.extend(
-                await probar_capturas_de_pago(base, cuenta, evento_pago, dias_pago, niubiz, cuenta_cobro)
+                await probar_capturas_de_pago(
+                    base, cuenta, evento_pago, dias_pago, niubiz, cuenta_cobro, cruce["x_captura"]
+                )
             )
+            resultados.extend(await probar_cupos_y_metodos(base, cuenta, cruce, niubiz, cuenta_cobro, crm))
     finally:
         # Las demás pruebas cobran con el simulador: se vuelve a dejar activa su cuenta.
         httpx.post(
@@ -1104,7 +1109,108 @@ async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_li
     return resultados
 
 
-async def probar_capturas_de_pago(base, cuenta, evento, dias, niubiz, cuenta_cobro):
+async def probar_cupos_y_metodos(base, cuenta, cruce, niubiz, cuenta_cobro, crm):
+    """Cruces de la 022 (Yape, CIP, tarjeta) con la 023 (cupos): quién se queda con el último cupo y qué pasa
+    con un pago que llega sin cupo."""
+    from types import SimpleNamespace
+
+    resultados = []
+    url = f"{base}/webhooks/pagos/niubiz/{cuenta_cobro}/{TOKEN_AVISO_CIP}"
+
+    # ---- Yape con 1 cupo y 2 personas que lo intentan: una paga, a la otra no se le cobra.
+    evento, campana, dia = cruce["x_yape"]
+    i1, r1, ins1 = await inscribir_completo(crm, cuenta, evento, dia, "51999999121", "Yola Yape")
+    i2, r2, ins2 = await inscribir_completo(crm, cuenta, evento, dia, "51999999122", "Yuri Yape")
+    assert ins1.instruccion_pago is not None and ins2.reason == "sin_aforo", (ins1, ins2)
+    autorizaciones = niubiz.llamadas["autorizacion"]
+    p1, p2 = await asyncio.gather(
+        crm.cobro_metodo(i1, r1, "YAPE", yape=(CELULAR_YAPE, OTP_BUENO)),
+        crm.cobro_metodo(i2, r2, "YAPE", yape=(CELULAR_YAPE, OTP_BUENO)),
+    )
+    assert p1.estado == "PAGADO", p1
+    assert p2.estado == "SIN_CUPO" and p2.campana, p2
+    assert niubiz.llamadas["autorizacion"] == autorizaciones + 1, (
+        niubiz.llamadas
+    )  # a la segunda no se le cobró
+    assert escalar("SELECT estado FROM crm.cupo WHERE asistente_id=%s", r1) == "OCUPADO"
+    assert entradas_de(r1) == 1 and entradas_de(r2) == 0
+    texto = texto_sin_aforo_de(p2)
+    assert texto.startswith("Lo sentimos mucho, Yuri") and "lista de espera" in texto, texto
+    resultados.append(
+        {"caso": "cruce: Yape con 1 cupo y 2 personas, una paga y la otra no se cobra", "bot": texto}
+    )
+
+    # ---- Cambiar de método (tarjeta -> CIP) sin perder el cupo: la reserva y la orden se amplían.
+    evento, campana, dia = cruce["x_cambio"]
+    i3, r3, _ = await inscribir_completo(crm, cuenta, evento, dia, "51999999123", "Cambio Metodo")
+    vence_link = escalar("SELECT vence_en FROM crm.cupo WHERE asistente_id=%s", r3)
+    assert (await crm.cobro_metodo(i3, r3, "TARJETA")).estado == "LISTA"
+    cip = await crm.cobro_metodo(i3, r3, "CIP")
+    assert cip.estado == "LISTA" and "PagoEfectivo" in cip.texto, cip
+    vence_cip = escalar("SELECT vence_en FROM crm.cupo WHERE asistente_id=%s", r3)
+    vence_orden = escalar("SELECT vence_en FROM crm.orden_pago WHERE asistente_id=%s", r3)
+    assert (vence_cip - vence_link).total_seconds() >= 8, (
+        vence_link,
+        vence_cip,
+    )  # 25 s de CIP contra 12 s de link
+    assert abs((vence_orden - vence_cip).total_seconds()) < 0.01, (vence_orden, vence_cip)
+    time.sleep(14)  # ya pasó la reserva original del link: con el CIP el cupo sigue siendo suyo
+    assert escalar("SELECT estado FROM crm.cupo WHERE asistente_id=%s", r3) == "RESERVADO"
+    assert orden_de(r3)[1] == "PENDIENTE"
+    _, _, otra = await inscribir_completo(crm, cuenta, evento, dia, "51999999124", "Otro Interesado")
+    assert otra.reason == "sin_aforo", otra
+    codigo = orden_de(r3)[0]
+    aviso = {"operationNumber": codigo, "cip": niubiz.cips[codigo], "status": "Paid", "amount": 30.0}
+    assert httpx.post(url, json=aviso).text == "PROCESADO"
+    assert orden_de(r3)[1] == "PAGADA" and entradas_de(r3) == 1
+    assert escalar("SELECT estado FROM crm.cupo WHERE asistente_id=%s", r3) == "OCUPADO"
+    resultados.append(
+        {
+            "caso": "cruce: cambia de tarjeta a CIP sin perder el cupo",
+            "amplia_s": (vence_cip - vence_link).total_seconds(),
+        }
+    )
+
+    # ---- Un CIP que vence y se paga tarde con el cupo tomado: devolución para el equipo y aviso honesto.
+    evento, campana, dia = cruce["x_cip_tarde"]
+    i4, r4, _ = await inscribir_completo(crm, cuenta, evento, dia, "51999999125", "Cipriano Tarde")
+    assert (await crm.cobro_metodo(i4, r4, "CIP")).estado == "LISTA"
+    codigo4 = orden_de(r4)[0]
+    assert esperar(lambda: orden_de(r4)[1] == "VENCIDA", 60), orden_de(r4)
+    _, r5, ins5 = await inscribir_completo(crm, cuenta, evento, dia, "51999999126", "Quien Si Alcanzo")
+    assert ins5.instruccion_pago is not None, ins5  # tomó el cupo que soltó el CIP vencido
+    aviso4 = {"operationNumber": codigo4, "cip": niubiz.cips[codigo4], "status": "Paid", "amount": 30.0}
+    assert httpx.post(url, json=aviso4).text == "PROCESADO"
+    assert orden_de(r4)[1] == "REEMBOLSADA" and entradas_de(r4) == 0
+    assert (
+        escalar(
+            "SELECT d.estado FROM crm.devolucion d JOIN crm.orden_pago o ON o.id=d.orden_id"
+            " WHERE o.codigo=%s",
+            codigo4,
+        )
+        == "EQUIPO"
+    )
+    assert (
+        escalar(
+            "SELECT count(*) FROM crm.auditoria WHERE accion='DEVOLUCION_PARA_EL_EQUIPO' AND entidad_id="
+            "(SELECT id FROM crm.orden_pago WHERE codigo=%s)",
+            codigo4,
+        )
+        == 1
+    )
+    assert escalar("SELECT prioridad FROM crm.lista_espera WHERE asistente_id=%s", r4) == 1
+    assert mensajes_a(SimpleNamespace(telefono="51999999125"), "TEXTO"), "falta el mensaje honesto al cliente"
+    assert escalar("SELECT estado FROM crm.cupo WHERE asistente_id=%s", r5) in ("RESERVADO", "LIBERADO")
+    resultados.append(
+        {
+            "caso": "cruce: CIP tarde sin cupo, devolución para el equipo y aviso honesto",
+            "orden": "REEMBOLSADA",
+        }
+    )
+    return resultados
+
+
+async def probar_capturas_de_pago(base, cuenta, evento, dias, niubiz, cuenta_cobro, cruce_captura):
     """Antifraude (spec 022): el bot real, con el CRM real por HTTP, ante capturas de pantalla.
 
     Una captura con un pago pendiente recibe «estamos verificando» (sin IA, una vez cada pocos minutos) y
@@ -1247,6 +1353,32 @@ async def probar_capturas_de_pago(base, cuenta, evento, dias, niubiz, cuenta_cob
                 {
                     "caso": "capturas: sin pago no hay confirmación y la reserva vence",
                     "orden": orden_de(registro2)[1],
+                }
+            )
+
+            # ---- Spec 023: una captura con la reserva por vencer no la extiende; vence a su hora.
+            evento_c, campana_c, dia_c = cruce_captura
+            tel3 = "51999999131"
+            _, registro3, _ = await inscribir_completo(crm, cuenta, evento_c, dia_c, tel3, "Cleo Captura")
+            vence_cupo0 = escalar("SELECT vence_en FROM crm.cupo WHERE asistente_id=%s", registro3)
+            vence_orden0 = escalar("SELECT vence_en FROM crm.orden_pago WHERE asistente_id=%s", registro3)
+            time.sleep(5)
+            antes = salientes().count(pagos_metodos.CAPTURA)
+            await captura(tel3, 1)
+            assert salientes().count(pagos_metodos.CAPTURA) == antes + 1, salientes()
+            assert escalar("SELECT vence_en FROM crm.cupo WHERE asistente_id=%s", registro3) == vence_cupo0
+            assert (
+                escalar("SELECT vence_en FROM crm.orden_pago WHERE asistente_id=%s", registro3)
+                == vence_orden0
+            )
+            assert esperar(lambda: orden_de(registro3)[1] == "VENCIDA", 30)
+            assert escalar("SELECT estado FROM crm.cupo WHERE asistente_id=%s", registro3) == "LIBERADO"
+            assert entradas_de(registro3) == 0
+            assert salientes().count("¡Tu pago de S/ 30.00 llegó con éxito! ✅") == 1
+            resultados.append(
+                {
+                    "caso": "cupos+capturas: la captura no extiende la reserva, que vence a su hora",
+                    "orden": "VENCIDA",
                 }
             )
     finally:
@@ -3059,6 +3191,10 @@ def main():
             "sin_cupos",
             "vencimiento",
             "ultimo_segundo",
+            "x_yape",
+            "x_cambio",
+            "x_cip_tarde",
+            "x_captura",
         )
     }
     evento_met, dias_met = nuevo_id(), [nuevo_id()]
@@ -3105,8 +3241,9 @@ def main():
         salida,
         permisos,
         extra=(
-            # Spec 023: la reserva dura 12 s (en producción 10 min con link) y la tarea la suelta cada segundo.
+            # Spec 023: reserva de 12 s con link y 25 s con CIP (en producción 10 y 60 min); tarea cada 1 s.
             "--renaser.cupos.reserva-link=12s",
+            "--renaser.cupos.reserva-cip=25s",
             "--renaser.cupos.soltar-intervalo-ms=1000",
             # Niubiz (spec 022): el adaptador habla con el Niubiz falso de esta prueba, nunca con el real.
             "--renaser.pagos.niubiz.habilitado=true",
@@ -3276,6 +3413,10 @@ def main():
                     "sin_cupos": (cupos_ev["sin_cupos"], nuevo_id(), None),
                     "vencimiento": (cupos_ev["vencimiento"], nuevo_id(), None),
                     "ultimo_segundo": (cupos_ev["ultimo_segundo"], nuevo_id(), None),
+                    **{
+                        k: (cupos_ev[k], nuevo_id(), None)
+                        for k in ("x_yape", "x_cambio", "x_cip_tarde", "x_captura")
+                    },
                 }
                 definiciones = {
                     "concurrente": [(camp_c, "Campaña de 18 cupos", 18, "30.00")],
@@ -3285,6 +3426,10 @@ def main():
                     "sin_cupos": [(escenarios["sin_cupos"][1], "Campaña sin cupos", None, "30.00")],
                     "vencimiento": [(escenarios["vencimiento"][1], "Campaña que vence", 2, "30.00")],
                     "ultimo_segundo": [(escenarios["ultimo_segundo"][1], "Campaña de 1 cupo", 1, "30.00")],
+                    **{
+                        k: [(escenarios[k][1], "Campaña cruzada " + k, 1, "30.00")]
+                        for k in ("x_yape", "x_cambio", "x_cip_tarde", "x_captura")
+                    },
                 }
                 for nombre, campanas_ev in definiciones.items():
                     dia_ev = crear_evento_con_cupos(con, cupos_ev[nombre], "Evento " + nombre, campanas_ev)
@@ -3310,7 +3455,18 @@ def main():
             resultados.extend(asyncio.run(probar_cupos(base, cuenta, escenarios)))
             resultados.extend(asyncio.run(probar_bienvenida(salida)))
             resultados.extend(
-                asyncio.run(probar_metodos_de_pago(base, cuenta, evento_met, dias_met, evento, dias, niubiz))
+                asyncio.run(
+                    probar_metodos_de_pago(
+                        base,
+                        cuenta,
+                        evento_met,
+                        dias_met,
+                        evento,
+                        dias,
+                        niubiz,
+                        {k: v for k, v in escenarios.items() if k.startswith("x_")},
+                    )
+                )
             )
             resumen = {
                 "resultado": "APROBADO",

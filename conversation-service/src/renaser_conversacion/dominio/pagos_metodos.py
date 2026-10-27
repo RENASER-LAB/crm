@@ -374,7 +374,11 @@ class MetodosDePago:
             # orden.
             await asyncio.to_thread(self._cerrar_espera, turno)
             await asyncio.to_thread(self._elegido_ya, turno)
-            return Propuesta(respuesta=pago.texto or SIN_CUPO, motivo="pago_sin_cupo")
+            from renaser_conversacion.dominio.operaciones import texto_sin_aforo_de  # noqa: PLC0415 - ciclo
+
+            # Un solo «no hay aforo» para todo el bot (spec 023): con los datos del CRM o el texto de siempre.
+            texto = texto_sin_aforo_de(pago) if (pago.campana or pago.nombre) else (pago.texto or SIN_CUPO)
+            return Propuesta(respuesta=texto, motivo="pago_sin_cupo")
         if pago.estado == "PROVEEDOR_NO_RESPONDE":
             return Propuesta(respuesta=NO_RESPONDE, motivo="pago_proveedor_no_responde")
         return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_" + pago.estado.lower())

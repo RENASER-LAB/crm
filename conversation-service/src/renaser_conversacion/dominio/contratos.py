@@ -553,6 +553,11 @@ class PagoMetodoCRM(Contrato):
     codigo: str | None = None
     texto: str | None = Field(default=None, max_length=1024)
     puede_reintentar: bool = False
+    # Spec 023, solo con SIN_CUPO: con qué se arma el «no hay aforo» (el mismo de /cobros).
+    nombre: str | None = Field(default=None, max_length=256)
+    campana: str | None = Field(default=None, max_length=256)
+    alternativas: list[str] = Field(default_factory=list, max_length=10)
+    primera: bool = False
 
 
 class ResultadoOperacion(Contrato):
