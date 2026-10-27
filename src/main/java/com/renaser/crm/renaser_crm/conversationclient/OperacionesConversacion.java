@@ -272,6 +272,7 @@ public class OperacionesConversacion {
         boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
         // Evento gratuito con cupos (specs/023): la inscripción ocupa el cupo al instante; lleno, queda en espera.
         boolean sinAforo = false;
+        entidades.flush(); // el cupo se escribe con SQL: la persona tiene que estar ya en la base
         String campanaLlena = null;
         UUID campanaLlenaId = null;
         if (conEntrada) {

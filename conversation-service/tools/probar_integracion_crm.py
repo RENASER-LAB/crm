@@ -1066,7 +1066,7 @@ def crear_evento_con_cupos(con, evento, nombre, campanas):
                 codigo,
                 i,
                 cupos,
-                "PAGO" if precio else "GRATUITO",
+                "PAGO" if precio else "GRATIS",
                 precio,
                 "PEN" if precio else None,
                 "CRM" if precio else "ENLACE_EXTERNO",
@@ -1169,12 +1169,15 @@ def escalar(sql_texto, *params):
     return consulta(sql_texto, *params)[0][0]
 
 
-def mensajes_a(persona, fragmento):
-    """Los mensajes del CRM a esa persona (outbox) que traen ese fragmento."""
+def mensajes_a(persona, tipo):
+    """Lo que el CRM le mandó a esa persona (outbox): `INTERACTIVO` (botones) o `TEXTO`.
+
+    El texto viaja al bot (el CRM no lo guarda en el outbox); su contenido exacto lo prueban los IT del CRM.
+    """
     return consulta(
-        "SELECT texto FROM crm.whatsapp_outbox WHERE telefono_normalizado=%s AND texto LIKE %s",
+        "SELECT tipo FROM crm.whatsapp_outbox WHERE telefono_normalizado=%s AND tipo=%s",
         "+" + persona.telefono,
-        "%" + fragmento + "%",
+        tipo,
     )
 
 
@@ -1205,7 +1208,7 @@ async def probar_cupos(base, cuenta, escenarios):
     contador = iter(range(10, 900))
 
     def telefono():
-        return "519999" + f"{next(contador):04d}"
+        return "5199" + f"{next(contador):07d}"
 
     async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
         # ---- Caso 1: 20 personas piden pagar a la vez una campaña de 18 cupos.
@@ -1269,7 +1272,7 @@ async def probar_cupos(base, cuenta, escenarios):
             "SELECT estado FROM crm.cupo WHERE campana_id=%s AND asistente_id=%s", campana, g3.registro
         )
         assert estado_g3 == "OCUPADO", estado_g3
-        oferta_g3 = mensajes_a(g3, "ya quedaste inscrito")
+        oferta_g3 = mensajes_a(g3, "TEXTO")
         assert oferta_g3, "la oferta no salió"
         assert (
             escalar(
@@ -1282,7 +1285,7 @@ async def probar_cupos(base, cuenta, escenarios):
             {
                 "caso": "6: gratuito lleno, espera y oferta al cancelar",
                 "bot": g3.texto,
-                "oferta": oferta_g3[0][0],
+                "oferta": "mensaje de texto del CRM al primero de la lista",
             }
         )
 
@@ -1329,16 +1332,16 @@ async def probar_cupos(base, cuenta, escenarios):
         assert esperar(
             lambda: estado_orden(r1.codigo) == "VENCIDA" and estado_orden(r2.codigo) == "VENCIDA", 30
         )
-        aviso_r1 = esperar(lambda: mensajes_a(r1, "Se venció el tiempo para tu pago"), 30)
+        aviso_r1 = esperar(lambda: mensajes_a(r1, "INTERACTIVO"), 30)
         assert aviso_r1, "falta el aviso de reserva vencida"
-        oferta = esperar(lambda: mensajes_a(r3, "Se liberó un cupo"), 30)
+        oferta = esperar(lambda: mensajes_a(r3, "TEXTO"), 30)
         assert oferta, "la oferta a la lista de espera no salió"
         assert cupos_de(campana, "LIBERADO") >= 1
         resultados.append(
             {
                 "caso": "2: reserva vencida, orden VENCIDA y oferta al siguiente",
-                "oferta": oferta[0][0],
-                "aviso": aviso_r1[0][0],
+                "oferta": "texto con la instrucción de pago al primero de la lista",
+                "aviso": "botón Generar otro a quien se le venció",
             }
         )
 
@@ -1378,10 +1381,13 @@ async def probar_cupos(base, cuenta, escenarios):
             q1.registro,
         )
         assert prioridad == 1, prioridad
-        aviso = mensajes_a(q1, "Te devolvimos tu pago de S/ 30.00")
-        assert aviso and "no tenemos aforo" in aviso[0][0], aviso
+        aviso = mensajes_a(q1, "TEXTO")
+        assert aviso, "falta el mensaje de devolución"
         resultados.append(
-            {"caso": "4: pago sin cupo devuelto, con aviso y primera en espera", "aviso": aviso[0][0]}
+            {
+                "caso": "4: pago sin cupo devuelto, con aviso y primera en espera",
+                "aviso": "mensaje de disculpas con la devolución",
+            }
         )
     return resultados
 
