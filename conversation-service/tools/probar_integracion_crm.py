@@ -27,7 +27,11 @@ from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.dominio.contratos import ResolverIdentidad, SolicitudOperacion, SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.operaciones import PEDIR_NOMBRE, HerramientasNegocio
+from renaser_conversacion.dominio.operaciones import (
+    PEDIR_NOMBRE,
+    HerramientasNegocio,
+    texto_sin_aforo_de,
+)
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.meta import MetaFake
@@ -1026,6 +1030,359 @@ async def probar_pago(base, cuenta, evento, dias, slug):
             "encuesta_post_evento:120",
         } <= set(agenda), agenda
         resultados.append({"caso": "pago: Hotmart libera la entrada, confirma y programa", "agenda": agenda})
+    return resultados
+
+
+# Cupos con reserva temporal y lista de espera (spec 023). El CRM corre con reserva de 12 s
+# (--renaser.cupos.reserva-link) y su tarea de reservas cada 1 s, así el vencimiento se ve en segundos.
+# Los mensajes del CRM a la persona quedan en crm.whatsapp_outbox (canal fake, ventana de 24 h abierta).
+
+
+def crear_evento_con_cupos(con, evento, nombre, campanas):
+    """Evento con un día. `campanas`: [(id, nombre, cupos, precio)]; precio None = gratuita."""
+    dia = nuevo_id()
+    con.execute(
+        """INSERT INTO crm.evento (id, slug, nombre, sede, cierre_registro_min, tope_mensajes_dia,
+                zona_horaria, creado_en, inscripcion_whatsapp, config_en_crm)
+                VALUES (%s,%s,%s,'Local de ensayo',15,10,'America/Lima',now(),true,true)""",
+        (evento, "cupos-" + str(evento), nombre),
+    )
+    con.execute(
+        "INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin) VALUES(%s,%s,%s,'09:00','18:00')",
+        (dia, evento, (datetime.now() + timedelta(days=3)).date()),
+    )
+    for i, (campana, titulo, cupos, precio) in enumerate(campanas):
+        codigo = "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8))
+        con.execute(
+            """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado, ruta_activa,
+            creado_por, creado_en, actualizado_en, cupos, acceso, precio, moneda, modo_cobro)
+            VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now() + make_interval(secs => %s),now(),%s,
+                    %s,%s,%s,%s)""",
+            (
+                campana,
+                evento,
+                dia,
+                titulo,
+                codigo,
+                i,
+                cupos,
+                "PAGO" if precio else "GRATUITO",
+                precio,
+                "PEN" if precio else None,
+                "CRM" if precio else "ENLACE_EXTERNO",
+            ),
+        )
+    return dia
+
+
+class Persona:
+    """Una persona que escribe por WhatsApp: su sujeto de canal y lo que el CRM le contestó al inscribirse."""
+
+    def __init__(self, cuenta, telefono):
+        self.telefono = telefono
+        self.sujeto = SujetoCanal(
+            account_id=cuenta,
+            conversation_id=nuevo_id(),
+            message_id=nuevo_id(),
+            provider_message_id="wamid.ficticio." + str(nuevo_id()),
+            interlocutor=telefono,
+            occurred_at=ahora(),
+            evidence_hash=digest("Sí, acepto inscribirme"),
+        )
+        self.resultado = None
+
+    @property
+    def registro(self):
+        return self.resultado.crm_ids["registro_id"]
+
+    @property
+    def codigo(self):
+        i = self.resultado.instruccion_pago
+        return None if i is None else i.codigo
+
+    @property
+    def texto(self):
+        return HerramientasNegocio._texto_resultado(None, self.resultado)
+
+    async def inscribir(self, crm, evento, dia, nombre):
+        self.resultado = await crm.aplicar(
+            SolicitudOperacion.model_validate(
+                {
+                    "operation_id": nuevo_id(),
+                    "subject_ref": self.sujeto,
+                    "request_evidence": "Sí, acepto inscribirme",
+                    "expires_at": ahora() + timedelta(minutes=5),
+                    "correlation_id": nuevo_id(),
+                    "operation": {
+                        "type": "INSCRIBIR",
+                        "nombre": nombre,
+                        "evento_id": evento,
+                        "dias": [dia],
+                        "consentimiento": {
+                            "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                            "version": "ensayo-http-v1",
+                            "occurred_at": self.sujeto.occurred_at,
+                            "origen": "WHATSAPP",
+                            "message_id": self.sujeto.message_id,
+                        },
+                    },
+                }
+            )
+        )
+        assert self.resultado.estado == "APLICADA", self.resultado
+        return self
+
+    async def cobro(self, crm, campana=None):
+        operacion = await crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=self.sujeto, proposito="OPERACION")
+        )
+        return await crm.cobro(operacion, self.registro, campana)
+
+    async def cancelar(self, crm):
+        identidad = await crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=self.sujeto, proposito="OPERACION")
+        )
+        r = await crm.aplicar(
+            SolicitudOperacion.model_validate(
+                {
+                    "operation_id": nuevo_id(),
+                    "subject_ref": self.sujeto,
+                    "vinculo_id": identidad.vinculo_id,
+                    "expected_version": self.resultado.business_version,
+                    "request_evidence": "No podré ir",
+                    "expires_at": ahora() + timedelta(minutes=5),
+                    "correlation_id": nuevo_id(),
+                    "operation": {"type": "CANCELAR_PARTICIPACION", "registro_id": self.registro},
+                }
+            )
+        )
+        assert r.estado == "APLICADA", r
+        return r
+
+
+def consulta(sql_texto, *params):
+    with psycopg.connect(DB) as con:
+        return con.execute(sql_texto, params).fetchall()
+
+
+def escalar(sql_texto, *params):
+    return consulta(sql_texto, *params)[0][0]
+
+
+def mensajes_a(persona, fragmento):
+    """Los mensajes del CRM a esa persona (outbox) que traen ese fragmento."""
+    return consulta(
+        "SELECT texto FROM crm.whatsapp_outbox WHERE telefono_normalizado=%s AND texto LIKE %s",
+        "+" + persona.telefono,
+        "%" + fragmento + "%",
+    )
+
+
+def estado_orden(codigo):
+    return escalar("SELECT estado FROM crm.orden_pago WHERE codigo=%s", codigo)
+
+
+def cupos_de(campana, estado):
+    return escalar("SELECT count(*) FROM crm.cupo WHERE campana_id=%s AND estado=%s", campana, estado)
+
+
+def pagar(base, codigo, cuerpo=None):
+    return httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/pagar", json=cuerpo or {})
+
+
+async def probar_cupos(base, cuenta, escenarios):
+    """Casos 1 a 8 de la spec 023 por HTTP real: bot (contratos y textos) ↔ CRM ↔ PostgreSQL."""
+    resultados = []
+    activar = httpx.post(
+        base + "/api/admin/cobros/cuentas",
+        json={
+            "proveedor": "SIMULADOR",
+            "alias": "Cuenta de cupos",
+            "referenciaCredenciales": SECRETO_SIMULADOR,
+        },
+    )
+    assert activar.status_code == 201, activar.text
+    contador = iter(range(10, 900))
+
+    def telefono():
+        return "519999" + f"{next(contador):04d}"
+
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        # ---- Caso 1: 20 personas piden pagar a la vez una campaña de 18 cupos.
+        evento, campana, dia = escenarios["concurrente"]
+        personas = [Persona(cuenta, telefono()) for _ in range(20)]
+        await asyncio.gather(*(p.inscribir(crm, evento, dia, f"Persona {i}") for i, p in enumerate(personas)))
+        con_cupo = [p for p in personas if p.resultado.instruccion_pago is not None]
+        sin_cupo = [p for p in personas if p.resultado.reason == "sin_aforo"]
+        assert len(con_cupo) == 18 and len(sin_cupo) == 2, (len(con_cupo), len(sin_cupo))
+        assert cupos_de(campana, "RESERVADO") == 18
+        assert (
+            escalar("SELECT count(*) FROM crm.orden_pago WHERE campana_id=%s AND estado='PENDIENTE'", campana)
+            == 18
+        )
+        assert (
+            escalar(
+                "SELECT count(*) FROM crm.lista_espera WHERE campana_id=%s AND estado='ESPERANDO'", campana
+            )
+            == 2
+        )
+        for p in sin_cupo:
+            assert p.texto.startswith("Lo sentimos mucho, Persona") and "lista de espera" in p.texto, p.texto
+            assert "otra persona" not in p.texto
+        resultados.append(
+            {
+                "caso": "1: 20 piden pagar a la vez 18 cupos",
+                "reservas": 18,
+                "en_espera": 2,
+                "bot": sin_cupo[0].texto,
+            }
+        )
+
+        # ---- Caso 5: pago dentro del tiempo: PAGADA, entrada y el cupo pasa de reservado a ocupado.
+        evento, campana, dia = escenarios["a_tiempo"]
+        ana = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Ana a Tiempo")
+        assert ana.codigo, ana.resultado
+        assert cupos_de(campana, "RESERVADO") == 1
+        assert pagar(base, ana.codigo).text == "PROCESADO"
+        assert estado_orden(ana.codigo) == "PAGADA"
+        assert (
+            escalar(
+                "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL",
+                ana.registro,
+            )
+            == 1
+        )
+        assert cupos_de(campana, "OCUPADO") == 1 and cupos_de(campana, "RESERVADO") == 0
+        resultados.append({"caso": "5: pago a tiempo, entrada y cupo ocupado", "orden": "PAGADA"})
+
+        # ---- Caso 6: evento gratuito con 2 cupos: el tercero espera; al cancelar el primero, recibe el cupo.
+        evento, campana, dia = escenarios["gratuito"]
+        g1 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Gabi Gratis")
+        g2 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Gino Gratis")
+        g3 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Gema Gratis")
+        assert g1.resultado.reason != "sin_aforo" and g2.resultado.reason != "sin_aforo"
+        assert g3.resultado.reason == "sin_aforo" and "Lo sentimos mucho, Gema" in g3.texto, g3.resultado
+        assert cupos_de(campana, "OCUPADO") == 2
+        assert escalar("SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s", g3.registro) == 0
+        await g1.cancelar(crm)
+        estado_g3 = escalar(
+            "SELECT estado FROM crm.cupo WHERE campana_id=%s AND asistente_id=%s", campana, g3.registro
+        )
+        assert estado_g3 == "OCUPADO", estado_g3
+        oferta_g3 = mensajes_a(g3, "ya quedaste inscrito")
+        assert oferta_g3, "la oferta no salió"
+        assert (
+            escalar(
+                "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL",
+                g3.registro,
+            )
+            == 1
+        )
+        resultados.append(
+            {
+                "caso": "6: gratuito lleno, espera y oferta al cancelar",
+                "bot": g3.texto,
+                "oferta": oferta_g3[0][0],
+            }
+        )
+
+        # ---- Caso 8: dos campañas del mismo evento cuentan por separado (A: 2 cupos, B: 3).
+        evento, (camp_a, camp_b), dia = escenarios["dos_campanas"]
+        p1 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Uno")
+        p2 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Dos")
+        p3 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Tres")
+        assert p1.codigo and p2.codigo and p3.resultado.reason == "sin_aforo"
+        assert "Cupos B" in p3.texto, p3.texto  # ofrece la otra campaña, que sí tiene lugar
+        b3 = await p3.cobro(crm, camp_b)
+        b4 = await (await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Cuatro")).cobro(
+            crm, camp_b
+        )
+        p5 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Cinco")
+        b5 = await p5.cobro(crm, camp_b)
+        p6 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Seis")
+        b6 = await p6.cobro(crm, camp_b)
+        assert b3.estado == b4.estado == b5.estado == "LISTA", (b3, b4, b5)
+        assert b6.estado == "SIN_CUPO", b6
+        assert cupos_de(camp_a, "RESERVADO") == 2 and cupos_de(camp_b, "RESERVADO") == 3
+        resultados.append(
+            {"caso": "8: dos campañas, cada una cuenta los suyos", "A": "2/2", "B": "3/3", "bot": p3.texto}
+        )
+
+        # ---- Caso 7: una campaña sin cupos no cambia: sin fila de cupo y con la orden de 24 h.
+        evento, campana, dia = escenarios["sin_cupos"]
+        s1 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Sin Limite")
+        assert s1.codigo
+        assert escalar("SELECT count(*) FROM crm.cupo WHERE campana_id=%s", campana) == 0
+        horas = escalar(
+            "SELECT extract(epoch FROM (vence_en - creada_en))/3600 FROM crm.orden_pago WHERE codigo=%s",
+            s1.codigo,
+        )
+        assert round(float(horas)) == 24, horas
+        resultados.append({"caso": "7: campaña sin cupos, igual que antes", "vigencia_horas": float(horas)})
+
+        # ---- Caso 2: una reserva vence sin pago: cupo suelto, orden VENCIDA y oferta al siguiente.
+        evento, campana, dia = escenarios["vencimiento"]
+        r1 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Rita Reserva")
+        r2 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Rosa Reserva")
+        r3 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Rocio Espera")
+        assert r1.codigo and r2.codigo and r3.resultado.reason == "sin_aforo"
+        assert esperar(
+            lambda: estado_orden(r1.codigo) == "VENCIDA" and estado_orden(r2.codigo) == "VENCIDA", 30
+        )
+        aviso_r1 = esperar(lambda: mensajes_a(r1, "Se venció el tiempo para tu pago"), 30)
+        assert aviso_r1, "falta el aviso de reserva vencida"
+        oferta = esperar(lambda: mensajes_a(r3, "Se liberó un cupo"), 30)
+        assert oferta, "la oferta a la lista de espera no salió"
+        assert cupos_de(campana, "LIBERADO") >= 1
+        resultados.append(
+            {
+                "caso": "2: reserva vencida, orden VENCIDA y oferta al siguiente",
+                "oferta": oferta[0][0],
+                "aviso": aviso_r1[0][0],
+            }
+        )
+
+        # ---- Casos 3 y 4 con una campaña de 1 cupo.
+        evento, campana, dia = escenarios["ultimo_segundo"]
+        q1 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Quela Tarde")
+        assert q1.codigo
+        assert esperar(lambda: estado_orden(q1.codigo) == "VENCIDA", 30)
+        q2 = await Persona(cuenta, telefono()).inscribir(crm, evento, dia, "Quique Rapido")
+        assert q2.codigo, q2.resultado  # tomó el cupo que soltó Quela
+        # Caso 3: Quela paga después de vencer: la pasarela rechaza el link y no se acepta nada.
+        tarde = pagar(base, q1.codigo)
+        assert tarde.status_code == 409 and tarde.text == "RECHAZADO_VENCIDO", (tarde.status_code, tarde.text)
+        assert estado_orden(q1.codigo) == "VENCIDA"
+        assert escalar("SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s", q1.registro) == 0
+        otra = await q1.cobro(crm)
+        assert otra.estado == "SIN_CUPO" and otra.primera, otra
+        texto = texto_sin_aforo_de(otra)
+        assert texto.startswith("Lo sentimos mucho, Quela") and "primero en la lista de espera" in texto, (
+            texto
+        )
+        resultados.append({"caso": "3: pago tarde rechazado y explicación de aforo", "bot": texto})
+        # Caso 4: llega un PAGO CONFIRMADO sin cupo (reloj de la pasarela atrasado): se devuelve y se avisa.
+        confirmado = pagar(base, q1.codigo, {"desfaseReloj": 3600})
+        assert confirmado.text == "PROCESADO", confirmado.text
+        assert estado_orden(q1.codigo) == "REEMBOLSADA"
+        devolucion = consulta(
+            "SELECT d.estado, d.avisada FROM crm.devolucion d JOIN crm.orden_pago o ON o.id=d.orden_id "
+            "WHERE o.codigo=%s",
+            q1.codigo,
+        )
+        assert devolucion == [("HECHA", True)], devolucion
+        assert escalar("SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s", q1.registro) == 0
+        prioridad = escalar(
+            "SELECT prioridad FROM crm.lista_espera WHERE campana_id=%s AND asistente_id=%s",
+            campana,
+            q1.registro,
+        )
+        assert prioridad == 1, prioridad
+        aviso = mensajes_a(q1, "Te devolvimos tu pago de S/ 30.00")
+        assert aviso and "no tenemos aforo" in aviso[0][0], aviso
+        resultados.append(
+            {"caso": "4: pago sin cupo devuelto, con aviso y primera en espera", "aviso": aviso[0][0]}
+        )
     return resultados
 
 
@@ -2330,6 +2687,19 @@ def main():
     evento_crm, dias_crm = nuevo_id(), [nuevo_id()]
     evento_dl, slug_dl = nuevo_id(), "ensayo-diario-" + secrets.token_hex(3)
     evento_dp, slug_dp = nuevo_id(), "ensayo-diariop-" + secrets.token_hex(3)
+    # Cupos (spec 023): un evento por escenario, cada uno con sus campañas.
+    cupos_ev = {
+        n: nuevo_id()
+        for n in (
+            "concurrente",
+            "a_tiempo",
+            "gratuito",
+            "dos_campanas",
+            "sin_cupos",
+            "vencimiento",
+            "ultimo_segundo",
+        )
+    }
     solo_un_dia = (nuevo_id(), "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)), 4)
     salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
     salida.mkdir(parents=True)
@@ -2352,6 +2722,7 @@ def main():
                 str(evento_crm),
                 str(evento_dl),
                 str(evento_dp),
+                *map(str, cupos_ev.values()),
             ],
             "scopes": [
                 "crm:identity",
@@ -2365,7 +2736,13 @@ def main():
             ],
         }
     ]
-    args = argumentos_crm(puerto, salida, permisos)
+    args = argumentos_crm(
+        puerto,
+        salida,
+        permisos,
+        # Spec 023: la reserva dura 12 s (en producción 10 min con link) y la tarea la suelta cada segundo.
+        extra=("--renaser.cupos.reserva-link=12s", "--renaser.cupos.soltar-intervalo-ms=1000"),
+    )
     proceso = None
     with (salida / "java.log").open("w") as log:
         try:
@@ -2487,6 +2864,28 @@ def main():
                     con, evento_dl, slug_dl, "Evento diario gratuito", recordar=True, solo_un_dia=solo_un_dia
                 )
                 dias_dp = crear_evento_diario(con, evento_dp, slug_dp, "Evento diario de pago", pago=True)
+                camp_a, camp_b, camp_c = nuevo_id(), nuevo_id(), nuevo_id()
+                escenarios = {
+                    "concurrente": (cupos_ev["concurrente"], camp_c, None),
+                    "a_tiempo": (cupos_ev["a_tiempo"], nuevo_id(), None),
+                    "gratuito": (cupos_ev["gratuito"], nuevo_id(), None),
+                    "dos_campanas": (cupos_ev["dos_campanas"], (camp_a, camp_b), None),
+                    "sin_cupos": (cupos_ev["sin_cupos"], nuevo_id(), None),
+                    "vencimiento": (cupos_ev["vencimiento"], nuevo_id(), None),
+                    "ultimo_segundo": (cupos_ev["ultimo_segundo"], nuevo_id(), None),
+                }
+                definiciones = {
+                    "concurrente": [(camp_c, "Campaña de 18 cupos", 18, "30.00")],
+                    "a_tiempo": [(escenarios["a_tiempo"][1], "Campaña con 2 cupos", 2, "30.00")],
+                    "gratuito": [(escenarios["gratuito"][1], "Campaña gratuita de 2 cupos", 2, None)],
+                    "dos_campanas": [(camp_a, "Cupos A", 2, "30.00"), (camp_b, "Cupos B", 3, "30.00")],
+                    "sin_cupos": [(escenarios["sin_cupos"][1], "Campaña sin cupos", None, "30.00")],
+                    "vencimiento": [(escenarios["vencimiento"][1], "Campaña que vence", 2, "30.00")],
+                    "ultimo_segundo": [(escenarios["ultimo_segundo"][1], "Campaña de 1 cupo", 1, "30.00")],
+                }
+                for nombre, campanas_ev in definiciones.items():
+                    dia_ev = crear_evento_con_cupos(con, cupos_ev[nombre], "Evento " + nombre, campanas_ev)
+                    escenarios[nombre] = (escenarios[nombre][0], escenarios[nombre][1], dia_ev)
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
@@ -2505,6 +2904,7 @@ def main():
                     )
                 )
             )
+            resultados.extend(asyncio.run(probar_cupos(base, cuenta, escenarios)))
             resultados.extend(asyncio.run(probar_bienvenida(salida)))
             resumen = {
                 "resultado": "APROBADO",
