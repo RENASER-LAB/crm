@@ -87,6 +87,8 @@ public class SolicitarCobro {
             return Resultado.sin(Estado.NO_COBRA_EL_CRM);
         }
         Instant ahora = reloj.instant();
+        // Primero la campaña y después la orden, como en todo el sistema (specs/023).
+        cupos.bloquear(campanaId);
         Optional<OrdenPago> pendiente = ordenes.pendienteDe(asistenteId, campanaId);
         if (pendiente.isPresent() && pendiente.get().vigente(ahora)) {
             return conInstruccion(pendiente.get());
