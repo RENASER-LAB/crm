@@ -473,13 +473,52 @@ def test_con_varios_eventos_el_dia_nombrado_sobrevive_al_elegir_el_evento(herram
     assert ids(p.contenido) == [f"inscribir:{pub['id']}:{dias[2]}", f"evento:{pub['id']}:lista"]
 
 
-def test_sumar_respeta_la_campana_limitada_a_dias(monkeypatch):
+def test_sumar_acepta_un_dia_fuera_de_la_campana_porque_gana_la_persona(monkeypatch):
     pub, evento_id, dias = evento(7)
     con_campana(monkeypatch, dias[:2])
     r = registro(evento_id, [dias[0]])
-    # El día 3 no es de su campaña: no se ofrece; el día 2 sí.
-    assert sumar(pub, [r], f"también el {dia_de_semana(pub, 3)}") is None
-    assert sumar(pub, [r], f"también el {dia_de_semana(pub, 1)}") is not None
+    dentro = sumar(pub, [r], f"también el {dia_de_semana(pub, 1)}")
+    fuera = sumar(pub, [r], f"también el {dia_de_semana(pub, 3)}")
+    assert ids(dentro.contenido) == [f"sumar:{r.registro_id}:{dias[1]}"]
+    assert ids(fuera.contenido) == [f"sumar:{r.registro_id}:{dias[3]}"]
+
+
+def test_cambiar_a_un_dia_fuera_de_la_campana_ofrece_el_boton_sin_derivar(monkeypatch):
+    pub, evento_id, dias = evento(7)
+    con_campana(monkeypatch, dias[:1])
+    r = registro(evento_id, [dias[0]])
+    p = sumar(pub, [r], f"mejor solo el {dia_de_semana(pub, 5)}")
+    assert ids(p.contenido) == [f"cambiar:{r.registro_id}:{dias[5]}"] and not p.derivar
+
+
+def test_campana_de_un_dia_y_la_persona_nombra_otro_se_propone_el_que_nombra(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[4:5])
+    p = ofrecer(herramientas, turno(pub, f"quiero ir el {dia_de_semana(pub, 5)}"))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}:{dias[5]}", f"evento:{pub['id']}:lista"]
+
+
+def test_campana_de_un_dia_y_la_persona_nombra_el_mismo_sigue_como_siempre(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[4:5])
+    p = ofrecer(herramientas, turno(pub, f"quiero ir el {dia_de_semana(pub, 4)}"))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}"]
+    assert dias[4]
+
+
+def test_otro_dia_con_campana_vuelve_a_los_dias_de_la_campana(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[:2])
+    t = turno(pub, f"el {dia_de_semana(pub, 5)}")
+    c = ofrecer(herramientas, t, "evento", str(pub["id"]), "lista").contenido
+    assert ids(c) == [*(f"inscribir:{pub['id']}:{d}" for d in dias[:2]), f"inscribir:{pub['id']}"]
+
+
+def test_campana_de_un_dia_y_la_persona_no_nombra_ninguno_la_oferta_sigue_limitada(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[4:5])
+    p = ofrecer(herramientas, turno(pub, "quiero ir"))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}"]
 
 
 def test_el_evento_dicho_antes_del_nombre_tambien_se_recuerda(herramientas):

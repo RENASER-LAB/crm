@@ -860,8 +860,11 @@ class HerramientasNegocio:
         with self.almacen.conexion() as conn:
             propios = _dias_de_su_campana(conn, turno["ambito"], turno["id"], datos["evento_id"])
         if propios is not None:
-            # Llegó por el enlace (c:…) de una campaña que se limita a ciertos días: solo esos.
-            dias = [d for d in dias if d["id"] in propios]
+            # Llegó por el enlace (c:…) de una campaña limitada a días: solo esos, salvo que la persona
+            # nombre otro día abierto del evento: gana la persona y se le propone ese (la campaña sigue
+            # siendo la suya, con sus métricas y su precio).
+            fuera = None if lista_pedida else dia_del_tramo(textos, _con_fecha(dias), momento)
+            dias = [d for d in dias if d["id"] in propios or d["id"] == fuera]
             if not dias:
                 return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         if len(dias) > 1:
@@ -945,10 +948,6 @@ class HerramientasNegocio:
             motivo="oferta_entrada_del_dia",
         )
 
-    def _de_su_campana(self, turno, evento_id) -> set[str] | None:
-        with self.almacen.conexion() as conn:
-            return _dias_de_su_campana(conn, turno["ambito"], turno["id"], evento_id)
-
     async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
         """De quien ya está inscrito: «también el viernes» ofrece sumar ese día sin perder los suyos;
         «mejor el sábado» o «solo el sábado», cambiar su inscripción a ese día.
@@ -964,7 +963,8 @@ class HerramientasNegocio:
             return None
         ofertas = []
         for r in registros:
-            abiertos = _dias_abiertos_del_evento(turno, r.evento_id, self._de_su_campana(turno, r.evento_id))
+            # Sumar o cambiar: gana el día que pide la persona, sea o no de los de su campaña.
+            abiertos = _dias_abiertos_del_evento(turno, r.evento_id)
             nombrado = dia_nombrado(texto, _con_fecha(list(abiertos.values())), ahora())
             if r.estado not in ("REGISTRADO", "CONFIRMADO") or not nombrado:
                 continue
@@ -1118,9 +1118,7 @@ class HerramientasNegocio:
                         op["dias"] = [UUID(d) for d in partes[2].split(",")]
                     elif partes[0] in ("sumar", "cambiar") and len(partes) == 3:
                         nuevo = UUID(partes[2])
-                        abiertos = _dias_abiertos_del_evento(
-                            turno, registro.evento_id, self._de_su_campana(turno, registro.evento_id)
-                        )
+                        abiertos = _dias_abiertos_del_evento(turno, registro.evento_id)
                         if str(nuevo) not in abiertos:
                             raise ErrorDominio("dias_no_disponibles", "Ese día ya no admite inscripción", 422)
                         # Sumar conserva los días que ya tiene; cambiar deja solo el nuevo.
