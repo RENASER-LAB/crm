@@ -73,6 +73,11 @@ async def probar_recorrido(base, cuenta, evento, dias):
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7711','NUEVO')",
                 (cuenta, "renaser-http-ficticio"),
             )
+            # La prueba no es del horario de contacto: todo el día, para que corra a cualquier hora.
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
+            )
         Autenticacion(store).alta_operador(
             "renaser-http-ficticio",
             "operador-http",
@@ -475,6 +480,11 @@ async def probar_campana(base, cuenta, evento, dias, codigo):
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7712','NUEVO')",
                 (cuenta, "renaser-http-ficticio"),
             )
+            # La prueba no es del horario de contacto: todo el día, para que corra a cualquier hora.
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
+            )
         async with ClienteCRM.configurado(settings) as crm:
             with TestClient(crear_app(settings, store)) as api:
 
@@ -687,6 +697,11 @@ async def probar_flujos(base, cuenta, evento, dias):
             con.execute(
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7713','NUEVO')",
                 (cuenta, "renaser-http-ficticio"),
+            )
+            # La prueba no es del horario de contacto: todo el día, para que corra a cualquier hora.
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
             )
         async with ClienteCRM.configurado(settings) as crm:
             mio = await inscribir(crm, cuenta, evento, dias[0], propio, "Eva de encuesta ficticia")
@@ -1135,6 +1150,11 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
             con.execute(
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7712','NUEVO')",
                 (cuenta, AMBITO_DIARIO),
+            )
+            # La prueba no es del horario de contacto: todo el día, para que corra a cualquier hora.
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
             )
         nombres = {libre[1]: "Encuentro diario gratuito", pago[1]: "Encuentro diario premium"}
         pubs = {
