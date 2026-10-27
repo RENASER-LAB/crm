@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.pagos.Cobros;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -48,6 +49,41 @@ public class CobrosConversacion {
         if (i.lista()) {
             r.put("codigo", i.codigo()).put("texto", i.texto()).put("vence_en", i.venceEn().toString())
                     .put("monto", i.monto().toPlainString()).put("moneda", i.moneda());
+            i.metodos().forEach(m -> r.withArray("metodos").add(m));
+        }
+        return r;
+    }
+
+    /**
+     * {@code POST /cobros/metodo}: la persona eligió cómo pagar (specs/022). Con Yape trae el celular y el código de
+     * aprobación: este cuerpo no se guarda, no se audita ni se escribe en ningún log; solo viaja a la pasarela.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public JsonNode metodo(IntegracionCredenciales.Permiso p, JsonNode n) {
+        JsonNode s = n.path("subject_ref");
+        String telefono = consultas.exigirVinculo(p, c.id(s, "account_id", true), c.id(s, "conversation_id", true),
+                c.id(n, "vinculo_id", true), "OPERACION");
+        UUID registro = c.id(n, "registro_id", false);
+        Asistente a = asistentes.findById(registro).filter(x -> x.getTelefonoNormalizado().equals(telefono))
+                .orElseThrow(() -> new ErrorIntegracion(404, "registro_no_visible"));
+        p.evento(a.getEventoId());
+        MetodoPago metodo;
+        try {
+            metodo = MetodoPago.valueOf(n.path("metodo").asString(""));
+        } catch (IllegalArgumentException desconocido) {
+            throw new ErrorIntegracion(422, "metodo_invalido");
+        }
+        UUID campana = n.hasNonNull("campana_id") ? c.id(n, "campana_id", false) : null;
+        JsonNode yape = n.path("yape");
+        Cobros.RespuestaDeMetodo respuesta = cobros.elegirMetodo(registro, campana, metodo,
+                yape.path("celular").asString(""), yape.path("codigo").asString(""));
+        ObjectNode r = c.json.createObjectNode().put("estado", respuesta.estado()).put("puede_reintentar",
+                respuesta.puedeReintentar());
+        if (respuesta.codigo() != null) {
+            r.put("codigo", respuesta.codigo());
+        }
+        if (respuesta.texto() != null) {
+            r.put("texto", respuesta.texto());
         }
         return r;
     }

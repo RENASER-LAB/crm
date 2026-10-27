@@ -29,7 +29,7 @@ class OrdenesPagoJdbc implements OrdenesPago {
             id, codigo, asistente_id, campana_id, evento_id, cuenta_cobro_id, proveedor, monto, moneda, estado,
             clave_idempotencia, creada_en, vence_en, referencia_proveedor, instruccion_tipo, instruccion_valor,
             instruccion_texto, pagada_en, medio, numero_operacion, doc_tipo, doc_numero, razon_social, metodo, referencia_cip,
-            intentos_yape""";
+            cip_texto, cip_vence_en, intentos_yape""";
 
     private final JdbcClient jdbc;
 
@@ -44,7 +44,7 @@ class OrdenesPagoJdbc implements OrdenesPago {
         jdbc.sql("insert into crm.orden_pago (" + COLUMNAS + ", pendiente_clave, actualizada_en) values "
                         + "(:id, :codigo, :asistente, :campana, :evento, :cuenta, :proveedor, :monto, :moneda, :estado, "
                         + ":clave, :creada, :vence, :referencia, :itipo, :ivalor, :itexto, :pagada, :medio, :operacion, "
-                        + ":doctipo, :docnumero, :razon, :metodo, :cip, :intentos, :pendiente, :actualizada)")
+                        + ":doctipo, :docnumero, :razon, :metodo, :cip, :ciptexto, :cipvence, :intentos, :pendiente, :actualizada)")
                 .param("id", o.id()).param("codigo", o.codigo().valor()).param("asistente", o.asistenteId())
                 .param("campana", o.campanaId()).param("evento", o.eventoId()).param("cuenta", o.cuentaCobroId())
                 .param("proveedor", o.proveedor()).param("monto", o.importe().monto())
@@ -57,6 +57,8 @@ class OrdenesPagoJdbc implements OrdenesPago {
                 .param("doctipo", f == null ? null : f.tipo().name()).param("docnumero", f == null ? null : f.numero())
                 .param("razon", f == null ? null : f.razonSocial())
                 .param("metodo", o.metodo() == null ? null : o.metodo().name()).param("cip", o.referenciaCip())
+                .param("ciptexto", o.instruccionCip() == null ? null : o.instruccionCip().textoParaPersona())
+                .param("cipvence", o.instruccionCip() == null ? null : ts(o.instruccionCip().venceEn()))
                 .param("intentos", o.intentosYape())
                 .param("pendiente", pendienteClave(o)).param("actualizada", ts(Instant.now()))
                 .update();
@@ -69,13 +71,15 @@ class OrdenesPagoJdbc implements OrdenesPago {
                         update crm.orden_pago set estado = :estado, referencia_proveedor = :referencia,
                           instruccion_tipo = :itipo, instruccion_valor = :ivalor, instruccion_texto = :itexto,
                           pagada_en = :pagada, medio = :medio, numero_operacion = :operacion, metodo = :metodo,
-                          referencia_cip = :cip, intentos_yape = :intentos, pendiente_clave = :pendiente, actualizada_en = :actualizada
+                          referencia_cip = :cip, cip_texto = :ciptexto, cip_vence_en = :cipvence, intentos_yape = :intentos, pendiente_clave = :pendiente, actualizada_en = :actualizada
                         where id = :id""")
                 .param("id", o.id()).param("estado", o.estado().name()).param("referencia", o.referenciaProveedor())
                 .param("itipo", i == null ? null : i.tipo().name()).param("ivalor", i == null ? null : i.valor())
                 .param("itexto", i == null ? null : i.textoParaPersona())
                 .param("pagada", ts(o.pagadaEn())).param("medio", o.medio()).param("operacion", o.numeroOperacion())
                 .param("metodo", o.metodo() == null ? null : o.metodo().name()).param("cip", o.referenciaCip())
+                .param("ciptexto", o.instruccionCip() == null ? null : o.instruccionCip().textoParaPersona())
+                .param("cipvence", o.instruccionCip() == null ? null : ts(o.instruccionCip().venceEn()))
                 .param("intentos", o.intentosYape())
                 .param("pendiente", pendienteClave(o)).param("actualizada", ts(Instant.now()))
                 .update();
@@ -154,7 +158,10 @@ class OrdenesPagoJdbc implements OrdenesPago {
                         rs.getString("instruccion_texto"), vence),
                 instante(rs, "pagada_en"), rs.getString("medio"), rs.getString("numero_operacion"),
                 rs.getString("metodo") == null ? null : MetodoPago.valueOf(rs.getString("metodo")),
-                rs.getString("referencia_cip"), rs.getInt("intentos_yape"));
+                rs.getString("referencia_cip"),
+                rs.getString("cip_texto") == null ? null : new Instruccion(Instruccion.Tipo.CODIGO, rs.getString("referencia_cip"),
+                        rs.getString("cip_texto"), instante(rs, "cip_vence_en")),
+                rs.getInt("intentos_yape"));
     }
 
     static Instant instante(ResultSet rs, String columna) throws SQLException {
