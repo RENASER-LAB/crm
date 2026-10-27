@@ -78,8 +78,8 @@ ENTRE_CAPTURAS = timedelta(minutes=5)
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
 # PAGADA).
 _SOBRE_EL_PAGO = re.compile(r"(?i)\b(pago|pagos|abono|dep[oó]sito|transferencia|yape|dinero|plata)\b")
-# Verbos de recepción, confirmación o acreditación en pasado o perfecto: lo que solo el CRM puede afirmar. No incluye el subjuntivo
-# («cuando se confirme tu pago») ni el gerundio («estamos verificando»).
+# Verbos de recepción, confirmación o acreditación en pasado o perfecto: lo que solo el CRM puede afirmar.
+# No incluye el subjuntivo («cuando se confirme tu pago») ni el gerundio («estamos verificando»).
 _VERBOS_DE_PAGO = re.compile(
     r"(?i)\b(recib[ií]|recibi[oó]|recibimos|recibieron|recibido|recibida"
     r"|lleg[oó]|llegaron|llegado|llegada"
@@ -101,9 +101,10 @@ _YA_PAGASTE = re.compile(r"(?i)(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente"
 
 
 class _AfirmaPago:
-    """Invertida (spec 023, revisión): en lugar de buscar frases conocidas, se bloquea CUALQUIER frase que hable del pago con un verbo
-    de recepción, confirmación o acreditación («recibí tu pago», «tu pago se acreditó», «pago verificado»…), salvo que sea
-    condicional, negativa o una pregunta. Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM."""
+    """Invertida (spec 023, revisión): se bloquea CUALQUIER frase que hable del pago con un verbo de
+    recepción, confirmación o acreditación («recibí tu pago», «tu pago se acreditó», «pago verificado»…),
+    salvo que sea condicional, negativa o una pregunta. Afirmar que el pago ya llegó solo lo puede hacer el
+    código, con el hecho del CRM."""
 
     @staticmethod
     def search(texto: str):
