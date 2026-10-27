@@ -24,6 +24,7 @@ def produccion(**cambios) -> dict:
     return {
         "_env_file": None,
         "environment": "production",
+        "pagos_yape_clave": SecretStr("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
         "session_secure": True,
         "database_url": SecretStr("postgresql://conversation@db/renaser_conversation"),
         "channel_mode": "meta",
