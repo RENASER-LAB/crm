@@ -82,6 +82,19 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     }
 
     @Test
+    void unEventoSinCampanasSePublicaComoGratuito() throws Exception {
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA'").update();
+
+        JsonNode evento = null;
+        for (JsonNode item : feed(null, 50).path("items")) {
+            if (item.path("external_entity").asString().equals("evento:" + EVENTO)) evento = item;
+        }
+
+        assertThat(evento).isNotNull();
+        assertThat(evento.path("content").path("facts").path("acceso").asString()).isEqualTo("GRATIS");
+    }
+
+    @Test
     void publicaEventoYCampanaAutorizadosConFuenteRevisionYVigencia() throws Exception {
         JsonNode pagina = feed(null, 50);
         assertThat(pagina.path("next_cursor").isString()).isTrue();
@@ -103,6 +116,8 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         JsonNode hechos = e.path("content").path("facts");
         assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
         assertThat(hechos.path("inscripcion_whatsapp").isBoolean()).isTrue();
+        // Con campañas, el precio sale de ellas: el evento no dice si es gratis (specs/021).
+        assertThat(hechos.has("acceso")).isFalse();
         assertThat(hechos.path("consentimiento").path("texto").asString())
                 .isEqualTo(com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.TEXTO);
         assertThat(hechos.path("consentimiento").path("version").asString())
