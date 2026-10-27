@@ -137,6 +137,21 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     }
 
     @Test
+    void entregaPagadaViajaComoAgendaConLaVigenciaDeLaAgenda() {
+        Instant programado = Instant.parse("2026-10-04T13:00:00Z");
+        PeticionEnvio agenda = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999404", "entrada_evento",
+                List.of("Rosa"), OrigenEnvio.AGENDA).conClave("agenda:fila-pagada", programado);
+        PeticionEnvio pagada = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999404", "entrada_evento",
+                List.of("Rosa"), OrigenEnvio.ENTREGA_PAGADA).conClave("agenda:fila-pagada", programado);
+
+        JsonNode n = traducir(pagada).getFirst().cuerpo();
+
+        // Para el servicio de conversación es un envío de trámite como la entrada de la agenda: mismo horario de contacto.
+        assertThat(n.path("origin").asString()).isEqualTo("AGENDA");
+        assertThat(n.path("valid_until").asString()).isEqualTo(traducir(agenda).getFirst().cuerpo().path("valid_until").asString());
+    }
+
+    @Test
     void par05MenuBotonesYListaConIdsYPinComoSegundaSolicitud() {
         var botones = MensajeInteractivo.conBotones("¿Qué quieres hacer?", List.of(
                 MensajeInteractivo.Opcion.de("menu:ubicacion", "📍 Cómo llegar al evento hoy"),

@@ -1657,17 +1657,32 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                 assert not dias_de("ticket_checkin", reg12) and len(meta.imagenes) == imagenes
                 assert len(consulta("SELECT codigo FROM crm.orden_pago WHERE asistente_id=%s", reg12)) == 1
                 assert "S/ 30.00" in ultimo(t12)["body"], ultimo(t12)
+                # Spec 021, D4: la entrada llega al confirmarse el pago, sin tener que escribir.
+                assert "Apenas se confirme tu pago te llega tu entrada" in ultimo(t12)["body"], ultimo(t12)
+                assert "escríbenos" not in ultimo(t12)["body"], ultimo(t12)
                 pagar(reg12)
                 assert dias_de("ticket_checkin", reg12) == set(dp)
-                assert (
-                    consulta("SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s", reg12)[0][0]
-                    == 0
-                )
+                # Pagó «sin mensajes»: se le programa solo la entrada de cada día (origen ENTREGA_PAGADA),
+                # ni recordatorios, ni ubicación, ni encuesta, ni bienvenida.
+                assert consulta(
+                    "SELECT plantilla, count(*) FROM crm.envio_programado WHERE asistente_id=%s GROUP BY 1",
+                    reg12,
+                ) == [("entrada_evento", len(dp))]
+                assert entradas_programadas(reg12) == set(dp)
+                # El pago repetido no duplica la entrada.
+                codigo12 = consulta("SELECT codigo FROM crm.orden_pago WHERE asistente_id=%s", reg12)[0][0]
+                httpx.post(base + f"/api/admin/simulador-pagos/{codigo12}/pagar")
+                assert consulta("SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s", reg12)[0][
+                    0
+                ] == len(dp)
                 await escribir(t12, "ACEPTO")
                 assert ultima_solicitud(t12)[:2] == ("ACEPTAR_MENSAJES", "APLICADA")
                 assert entradas_programadas(reg12) == set(dp)
                 resultados.append(
-                    {"caso": "diario de pago: sin mensajes, código de pago, pago y ACEPTO", "ordenes": 1}
+                    {
+                        "caso": "diario de pago: sin mensajes, pago programa solo la entrada y ACEPTO",
+                        "ordenes": 1,
+                    }
                 )
 
                 # AC-06: «¿cuánto cuesta?» responde el dato publicado, de pago o gratuito.
