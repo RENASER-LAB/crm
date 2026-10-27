@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
@@ -99,7 +100,9 @@ class CuposYReservaIT extends PruebaDeIntegracion {
     @Autowired private SolicitarCobro solicitar;
     @Autowired private Cobros cobros;
     @Autowired private OrdenesPago ordenes;
-    @Autowired private SimuladorPago simulador;
+    @MockitoSpyBean private SimuladorPago simulador;
+    @Autowired private com.renaser.crm.renaser_crm.pagos.aplicacion.ElegirMetodoDePago metodos;
+    @Autowired private com.renaser.crm.renaser_crm.pagos.aplicacion.Devoluciones devoluciones;
     @Autowired private CampanaRepository campanas;
     @Autowired private AsistenteRepository asistentes;
     @Autowired private AsistenteService estados;
@@ -327,6 +330,71 @@ class CuposYReservaIT extends PruebaDeIntegracion {
         assertThat(estadoDelCupo(c, bea)).isEqualTo("RESERVADO");
         assertThat(para(enviados(), ana).texto()).contains("Lo sentimos mucho, Ana").contains("no tenemos aforo")
                 .contains("devolvimos tu pago de S/ 30.00").contains("lista de espera");
+    }
+
+    // ------------------------------------------------------------------ CIP y devolución al equipo
+
+    @Test
+    void quienEligeCipAmpliaSuReservaYSuOrdenSinPerderElCupo() throws Exception {
+        Campana c = campanaDePago("Taller", 1);
+        UUID ana = inscrito(true);
+        OrdenPago orden = solicitar.para(ana, c.getId(), null).orden();
+
+        metodos.ampliarParaCip(orden.id(), c.getId(), ana);
+
+        OrdenPago ampliada = ordenes.porCodigo(orden.codigo().valor()).orElseThrow();
+        assertThat(Duration.between(ampliada.creadaEn(), ampliada.venceEn())).isEqualTo(Duration.ofMinutes(60));
+        // A los 11 minutos la reserva con link ya habría vencido; con CIP sigue.
+        relojMovil.ahora = relojMovil.ahora.plus(Duration.ofMinutes(11));
+        assertThat(tarea.soltarVencidas()).isZero();
+        assertThat(estadoDelCupo(c, ana)).isEqualTo("RESERVADO");
+        relojMovil.ahora = relojMovil.ahora.plus(Duration.ofMinutes(50));
+        assertThat(tarea.soltarVencidas()).isEqualTo(1);
+        assertThat(para(enviados(), ana).interactivo().texto()).contains("(60 minutos)");
+    }
+
+    @Test
+    void unaReservaVencidaNoSeResucitaAlElegirCip() throws Exception {
+        Campana c = campanaDePago("Taller", 1);
+        UUID ana = inscrito(true);
+        UUID bea = inscrito(true);
+        OrdenPago orden = solicitar.para(ana, c.getId(), null).orden();
+        relojMovil.ahora = orden.venceEn().plusSeconds(1);
+        assertThat(solicitar.para(bea, c.getId(), null).estado()).isEqualTo(SolicitarCobro.Estado.LISTA);
+
+        metodos.ampliarParaCip(orden.id(), c.getId(), ana);
+
+        assertThat(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().venceEn())
+                .isEqualTo(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().creadaEn().plus(Duration.ofMinutes(10)));
+        assertThat(estadoDelCupo(c, bea)).isEqualTo("RESERVADO");
+    }
+
+    @Test
+    void siLaPasarelaNoDevuelvePorApiLaDevolucionQuedaParaElEquipoYSeLeDiceLaVerdad() throws Exception {
+        org.mockito.Mockito.doThrow(new com.renaser.crm.renaser_crm.pagos.aplicacion.ProveedorPago.DevolucionNoDisponible(
+                "PagoEfectivo no tiene API de devoluciones")).when(simulador).devolver(any(), any(), any());
+        Campana c = campanaDePago("Taller", 1);
+        UUID ana = inscrito(true);
+        UUID bea = inscrito(true);
+        OrdenPago deAna = solicitar.para(ana, c.getId(), null).orden();
+        relojMovil.ahora = deAna.venceEn().plusSeconds(1);
+        solicitar.para(bea, c.getId(), null);
+
+        mvc.perform(post("/api/admin/simulador-pagos/" + deAna.codigo().valor() + "/pagar")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"desfaseReloj\":3600}"))
+                .andExpect(status().isOk()).andExpect(content().string("PROCESADO"));
+
+        assertThat(ordenes.porCodigo(deAna.codigo().valor()).orElseThrow().estado()).isEqualTo(EstadoOrden.REEMBOLSADA);
+        assertThat(jdbc.sql("select estado from crm.devolucion where orden_id = ?").param(deAna.id())
+                .query(String.class).single()).isEqualTo("EQUIPO");
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'DEVOLUCION_PARA_EL_EQUIPO'")
+                .query(Long.class).single()).isEqualTo(1);
+        assertThat(para(enviados(), ana).texto()).contains("una persona del equipo te lo devolverá")
+                .doesNotContain("Te devolvimos");
+        assertThat(cupos.filaDeEspera(c.getId())).first().isEqualTo(ana);
+        // No se reintenta para siempre: otra pasada no vuelve a llamar a la pasarela.
+        devoluciones.reintentar();
+        org.mockito.Mockito.verify(simulador, org.mockito.Mockito.times(1)).devolver(any(), any(), any());
     }
 
     // ------------------------------------------------------------------ caso 5
