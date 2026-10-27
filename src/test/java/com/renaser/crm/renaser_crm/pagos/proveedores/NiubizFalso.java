@@ -91,6 +91,14 @@ public class NiubizFalso implements AutoCloseable {
         tokensRevocados++;
     }
 
+    /** Vuelve a cero lo que guarda y cuenta (los tests comparten el servidor). */
+    public void reiniciar() {
+        ordenes.clear();
+        cuerposCrear.clear();
+        fallos5xxPendientes = 0;
+        tokenVigente = null;
+    }
+
     public Orden orden(String externalId) {
         return ordenes.get(externalId);
     }
