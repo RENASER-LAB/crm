@@ -170,7 +170,8 @@ public class ConsultasConversacion {
      */
     private boolean aceptaMensajes(UUID asistente) {
         return jdbc.sql("select exists(select 1 from crm.consentimiento where asistente_id = ? and aceptado = true"
-                + " and revocado_en is null)").param(asistente).query(Boolean.class).single();
+                + " and revocado_en is null) or not exists(select 1 from crm.consentimiento where asistente_id = ?"
+                + " and aceptado = false)").params(asistente, asistente).query(Boolean.class).single();
     }
 
     private Boolean pagoConfirmado(UUID asistente) {

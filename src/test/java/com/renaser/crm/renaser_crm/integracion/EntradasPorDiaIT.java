@@ -71,7 +71,8 @@ class EntradasPorDiaIT extends PruebaDeIntegracion {
         registro.leerDelDominio(dominio);
         canal = (GatewayGrabador) gateway;
         canal.limpiar();
-        evento = crearEvento("evento-gratis", 15, 6);
+        // Tope diario holgado: el reloj de la prueba no avanza y todo "ocurre" el mismo día real.
+        evento = crearEvento("evento-gratis", 15, 60);
         hoy = LocalDate.now(zona);
         // Tres días con víspera propia (+3, +5 y +7 días): ninguna víspera cae en el día de otra.
         jueves = crearDia(evento, hoy.plusDays(3), LocalTime.of(18, 0), LocalTime.of(21, 0));
@@ -152,7 +153,11 @@ class EntradasPorDiaIT extends PruebaDeIntegracion {
         }
         assertThat(estados.confirmarDia(ana, sabado.getId(), "prueba")).isTrue();
 
-        despacharHasta(en(lunes.getFecha().minusDays(1), 18, 0));
+        // Día a día, como pasa el tiempo: el tope de mensajes por persona es diario.
+        for (DiaEvento dia : List.of(jueves, sabado, lunes)) {
+            despacharHasta(en(dia.getFecha().minusDays(1), 18, 0));
+            despacharHasta(en(dia.getFecha(), 23, 0));
+        }
         // El sábado confirmó: su «mañana es el evento» sobra. El jueves y el lunes siguen sin confirmar y lo reciben.
         assertThat(estadoDe(ana, sabado, "recordatorio_evento", -1440)).isEqualTo("SUPRIMIDO");
         assertThat(estadoDe(ana, jueves, "recordatorio_evento", -1440)).isEqualTo("ENVIADO");

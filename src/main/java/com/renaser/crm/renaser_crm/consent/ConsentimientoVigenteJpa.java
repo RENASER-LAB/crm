@@ -19,6 +19,9 @@ class ConsentimientoVigenteJpa implements ConsentimientoVigente {
     @Override
     @Transactional(readOnly = true)
     public boolean tiene(UUID asistenteId) {
-        return consentimientos.existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(asistenteId);
+        // Solo quien eligió «sin recibir mensajes» (un consentimiento no aceptado y ninguno aceptado después) deja de
+        // tenerlo; quien no tiene ninguna fila sigue como antes de la spec 021.
+        return consentimientos.existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(asistenteId)
+                || !consentimientos.existsByAsistenteIdAndAceptadoFalse(asistenteId);
     }
 }
