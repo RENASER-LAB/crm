@@ -139,8 +139,8 @@ class AgendaServiceTest {
     }
 
     @Test
-    @DisplayName("TicketEmitido programa el QR a -qr_min del inicio del dia")
-    void ticketEmitidoProgramaElQr() {
+    @DisplayName("TicketEmitido programa la entrada de cada dia la vispera, a la misma hora del inicio")
+    void ticketEmitidoProgramaLaEntradaLaVispera() {
         given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
         java.util.UUID ticketId = java.util.UUID.randomUUID();
 
@@ -148,11 +148,48 @@ class AgendaServiceTest {
 
         EnvioProgramadoEntity qr = capturar(1).get(0);
         assertThat(qr.getPlantilla()).isEqualTo("entrada_evento");
-        assertThat(qr.getOffsetMin()).isEqualTo(-30);
         assertThat(qr.getTicketId()).isEqualTo(ticketId);
+        // El dia empieza a las 9:00 del 20/10: la entrada sale el 19/10 a las 9:00 y el desfase queda en 24 h.
+        assertThat(qr.getSendAt()).isEqualTo(
+                LocalDate.of(2026, 10, 19).atTime(LocalTime.of(9, 0)).atZone(LIMA).toInstant());
+        assertThat(qr.getOffsetMin()).isEqualTo(-1440);
+    }
+
+    @Test
+    @DisplayName("la hora de la vispera cae en horario de contacto: ni antes de las 8:00 ni despues de las 19:00")
+    void laVisperaCaeEnHorarioDeContacto() {
+        Instant temprano = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(6, 0)).atZone(LIMA).toInstant();
+        Instant tarde = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(21, 0)).atZone(LIMA).toInstant();
+
+        assertThat(agenda.momentoDeLaEntrada(temprano, 30)).isEqualTo(
+                LocalDate.of(2026, 10, 19).atTime(LocalTime.of(8, 0)).atZone(LIMA).toInstant());
+        assertThat(agenda.momentoDeLaEntrada(tarde, 30)).isEqualTo(
+                LocalDate.of(2026, 10, 19).atTime(LocalTime.of(19, 0)).atZone(LIMA).toInstant());
+    }
+
+    @Test
+    @DisplayName("quien se inscribe despues de la vispera la recibe a -qr_min del inicio, como antes")
+    void despuesDeLaVisperaSaleAMenosQrMin() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+        Instant ahora = LocalDate.of(2026, 10, 19).atTime(LocalTime.of(20, 0)).atZone(LIMA).toInstant();
+        AgendaService tarde = construir(Clock.fixed(ahora, LIMA));
+
+        tarde.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, java.util.UUID.randomUUID());
+
+        EnvioProgramadoEntity qr = capturar(1).get(0);
+        assertThat(qr.getOffsetMin()).isEqualTo(-30);
         assertThat(qr.getSendAt()).isEqualTo(
                 LocalDate.of(2026, 10, 20).atTime(LocalTime.of(9, 0)).atZone(LIMA).toInstant()
                         .minus(Duration.ofMinutes(30)));
+    }
+
+    @Test
+    @DisplayName("un evento que configura qr_min de un dia o mas conserva su hora")
+    void unQrMinDeUnDiaConservaSuHora() {
+        Instant inicio = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(18, 0)).atZone(LIMA).toInstant();
+
+        assertThat(agenda.momentoDeLaEntrada(inicio, 1440)).isEqualTo(inicio.minus(Duration.ofHours(24)));
+        assertThat(agenda.momentoDeLaEntrada(inicio, 2880)).isEqualTo(inicio.minus(Duration.ofHours(48)));
     }
 
     /**

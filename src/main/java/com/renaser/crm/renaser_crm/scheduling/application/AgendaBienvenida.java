@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.BienvenidaDe;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
@@ -108,18 +110,33 @@ public class AgendaBienvenida {
             return;
         }
         MessagingContext.Dia dia = p.get().dia();
+        // Detrás de la entrada que de verdad se programó (la víspera, specs/021), no de una hora supuesta.
+        int desfase = -config.qrMin();
         Instant entrada = inicio(dia).minusSeconds(config.qrMin() * 60L);
+        Optional<EnvioProgramadoEntity> programada = entradaProgramada(asistenteId, dia, config);
+        if (programada.isPresent()) {
+            desfase = programada.get().getOffsetMin();
+            entrada = programada.get().getSendAt();
+        }
         Instant ahora = reloj.instant();
         for (BienvenidaDe.Paso paso : p.get().plan().pasos()) {
             int n = paso.posicion();
             // Ya vencida (entrada a pedido o tardía): sale ya, con un segundo entre pasos para conservar el orden.
             Instant deseado = entrada.plusSeconds(60L * n);
             Instant sendAt = deseado.isAfter(ahora) ? deseado : ahora.plusSeconds(n);
-            escritor.programar(asistenteId, dia.id(), p.get().eventoId(), plantilla(n), n - config.qrMin(), sendAt,
-                    null);
+            escritor.programar(asistenteId, dia.id(), p.get().eventoId(), plantilla(n), n + desfase, sendAt, null);
         }
         log.info("bienvenida.programada asistenteId={} orden=DESPUES pasos={}", asistenteId,
                 p.get().plan().pasos().size());
+    }
+
+    /** La fila de la entrada de ese día, la más reciente que no se canceló; vacía si todavía no se programó. */
+    private Optional<EnvioProgramadoEntity> entradaProgramada(UUID asistenteId, MessagingContext.Dia dia,
+                                                              EventConfig config) {
+        return agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId).stream()
+                .filter(f -> dia.id().equals(f.getDiaEventoId()) && config.plantillas().qr().equals(f.getPlantilla()))
+                .filter(f -> f.getEstado() != EstadoEnvio.CANCELADO)
+                .reduce((primera, ultima) -> ultima);
     }
 
     private Optional<Programable> programable(UUID asistenteId, List<UUID> diaEventoIds, boolean antes) {

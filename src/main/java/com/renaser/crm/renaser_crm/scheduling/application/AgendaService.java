@@ -5,8 +5,11 @@ import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,6 +42,10 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 public class AgendaService {
 
     private static final Logger log = LoggerFactory.getLogger(AgendaService.class);
+
+    /** Las horas de contacto de la víspera en que puede salir la entrada de un día (specs/021). */
+    static final LocalTime VISPERA_DESDE = LocalTime.of(8, 0);
+    static final LocalTime VISPERA_HASTA = LocalTime.of(19, 0);
 
     private final ProgramacionEscritor escritor;
     private final EnvioProgramadoRepository agenda;
@@ -205,8 +212,27 @@ public class AgendaService {
             return;
         }
         Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
-        escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(),
-                inicio.minusSeconds(config.qrMin() * 60L), ticketId);
+        Instant cuando = momentoDeLaEntrada(inicio, config.qrMin());
+        // El desfase real (no -qr_min): la bienvenida y el cambio de hora de un día se anclan a él.
+        long minutos = Duration.between(cuando, inicio).toMinutes();
+        escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, (int) -minutos, cuando, ticketId);
+    }
+
+    /**
+     * Cuándo sale sola la entrada de un día (specs/021): <b>la víspera</b>, 24 h antes del inicio de ese día pero a una
+     * hora de contacto (entre las 08:00 y las 19:00 de la víspera), que es lo que le promete el bot a quien se inscribe.
+     * Quien se inscribe cuando esa hora ya pasó la recibe como antes: a -{@code qr_min} del inicio (o ya, si eso
+     * también pasó). Un evento que configura {@code qr_min} de un día o más conserva su hora.
+     */
+    Instant momentoDeLaEntrada(Instant inicio, int qrMin) {
+        Instant tardio = inicio.minusSeconds(qrMin * 60L);
+        ZonedDateTime visperaExacta = inicio.minus(Duration.ofHours(24)).atZone(zonaEvento);
+        LocalTime hora = visperaExacta.toLocalTime();
+        LocalTime deContacto = hora.isBefore(VISPERA_DESDE) ? VISPERA_DESDE
+                : hora.isAfter(VISPERA_HASTA) ? VISPERA_HASTA : hora;
+        Instant vispera = visperaExacta.toLocalDate().atTime(deContacto).atZone(zonaEvento).toInstant();
+        Instant candidato = vispera.isBefore(tardio) ? vispera : tardio;
+        return reloj.instant().isBefore(candidato) ? candidato : tardio;
     }
 
     /**
