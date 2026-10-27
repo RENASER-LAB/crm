@@ -60,8 +60,18 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         original = original.replace("description: " + texto, "description: '" + texto + "'")
     anterior = yaml.safe_load(original)
     actual = yaml.safe_load((root / "contracts/openapi-crm.yaml").read_text())
-    assert actual["components"] == anterior["components"]
-    assert all(actual["paths"][p] == datos for p, datos in anterior["paths"].items())
+    # Lo publicado se conserva: nada se quita ni cambia; solo caben propiedades, esquemas y rutas nuevas
+    # (p. ej. `publico` opcional de la FAQ, spec 014). Una lista (`required`, `enum`) debe seguir igual.
+    assert _conserva(anterior["components"], actual["components"])
+    assert all(_conserva(datos, actual["paths"].get(p)) for p, datos in anterior["paths"].items())
+
+
+def _conserva(anterior, actual) -> bool:
+    if isinstance(anterior, dict):
+        return isinstance(actual, dict) and all(
+            k in actual and _conserva(v, actual[k]) for k, v in anterior.items()
+        )
+    return anterior == actual
 
 
 def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():

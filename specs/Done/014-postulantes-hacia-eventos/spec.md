@@ -1,6 +1,5 @@
 # Postulantes: vacantes, etapas, resultados y eventos por WhatsApp
-
-Estado: lista para implementar
+Estado: TERMINADO
 
 Crear, completar o revisar esta spec no autoriza su implementación. Solo el usuario
 puede habilitar la versión revisada mediante `/harness ready <ruta-spec>` y la
@@ -69,7 +68,7 @@ un postulante lo elige. Un aviso o una espera de EX no cambia por sí solo la co
 eventos a postulación ni interrumpe una inscripción en curso.
 
 **Spec complementaria de EX del 17/10/2026:**
-[Contexto de vacantes y resultados por WhatsApp](../../../../Backend-EX/specs/contexto-y-resultados-por-whatsapp.md)
+Contexto de vacantes y resultados por WhatsApp (`Backend-EX/specs/Done/contexto-y-resultados-por-whatsapp.md`)
 define la consulta segura de datos y los eventos que requiere esta mejora. EX conserva separados
 el estado de la convocatoria y el resultado de cada postulación. Esa spec solo cambia su backend;
 la presentación del chat y el pequeño ajuste de preguntas frecuentes del CRM pertenecen a esta.
@@ -1090,7 +1089,7 @@ con zona y lectura de respuestas que tolera campos nuevos pero rechaza las que i
   fusionadas (`4e6619e` o posterior). Los botones de recorridos y grupos no empiezan por `postulante:`, así que
   cuentan como «botón general» (punto 19).
 - **EX:** su lado del contrato v2 lo implementa la
-  [spec complementaria de su backend](../../../../Backend-EX/specs/contexto-y-resultados-por-whatsapp.md),
+  spec complementaria de su backend (`Backend-EX/specs/Done/contexto-y-resultados-por-whatsapp.md`),
   en otro trabajo y otra sesión del harness en `Backend-EX`. Este trabajo no depende de que esté
   terminado: se implementa y prueba con el EX simulado de C-9 y se despliega con
   `CONVERSATION_EX_VERSION=1`. Activar v2 en producción requiere las dos entregas (C-10).

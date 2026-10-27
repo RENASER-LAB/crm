@@ -449,11 +449,14 @@ class ResultadoAplicacion(Contrato):
     reason: str | None = None
 
 
-class Conocimiento(Contrato):
+class Conocimiento(SinOpcionalesVacios):
     type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)
+    # Spec 014: «Para quién» de una pregunta frecuente. Solo viaja con POSTULANTES (la IA de postulantes);
+    # sin él es general y, al no serializarse vacío, el contenido de las existentes no cambia.
+    publico: Literal["GENERAL", "POSTULANTES"] | None = None
 
 
 class Publicacion(Contrato):

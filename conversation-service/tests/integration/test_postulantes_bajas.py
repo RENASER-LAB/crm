@@ -201,9 +201,10 @@ async def test_recorrido_completo_con_el_ex_simulado(almacen, cuenta):
             "texto"
         ]
         assert bienvenida == (
-            "¡Hola, Postulante de prueba! Ya estamos conectados.\n"
-            "Tu postulación a Vacante de prueba: Estamos calificando tus respuestas. Suele tardar poco.\n"
-            + postulantes.CIERRE_BIENVENIDA
+            "¡Hola, Postulante de prueba! 👋 Ya estamos conectados.\n\n"
+            "📌 *Vacante de prueba*\nEstamos calificando tus respuestas. Suele tardar poco.\n\n"
+            "Te avisaremos por aquí cuando te toque hacer algo.\n\n"
+            "Elige una opción en «Ver opciones» 👇"
         )
         cuerpo = aviso()
         assert llamar(api, "/v1/ex/avisos", cuerpo).status_code == 202
@@ -215,8 +216,9 @@ async def test_recorrido_completo_con_el_ex_simulado(almacen, cuenta):
             almacen, "SELECT m.texto FROM mensaje m WHERE direccion='SALIENTE' ORDER BY secuencia"
         )
         assert novedades[-1]["texto"] == (
-            "Tu postulación a Vacante de prueba: Estamos calificando tus respuestas. Suele tardar poco.\n"
-            + postulantes.OTRAS_DUDAS
+            "*Tu proceso en RENASER* 💼\n\n"
+            "📌 *Vacante de prueba*\nEstamos calificando tus respuestas. Suele tardar poco.\n\n"
+            "Elige una opción en «Ver opciones» 👇"
         )
         almacen.ingresar([mensaje("f3", "BAJA")])
         assert await BajasEX(almacen, fake).una_vez()

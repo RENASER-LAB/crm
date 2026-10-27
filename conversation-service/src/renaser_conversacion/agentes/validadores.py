@@ -1,6 +1,6 @@
 import re
 
-from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta, SalidaPostulante
 
 RESPALDO = "No puedo confirmar esa información ahora. Dejo la consulta pendiente de atención humana."
 ACUSE_DATOS = "He anotado lo que me indicas para que el equipo lo revise."
@@ -72,3 +72,22 @@ def validar(propuesta: Propuesta, contexto: dict) -> Propuesta:
     if ambiguo:
         return Propuesta(respuesta=ACLARACION, motivo="dato_ambiguo")
     return Propuesta(respuesta=RESPALDO, derivar=True, motivo=propuesta.motivo or "sin_fuente_verificable")
+
+
+def validar_postulante(salida: SalidaPostulante, contexto: dict) -> SalidaPostulante:
+    """La IA de postulantes solo elige: `datos` va siempre vacío, una postulación que no está entre las
+    recibidas para ese número se descarta (la elige el código) y un DUDA sin FAQ recibida es OTRO."""
+    faqs = {str(f["id"]) for f in contexto.get("faqs", [])}
+    refs = {p["ref"] for p in contexto.get("postulaciones", [])}
+    cambios: dict = {"datos": [], "temas": list(dict.fromkeys(salida.temas))}
+    if salida.postulacion is not None and salida.postulacion not in refs:
+        cambios["postulacion"] = None
+    if salida.accion == "DUDA":
+        fuentes = list(dict.fromkeys(salida.fuentes))
+        if not fuentes or not all(f in faqs for f in fuentes):
+            cambios |= {"accion": "OTRO", "fuentes": [], "motivo": "duda_sin_faq_recibida"}
+        else:
+            cambios["fuentes"] = fuentes
+    else:
+        cambios["fuentes"] = []
+    return salida.model_copy(update=cambios)

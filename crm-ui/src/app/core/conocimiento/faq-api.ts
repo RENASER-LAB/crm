@@ -42,6 +42,19 @@ export class FaqApi {
 
 export const LIMITES = { pregunta: 300, palabras: 100, palabra: 60, respuesta: 2000 } as const;
 
+/** «Para quién» (spec 014): las de postulantes solo las usa el bot con quienes postularon por EX. */
+export type Publico = NonNullable<FaqNueva['publico']>;
+
+export const PUBLICOS: readonly { valor: Publico; etiqueta: string }[] = [
+  { valor: 'GENERAL', etiqueta: 'Todos' },
+  { valor: 'POSTULANTES', etiqueta: 'Postulantes de EX' },
+];
+
+/** Sin el campo (las que existían antes) es para todos. */
+export function publicoDe(f: Pick<Faq, 'publico'>): Publico {
+  return f.publico === 'POSTULANTES' ? 'POSTULANTES' : 'GENERAL';
+}
+
 /**
  * Lo que se escribe en «Cuándo responde» → la lista: separadas por comas, punto y coma o renglones,
  * sin espacios de más y sin repetir (sin distinguir mayúsculas). Lo mismo hace el CRM al guardar.
@@ -59,7 +72,7 @@ export function textoDePalabras(palabras: readonly string[]): string {
   return palabras.join(', ');
 }
 
-export type CampoFaq = 'pregunta' | 'palabras' | 'respuesta';
+export type CampoFaq = 'pregunta' | 'palabras' | 'respuesta' | 'publico';
 
 /** Lo que salió mal al guardar, listo para mostrar junto a cada campo. */
 export interface ErrorFaq {
@@ -80,7 +93,7 @@ export function leerErrorFaq(e: unknown): ErrorFaq {
     return { ...vacio, incierto: true, mensaje: 'No sabemos si se guardó. «Verificar» lo intenta otra vez sin repetirlo.' };
   }
   const campos: ErrorFaq['campos'] = {};
-  for (const campo of ['pregunta', 'palabras', 'respuesta'] as const) {
+  for (const campo of ['pregunta', 'palabras', 'respuesta', 'publico'] as const) {
     const m = cuerpo.campos?.[campo];
     if (typeof m === 'string') campos[campo] = m;
   }

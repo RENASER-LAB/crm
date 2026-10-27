@@ -6,7 +6,7 @@ import time
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from postulantes_util import aviso, cabeceras, cuerpo_json, espera, llamar, revocacion
+from postulantes_util import aviso, cabeceras, cuerpo_json, espera, evento, llamar, revocacion
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.settings import Settings
@@ -14,8 +14,12 @@ from renaser_conversacion.settings import Settings
 RUTAS = {"/v1/ex/esperas": espera(), "/v1/ex/avisos": aviso(), "/v1/ex/revocaciones": revocacion()}
 
 
-def app(modo: str) -> TestClient:
-    return TestClient(crear_app(Settings(_env_file=None, environment="test", database_url="", ex_mode=modo)))
+def app(modo: str, version: int = 1) -> TestClient:
+    return TestClient(
+        crear_app(
+            Settings(_env_file=None, environment="test", database_url="", ex_mode=modo, ex_version=version)
+        )
+    )
 
 
 @pytest.mark.parametrize("ruta", RUTAS)
@@ -93,3 +97,59 @@ def test_contrato_publica_las_rutas_aunque_esten_apagadas():
         )
         assert {p["name"] for p in operacion["parameters"]} == {"X-Renaser-Marca", "X-Renaser-Firma"}
         assert ruta not in diseno["paths"]
+
+
+# ------------------------------------------------------------------ v2 (spec 014, C-4, AC-38)
+
+
+@pytest.mark.parametrize(("modo", "version"), [("fake", 1), ("disabled", 2), ("disabled", 1)])
+def test_resultados_responde_404_ruta_no_disponible_sin_v2(modo, version):
+    with app(modo, version) as client:
+        r = llamar(client, "/v1/ex/resultados", evento())
+    assert r.status_code == 404 and r.json()["code"] == "ruta_no_disponible"
+
+
+def test_resultados_con_v2_exige_firma_antes_de_validar():
+    ruta, cuerpo = "/v1/ex/resultados", cuerpo_json(evento())
+    with app("fake", 2) as client:
+        intentos = [
+            client.post(ruta, content=cuerpo),
+            client.post(ruta, content=cuerpo, headers=cabeceras("/v1/ex/avisos", cuerpo)),
+            client.post(
+                ruta, content=cuerpo, headers=cabeceras(ruta, cuerpo, secreto="solo-desarrollo-ex-salida")
+            ),
+        ]
+    for r in intentos:
+        assert r.status_code == 401 and r.json()["code"] == "firma_invalida"
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        evento() | {"cierraVinculo": False},
+        evento(tipo="CONVOCATORIA_CERRADA") | {"cierraVinculo": True},
+        evento(caduca_horas=30),
+        evento(resultado="DESCARTADO"),
+        evento() | {"eventoId": "3f1c7a4e-8a0b-4d6e-9b1a-2c3d4e5f6a7b"},
+        evento() | {"extra": True},
+        evento() | {"vacante": "x" * 61},
+        evento(explicacion="x" * 301),
+    ],
+)
+def test_resultados_cuerpo_firmado_que_no_vale_es_400(cuerpo):
+    with app("fake", 2) as client:
+        r = llamar(client, "/v1/ex/resultados", cuerpo)
+    assert r.status_code == 400 and r.json()["code"] == "validacion"
+
+
+def test_contrato_publica_la_ruta_de_resultados():
+    from pathlib import Path
+
+    schema = crear_app(Settings(_env_file=None, environment="test", ex_mode="disabled")).openapi()
+    raiz = Path(__file__).resolve().parents[3] / "contracts"
+    publicado = yaml.safe_load((raiz / "openapi-conversation.yaml").read_text())
+    operacion = publicado["paths"]["/v1/ex/resultados"]["post"]
+    assert schema["paths"]["/v1/ex/resultados"]["post"]["responses"] == operacion["responses"]
+    assert {"202", "400", "401", "404", "409", "503"} <= set(operacion["responses"])
+    assert operacion["requestBody"]["content"]["application/json"]["schema"]["additionalProperties"] is False
+    assert {p["name"] for p in operacion["parameters"]} == {"X-Renaser-Marca", "X-Renaser-Firma"}

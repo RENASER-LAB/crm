@@ -12,6 +12,20 @@ from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 from renaser_conversacion.infraestructura.remoto import remoto_configurado
 
 
+def motivo_aviso_final(razon: str | None, aut: dict | None, momento, version: int) -> str | None:
+    """Aviso final de EX v2 (spec 014, C-8 y C-10) revalidado al despachar, con los motivos del contrato.
+
+    Su envío vence con `caducaEn` (la vigencia de su autorización) o con la ventana que había al recibirlo,
+    lo que llegue antes; la política común lo llama `solicitud_caducada`. Se nombra por la causa:
+    `caducaEn` vencido → `autorizacion_caducada`; la ventana cerrada → `sin_plantilla`. Con la versión 1
+    de vuelta, el pendiente caduca sin enviarse."""
+    if razon == "solicitud_caducada" and aut is not None:
+        return "autorizacion_caducada" if aut["valid_until"] <= momento else "sin_plantilla"
+    if not razon and version != 2:
+        return "autorizacion_caducada"
+    return razon
+
+
 class Despachador:
     def __init__(self, almacen, canal, remoto=None):
         self.almacen, self.canal = almacen, canal
@@ -100,6 +114,7 @@ class Despachador:
                 AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>now()-interval '1 hour'""",
                 (convo["id"],),
             ).fetchone()["n"]
+            momento = ahora()
             razon = rechazar(
                 envio
                 | convo
@@ -116,8 +131,10 @@ class Despachador:
                     "autorizacion_local": aut,
                     "plantilla_local": plantilla,
                 },
-                ahora(),
+                momento,
             )
+            if str(envio["idempotency_key"]).startswith("exr:"):
+                razon = motivo_aviso_final(razon, aut, momento, self.almacen.settings.ex_version)
             medio = None
             medio_id = id_medio(envio["contenido"])
             if not razon and medio_id:
@@ -134,6 +151,14 @@ class Despachador:
                     "UPDATE envio SET estado='RECHAZADO',motivo=%s,revision=revision+1 WHERE id=%s",
                     (razon, envio["id"]),
                 )
+                if envio["origen"] == "POSTULACION":
+                    # Un aviso final revalidado al despachar (BAJA, revocación, caducaEn) queda OMITIDO
+                    # con el motivo (spec 014, C-8).
+                    conn.execute(
+                        """UPDATE evento_resultado_ex SET estado='OMITIDO',motivo=%s,revision=revision+1
+                        WHERE envio_id=%s AND estado='ENCOLADO'""",
+                        (razon, envio["id"]),
+                    )
                 return True
             token = uuid4()
             conn.execute(

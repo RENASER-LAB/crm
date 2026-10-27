@@ -78,6 +78,12 @@ class DisenoFlyerIT extends PruebaDeIntegracion {
         return flyers.findById(campana).map(Flyer::getVersionEnUsoId).orElse(null);
     }
 
+    /** Un día que la campaña no tiene, en el mismo mes que el suyo (si cambia de mes, el hallazgo es MES_INCORRECTO). */
+    private LocalDate otroDiaDelMismoMes() {
+        LocalDate siguiente = dia.getFecha().plusDays(1);
+        return siguiente.getMonth() == dia.getFecha().getMonth() ? siguiente : dia.getFecha().minusDays(1);
+    }
+
     private ResultActions pedir(UUID campanaId, UUID versionId, String cuerpo) throws Exception {
         return mvc.perform(post("/api/admin/campanas/" + campanaId + "/flyer/versiones/" + versionId + "/diseno")
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo));
@@ -165,7 +171,7 @@ class DisenoFlyerIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("un hallazgo de la base se repite en la nueva, que queda bloqueada y no entra en uso")
     void hallazgoRepetido() throws Exception {
-        String otroDia = FormatoParaPersonas.fecha(dia.getFecha().plusDays(1));
+        String otroDia = FormatoParaPersonas.fecha(otroDiaDelMismoMes());
         VersionFlyer v1 = base(CONTENIDO.replace("\"accion\"", "\"pie\":\"Te esperamos el " + otroDia + "\",\"accion\""));
         ponerEnUso(v1);
 

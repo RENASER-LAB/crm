@@ -28,7 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class FaqAdminController {
 
     /** {@code FaqCambio} del contrato: lo mismo que al crear, más la revisión que se vio. */
-    public record FaqCambio(String pregunta, List<String> palabras, String respuesta, Long expectedRevision) {
+    public record FaqCambio(String pregunta, List<String> palabras, String respuesta, String publico,
+                            Long expectedRevision) {
     }
 
     private final GestionFaq gestion;
@@ -53,7 +54,8 @@ public class FaqAdminController {
     @PutMapping("/{id}")
     public GestionFaq.Vista cambiar(@PathVariable UUID id, @RequestBody FaqCambio cambio) {
         return saber.conEstado(gestion.cambiar(id,
-                new GestionFaq.Cuerpo(cambio.pregunta(), cambio.palabras(), cambio.respuesta()), cambio.expectedRevision()));
+                new GestionFaq.Cuerpo(cambio.pregunta(), cambio.palabras(), cambio.respuesta(), cambio.publico()),
+                cambio.expectedRevision()));
     }
 
     @DeleteMapping("/{id}")

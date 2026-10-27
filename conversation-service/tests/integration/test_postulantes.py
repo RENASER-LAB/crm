@@ -1,4 +1,4 @@
-"""Paso de postulantes del turno (spec 007): vincular, novedades, errores de EX, circuito, turno
+"""Paso de postulantes del turno (specs 007 y 014): vincular, novedades, errores de EX, circuito, turno
 descartado y cuándo cede el paso. EX al otro lado de `httpx.MockTransport`; números ficticios."""
 
 from datetime import timedelta
@@ -17,7 +17,8 @@ from postulantes_util import (
 )
 
 from renaser_conversacion.dominio import postulantes
-from renaser_conversacion.dominio.contrato_ex import RevocacionEX
+from renaser_conversacion.dominio import postulantes_chat as chat
+from renaser_conversacion.dominio.contrato_ex import NovedadEX, RevocacionEX
 from renaser_conversacion.dominio.modelos import Propuesta
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
@@ -97,10 +98,13 @@ async def test_numero_anunciado_vincula_con_bienvenida_sin_ia_crm_ni_persona(alm
     assert ruta == "/vinculos" and cuerpo["telefono"] == TELEFONO and cuerpo["wamid"] == "w1"
     assert cuerpo["texto"] == "Hola, quiero inscribirme (asistente-contable)" and cuerpo["recibidoEn"]
     assert respuestas(almacen) == [
-        "¡Hola, Ana! Ya estamos conectados.\n"
-        "Tu postulación a Asistente Contable: Estamos calificando tus respuestas. Suele tardar poco.\n"
-        + postulantes.CIERRE_BIENVENIDA
+        "¡Hola, Ana! 👋 Ya estamos conectados.\n\n"
+        "📌 *Asistente Contable*\nEstamos calificando tus respuestas. Suele tardar poco.\n\n"
+        "Te avisaremos por aquí cuando te toque hacer algo.\n\n"
+        "Elige una opción en «Ver opciones» 👇"
     ]
+    lista = uno(almacen, "SELECT contenido FROM mensaje WHERE direccion='SALIENTE'")["contenido"]
+    assert lista["button_text"] == "Ver opciones" and len(lista["rows"]) == 7
     c = uno(almacen, "SELECT * FROM conversacion")
     assert (
         c["postulante"]
@@ -163,10 +167,21 @@ async def test_vinculado_recibe_novedades_y_sin_procesos_activos(almacen, cuenta
     assert ia.llamadas == 0 and ex.rutas() == ["/novedades", "/novedades"]
     assert ex.peticiones[0][1] == {"telefono": TELEFONO}
     assert respuestas(almacen)[-2:] == [
-        "Tu postulación a Asistente Contable: Estamos calificando tus respuestas. Suele tardar poco.\n"
-        "Tu postulación a Analista: Tu prueba ya está lista.\n" + postulantes.OTRAS_DUDAS,
+        chat.cuerpo_novedades(
+            [
+                NovedadEX.model_validate(novedad()),
+                NovedadEX.model_validate(novedad("Analista", "Tu prueba ya está lista.")),
+            ]
+        ),
         postulantes.SIN_PROCESOS,
     ]
+    # Sin procesos activos: el menú general y la conversación queda en el modo flujo normal (AC-14).
+    c = uno(almacen, "SELECT flujo_normal_desde FROM conversacion")
+    assert c["flujo_normal_desde"] is not None
+    ultimo = uno(
+        almacen, "SELECT contenido FROM mensaje WHERE direccion='SALIENTE' ORDER BY secuencia DESC LIMIT 1"
+    )["contenido"]
+    assert [b["id"] for b in ultimo["buttons"]] == ["menu:eventos", "menu:inscribir", "menu:persona"]
 
 
 async def test_vinculado_a_una_y_anunciado_para_otra_queda_con_las_dos(almacen, cuenta):
@@ -181,9 +196,7 @@ async def test_vinculado_a_una_y_anunciado_para_otra_queda_con_las_dos(almacen, 
     )
     assert [v["postulacion_ref"] for v in activos] == ["post-A", "post-B"]
     bienvenida = respuestas(almacen)[-1]
-    assert (
-        "Tu postulación a Vacante post-A:" in bienvenida and "Tu postulación a Vacante post-B:" in bienvenida
-    )
+    assert "📌 *Vacante post-A*" in bienvenida and "📌 *Vacante post-B*" in bienvenida
     assert (
         uno(almacen, "SELECT count(*) AS n FROM autorizacion_envio WHERE finalidad='POSTULACION'")["n"] == 2
     )
@@ -223,14 +236,14 @@ async def test_ex_caido_conserva_la_espera_reintenta_y_abre_el_circuito(almacen,
         assert await turno(almacen, ex, paso=paso)
     # Dos intentos fallidos y, con el circuito abierto, el tercero ya no llama.
     assert ex.rutas() == ["/vinculos", "/vinculos"]
-    assert respuestas(almacen) == [postulantes.SIN_EX] * 3
+    assert respuestas(almacen) == [chat.cuerpo_sin_ex()] * 3
     assert uno(almacen, "SELECT count(*) AS n FROM espera_postulante")["n"] == 1
     assert not todos(almacen, "SELECT 1 FROM vinculo_postulante")
     # Otro error de protocolo (un 404 que no es del contrato) tampoco borra la espera.
     otro = EXHttp().responder("/vinculos", httpx.Response(404, json={"detail": "Not Found"}))
     almacen.ingresar([mensaje("w9")])
     assert await turno(almacen, otro)
-    assert respuestas(almacen)[-1] == postulantes.SIN_EX
+    assert respuestas(almacen)[-1] == chat.cuerpo_sin_ex()
     assert uno(almacen, "SELECT count(*) AS n FROM espera_postulante")["n"] == 1
 
 
@@ -250,7 +263,7 @@ async def test_turno_descartado_a_mitad_de_vincular_no_deja_nada_y_luego_saluda_
     assert not uno(almacen, "SELECT postulante FROM conversacion")["postulante"]
     assert await turno(almacen, ex, paso=paso)
     assert ex.rutas() == ["/vinculos", "/vinculos"]
-    assert len(respuestas(almacen)) == 1 and respuestas(almacen)[0].startswith("¡Hola, Ana!")
+    assert len(respuestas(almacen)) == 1 and respuestas(almacen)[0].startswith("¡Hola, Ana! 👋")
     assert uno(almacen, "SELECT count(*) AS n FROM vinculo_postulante")["n"] == 1
 
 
@@ -300,6 +313,8 @@ async def test_botones_plantillas_flows_y_campanas_siguen_el_flujo_de_siempre(al
     await turno(almacen, ex, ia=ia, herramientas=herramientas)
     assert ex.peticiones == []
     assert herramientas.llamadas == 1
+    # El postulante queda en el modo flujo normal: lo siguiente lo atiende el flujo de siempre (spec 014).
+    assert uno(almacen, "SELECT flujo_normal_desde FROM conversacion")["flujo_normal_desde"] is not None
 
 
 async def test_vinculado_con_el_slug_de_un_evento_en_el_texto_recibe_novedades(almacen, cuenta):
@@ -308,7 +323,8 @@ async def test_vinculado_con_el_slug_de_un_evento_en_el_texto_recibe_novedades(a
     ex, herramientas = EXHttp(), HerramientasEspia()
     assert await turno(almacen, ex, herramientas=herramientas)
     assert ex.rutas() == ["/novedades"] and herramientas.llamadas == 0
-    assert respuestas(almacen)[-1].endswith(postulantes.OTRAS_DUDAS)
+    assert respuestas(almacen)[-1].endswith(chat.ELEGIR)
+    assert all("último correo" not in r for r in respuestas(almacen))
 
 
 async def test_proceso_terminado_hace_menos_de_30_dias_sin_consultar_a_ex(almacen, cuenta):

@@ -70,7 +70,9 @@ describe('FaqBot', () => {
     el.querySelector('form')!.dispatchEvent(new Event('submit'));
     await listo();
     const [cuerpo, clave] = api.crear.mock.calls[0]!;
-    expect(cuerpo).toEqual({ pregunta: '¿Cómo pago?', palabras: ['pago', 'yape', 'transferencia'], respuesta: 'Por Yape al 999 888 777 o en el local.' });
+    expect(cuerpo).toEqual({
+      pregunta: '¿Cómo pago?', palabras: ['pago', 'yape', 'transferencia'], respuesta: 'Por Yape al 999 888 777 o en el local.', publico: 'GENERAL',
+    });
     expect(clave).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7/);
     expect(texto()).toContain('No sabemos si se guardó');
 
@@ -161,6 +163,67 @@ describe('FaqBot', () => {
     // Ya lo sabe todo: deja de mirar.
     await vi.advanceTimersByTimeAsync(SONDEO_MS * 3);
     expect(api.listar).toHaveBeenCalledTimes(2);
+  });
+
+  it('marca las de postulantes de EX con su etiqueta y las filtra (spec 014)', async () => {
+    const tarda: Faq = { ...FAQ, id: 'p1', pregunta: '¿Cuánto tarda el proceso?', publico: 'POSTULANTES' };
+    api.listar.mockResolvedValue([FAQ, tarda]);
+    await montar();
+    const filas = [...el.querySelectorAll('li.faq')];
+    expect(filas).toHaveLength(2);
+    expect(filas[1]!.textContent).toContain('Postulantes de EX');
+    expect(filas[0]!.textContent).not.toContain('Postulantes de EX');
+    expect(texto()).toContain('Todas 2');
+    const filtro = [...el.querySelectorAll('button.chip')].find((b) => b.textContent?.includes('Postulantes'))!;
+    expect(filtro.textContent?.replace(/\s+/g, ' ').trim()).toBe('Postulantes 1');
+    (filtro as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(filtro.getAttribute('aria-pressed')).toBe('true');
+    expect([...el.querySelectorAll('li.faq')].map((f) => f.querySelector('.pregunta')?.textContent)).toEqual(['¿Cuánto tarda el proceso?']);
+    // Una nueva con el filtro puesto nace para postulantes.
+    boton('Agregar una pregunta')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('input[name=publico-faq][value=POSTULANTES]')!.checked).toBe(true);
+  });
+
+  it('sin preguntas de postulantes no hay filtro', async () => {
+    api.listar.mockResolvedValue([FAQ]);
+    await montar();
+    expect(el.querySelector('.filtros')).toBeNull();
+  });
+
+  it('«Para quién» se elige en el formulario y viaja al guardar; cambiar conserva el de la pregunta', async () => {
+    const tarda: Faq = { ...FAQ, id: 'p1', pregunta: '¿Cuánto tarda el proceso?', publico: 'POSTULANTES' };
+    api.listar.mockResolvedValue([tarda]);
+    await montar();
+    boton('Cambiar')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('legend')?.textContent).toBe('Para quién');
+    const opciones = [...el.querySelectorAll<HTMLInputElement>('input[name=publico-faq]')];
+    expect(opciones.map((o) => o.parentElement?.textContent?.trim())).toEqual(['Todos', 'Postulantes de EX']);
+    expect(opciones[1]!.checked).toBe(true);
+    opciones[0]!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    api.cambiar.mockResolvedValueOnce({ ...tarda, revision: 2, publico: 'GENERAL' });
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await listo();
+    expect(api.cambiar.mock.calls[0]![1]).toMatchObject({ publico: 'GENERAL' });
+    expect(texto()).not.toContain('Postulantes de EX');
+  });
+
+  it('un error de «Para quién» sale junto al selector', async () => {
+    await montar();
+    boton('Agregar una pregunta')!.click();
+    fixture.detectChanges();
+    api.crear.mockRejectedValueOnce(new HttpErrorResponse({
+      status: 422, error: { detail: 'Revisa lo marcado: no se guardó nada.', campos: { publico: 'Elige para quién es: «Todos» o «Postulantes de EX».' } },
+    }));
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await listo();
+    expect(el.querySelector('.para-quien .error-campo')?.textContent).toContain('Elige para quién es');
+    el.querySelector<HTMLInputElement>('input[name=publico-faq][value=POSTULANTES]')!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(el.querySelector('.para-quien .error-campo')).toBeNull();
   });
 
   it('si no carga, lo dice y deja reintentar', async () => {

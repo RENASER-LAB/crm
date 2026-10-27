@@ -1,8 +1,10 @@
-"""Postulantes de EX por WhatsApp (spec 007): números anunciados, vínculos, avisos y bajas.
+"""Postulantes de EX por WhatsApp (spec 007): números anunciados, vínculos, avisos y bajas. Desde la
+spec 014: el modo flujo normal y el contexto de la conversación, y los eventos finales de EX v2
+(resultado y cierre de convocatoria) con su aviso.
 
-Las respuestas a postulantes son textos fijos armados con lo que devuelve EX: no pasan por la IA,
-no van a atención humana y no mandan nada al CRM de Java. El bot solo consulta a EX por números
-anunciados o ya vinculados.
+Las respuestas a postulantes las compone el código con lo que devuelve EX (`postulantes_chat`); la IA
+solo elige la acción. No mandan nada al CRM de Java. El bot solo consulta a EX por números anunciados
+o ya vinculados.
 
 Orden de locks, el de siempre: sujeto -> cuenta -> conversación -> envío. Toda llamada aceptada de
 EX, cada vínculo creado o cerrado, cada aviso (y su destino) y cada baja dejan rastro en `auditoria`,
@@ -10,14 +12,15 @@ sin el teléfono.
 """
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from renaser_conversacion.dominio import postulantes_chat as chat
 from renaser_conversacion.dominio.atencion import auditar
-from renaser_conversacion.dominio.contrato_ex import AvisoEX, EsperaEX, NovedadEX, RevocacionEX
+from renaser_conversacion.dominio.contrato_ex import AvisoEX, EsperaEX, EventoResultadoEX, RevocacionEX
 from renaser_conversacion.dominio.contratos import SobreIntegracion
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
@@ -36,15 +39,12 @@ MARGEN_VENTANA = timedelta(hours=1)
 TOPE_DIARIO = 5
 INICIO_DIA_LIMA = "date_trunc('day', now() AT TIME ZONE 'America/Lima') AT TIME ZONE 'America/Lima'"
 
-CIERRE_BIENVENIDA = (
-    "Escríbenos cuando quieras para saber cómo va. Y cuando te toque hacer algo, te lo diremos por "
-    "aquí. Si quieres dejar de recibir estos mensajes, escribe BAJA."
-)
-OTRAS_DUDAS = "Para otras dudas sobre tu proceso, responde al último correo que te enviamos."
 SIN_PROCESOS = (
     "No tienes procesos activos con avisos por WhatsApp. Puedes ver todo en el portal, en «Mis procesos»."
 )
-SIN_EX = "Ahora no podemos consultar tu proceso. Inténtalo en unos minutos o revisa el portal."
+SIN_EX = chat.SIN_EX
+# Revocaciones que cancelan también el aviso final pendiente (C-7). PROCESO_TERMINADO no: es un cierre.
+CANCELAN_AVISO_FINAL = ("DEJAR_DE_RECIBIR", "CAMBIO_CELULAR", "BORRADO_DATOS")
 
 
 def telefono_de(interlocutor: str) -> str:
@@ -55,29 +55,10 @@ def interlocutor_de(telefono: str) -> str:
     return telefono.removeprefix("+")
 
 
-def _linea(novedad: NovedadEX) -> str:
-    return f"Tu postulación a {novedad.vacante}: {novedad.texto}"
-
-
-def bienvenida(nombre: str, novedades: list[NovedadEX]) -> str:
-    """Al vincular: una línea por novedad, en el orden de EX."""
-    return "\n".join([f"¡Hola, {nombre}! Ya estamos conectados.", *map(_linea, novedades), CIERRE_BIENVENIDA])
-
-
-def novedades_texto(novedades: list[NovedadEX]) -> str:
-    """En cada mensaje posterior; sin novedades, «sin procesos activos»."""
-    if not novedades:
-        return SIN_PROCESOS
-    return "\n".join([*map(_linea, novedades), OTRAS_DUDAS])
-
-
 def cede(entradas: list[dict]) -> bool:
-    """Botones, respuestas rápidas de plantilla y Flows siguen el flujo de siempre.
-
-    El enlace de campaña se consulta aparte (`atribucion_campana`). La inscripción escrita a mano no
-    hace ceder el paso: el mensaje ya escrito del portal lleva el título de la vacante.
-    """
-    return any(m["tipo"] in ("interactive", "button") for m in entradas)
+    """Un botón general, una respuesta rápida de plantilla o un Flow siguen el flujo de siempre. Una
+    respuesta de la lista del chat de postulantes (`postulante:…`) no cede: la atiende el paso."""
+    return chat.boton_general(entradas)
 
 
 @dataclass(frozen=True)
@@ -88,6 +69,32 @@ class EfectosVinculo:
     wamid: str
     postulaciones: tuple[str, ...] = field(default_factory=tuple)
     marcar: bool = False
+
+
+@dataclass(frozen=True)
+class EfectosPostulante:
+    """Lo que el paso de postulantes cambia en la conversación (spec 014), en la misma transacción que
+    completa el turno: si el turno se descarta, no queda nada.
+
+    `flujo_normal`: True entra en el modo flujo normal; False vuelve a postulación; None no lo toca.
+    `contexto`: la selección, la pregunta pendiente y «Ver más»; None no lo toca y `{}` lo borra.
+    """
+
+    vinculo: EfectosVinculo | None = None
+    flujo_normal: bool | None = None
+    contexto: dict | None = None
+
+
+def aplicar_efectos(conn, turno: dict, efectos) -> tuple[bool, bool | None, dict | None]:
+    """Dentro de `Cola.completar`: el vínculo (si lo hay) y lo que cambia del modo y del contexto."""
+    if isinstance(efectos, EfectosVinculo):
+        return aplicar_vinculo(conn, turno, efectos), None, None
+    marcar = aplicar_vinculo(conn, turno, efectos.vinculo) if efectos.vinculo else False
+    contexto = efectos.contexto
+    if efectos.flujo_normal:
+        # Salir al flujo normal caduca la selección y lo pendiente (punto 34).
+        contexto = {}
+    return marcar, efectos.flujo_normal, contexto
 
 
 def cuenta_ex(conn) -> dict:
@@ -109,35 +116,44 @@ def _auditar(conn, ambito: str, accion: str, entidad, datos: dict):
 
 
 def estado_turno(conn, turno: dict) -> dict:
-    """Lo que el paso necesita saber del número, en una sola lectura."""
+    """Lo que el paso necesita saber del número, en una sola lectura. El modo y el contexto ya vienen
+    en la fila de la conversación del turno: no se consultan aparte."""
     telefono = telefono_de(turno["interlocutor"])
-    clave = (turno["ambito"], turno["cuenta_id"], telefono)
-    campana = conn.execute(
-        "SELECT EXISTS(SELECT 1 FROM atribucion_campana WHERE mensaje_id=ANY(%s)) AS si",
-        ([m["id"] for m in turno["entradas"]],),
-    ).fetchone()["si"]
-    esperas = conn.execute(
-        """SELECT postulacion_ref FROM espera_postulante WHERE ambito=%s AND cuenta_id=%s
-        AND telefono=%s AND caduca_en>now() ORDER BY created_at""",
-        clave,
-    ).fetchall()
-    activos = conn.execute(
-        """SELECT postulacion_ref FROM vinculo_postulante WHERE ambito=%s AND cuenta_id=%s
-        AND telefono=%s AND estado='ACTIVO' ORDER BY created_at""",
-        clave,
-    ).fetchall()
-    terminado = conn.execute(
-        """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%s AND cuenta_id=%s
-        AND telefono=%s AND estado='CERRADO' AND motivo_cierre='PROCESO_TERMINADO'
-        AND cerrado_at>now()-%s) AS si""",
-        (*clave, TERMINADO_RECIENTE),
-    ).fetchone()["si"]
+    fila = conn.execute(
+        """SELECT
+        EXISTS(SELECT 1 FROM atribucion_campana WHERE mensaje_id=ANY(%(mensajes)s)) AS campana,
+        ARRAY(SELECT postulacion_ref FROM espera_postulante WHERE ambito=%(ambito)s AND cuenta_id=%(cuenta)s
+          AND telefono=%(telefono)s AND caduca_en>now() ORDER BY created_at) AS esperas,
+        ARRAY(SELECT postulacion_ref FROM vinculo_postulante WHERE ambito=%(ambito)s AND cuenta_id=%(cuenta)s
+          AND telefono=%(telefono)s AND estado='ACTIVO' ORDER BY created_at) AS activos,
+        EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%(ambito)s AND cuenta_id=%(cuenta)s
+          AND telefono=%(telefono)s AND estado='CERRADO' AND motivo_cierre='PROCESO_TERMINADO'
+          AND cerrado_at>now()-%(reciente)s) AS terminado,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('ref',postulacion_ref,'vacante',vacante,
+            'tipo',resultado_tipo,'fecha',resultado_fecha,'explicacion',resultado_explicacion)
+            ORDER BY resultado_fecha DESC)
+          FROM postulacion_ex WHERE ambito=%(ambito)s AND telefono=%(telefono)s AND resultado_tipo IS NOT NULL
+          AND consultable_hasta>now() AND cancelado_en IS NULL), '[]'::jsonb) AS resultados""",
+        {
+            "mensajes": [m["id"] for m in turno["entradas"]],
+            "ambito": turno["ambito"],
+            "cuenta": turno["cuenta_id"],
+            "telefono": telefono,
+            "reciente": TERMINADO_RECIENTE,
+        },
+    ).fetchone()
+    resultados = [
+        r | {"fecha": datetime.fromisoformat(r["fecha"])}
+        for r in (fila["resultados"] or [])
+        if r.get("vacante")
+    ]
     return {
         "telefono": telefono,
-        "campana": campana,
-        "esperas": [r["postulacion_ref"] for r in esperas],
-        "activos": [r["postulacion_ref"] for r in activos],
-        "terminado": terminado,
+        "campana": fila["campana"],
+        "esperas": list(fila["esperas"]),
+        "activos": list(fila["activos"]),
+        "terminado": fila["terminado"],
+        "resultados": resultados,
     }
 
 
@@ -246,6 +262,14 @@ def al_suprimir(conn, almacen, ambito: str, interlocutor: str) -> bool:
         (ambito, interlocutor),
     )
     conn.execute("DELETE FROM espera_postulante WHERE ambito=%s AND telefono=%s", (ambito, telefono))
+    # Spec 014: la BAJA cancela también los avisos finales pendientes y el acceso a sus resultados; un
+    # evento posterior de esas postulaciones ya no crea aviso (C-5).
+    conn.execute(
+        """UPDATE postulacion_ex SET cancelado_en=now(),cancelado_motivo='BAJA',revision=revision+1
+        WHERE ambito=%s AND telefono=%s AND cancelado_en IS NULL""",
+        (ambito, telefono),
+    )
+    cancelar_avisos_finales(conn, ambito, "baja", telefono=telefono)
     for v in cerrados:
         _auditar(
             conn,
@@ -273,6 +297,46 @@ def al_suprimir(conn, almacen, ambito: str, interlocutor: str) -> bool:
     ColaIntegracion(almacen).encolar(sobre, conn=conn)
     _auditar(conn, ambito, "ex:baja_encolada", entidad, {"vinculos_cerrados": len(cerrados)})
     return True
+
+
+def cancelar_avisos_finales(
+    conn, ambito: str, motivo: str, ref: str | None = None, telefono: str | None = None
+):
+    """Los avisos finales que aún no salieron no salen: se revoca su autorización (de ese aviso), el
+    envío pendiente se rechaza y el evento queda OMITIDO con el motivo. Un envío ya despachado no se
+    toca (no se presenta como entregado ni como omitido: lo dice su acuse)."""
+    filtro, valor = ("postulacion_ref=%s", ref) if ref is not None else ("telefono=%s", telefono)
+    eventos = conn.execute(
+        f"""SELECT id,envio_id,autorizacion_id FROM evento_resultado_ex
+        WHERE ambito=%s AND {filtro} AND estado='ENCOLADO' FOR UPDATE""",  # noqa: S608
+        (ambito, valor),
+    ).fetchall()
+    for e in eventos:
+        if e["autorizacion_id"]:
+            conn.execute(
+                """UPDATE autorizacion_envio SET estado='REVOCADA',revision=revision+1
+                WHERE id=%s AND estado='VIGENTE'""",
+                (e["autorizacion_id"],),
+            )
+        envio = conn.execute(
+            """UPDATE envio SET estado='RECHAZADO',motivo=coalesce(motivo,%s),revision=revision+1
+            WHERE id=%s AND estado='PENDIENTE' RETURNING id""",
+            (motivo, e["envio_id"]),
+        ).fetchone()
+        estado = conn.execute("SELECT estado FROM envio WHERE id=%s", (e["envio_id"],)).fetchone()
+        if envio or (estado and estado["estado"] == "RECHAZADO"):
+            conn.execute(
+                """UPDATE evento_resultado_ex SET estado='OMITIDO',motivo=%s,revision=revision+1
+                WHERE id=%s""",
+                (motivo, e["id"]),
+            )
+
+
+def _texto_final(body: EventoResultadoEX) -> str:
+    if body.tipo == "CONVOCATORIA_CERRADA":
+        return chat.aviso_final(body.tipo, body.vacante, body.convocatoria.cerradaEn, None, False)
+    r = body.resultado
+    return chat.aviso_final(r.tipo, body.vacante, r.fecha, r.explicacion, r.esCorreccion)
 
 
 class PostulantesEX:
@@ -410,11 +474,7 @@ class PostulantesEX:
 
     def _encolar(self, conn, cuenta: dict, vinculo: dict, body: AvisoEX, huella: str) -> dict:
         """Molde de `EnviosCRM.solicitar`: mensaje saliente, envío POSTULACION y política común."""
-        c = conn.execute(
-            """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-            WHERE c.id=%s FOR UPDATE OF c""",
-            (vinculo["conversacion_id"],),
-        ).fetchone()
+        c = self._conversacion(conn, vinculo["conversacion_id"])
         aut = conn.execute(
             "SELECT * FROM autorizacion_envio WHERE id=%s FOR SHARE", (vinculo["autorizacion_id"],)
         ).fetchone()
@@ -437,6 +497,33 @@ class PostulantesEX:
                 AND nombre=%s AND idioma='es' FOR SHARE""",
                 (cuenta["ambito"], cuenta["id"], nombre),
             ).fetchone()
+        return self._crear_envio(
+            conn,
+            cuenta,
+            c,
+            aut,
+            contenido,
+            valid_until,
+            plantilla,
+            f"ex:{body.avisoId}",
+            huella,
+            {"aviso_id": str(body.avisoId)},
+        )
+
+    @staticmethod
+    def _conversacion(conn, conversacion_id) -> dict:
+        return conn.execute(
+            """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.id=%s FOR UPDATE OF c""",
+            (conversacion_id,),
+        ).fetchone()
+
+    def _crear_envio(
+        self, conn, cuenta, c, aut, contenido, valid_until, plantilla, clave, huella, registro
+    ) -> dict:
+        """El mensaje saliente y el envío POSTULACION, juzgados por la política común. Lo despacha la cola
+        de envíos de siempre (topes, pausa, atención humana): no hay un segundo despachador."""
+        momento = ahora()
         enviados = conn.execute(
             """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
             AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO')
@@ -488,7 +575,8 @@ class PostulantesEX:
             "UPDATE conversacion SET secuencia=secuencia+1,revision=%s WHERE id=%s", (revision, c["id"])
         )
         # El mensaje saliente sube la revisión: lo pendiente de esta conversación no queda obsoleto por
-        # el aviso. Un turno en curso sí se descarta y se repite, como con cualquier mensaje nuevo.
+        # el aviso. Un turno en curso sí se descarta y se repite, como con cualquier mensaje nuevo. El
+        # modo flujo normal y el trámite de eventos no cambian (spec 014, punto 24).
         conn.execute(
             """UPDATE envio SET expected_revision=%s,revision=revision+1
             WHERE conversacion_id=%s AND estado='PENDIENTE' AND expected_revision=%s""",
@@ -506,7 +594,7 @@ class PostulantesEX:
                         c["cuenta_id"],
                         c["id"],
                         mensaje_id,
-                        f"ex:{body.avisoId}",
+                        clave,
                         huella,
                         ORIGEN_ENVIO,
                         Jsonb(contenido),
@@ -518,7 +606,7 @@ class PostulantesEX:
                     ),
                 ).fetchone()
         except errors.UniqueViolation:
-            raise ErrorDominio("aviso_distinto", "Ese avisoId ya llegó con otro contenido", 409) from None
+            raise ErrorDominio("aviso_distinto", "Ese aviso ya llegó con otro contenido", 409) from None
         auditar(
             conn,
             c,
@@ -526,7 +614,7 @@ class PostulantesEX:
             "envio:postulacion",
             {
                 "envio_id": str(envio_id),
-                "aviso_id": str(body.avisoId),
+                **registro,
                 "contenido": contenido["type"],
                 "estado": estado,
                 "decision_politica": razon or "despacharia",
@@ -535,10 +623,26 @@ class PostulantesEX:
         return row
 
     def revocar(self, body: RevocacionEX) -> None:
-        """Cierra el vínculo de esa postulación, revoca su autorización y borra la espera. Siempre 204."""
+        """Cierra el vínculo de esa postulación, revoca su autorización y borra la espera. Siempre 204.
+
+        Spec 014 (C-7): `PROCESO_TERMINADO` cierra lo que falte y no cancela el aviso final pendiente;
+        las demás revocaciones sí lo cancelan, aunque ya esté encolado, y retiran el acceso al resultado.
+        La cancelación queda guardada: prevalece aunque el evento llegue después."""
         with self.almacen.conexion() as conn:
-            ambito = cuenta_ex(conn)["ambito"]
+            cuenta = cuenta_ex(conn)
+            ambito = cuenta["ambito"]
             bloquear_sujeto(conn, ambito, interlocutor_de(body.telefono))
+            if body.motivo in CANCELAN_AVISO_FINAL:
+                conn.execute(
+                    """INSERT INTO postulacion_ex(id,ambito,cuenta_id,telefono,postulacion_ref,cancelado_en,
+                    cancelado_motivo) VALUES(%s,%s,%s,%s,%s,now(),%s)
+                    ON CONFLICT(ambito,postulacion_ref) DO UPDATE SET
+                    cancelado_en=coalesce(postulacion_ex.cancelado_en,now()),
+                    cancelado_motivo=coalesce(postulacion_ex.cancelado_motivo,EXCLUDED.cancelado_motivo),
+                    revision=postulacion_ex.revision+1""",
+                    (nuevo_id(), ambito, cuenta["id"], body.telefono, body.postulacionRef, body.motivo),
+                )
+                cancelar_avisos_finales(conn, ambito, "revocacion", ref=body.postulacionRef)
             cerrados = conn.execute(
                 """UPDATE vinculo_postulante SET estado='CERRADO',cerrado_at=now(),motivo_cierre=%s,
                 revision=revision+1 WHERE ambito=%s AND telefono=%s AND postulacion_ref=%s
@@ -580,6 +684,12 @@ class PostulantesEX:
                     WHERE ambito=%s AND postulacion_ref=%s AND telefono IS NOT NULL""",
                     (ambito, body.postulacionRef),
                 ).rowcount
+                for tabla in ("postulacion_ex", "evento_resultado_ex"):
+                    borrados[tabla] = conn.execute(
+                        f"""UPDATE {tabla} SET telefono=NULL,revision=revision+1
+                        WHERE ambito=%s AND postulacion_ref=%s AND telefono IS NOT NULL""",  # noqa: S608
+                        (ambito, body.postulacionRef),
+                    ).rowcount
             _auditar(
                 conn,
                 ambito,
@@ -593,6 +703,250 @@ class PostulantesEX:
                     "sin_telefono": borrados,
                 },
             )
+
+    def resultado(self, body: EventoResultadoEX) -> UUID:
+        """C-5: recibe un evento final de EX en UNA transacción. Registra el hecho (idempotente por
+        `eventoId`), guarda el resultado consultable o el cierre de convocatoria solo si su revisión es
+        mayor que la guardada, cierra el vínculo si `cierraVinculo` y crea, como mucho, un aviso.
+
+        El aviso sale solo con `aviso.autorizado`, sin caducar, sin BAJA ni supresión y sin una
+        revocación de esa postulación (llegue antes o después). Dentro de la ventana de 24 h (con 1 h de
+        margen) va como texto; fuera queda OMITIDO `sin_plantilla`: las plantillas son de otra spec."""
+        huella = digest(body.model_dump(mode="json"))
+        interlocutor = interlocutor_de(body.telefono)
+        with self.almacen.conexion() as conn:
+            cuenta = cuenta_ex(conn)
+            ambito = cuenta["ambito"]
+            bloquear_sujeto(conn, ambito, interlocutor)
+            previo = conn.execute(
+                "SELECT huella FROM evento_resultado_ex WHERE evento_id=%s", (body.eventoId,)
+            ).fetchone()
+            if previo:
+                if previo["huella"] != huella:
+                    raise ErrorDominio("evento_distinto", "Ese eventoId ya llegó con otro contenido", 409)
+                return body.eventoId
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (cuenta["id"],)
+            ).fetchone()
+            vinculos = conn.execute(
+                """SELECT * FROM vinculo_postulante WHERE ambito=%s AND telefono=%s AND postulacion_ref=%s
+                ORDER BY created_at DESC""",
+                (ambito, body.telefono, body.postulacionRef),
+            ).fetchall()
+            activo = next((v for v in vinculos if v["estado"] == "ACTIVO"), None)
+            terminado = next((v for v in vinculos if v["motivo_cierre"] == "PROCESO_TERMINADO"), None)
+            fila = conn.execute(
+                "SELECT * FROM postulacion_ex WHERE ambito=%s AND postulacion_ref=%s FOR UPDATE",
+                (ambito, body.postulacionRef),
+            ).fetchone()
+            if fila is None and vinculos:
+                fila = conn.execute(
+                    """INSERT INTO postulacion_ex(id,ambito,cuenta_id,telefono,postulacion_ref,vacante)
+                    VALUES(%s,%s,%s,%s,%s,%s) RETURNING *""",
+                    (nuevo_id(), ambito, cuenta["id"], body.telefono, body.postulacionRef, body.vacante),
+                ).fetchone()
+            vigente = self._guardar_hecho(conn, fila, body) if fila is not None else False
+            if body.cierraVinculo and activo:
+                self._cerrar_vinculo(conn, ambito, activo, body)
+            suprimido = conn.execute(
+                "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s", (ambito, interlocutor)
+            ).fetchone()
+            revocado = (fila is not None and fila["cancelado_en"] is not None) or any(
+                v["motivo_cierre"] in (*CANCELAN_AVISO_FINAL, "BAJA") for v in vinculos
+            )
+            vinculo = activo if body.tipo == "CONVOCATORIA_CERRADA" else activo or terminado
+            hoy = conn.execute(
+                f"""SELECT (SELECT count(*) FROM aviso_ex WHERE ambito=%(a)s AND postulacion_ref=%(r)s
+                AND estado='ENCOLADO' AND created_at>=({INICIO_DIA_LIMA}))
+                + (SELECT count(*) FROM evento_resultado_ex WHERE ambito=%(a)s AND postulacion_ref=%(r)s
+                AND estado='ENCOLADO' AND created_at>=({INICIO_DIA_LIMA})) AS n""",  # noqa: S608
+                {"a": ambito, "r": body.postulacionRef},
+            ).fetchone()["n"]
+            motivo = (
+                "sin_vinculo"
+                if fila is None
+                else "revision_anterior"
+                if not vigente
+                else "resultado_final_vigente"
+                if body.tipo == "CONVOCATORIA_CERRADA" and fila["resultado_tipo"]
+                else "no_autorizado"
+                if not body.aviso.autorizado
+                else "autorizacion_caducada"
+                if body.aviso.caducaEn <= ahora()
+                else "baja"
+                if suprimido
+                else "revocado"
+                if revocado
+                else "sin_vinculo"
+                if vinculo is None
+                else "tope_diario"
+                if hoy >= TOPE_DIARIO
+                else None
+            )
+            envio = autorizacion = conversacion_id = None
+            if vinculo is not None:
+                conversacion_id = vinculo["conversacion_id"]
+            if motivo is None:
+                c = self._conversacion(conn, vinculo["conversacion_id"])
+                cierre = c["ultima_entrada"] + VENTANA if c["ultima_entrada"] else None
+                if cierre is None or cierre - ahora() < MARGEN_VENTANA:
+                    motivo = "sin_plantilla"
+                else:
+                    autorizacion = self._autorizacion_final(conn, cuenta, c, vinculo, body)
+                    contenido = {"type": "text", "body": _texto_final(body)}
+                    try:
+                        envio = self._crear_envio(
+                            conn,
+                            cuenta,
+                            c,
+                            autorizacion,
+                            contenido,
+                            min(cierre, body.aviso.caducaEn),
+                            None,
+                            f"exr:{body.eventoId}",
+                            huella,
+                            {"evento_id": str(body.eventoId)},
+                        )
+                    except ErrorDominio:
+                        raise ErrorDominio(
+                            "evento_distinto", "Ese eventoId ya llegó con otro contenido", 409
+                        ) from None
+            try:
+                with conn.transaction():
+                    registro = conn.execute(
+                        """INSERT INTO evento_resultado_ex(id,ambito,cuenta_id,evento_id,huella,tipo,telefono,
+                        postulacion_ref,revision_ex,ocurrido_en,estado,motivo,conversacion_id,envio_id,
+                        autorizacion_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                        (
+                            nuevo_id(),
+                            ambito,
+                            cuenta["id"],
+                            body.eventoId,
+                            huella,
+                            body.tipo,
+                            body.telefono,
+                            body.postulacionRef,
+                            (body.resultado or body.convocatoria).revision,
+                            body.ocurridoEn,
+                            "OMITIDO" if motivo else "ENCOLADO",
+                            motivo,
+                            conversacion_id,
+                            envio["id"] if envio else None,
+                            autorizacion["id"] if autorizacion else None,
+                        ),
+                    ).fetchone()
+            except errors.UniqueViolation:
+                raise ErrorDominio(
+                    "evento_distinto", "Ese eventoId ya llegó con otro contenido", 409
+                ) from None
+            _auditar(
+                conn,
+                ambito,
+                "ex:resultado",
+                registro["id"],
+                {
+                    "evento_id": str(body.eventoId),
+                    "postulacionRef": body.postulacionRef,
+                    "tipo": body.tipo,
+                    "resultado": body.resultado.tipo if body.resultado else None,
+                    "revision": (body.resultado or body.convocatoria).revision,
+                    "vigente": vigente,
+                    "estado": "OMITIDO" if motivo else "ENCOLADO",
+                    "motivo": motivo,
+                    "envio_id": str(envio["id"]) if envio else None,
+                    "envio_estado": envio["estado"] if envio else None,
+                },
+            )
+        return body.eventoId
+
+    @staticmethod
+    def _guardar_hecho(conn, fila: dict, body: EventoResultadoEX) -> bool:
+        """El resultado (o el cierre de convocatoria) solo reemplaza al guardado si su revisión es mayor:
+        un evento antiguo o repetido no vuelve atrás. Las dos revisiones se comparan por separado."""
+        if body.tipo == "RESULTADO":
+            r = body.resultado
+            if fila["resultado_revision"] is not None and r.revision <= fila["resultado_revision"]:
+                return False
+            conn.execute(
+                """UPDATE postulacion_ex SET vacante=%s,resultado_tipo=%s,resultado_fecha=%s,
+                resultado_revision=%s,resultado_explicacion=%s,resultado_correccion=%s,consultable_hasta=%s,
+                revision=revision+1 WHERE id=%s""",
+                (
+                    body.vacante,
+                    r.tipo,
+                    r.fecha,
+                    r.revision,
+                    r.explicacion,
+                    r.esCorreccion,
+                    r.consultableHasta,
+                    fila["id"],
+                ),
+            )
+            return True
+        cv = body.convocatoria
+        if fila["convocatoria_revision"] is not None and cv.revision <= fila["convocatoria_revision"]:
+            return False
+        conn.execute(
+            """UPDATE postulacion_ex SET vacante=%s,convocatoria_cerrada_en=%s,convocatoria_revision=%s,
+            revision=revision+1 WHERE id=%s""",
+            (body.vacante, cv.cerradaEn, cv.revision, fila["id"]),
+        )
+        return True
+
+    @staticmethod
+    def _cerrar_vinculo(conn, ambito: str, vinculo: dict, body: EventoResultadoEX) -> None:
+        """Como una revocación PROCESO_TERMINADO: el vínculo se cierra y su autorización se revoca. El aviso
+        final usa otra autorización, limitada a ese evento (C-6)."""
+        conn.execute(
+            """UPDATE vinculo_postulante SET estado='CERRADO',cerrado_at=now(),
+            motivo_cierre='PROCESO_TERMINADO',revision=revision+1 WHERE id=%s AND estado='ACTIVO'""",
+            (vinculo["id"],),
+        )
+        conn.execute(
+            """UPDATE autorizacion_envio SET estado='REVOCADA',revision=revision+1
+            WHERE id=%s AND estado='VIGENTE'""",
+            (vinculo["autorizacion_id"],),
+        )
+        _auditar(
+            conn,
+            ambito,
+            "ex:vinculo_cerrado",
+            vinculo["conversacion_id"],
+            {
+                "vinculo_id": str(vinculo["id"]),
+                "postulacionRef": body.postulacionRef,
+                "motivo": "PROCESO_TERMINADO",
+                "evento_id": str(body.eventoId),
+            },
+        )
+
+    @staticmethod
+    def _autorizacion_final(conn, cuenta: dict, c: dict, vinculo: dict, body: EventoResultadoEX) -> dict:
+        """C-6: una autorización POSTULACION solo para este aviso, hasta `caducaEn` (≤ 24 h desde el hecho).
+        Su evidencia es el consentimiento del vínculo y el evento de EX; no reactiva la del vínculo."""
+        original = conn.execute(
+            "SELECT evidencia FROM autorizacion_envio WHERE id=%s", (vinculo["autorizacion_id"],)
+        ).fetchone()
+        base = dict(original["evidencia"]) if original else {}
+        evidencia = {k: base[k] for k in ("texto", "version", "aceptadoEn", "tipo") if base.get(k)} | {
+            "origen": "EX",
+            "postulacionRef": body.postulacionRef,
+            "eventoId": str(body.eventoId),
+            "alcance": "AVISO_FINAL",
+            "autorizacionVinculo": str(vinculo["autorizacion_id"]),
+        }
+        return conn.execute(
+            """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,
+            valid_until) VALUES(%s,%s,%s,%s,'POSTULACION',%s,%s) RETURNING *""",
+            (
+                nuevo_id(),
+                cuenta["ambito"],
+                cuenta["id"],
+                c["interlocutor"],
+                Jsonb(evidencia),
+                body.aviso.caducaEn,
+            ),
+        ).fetchone()
 
     def purgar_esperas(self, limite: int = 500) -> int:
         """Mantenimiento del worker: las esperas caducadas no cuentan y se borran."""

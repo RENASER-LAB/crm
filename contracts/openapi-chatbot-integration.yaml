@@ -3976,6 +3976,13 @@ components:
           additionalProperties: true
           title: Facts
           type: object
+        publico:
+          description: 'Spec 014: solo en una FAQ para postulantes de EX (POSTULANTES). Sin él, general.'
+          enum:
+          - GENERAL
+          - POSTULANTES
+          title: Publico
+          type: string
       required:
       - type
       - palabras

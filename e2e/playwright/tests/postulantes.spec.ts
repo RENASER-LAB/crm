@@ -93,7 +93,7 @@ test('un postulante vinculado no sale en la bandeja por defecto ni cuenta en las
     await expect.poll(async () => {
       const respuesta = await api.get(`/v1/conversaciones/${conversacion!.conversation_id}/mensajes`);
       return ((await respuesta.json()) as { items: { content: { body?: string } }[] }).items.map((item) => item.content.body ?? '');
-    }, { timeout: 15_000 }).toContainEqual(expect.stringContaining('¡Hola, Postulante de prueba! Ya estamos conectados.'));
+    }, { timeout: 15_000 }).toContainEqual(expect.stringContaining('¡Hola, Postulante de prueba! 👋 Ya estamos conectados.'));
     const porDefecto = await api.get('/v1/conversaciones', { params: { account_id: accountId, search: numero } });
     expect(((await porDefecto.json()) as { items: unknown[] }).items).toHaveLength(0);
 

@@ -59,6 +59,57 @@ class Propuesta(BaseModel):
     efecto_grupo: dict | None = None
 
 
+# IA de postulantes (spec 014): un juego cerrado de acciones y de temas. El texto lo compone el código
+# con los hechos de EX; el modelo entiende la pregunta y elige.
+AccionPostulante = Literal[
+    "PROCESO",
+    "DUDA",
+    "VACANTE",
+    "ETAPA",
+    "RESULTADO",
+    "ACLARAR",
+    "EVENTOS",
+    "PERSONA",
+    "BAJA",
+    "CORTESIA",
+    "OTRO",
+]
+TemaPostulante = Literal[
+    "resumen",
+    "descripcion",
+    "proposito",
+    "responsabilidades",
+    "requisitos",
+    "ubicacion",
+    "modalidad",
+    "horario",
+    "remuneracion",
+    "tipoContrato",
+    "beneficios",
+    "etapa",
+    "accion",
+    "siguiente",
+    "procedimiento",
+    "plazos",
+    "duracion",
+    "ingreso",
+    "resultado",
+]
+
+
+class SalidaPostulante(BaseModel):
+    """Lo que devuelve la IA de postulantes. `postulacion` es una referencia de las recibidas; `fuentes`,
+    IDs de las FAQ para postulantes recibidas; `datos` siempre queda vacío (lo de la persona lo tiene EX)."""
+
+    model_config = ConfigDict(extra="forbid")
+    accion: AccionPostulante
+    temas: list[TemaPostulante] = Field(default_factory=list, max_length=8)
+    postulacion: str | None = Field(default=None, max_length=64)
+    fuentes: list[str] = Field(default_factory=list, max_length=5)
+    datos: list[DatoCaptado] = Field(default_factory=list, max_length=10)
+    motivo: str = Field(default="", max_length=200)
+
+
 class Entrada(BaseModel):
     cuenta_externa: str = Field(min_length=1)
     provider_message_id: str = Field(min_length=1)

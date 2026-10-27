@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 public class ConocimientoFaqRepository {
 
     private static final String COLUMNAS = """
-            id, pregunta, palabras, respuesta, revision, retirada, aprobada_por, aprobada_en, importada_de""";
+            id, pregunta, palabras, respuesta, revision, retirada, aprobada_por, aprobada_en, importada_de, publico""";
 
     private final JdbcClient jdbc;
 
@@ -48,9 +48,9 @@ public class ConocimientoFaqRepository {
     }
 
     public void insertar(ConocimientoFaq f) {
-        jdbc.sql("insert into crm.conocimiento_faq (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("insert into crm.conocimiento_faq (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(f.id(), f.pregunta(), f.palabras().toArray(String[]::new), f.respuesta(), f.revision(), f.retirada(),
-                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.importadaDe())
+                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.importadaDe(), f.publico())
                 .update();
     }
 
@@ -58,17 +58,17 @@ public class ConocimientoFaqRepository {
     public boolean actualizar(ConocimientoFaq f, long revisionVista) {
         return jdbc.sql("""
                         update crm.conocimiento_faq set pregunta = ?, palabras = ?, respuesta = ?, revision = ?, retirada = ?,
-                        aprobada_por = ?, aprobada_en = ? where id = ? and revision = ?
+                        aprobada_por = ?, aprobada_en = ?, publico = ? where id = ? and revision = ?
                         """)
                 .params(f.pregunta(), f.palabras().toArray(String[]::new), f.respuesta(), f.revision(), f.retirada(),
-                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.id(), revisionVista)
+                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.publico(), f.id(), revisionVista)
                 .update() == 1;
     }
 
     private static ConocimientoFaq leer(ResultSet rs) throws SQLException {
         return new ConocimientoFaq(rs.getObject("id", UUID.class), rs.getString("pregunta"), palabras(rs.getArray("palabras")),
                 rs.getString("respuesta"), rs.getLong("revision"), rs.getBoolean("retirada"), rs.getString("aprobada_por"),
-                JdbcFechas.instante(rs, "aprobada_en"), rs.getString("importada_de"));
+                JdbcFechas.instante(rs, "aprobada_en"), rs.getString("importada_de"), rs.getString("publico"));
     }
 
     private static List<String> palabras(Array arreglo) throws SQLException {

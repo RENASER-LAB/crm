@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     ex_secreto_entrada: SecretStr = SecretStr("solo-desarrollo-ex-entrada")
     ex_secreto_salida: SecretStr = SecretStr("solo-desarrollo-ex-salida")
     ex_timeout_s: float = Field(default=3, gt=0, le=10)
+    # Contrato EX v2 (spec 014): 1 no llama a /api/v2 y responde 404 en /v1/ex/resultados; 2 consulta
+    # el contexto de vacantes y recibe resultados. Solo se pone 2 cuando EX tenga su lado (C-10).
+    ex_version: int = Field(default=1, ge=1, le=2)
+    # EX simulado v2 (C-9): fichero JSON de contextos por postulacionRef. Vacío: los fixtures del
+    # repositorio (infraestructura/ex_fake_contextos.json); sin fixture, el contexto por defecto.
+    ex_fake_contexto: str = ""
 
     @model_validator(mode="after")
     def validar_produccion(self):
@@ -156,6 +162,8 @@ class Settings(BaseSettings):
                 raise ValueError("El origen de EX no puede contener credenciales, rutas ni parámetros")
         if self.environment == "production" and self.ex_mode == "fake":
             raise ValueError("Producción no admite el EX simulado")
+        if self.ex_fake_contexto and self.ex_mode != "fake":
+            raise ValueError("El fichero de contextos solo se admite con el EX simulado")
         if self.environment == "production" and self.ex_base_url:
             if httpx.URL(self.ex_base_url).scheme != "https":
                 raise ValueError("En producción el origen de EX debe ser HTTPS")
