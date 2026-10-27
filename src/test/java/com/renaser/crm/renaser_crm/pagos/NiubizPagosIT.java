@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
@@ -33,6 +34,7 @@ import com.renaser.crm.renaser_crm.pagos.aplicacion.TareasDePago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.proveedores.NiubizFalso;
 import com.renaser.crm.renaser_crm.pagos.proveedores.NiubizPasarela;
@@ -58,6 +60,9 @@ class NiubizPagosIT extends PruebaDeIntegracion {
         registro.add("NIUBIZ_IT_USUARIO", () -> NiubizFalso.USUARIO);
         registro.add("NIUBIZ_IT_CLAVE", () -> NiubizFalso.CLAVE);
         registro.add("NIUBIZ_IT_MERCHANT_ID", () -> NiubizFalso.MERCHANT);
+        registro.add("NIUBIZ_IT_TOKEN_AVISO_CIP", () -> NiubizFalso.TOKEN_AVISO_CIP);
+        registro.add("renaser.pagos.niubiz.url-comercio", () -> "https://comercio.prueba");
+        registro.add("renaser.pagos.niubiz.correo-cip", () -> "pagos@comercio.prueba");
     }
 
     @AfterAll
@@ -66,6 +71,7 @@ class NiubizPagosIT extends PruebaDeIntegracion {
     }
 
     @Autowired private SolicitarCobro solicitar;
+    @Autowired private Cobros cobros;
     @Autowired private CambiarCuentaActiva cuentas;
     @Autowired private OrdenesPago ordenes;
     @Autowired private TareasDePago tareas;
@@ -85,7 +91,8 @@ class NiubizPagosIT extends PruebaDeIntegracion {
                 + UUID.randomUUID().toString().substring(0, 4), null, "prueba", reloj.instant()));
         jdbc.sql("update crm.campana set acceso = 'PAGO', precio = ?, moneda = 'PEN', modo_cobro = 'CRM' where id = ?")
                 .params(new BigDecimal("30.00"), campana.getId()).update();
-        cuenta = cuentas.activar("niubiz", "Niubiz de pruebas", "NIUBIZ_IT_CLAVE", "BCP 191-xxx", "prueba");
+        cuenta = cuentas.activar("niubiz", "Niubiz de pruebas", "NIUBIZ_IT_CLAVE", "BCP 191-xxx", "prueba",
+                Set.of(MetodoPago.TARJETA, MetodoPago.YAPE, MetodoPago.CIP));
     }
 
     @Test
@@ -203,6 +210,197 @@ class NiubizPagosIT extends PruebaDeIntegracion {
         assertThat(recuperada.estado()).isEqualTo(SolicitarCobro.Estado.LISTA);
         assertThat(recuperada.orden().id()).isEqualTo(caida.orden().id());
         assertThat(NIUBIZ.ordenesCreadas()).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------ métodos de pago (specs/022)
+
+    private static final String CELULAR = NiubizFalso.CELULAR;
+
+    @Test
+    void conVariosMetodosActivosElCobroLosListaYSinEllosSigueComoSiempre() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+
+        assertThat(cobros.instruccionPara(ana).metodos()).containsExactly("TARJETA", "YAPE", "CIP");
+
+        cuentas.activar("niubiz", "Solo tarjeta", "NIUBIZ_IT_CLAVE", null, "prueba");
+        UUID luis = inscrita("taller-cobrado", "+51999777555", true);
+        assertThat(cobros.instruccionPara(luis).metodos()).isEmpty();
+        assertThat(cobros.elegirMetodo(luis, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_BUENO).estado())
+                .isEqualTo("METODO_NO_DISPONIBLE");
+        assertThat(NIUBIZ.llamadasYape()).isZero();
+    }
+
+    @Test
+    void yapeConUnCodigoBuenoPagaDeInmediatoEmiteLaEntradaYNoCobraDosVeces() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+
+        var r = cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_BUENO);
+
+        assertThat(r.estado()).isEqualTo("PAGADO");
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PAGADA);
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().medio()).isEqualTo("YAPE");
+        assertThat(entradas(ana)).isEqualTo(1);
+        assertThat(publicados.stream(PagoConfirmado.class)).hasSize(1);
+        assertThat(NIUBIZ.cobrosYape()).containsOnlyKeys(codigo + "-1");
+
+        // Pedirlo otra vez (un reintento del bot) no cobra de nuevo ni duplica la entrada.
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_BUENO).estado()).isEqualTo("PAGADO");
+        assertThat(NIUBIZ.llamadasAutorizacion()).isEqualTo(1);
+        assertThat(entradas(ana)).isEqualTo(1);
+    }
+
+    @Test
+    void yapeConUnCodigoMaloSePuedeReintentarYConElBuenoPagaSinGuardarNingunCodigo() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+
+        var malo = cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_MALO);
+        assertThat(malo.estado()).isEqualTo("RECHAZADO");
+        assertThat(malo.puedeReintentar()).isTrue();
+        assertThat(malo.texto()).contains("código de Yape");
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PENDIENTE);
+        assertThat(entradas(ana)).isZero();
+
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_BUENO).estado()).isEqualTo("PAGADO");
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().intentosYape()).isEqualTo(2);
+        // Ni el código ni el celular de Yape quedan en ninguna tabla del CRM.
+        assertThat(tablasQueContienen(NiubizFalso.OTP_BUENO)).isEmpty();
+        assertThat(tablasQueContienen(CELULAR)).isEmpty();
+    }
+
+    @Test
+    void yapeTieneUnTopeDeIntentosPorOrden() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+
+        for (int i = 1; i <= 4; i++) {
+            assertThat(cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_MALO).estado())
+                    .isEqualTo("RECHAZADO");
+        }
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_MALO).estado())
+                .isEqualTo("INTENTOS_AGOTADOS");
+        int llamadas = NIUBIZ.llamadasYape();
+        // Con el tope alcanzado ni un código bueno se prueba: la persona elige otra forma de pago.
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_BUENO).estado())
+                .isEqualTo("INTENTOS_AGOTADOS");
+        assertThat(NIUBIZ.llamadasYape()).isEqualTo(llamadas);
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PENDIENTE);
+    }
+
+    @Test
+    void siYapeNoRespondeLaOrdenNoSePagaYQuedaParaRevisarSinReintentarSola() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+
+        var r = cobros.elegirMetodo(ana, null, MetodoPago.YAPE, CELULAR, NiubizFalso.OTP_SIN_RESPUESTA);
+
+        assertThat(r.estado()).isEqualTo("EN_REVISION");
+        assertThat(r.texto()).contains("No pagues otra vez");
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PENDIENTE);
+        assertThat(NIUBIZ.llamadasYape()).isEqualTo(1);
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'PAGO_YAPE_INCIERTO'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void cipSePideUnaSolaVezYSuAvisoFirmadoConTokenPagaLaOrden() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+
+        var r = cobros.elegirMetodo(ana, null, MetodoPago.CIP, null, null);
+        assertThat(r.estado()).isEqualTo("LISTA");
+        String cip = NIUBIZ.cipDe(codigo);
+        assertThat(r.texto()).contains(cip).contains("PagoEfectivo");
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.CIP, null, null).texto()).isEqualTo(r.texto());
+        assertThat(NIUBIZ.cipsCreados()).isEqualTo(1);
+        // Volver a la tarjeta sigue dando el enlace.
+        assertThat(cobros.elegirMetodo(ana, null, MetodoPago.TARJETA, null, null).texto()).contains("https://pagos.niubiz.test/l/");
+
+        String paid = "{\"operationNumber\":\"" + codigo + "\",\"cip\":" + cip + ",\"status\":\"Paid\",\"amount\":30.00}";
+        avisoCip(paid, NiubizFalso.TOKEN_AVISO_CIP).andExpect(status().isOk()).andExpect(content().string("PROCESADO"));
+        avisoCip(paid, NiubizFalso.TOKEN_AVISO_CIP).andExpect(status().isOk()).andExpect(content().string("REPETIDO"));
+
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PAGADA);
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().medio()).isEqualTo("PAGOEFECTIVO");
+        assertThat(entradas(ana)).isEqualTo(1);
+        assertThat(publicados.stream(PagoConfirmado.class)).hasSize(1);
+    }
+
+    @Test
+    void unAvisoDeCipSinTokenConTokenAjenoOParaUnCipAjenoNoPagaNada() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+        cobros.elegirMetodo(ana, null, MetodoPago.CIP, null, null);
+        String cip = NIUBIZ.cipDe(codigo);
+        String paid = "{\"operationNumber\":\"1\",\"cip\":" + cip + ",\"status\":\"Paid\",\"amount\":30.00}";
+
+        avisoCip(paid, "token-falso").andExpect(status().isUnauthorized());
+        mvc.perform(post("/webhooks/pagos/niubiz/" + cuenta.id()).contentType(MediaType.APPLICATION_JSON).content(paid))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.sql("select count(*) from crm.aviso_pago").query(Long.class).single()).isZero();
+
+        String ajeno = paid.replace(cip, "999000111");
+        avisoCip(ajeno, NiubizFalso.TOKEN_AVISO_CIP).andExpect(status().isOk()).andExpect(content().string("SIN_ORDEN"));
+
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PENDIENTE);
+        assertThat(entradas(ana)).isZero();
+    }
+
+    @Test
+    void unCipPagadoPorOtroImporteQuedaParaRevisarYUnoExpiradoSeIgnora() throws Exception {
+        UUID ana = inscrita("taller-cobrado", TELEFONO, true);
+        String codigo = solicitar.para(ana, campana.getId(), null).orden().codigo().valor();
+        cobros.elegirMetodo(ana, null, MetodoPago.CIP, null, null);
+        String cip = NIUBIZ.cipDe(codigo);
+
+        avisoCip("{\"operationNumber\":\"1\",\"cip\":" + cip + ",\"status\":\"Expired\",\"amount\":30.00}",
+                NiubizFalso.TOKEN_AVISO_CIP).andExpect(status().isOk()).andExpect(content().string("IGNORADO"));
+        assertThat(jdbc.sql("select count(*) from crm.aviso_pago").query(Long.class).single()).isZero();
+
+        avisoCip("{\"operationNumber\":\"1\",\"cip\":" + cip + ",\"status\":\"Paid\",\"amount\":29.00}",
+                NiubizFalso.TOKEN_AVISO_CIP).andExpect(status().isOk());
+        assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PENDIENTE);
+        assertThat(entradas(ana)).isZero();
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'PAGO_MONTO_DISTINTO'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void unEventoGratuitoNoOfreceMetodosNiTocaLaPasarela() throws Exception {
+        Evento gratis = crearEvento("taller-gratis", 15, 4);
+        crearDiaFuturo(gratis);
+        campanas.save(new Campana(UUID.randomUUID(), gratis.getId(), null, "Taller gratis",
+                "gratis" + UUID.randomUUID().toString().substring(0, 4), null, "prueba", reloj.instant()));
+        UUID luis = inscrita("taller-gratis", "+51999777555", false);
+
+        for (MetodoPago m : MetodoPago.values()) {
+            assertThat(cobros.elegirMetodo(luis, null, m, CELULAR, NiubizFalso.OTP_BUENO).estado()).isEqualTo("NO_COBRA_EL_CRM");
+        }
+        assertThat(NIUBIZ.llamadasYape() + NIUBIZ.llamadasCrear() + NIUBIZ.tokensEmitidos() + NIUBIZ.cipsCreados()).isZero();
+        assertThat(entradas(luis)).isEqualTo(1);
+    }
+
+    private org.springframework.test.web.servlet.ResultActions avisoCip(String cuerpo, String token) throws Exception {
+        return mvc.perform(post("/webhooks/pagos/niubiz/" + cuenta.id() + "/" + token)
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    /** Las tablas del esquema del CRM que tienen ese texto en alguna columna (para probar que un secreto no se guardó). */
+    private java.util.List<String> tablasQueContienen(String texto) throws Exception {
+        java.util.List<String> halladas = new java.util.ArrayList<>();
+        var origen = jdbc.sql("select table_name, column_name from information_schema.columns "
+                + "where lower(table_schema) = 'crm' and lower(data_type) in ('character varying','text','character','json','jsonb')")
+                .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)}).list();
+        String corto = texto.endsWith("|") ? texto.substring(0, texto.length() - 1) : texto;
+        for (String[] tc : origen) {
+            long n = jdbc.sql("select count(*) from crm." + tc[0] + " where cast(" + tc[1] + " as varchar) like ?")
+                    .param("%" + corto + "%").query(Long.class).single();
+            if (n > 0) {
+                halladas.add(tc[0] + "." + tc[1]);
+            }
+        }
+        return halladas;
     }
 
     // ------------------------------------------------------------------ utilidades

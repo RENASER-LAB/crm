@@ -47,6 +47,24 @@ public class NiubizFalso implements AutoCloseable {
     private final AtomicInteger llamadasConsulta = new AtomicInteger();
     private final List<String> cuerposCrear = new ArrayList<>();
     private volatile String tokenVigente = null;
+    /** Códigos de Yape de la persona: el que vale y el resultado que daría cada uno de los otros. */
+    public static final String OTP_BUENO = "731905";
+    public static final String OTP_MALO = "000000";
+    public static final String OTP_BLOQUEADO = "111111";
+    public static final String OTP_CUENTA_INACTIVA = "222222";
+    public static final String OTP_SIN_RESPUESTA = "999999";
+    public static final String CELULAR = "987654321";
+    public static final String TOKEN_AVISO_CIP = "token-del-aviso-cip-de-prueba";
+    private final Map<String, String> tokensYape = new ConcurrentHashMap<>();
+    private final java.util.Set<String> comprasYape = ConcurrentHashMap.newKeySet();
+    private final Map<String, BigDecimal> cobrosYape = new ConcurrentHashMap<>();
+    private final Map<String, String> cips = new ConcurrentHashMap<>();
+    private final AtomicInteger llamadasYape = new AtomicInteger();
+    private final AtomicInteger llamadasAutorizacion = new AtomicInteger();
+    private final AtomicInteger siguienteCip = new AtomicInteger(2556869);
+    private final List<String> cuerposAutorizacion = new ArrayList<>();
+    private final List<String> cuerposCip = new ArrayList<>();
+    private volatile boolean rechazarAutorizacion = false;
     private volatile int fallos5xxPendientes = 0;
     private volatile int tokensRevocados = 0;
 
@@ -59,6 +77,9 @@ public class NiubizFalso implements AutoCloseable {
         servidor.createContext("/api.security/v1/security", this::seguridad);
         servidor.createContext("/api.ordermgmt/api/v1/order/create/" + MERCHANT, this::crear);
         servidor.createContext("/api.ordermgmt/api/v1/order/query/" + MERCHANT + "/external/", this::consultar);
+        servidor.createContext("/api.yape/v2/yape/transaction/" + MERCHANT, this::yape);
+        servidor.createContext("/api.authorization/v3/authorization/ecommerce/" + MERCHANT, this::autorizar);
+        servidor.createContext("/api.pagoefectivo/v1/create/" + MERCHANT, this::crearCip);
         servidor.start();
     }
 
@@ -93,10 +114,56 @@ public class NiubizFalso implements AutoCloseable {
 
     /** Vuelve a cero lo que guarda y cuenta (los tests comparten el servidor). */
     public void reiniciar() {
+        tokensYape.clear();
+        comprasYape.clear();
+        cobrosYape.clear();
+        cips.clear();
+        cuerposAutorizacion.clear();
+        cuerposCip.clear();
+        rechazarAutorizacion = false;
+        llamadasYape.set(0);
+        tokensEmitidos.set(0);
+        llamadasCrear.set(0);
+        llamadasConsulta.set(0);
+        llamadasAutorizacion.set(0);
         ordenes.clear();
         cuerposCrear.clear();
         fallos5xxPendientes = 0;
         tokenVigente = null;
+    }
+
+    public int llamadasYape() {
+        return llamadasYape.get();
+    }
+
+    public int llamadasAutorizacion() {
+        return llamadasAutorizacion.get();
+    }
+
+    public void rechazarLaAutorizacion(boolean si) {
+        rechazarAutorizacion = si;
+    }
+
+    /** Lo cobrado por Yape: número de compra → importe. */
+    public Map<String, BigDecimal> cobrosYape() {
+        return cobrosYape;
+    }
+
+    public List<String> cuerposAutorizacion() {
+        return cuerposAutorizacion;
+    }
+
+    public List<String> cuerposCip() {
+        return cuerposCip;
+    }
+
+    /** El CIP que Niubiz creó para ese {@code externalTransactionId}, o null. */
+    public String cipDe(String externalTransactionId) {
+        return cips.get(externalTransactionId);
+    }
+
+    public int cipsCreados() {
+        return cips.size();
     }
 
     public Orden orden(String externalId) {
@@ -196,6 +263,88 @@ public class NiubizFalso implements AutoCloseable {
                 + o.orderId() + "\",\"externalId\":\"" + externalId + "\",\"orderType\":\"SINGLEPAY\",\"amount\":"
                 + o.amount().toPlainString() + ",\"status\":\"" + o.status() + "\",\"currencyId\":\"PEN\",\"link\":\""
                 + o.link() + "\"}");
+    }
+
+    private void yape(HttpExchange x) throws IOException {
+        llamadasYape.incrementAndGet();
+        if (!autorizado(x)) {
+            return;
+        }
+        JsonNode n = json.readTree(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        String compra = n.path("order").path("purchaseNumber").asString();
+        String otp = n.path("yape").path("otp").asString();
+        if (!comprasYape.add(compra)) {
+            responder(x, 406, "text/plain", "duplicado");
+            return;
+        }
+        String accion = switch (otp) {
+            case OTP_BUENO -> "000";
+            case OTP_BLOQUEADO -> "414";
+            case OTP_CUENTA_INACTIVA -> "411";
+            case OTP_SIN_RESPUESTA -> "503";
+            default -> "410";
+        };
+        if ("503".equals(accion)) {
+            responder(x, 503, "text/plain", "sin servicio");
+            return;
+        }
+        if ("000".equals(accion)) {
+            String token = "YT-" + compra;
+            tokensYape.put(token, compra);
+            responder(x, 200, "application/json", "{\"responseCode\":200,\"responseMessage\":\"ok\",\"data\":{"
+                    + "\"YAPE_TRX_TOKEN\":\"" + token + "\",\"MERCHANT\":\"" + MERCHANT + "\",\"YAPE_ID\":\"Y1\","
+                    + "\"YAPE_ACTION_CODE\":\"000\",\"YAPE_ACTION_DESCRIPTION\":\"Procesada de forma exitosa\"}}");
+            return;
+        }
+        responder(x, 400, "application/json", "{\"responseCode\":400,\"responseMessage\":\"x\",\"data\":{"
+                + "\"MERCHANT\":\"" + MERCHANT + "\",\"YAPE_ACTION_CODE\":\"" + accion
+                + "\",\"YAPE_ACTION_DESCRIPTION\":\"rechazado\"}}");
+    }
+
+    private void autorizar(HttpExchange x) throws IOException {
+        llamadasAutorizacion.incrementAndGet();
+        if (!autorizado(x)) {
+            return;
+        }
+        String cuerpo = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        cuerposAutorizacion.add(cuerpo);
+        JsonNode n = json.readTree(cuerpo);
+        JsonNode orden = n.path("order");
+        String compra = orden.path("purchaseNumber").asString();
+        if (!tokensYape.containsKey(orden.path("tokenId").asString()) || !compra.equals(tokensYape.get(orden.path("tokenId").asString()))
+                || !n.hasNonNull("urlAddress") || !n.hasNonNull("dataMap")) {
+            responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"Bad Request\"}");
+            return;
+        }
+        if (rechazarAutorizacion) {
+            responder(x, 400, "application/json", "{\"order\":{\"purchaseNumber\":\"" + compra
+                    + "\",\"actionCode\":\"101\"},\"dataMap\":{\"STATUS\":\"Not Authorized\","
+                    + "\"ACTION_DESCRIPTION\":\"Tarjeta no operativa\"}}");
+            return;
+        }
+        BigDecimal monto = orden.path("amount").decimalValue().setScale(2);
+        cobrosYape.put(compra, monto);
+        responder(x, 200, "application/json", "{\"order\":{\"purchaseNumber\":\"" + compra + "\",\"amount\":\""
+                + monto.toPlainString() + "\",\"currency\":\"PEN\",\"authorizedAmount\":\"" + monto.toPlainString()
+                + "\",\"actionCode\":\"000\",\"transactionId\":\"TX" + compra.replace("-", "") + "\"},"
+                + "\"dataMap\":{\"STATUS\":\"Authorized\",\"ACTION_CODE\":\"000\",\"YAPE_ID\":\"Y1\"}}");
+    }
+
+    private void crearCip(HttpExchange x) throws IOException {
+        if (!autorizado(x)) {
+            return;
+        }
+        String cuerpo = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        cuerposCip.add(cuerpo);
+        JsonNode n = json.readTree(cuerpo);
+        String externo = n.path("externalTransactionId").asString();
+        if (externo.isBlank() || n.path("email").asString().isBlank() || n.path("firstName").asString().isBlank()) {
+            responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"First Name is not valid\"}");
+            return;
+        }
+        String cip = cips.computeIfAbsent(externo, k -> String.valueOf(siguienteCip.getAndIncrement()));
+        responder(x, 200, "application/json", "{\"cip\":" + cip + ",\"cipUrl\":\"https://pre1a.payment.pagoefectivo.test/"
+                + cip + ".html\",\"expiryDate\":\"2026-10-28 23:59:59\"}");
     }
 
     private boolean autorizado(HttpExchange x) throws IOException {

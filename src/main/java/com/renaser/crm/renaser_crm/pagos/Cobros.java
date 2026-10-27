@@ -117,6 +117,12 @@ public class Cobros {
 
     public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, MetodoPago metodo, String celular,
                                           String codigoAprobacion) {
+        // Quien ya pagó esa campaña no recibe otra orden ni se le cobra de nuevo: un reintento del bot es inofensivo.
+        Optional<UUID> candidata = campanaElegida != null ? Optional.of(campanaElegida) : campanaQueCobra(asistenteId);
+        if (candidata.isPresent() && ordenes.deAsistente(asistenteId).stream()
+                .anyMatch(o -> o.estado() == EstadoOrden.PAGADA && o.campanaId().equals(candidata.get()))) {
+            return new RespuestaDeMetodo(ElegirMetodoDePago.Estado.PAGADO.name(), null, null, false);
+        }
         InstruccionDePago base = campanaElegida == null ? instruccionPara(asistenteId)
                 : instruccionPara(asistenteId, campanaElegida);
         if (!base.lista()) {
