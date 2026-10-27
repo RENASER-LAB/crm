@@ -419,6 +419,13 @@ public class EnvioEjecutor {
         MediaAdjunto png = tickets.pngDeTicket(fila.getTicketId())
                 .orElseThrow(() -> new DatosInsuficientes(
                         "sin PNG para el ticket " + fila.getTicketId() + " (TicketAssetSource de P2)"));
+        if (!contexto.mensajesAceptados()) {
+            // Sin recibir mensajes y ya pagó (specs/021, D4): solo su entrada, la de siempre, sin «¿vienes?» ni
+            // ubicación. Es el único envío que el gate deja pasar a quien no dio consentimiento.
+            return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
+                    ParametrosPlantilla.entrada(contexto, config, fila.getDiaEventoId()), png,
+                    OrigenEnvio.ENTREGA_PAGADA);
+        }
         if (conPregunta(fila, contexto)) {
             String dia = fila.getDiaEventoId().toString();
             return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(),

@@ -92,6 +92,10 @@ public class EventosDominioListener {
         log.info("schedule.evento tipo=TicketEmitido asistenteId={} diaEventoId={}",
                 evento.asistenteId(), evento.diaEventoId());
         agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId(), evento.entregarYa());
+        if (!evento.entregarYa()) {
+            // «Sin recibir mensajes» que pagó: solo su entrada (specs/021, D4). Para el resto, no hace nada.
+            agenda.programarEntregaPagada(evento.asistenteId(), evento.diaEventoId(), evento.ticketId());
+        }
         agenda.programarConEntrada(evento.asistenteId(), evento.diaEventoId());
         bienvenida.alEmitirEntrada(evento.asistenteId(), evento.diaEventoId());
     }

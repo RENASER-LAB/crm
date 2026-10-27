@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
+import java.time.Clock;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -23,15 +25,27 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 public class ReglasSupresion {
 
     private final SchedulingProperties propiedades;
+    private final ZoneId zona;
+    private final Clock reloj;
 
     public ReglasSupresion(SchedulingProperties propiedades) {
+        this(propiedades, ZoneId.of("America/Lima"), Clock.systemUTC());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ReglasSupresion(SchedulingProperties propiedades, ZoneId zona, Clock reloj) {
         this.propiedades = propiedades;
+        this.zona = zona;
+        this.reloj = reloj;
     }
 
     /**
      * @return el motivo de supresión, o {@code empty} si el envío debe seguir adelante
      */
     public Optional<String> motivo(EnvioProgramadoEntity fila, EventConfig config, MessagingContext contexto) {
+        if (!contexto.mensajesAceptados() && entregaPagadaVencida(fila, contexto, config)) {
+            return Optional.of("entrega_pagada: el día de la entrada ya pasó mientras esperaba");
+        }
         Estado estado = contexto.inscripcion() == null ? null : contexto.inscripcion().estado();
         if (estado == null) {
             return Optional.empty();
@@ -58,6 +72,20 @@ public class ReglasSupresion {
         }
 
         return Optional.empty();
+    }
+
+    /**
+     * Quien no recibe mensajes solo tiene programada la entrada que pagó (specs/021, D4): si el día de esa entrada
+     * terminó mientras esperaba (el calendario de contacto la retuvo), ya no abre ninguna puerta y no se manda.
+     */
+    private boolean entregaPagadaVencida(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config) {
+        if (!fila.getPlantilla().equals(config.plantillas().qr()) || fila.getDiaEventoId() == null
+                || contexto.dias() == null) {
+            return false;
+        }
+        return contexto.dias().stream().filter(d -> fila.getDiaEventoId().equals(d.id())).findFirst()
+                .map(d -> !d.fecha().atTime(d.fin()).atZone(zona).toInstant().isAfter(reloj.instant()))
+                .orElse(false);
     }
 
     private static boolean diaConfirmado(EnvioProgramadoEntity fila, MessagingContext contexto) {

@@ -27,6 +27,7 @@ import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados;
 
 /**
  * Traduce los eventos de P2 en filas de agenda.
@@ -54,6 +55,7 @@ public class AgendaService {
     private final SchedulingProperties propiedades;
     private final ZoneId zonaEvento;
     private final Clock reloj;
+    private final PagosConfirmados pagos;
 
     public AgendaService(ProgramacionEscritor escritor,
                          EnvioProgramadoRepository agenda,
@@ -61,7 +63,9 @@ public class AgendaService {
                          EventConfigSource eventos,
                          SchedulingProperties propiedades,
                          ZoneId zonaEvento,
-                         Clock reloj) {
+                         Clock reloj,
+                         PagosConfirmados pagos) {
+        this.pagos = pagos;
         this.escritor = escritor;
         this.agenda = agenda;
         this.contextos = contextos;
@@ -216,6 +220,38 @@ public class AgendaService {
         // El desfase real (no -qr_min): la bienvenida y el cambio de hora de un día se anclan a él.
         long minutos = Duration.between(cuando, inicio).toMinutes();
         escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, (int) -minutos, cuando, ticketId);
+    }
+
+    /**
+     * {@code TicketEmitido} de quien eligió «sin recibir mensajes» y <b>ya pagó</b> (specs/021, D4): la entrada que
+     * compró le llega igual, una vez por cada día que no ha pasado y que tiene ticket. Es lo único: ni recordatorios,
+     * ni ubicación, ni encuesta, ni bienvenida, ni la pregunta «¿vienes?». Sale en cuanto el pago se confirma (el
+     * calendario de contacto del bot la retiene si es de noche) y con el origen
+     * {@link com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio#ENTREGA_PAGADA}, que es la excepción del gate.
+     *
+     * <p>Idempotente: el pago repetido no emite otro ticket y la agenda no admite dos filas del mismo ticket.
+     * Quien se inscribió sin pagar (o un evento gratuito) no entra aquí: sin pago confirmado no se programa nada.
+     *
+     * @return {@code true} si quedó programada
+     */
+    public boolean programarEntregaPagada(UUID asistenteId, UUID diaEventoId, UUID ticketId) {
+        Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
+        if (contexto.isEmpty() || contexto.get().mensajesAceptados() || !pagos.tienePagoConfirmado(asistenteId)) {
+            return false;
+        }
+        EventConfig config = cargarConfig(contexto.get().evento().slug());
+        MessagingContext.Dia dia = diaDe(contexto.get(), diaEventoId);
+        if (config == null || dia == null) {
+            return false;
+        }
+        if (yaTermino(dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant())) {
+            log.info("schedule.entrega_pagada_dia_terminado asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+            return false;
+        }
+        boolean nueva = escritor.programarYa(asistenteId, diaEventoId, contexto.get().evento().id(),
+                config.plantillas().qr(), -config.qrMin(), ticketId).isPresent();
+        log.info("schedule.entrega_pagada asistenteId={} diaEventoId={} nueva={}", asistenteId, diaEventoId, nueva);
+        return nueva;
     }
 
     /**
