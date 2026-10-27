@@ -258,6 +258,12 @@ public class NiubizFalso implements AutoCloseable {
             responder(x, 400, "application/json", "{\"responseCode\":400,\"responseMessage\":\"Bad request\",\"data\":{}}");
             return;
         }
+        if (!n.path("customer").isObject()) {
+            // Como el sandbox real (27/10/2026): sin «customer» no crea la orden.
+            responder(x, 200, "application/json", "{\"batchId\":\"ONLINE\",\"externalId\":\"" + externalId
+                    + "\",\"status\":\"FAILED\",\"message\":\"Customer cannot be null\"}");
+            return;
+        }
         if (ordenes.containsKey(externalId)) {
             responder(x, 200, "application/json", "{\"batchId\":\"ONLINE\",\"externalId\":\"" + externalId
                     + "\",\"status\":\"FAILED\",\"message\":\"externalId already exists\"}");
