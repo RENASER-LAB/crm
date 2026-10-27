@@ -1,7 +1,9 @@
 package com.renaser.crm.renaser_crm.pagos.dominio;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -13,7 +15,7 @@ import java.util.UUID;
  * @param datosAbono             a qué cuenta bancaria deposita la pasarela, solo para mostrarlo (no se usa para cobrar)
  */
 public record CuentaCobro(UUID id, String proveedor, String alias, String referenciaCredenciales, String datosAbono,
-                          Instant vigenteDesde, Instant vigenteHasta) {
+                          Instant vigenteDesde, Instant vigenteHasta, Set<MetodoPago> metodos) {
 
     public CuentaCobro {
         Objects.requireNonNull(id, "id");
@@ -21,6 +23,7 @@ public record CuentaCobro(UUID id, String proveedor, String alias, String refere
         Objects.requireNonNull(alias, "alias");
         Objects.requireNonNull(referenciaCredenciales, "referenciaCredenciales");
         Objects.requireNonNull(vigenteDesde, "vigenteDesde");
+        metodos = metodos == null || metodos.isEmpty() ? EnumSet.of(MetodoPago.TARJETA) : EnumSet.copyOf(metodos);
         if (alias.isBlank()) {
             throw new IllegalArgumentException("La cuenta necesita un nombre para reconocerla");
         }
@@ -28,8 +31,14 @@ public record CuentaCobro(UUID id, String proveedor, String alias, String refere
 
     public static CuentaCobro nueva(String proveedor, String alias, String referenciaCredenciales, String datosAbono,
                                     Instant ahora) {
+        return nueva(proveedor, alias, referenciaCredenciales, datosAbono, ahora, null);
+    }
+
+    /** @param metodos los que la pasarela tiene activados para este comercio; vacío = solo tarjeta */
+    public static CuentaCobro nueva(String proveedor, String alias, String referenciaCredenciales, String datosAbono,
+                                    Instant ahora, Set<MetodoPago> metodos) {
         return new CuentaCobro(UUID.randomUUID(), proveedor, alias.strip(), referenciaCredenciales, datosAbono, ahora,
-                null);
+                null, metodos);
     }
 
     public boolean activa() {
@@ -41,6 +50,6 @@ public record CuentaCobro(UUID id, String proveedor, String alias, String refere
         if (!activa()) {
             throw new IllegalStateException("La cuenta ya estaba retirada: " + alias);
         }
-        return new CuentaCobro(id, proveedor, alias, referenciaCredenciales, datosAbono, vigenteDesde, ahora);
+        return new CuentaCobro(id, proveedor, alias, referenciaCredenciales, datosAbono, vigenteDesde, ahora, metodos);
     }
 }

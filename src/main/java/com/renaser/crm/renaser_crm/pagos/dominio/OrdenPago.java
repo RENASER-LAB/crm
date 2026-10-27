@@ -35,12 +35,16 @@ public final class OrdenPago {
     private Instant pagadaEn;
     private String medio;
     private String numeroOperacion;
+    private MetodoPago metodo;
+    private String referenciaCip;
+    private int intentosYape;
 
     @SuppressWarnings("java:S107") // reconstituir desde la base necesita todos los campos
     public OrdenPago(UUID id, CodigoOrden codigo, UUID asistenteId, UUID campanaId, UUID eventoId, UUID cuentaCobroId,
                      String proveedor, Dinero importe, String claveIdempotencia, Instant creadaEn, Instant venceEn,
                      DatosFiscales datosFiscales, EstadoOrden estado, String referenciaProveedor, Instruccion instruccion,
-                     Instant pagadaEn, String medio, String numeroOperacion) {
+                     Instant pagadaEn, String medio, String numeroOperacion, MetodoPago metodo, String referenciaCip,
+                     int intentosYape) {
         this.id = Objects.requireNonNull(id, "id");
         this.codigo = Objects.requireNonNull(codigo, "codigo");
         this.asistenteId = Objects.requireNonNull(asistenteId, "asistenteId");
@@ -59,6 +63,9 @@ public final class OrdenPago {
         this.pagadaEn = pagadaEn;
         this.medio = medio;
         this.numeroOperacion = numeroOperacion;
+        this.metodo = metodo;
+        this.referenciaCip = referenciaCip;
+        this.intentosYape = intentosYape;
         if (!venceEn.isAfter(creadaEn)) {
             throw new IllegalArgumentException("Una orden vence después de crearse");
         }
@@ -73,7 +80,26 @@ public final class OrdenPago {
         }
         return new OrdenPago(UUID.randomUUID(), CodigoOrden.nuevo(), asistenteId, campanaId, eventoId, cuenta.id(),
                 cuenta.proveedor(), importe, claveIdempotencia, ahora, ahora.plus(vigencia), datosFiscales,
-                EstadoOrden.PENDIENTE, null, null, null, null, null);
+                EstadoOrden.PENDIENTE, null, null, null, null, null, null, null, 0);
+    }
+
+    /** La persona pidió pagar con un CIP: queda su número (para encontrar la orden cuando avise) y cómo pagarlo. */
+    public void registrarCip(String cip, Instruccion nueva) {
+        if (estado != EstadoOrden.PENDIENTE) {
+            throw new IllegalStateException("Solo una orden pendiente recibe un CIP");
+        }
+        this.referenciaCip = Objects.requireNonNull(cip, "cip");
+        this.instruccion = Objects.requireNonNull(nueva, "instruccion");
+        this.metodo = MetodoPago.CIP;
+    }
+
+    /** Cuenta un intento de código de Yape (el código mismo nunca se guarda). */
+    public void contarIntentoYape() {
+        if (estado != EstadoOrden.PENDIENTE) {
+            throw new IllegalStateException("Solo una orden pendiente admite un intento de pago");
+        }
+        this.intentosYape++;
+        this.metodo = MetodoPago.YAPE;
     }
 
     /** Pendiente y todavía en plazo: se puede volver a mostrar su instrucción en vez de crear otra. */
@@ -166,4 +192,7 @@ public final class OrdenPago {
     public Instant pagadaEn() { return pagadaEn; }
     public String medio() { return medio; }
     public String numeroOperacion() { return numeroOperacion; }
+    public MetodoPago metodo() { return metodo; }
+    public String referenciaCip() { return referenciaCip; }
+    public int intentosYape() { return intentosYape; }
 }
