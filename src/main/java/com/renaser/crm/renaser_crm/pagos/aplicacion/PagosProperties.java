@@ -12,10 +12,12 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param reconciliarTras  a partir de cuándo se le pregunta a la pasarela por una orden pendiente sin aviso
  * @param reconciliarHasta hasta cuándo se sigue preguntando (después, la vence el plazo)
  * @param lote             órdenes por vuelta de las tareas programadas
+ * @param yapeIntentos     códigos de Yape que se dejan probar por orden (specs/022)
  */
 @ConfigurationProperties(prefix = "renaser.pagos")
 public record PagosProperties(@DefaultValue("24h") Duration vigenciaOrden,
                               @DefaultValue("2m") Duration reconciliarTras,
                               @DefaultValue("48h") Duration reconciliarHasta,
-                              @DefaultValue("50") int lote) {
+                              @DefaultValue("50") int lote,
+                              @DefaultValue("5") int yapeIntentos) {
 }

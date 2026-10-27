@@ -20,6 +20,7 @@ import com.renaser.crm.renaser_crm.pagos.aplicacion.CuentasCobro;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.RegistroProveedores;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 import jakarta.validation.Valid;
@@ -71,12 +72,16 @@ public class CobrosAdminController {
     @PostMapping("/cuentas")
     @ResponseStatus(HttpStatus.CREATED)
     public Cuenta activar(@Valid @RequestBody NuevaCuenta n) {
-        return vista(cambiar.activar(n.proveedor(), n.alias(), n.referenciaCredenciales(), n.datosAbono(), "consola"));
+        return vista(cambiar.activar(n.proveedor(), n.alias(), n.referenciaCredenciales(), n.datosAbono(), "consola",
+                n.metodos() == null ? null : MetodoPago.leer(String.join(",", n.metodos()))));
     }
 
     private static Cuenta vista(CuentaCobro c) {
         return new Cuenta(c.id(), c.proveedor(), c.alias(), c.referenciaCredenciales(), c.datosAbono(), c.activa(),
-                c.vigenteDesde(), c.vigenteHasta(), "/webhooks/pagos/" + c.proveedor().toLowerCase() + "/" + c.id());
+                c.vigenteDesde(), c.vigenteHasta(), "/webhooks/pagos/" + c.proveedor().toLowerCase() + "/" + c.id(),
+                c.metodos().stream().sorted().map(Enum::name).toList(),
+                c.metodos().contains(MetodoPago.CIP)
+                        ? "/webhooks/pagos/" + c.proveedor().toLowerCase() + "/" + c.id() + "/<TOKEN_AVISO_CIP>" : null);
     }
 
     private static Orden vista(OrdenPago o) {
@@ -92,13 +97,15 @@ public class CobrosAdminController {
                         Instant creadaEn, Instant venceEn, Instant pagadaEn, String medio, String numeroOperacion) {
     }
 
+    /** @param metodos TARJETA, YAPE y/o CIP: los que la pasarela tiene activados para este comercio (por defecto, TARJETA) */
     public record NuevaCuenta(@NotBlank String proveedor, @NotBlank String alias, @NotBlank String referenciaCredenciales,
-                              String datosAbono) {
+                              String datosAbono, List<String> metodos) {
     }
 
     /** @param urlAviso la ruta que hay que poner como webhook en la pasarela (se antepone el dominio del CRM) */
     public record Cuenta(UUID id, String proveedor, String alias, String referenciaCredenciales, String datosAbono,
-                         boolean activa, Instant vigenteDesde, Instant vigenteHasta, String urlAviso) {
+                         boolean activa, Instant vigenteDesde, Instant vigenteHasta, String urlAviso,
+                         List<String> metodos, String urlAvisoCip) {
     }
 
     public record ResumenCobros(Set<String> proveedoresDisponibles, List<Cuenta> cuentas) {

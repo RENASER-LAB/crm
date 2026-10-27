@@ -272,8 +272,10 @@ public class OperacionesConversacion {
             r.put("reason", EntradaSinPagoException.RAZON);
             Cobros.InstruccionDePago i = cobros.instruccionPara(alta.asistenteId());
             if (i.lista()) {
-                r.putObject("instruccion_pago").put("codigo", i.codigo()).put("texto", i.texto())
-                        .put("vence_en", i.venceEn().toString());
+                var instruccion = r.putObject("instruccion_pago").put("codigo", i.codigo()).put("texto", i.texto())
+                        .put("vence_en", i.venceEn().toString()).put("monto", i.monto().toPlainString())
+                        .put("moneda", i.moneda());
+                i.metodos().forEach(m -> instruccion.withArray("metodos").add(m));
             }
         }
     }

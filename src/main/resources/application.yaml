@@ -105,6 +105,8 @@ renaser:
     # Núcleo de pagos (specs/018). Una orden vale 24 h; las pendientes sin aviso se le consultan a la pasarela
     # entre los 2 min y las 48 h de creadas, cada 5 min; las vencidas se marcan cada 10 min.
     vigencia-orden: ${RENASER_PAGOS_VIGENCIA:24h}
+    # Códigos de Yape que se dejan probar por orden (specs/022).
+    yape-intentos: ${RENASER_PAGOS_YAPE_INTENTOS:5}
     reconciliar-tras: 2m
     reconciliar-hasta: 48h
     reconciliar-intervalo-ms: ${RENASER_PAGOS_RECONCILIAR_MS:300000}
@@ -121,6 +123,11 @@ renaser:
       url-seguridad: ${RENASER_PAGOS_NIUBIZ_URL_SEGURIDAD:}
       url-ordenes: ${RENASER_PAGOS_NIUBIZ_URL_ORDENES:}
       exigir-firma: ${RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA:true}
+      # Yape sin enlace (API de Autorización): dirección web del comercio y ubicación del servicio, que la API exige.
+      # Vacío = Yape no se puede cobrar. El RUC lo pide la API de Devoluciones; el correo de respaldo, PagoEfectivo.
+      url-comercio: ${RENASER_PAGOS_NIUBIZ_URL_COMERCIO:}
+      ruc: ${RENASER_PAGOS_NIUBIZ_RUC:}
+      correo-cip: ${RENASER_PAGOS_NIUBIZ_CORREO_CIP:}
   hotmart:
     # Token de verificación del webhook de Hotmart (Herramientas → Webhook → Autenticación), que llega en
     # la cabecera X-HOTMART-HOTTOK. Vacío = el webhook responde 503 y no procesa nada (specs/009-pagos-hotmart).

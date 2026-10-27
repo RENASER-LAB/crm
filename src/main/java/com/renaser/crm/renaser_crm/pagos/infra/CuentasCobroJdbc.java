@@ -14,12 +14,13 @@ import org.springframework.stereotype.Repository;
 
 import com.renaser.crm.renaser_crm.pagos.aplicacion.CuentasCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 
 @Repository
 class CuentasCobroJdbc implements CuentasCobro {
 
     private static final String COLUMNAS =
-            "id, proveedor, alias, referencia_credenciales, datos_abono, vigente_desde, vigente_hasta";
+            "id, proveedor, alias, referencia_credenciales, datos_abono, vigente_desde, vigente_hasta, metodos";
 
     private final JdbcClient jdbc;
 
@@ -41,9 +42,9 @@ class CuentasCobroJdbc implements CuentasCobro {
 
     @Override
     public void insertar(CuentaCobro c) {
-        jdbc.sql("insert into crm.cuenta_cobro (" + COLUMNAS + ", unica_activa) values (?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("insert into crm.cuenta_cobro (" + COLUMNAS + ", unica_activa) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(c.id(), c.proveedor(), c.alias(), c.referenciaCredenciales(), c.datosAbono(),
-                        ts(c.vigenteDesde()), ts(c.vigenteHasta()), c.activa() ? 1 : null)
+                        ts(c.vigenteDesde()), ts(c.vigenteHasta()), MetodoPago.escribir(c.metodos()), c.activa() ? 1 : null)
                 .update();
     }
 
@@ -63,6 +64,6 @@ class CuentasCobroJdbc implements CuentasCobro {
     private static CuentaCobro cuenta(ResultSet rs, int fila) throws SQLException {
         return new CuentaCobro(rs.getObject("id", UUID.class), rs.getString("proveedor"), rs.getString("alias"),
                 rs.getString("referencia_credenciales"), rs.getString("datos_abono"), instante(rs, "vigente_desde"),
-                instante(rs, "vigente_hasta"));
+                instante(rs, "vigente_hasta"), MetodoPago.leer(rs.getString("metodos")));
     }
 }

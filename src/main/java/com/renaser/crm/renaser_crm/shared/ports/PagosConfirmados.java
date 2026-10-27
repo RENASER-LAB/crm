@@ -18,4 +18,12 @@ public interface PagosConfirmados {
      * pago (gratuito o pendiente).
      */
     Optional<Boolean> hechoDePago(UUID asistenteId);
+
+    /**
+     * ¿Tiene un pago PENDIENTE y en plazo (una orden sin pagar cuya reserva no venció)? El bot lo usa para saber si una
+     * imagen que manda la persona (captura, voucher) es de un pago que espera. Una imagen nunca confirma nada.
+     */
+    default boolean tienePagoPendiente(UUID asistenteId) {
+        return false;
+    }
 }

@@ -490,12 +490,19 @@ class SolicitudOperacion(Contrato):
         return self
 
 
+MetodoPago = Literal["TARJETA", "YAPE", "CIP"]
+
+
 class InstruccionPago(Contrato):
     """Cómo paga la persona su orden del CRM (spec 018): el texto ya trae monto, código y vencimiento."""
 
     codigo: str = Field(pattern=r"^RN-[2-9A-HJKMNP-Z]{6}$")
     texto: str = Field(min_length=1, max_length=1024)
     vence_en: FechaUTC
+    # Spec 022: los métodos de pago de la cuenta de cobro (solo viene si hay más de uno) y el importe.
+    metodos: list[MetodoPago] = Field(default_factory=list, max_length=3)
+    monto: str | None = Field(default=None, pattern=r"^\d{1,8}\.\d{2}$")
+    moneda: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
 class CobroCRM(Contrato):
@@ -507,6 +514,31 @@ class CobroCRM(Contrato):
     vence_en: FechaUTC | None = None
     monto: str | None = None
     moneda: str | None = None
+    metodos: list[MetodoPago] = Field(default_factory=list, max_length=3)
+
+
+class PagoMetodoCRM(Contrato):
+    """Respuesta de `POST /cobros/metodo` (spec 022): la persona eligió cómo pagar.
+
+    `texto` es la instrucción del CRM (enlace o CIP) o el motivo de un rechazo de Yape, ya en palabras para la
+    persona; el bot no inventa nada. Nunca trae el código de Yape que se le mandó."""
+
+    estado: Literal[
+        "LISTA",
+        "PAGADO",
+        "RECHAZADO",
+        "INTENTOS_AGOTADOS",
+        "METODO_NO_DISPONIBLE",
+        "SIN_ORDEN",
+        "SIN_CUPO",
+        "PROVEEDOR_NO_RESPONDE",
+        "EN_REVISION",
+        "NO_COBRA_EL_CRM",
+        "SIN_CUENTA",
+    ]
+    codigo: str | None = None
+    texto: str | None = Field(default=None, max_length=1024)
+    puede_reintentar: bool = False
 
 
 class ResultadoOperacion(Contrato):
@@ -656,6 +688,8 @@ class RegistroCRM(Contrato):
     )
     # Spec 021: true si se inscribió «sin recibir mensajes» y todavía no escribió ACEPTO.
     sin_mensajes: bool | None = None
+    # Spec 022: true si hay una orden esperando el pago (en plazo). Una imagen de la persona no la confirma.
+    pago_pendiente: bool | None = None
 
 
 class AsistenciaCRM(Contrato):

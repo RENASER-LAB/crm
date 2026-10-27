@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CodigoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
 
 /**
@@ -35,6 +36,22 @@ public interface ProveedorPago {
 
     /** Lo que la pasarela sabe hoy de ese cobro, para no depender solo del webhook. Vacío si sigue pendiente. */
     Optional<AvisoPago> consultar(String referencia, CuentaCobro cuenta);
+
+    /**
+     * Devuelve el dinero de una orden ya pagada (anulación o reversa del pago). Es la red de seguridad para un pago que
+     * llega cuando ya no hay cupo (specs/023): la pasarela devuelve a la persona lo que pagó.
+     *
+     * @throws DevolucionNoDisponible si esa pasarela no tiene una API documentada para devolver ese método de pago:
+     *                                la devolución se hace entonces a mano desde el panel de la pasarela
+     */
+    void devolver(OrdenPago orden, CuentaCobro cuenta, String motivo);
+
+    /** Esa pasarela no sabe devolver ese método de pago por API. El mensaje dice qué hacer. */
+    class DevolucionNoDisponible extends RuntimeException {
+        public DevolucionNoDisponible(String mensaje) {
+            super(mensaje);
+        }
+    }
 
     record SolicitudCobro(CodigoOrden codigo, Dinero importe, Instant venceEn, CuentaCobro cuenta) {
     }

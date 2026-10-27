@@ -41,6 +41,12 @@ class NiubizApi {
 
     /** Lo que identifica al comercio ante Niubiz. Vive en memoria el tiempo de la llamada; jamás se guarda ni se loguea. */
     record Credenciales(String prefijo, String usuario, String claveSecreta, String merchantId) {
+        /** Yape puede tener su propio código de comercio ({@code <PREFIJO>_MERCHANT_ID_YAPE}); si no, el de siempre. */
+        Credenciales paraYape(com.renaser.crm.renaser_crm.pagos.aplicacion.ResolutorSecretos secretos) {
+            return secretos.valor(prefijo + "_MERCHANT_ID_YAPE").map(m -> new Credenciales(prefijo, usuario, claveSecreta, m))
+                    .orElse(this);
+        }
+
         @Override
         public String toString() {
             return "Credenciales[merchant=" + merchantId + "]";
@@ -133,6 +139,151 @@ class NiubizApi {
                 + recortar(r.cuerpo()));
     }
 
+    // ------------------------------------------------------------------ PagoEfectivo (CIP)
+
+    /** Un CIP creado en PagoEfectivo por Niubiz: el número que la persona paga y hasta cuándo vale. */
+    record CipNiubiz(String cip, String cipUrl, String expiryDate) {
+    }
+
+    /**
+     * {@code POST {seguridad}/api.pagoefectivo/v1/create/{merchantId}}. La doc solo muestra los campos del ejemplo
+     * ({@code channel, email, firstName, amount, externalTransactionId}) y no documenta un campo de vencimiento: el CIP
+     * vence cuando PagoEfectivo lo decide y lo devuelve en {@code expiryDate}.
+     */
+    CipNiubiz crearCip(Credenciales c, String externalTransactionId, BigDecimal monto, String nombre, String correo) {
+        var cuerpo = json.createObjectNode().put("channel", "web").put("email", correo).put("firstName", nombre)
+                .put("amount", monto).put("externalTransactionId", externalTransactionId);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.pagoefectivo/v1/create/"
+                + c.merchantId(), json.writeValueAsBytes(cuerpo));
+        try {
+            JsonNode n = json.readTree(r.cuerpo());
+            if (r.estado() == 200 && n.hasNonNull("cip")) {
+                return new CipNiubiz(n.path("cip").asString(), texto(n, "cipUrl"), texto(n, "expiryDate"));
+            }
+            throw new PasarelaRechaza("Niubiz no creó el CIP de " + externalTransactionId + ": HTTP " + r.estado()
+                    + " " + texto(n, "errorMessage"));
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible al crear el CIP: HTTP " + r.estado());
+        }
+    }
+
+    // ------------------------------------------------------------------ Yape sin enlace
+
+    /** Lo que respondió la API Yape. {@code token} solo viene si el código se aceptó. */
+    record RespuestaYape(boolean aceptado, String codigoAccion, String descripcion, String token, boolean duplicado) {
+    }
+
+    /** Lo que respondió la API de Autorización al cobrar el pago de Yape. */
+    record Autorizacion(boolean autorizada, String codigoAccion, String descripcion, BigDecimal importe,
+                        String moneda, String transaccion, String fecha) {
+    }
+
+    /**
+     * Paso 1: {@code POST {seguridad}/api.yape/v2/yape/transaction/{merchant}} con el celular y el código de 6 dígitos
+     * que la persona generó en su app. El código viaja solo en este cuerpo: no se guarda, no se loguea, no se reintenta.
+     */
+    RespuestaYape yape(Credenciales c, String purchaseNumber, BigDecimal monto, String moneda, String celular, String otp) {
+        var cuerpo = json.createObjectNode().put("channel", "pasarela").put("captureType", "manual").put("countable", true);
+        cuerpo.putObject("order").put("purchaseNumber", purchaseNumber).put("amount", monto).put("currency", moneda);
+        cuerpo.putObject("yape").put("phoneNumber", celular).put("otp", otp);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.yape/v2/yape/transaction/"
+                + c.merchantId(), json.writeValueAsBytes(cuerpo), false);
+        if (r.estado() == 406) {
+            return new RespuestaYape(false, "406", "petición duplicada", null, true);
+        }
+        try {
+            JsonNode datos = json.readTree(r.cuerpo()).path("data");
+            String accion = datos.hasNonNull("YAPE_ACTION_CODE") ? datos.path("YAPE_ACTION_CODE").asString() : "";
+            if (r.estado() == 200 && "000".equals(accion) && datos.hasNonNull("YAPE_TRX_TOKEN")) {
+                return new RespuestaYape(true, accion, texto(datos, "YAPE_ACTION_DESCRIPTION"),
+                        datos.path("YAPE_TRX_TOKEN").asString(), false);
+            }
+            return new RespuestaYape(false, accion, texto(datos, "YAPE_ACTION_DESCRIPTION"), null, false);
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible al validar Yape: HTTP " + r.estado());
+        }
+    }
+
+    /**
+     * Paso 2: {@code POST {seguridad}/api.authorization/v3/authorization/ecommerce/{merchantId}} con el token de Yape y el
+     * mismo {@code purchaseNumber}, monto y moneda. Los campos de comercio y ubicación son obligatorios en la doc
+     * aunque sus ejemplos no los traen; se configuran en {@code renaser.pagos.niubiz}.
+     */
+    Autorizacion autorizarYape(Credenciales c, String tokenYape, String purchaseNumber, BigDecimal monto, String moneda) {
+        var cuerpo = json.createObjectNode().put("channel", "pasarela").put("captureType", "manual").put("countable", true)
+                .put("urlAddress", propiedades.urlComercio()).put("serviceLocationCityName", propiedades.ciudad())
+                .put("serviceLocationCountrySubdivisionCode", propiedades.subdivision())
+                .put("serviceLocationCountryCode", propiedades.pais())
+                .put("serviceLocationPostalCode", propiedades.codigoPostal());
+        cuerpo.putObject("order").put("tokenId", tokenYape).put("purchaseNumber", purchaseNumber).put("amount", monto)
+                .put("currency", moneda);
+        cuerpo.putObject("dataMap");
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad()
+                + "/api.authorization/v3/authorization/ecommerce/" + c.merchantId(), json.writeValueAsBytes(cuerpo), false);
+        try {
+            JsonNode n = json.readTree(r.cuerpo());
+            JsonNode orden = n.path("order");
+            JsonNode mapa = n.path("dataMap");
+            String accion = orden.hasNonNull("actionCode") ? orden.path("actionCode").asString()
+                    : mapa.hasNonNull("ACTION_CODE") ? mapa.path("ACTION_CODE").asString() : "";
+            boolean autorizada = r.estado() == 200 && "000".equals(accion)
+                    && !"Not Authorized".equalsIgnoreCase(texto(mapa, "STATUS"));
+            BigDecimal importe = orden.hasNonNull("authorizedAmount") ? new BigDecimal(orden.path("authorizedAmount").asString())
+                    : orden.hasNonNull("amount") ? new BigDecimal(orden.path("amount").asString()) : null;
+            return new Autorizacion(autorizada, accion, texto(mapa, "ACTION_DESCRIPTION"), importe,
+                    orden.hasNonNull("currency") ? orden.path("currency").asString() : moneda,
+                    orden.hasNonNull("transactionId") ? orden.path("transactionId").asString() : texto(mapa, "TRANSACTION_ID"),
+                    texto(orden, "transactionDate"));
+        } catch (JacksonException | NumberFormatException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible al autorizar Yape: HTTP " + r.estado());
+        }
+    }
+
+    // ------------------------------------------------------------------ devoluciones
+
+    /**
+     * Reversa de un cobro autorizado por nosotros (Yape): {@code POST {seguridad}/api.authorization/v3/reverse/ecommerce/
+     * {merchantId}} con el número de compra y la fecha de la transacción (API de Reversa de la doc).
+     */
+    void reversar(Credenciales c, String purchaseNumber, String transactionDate) {
+        var cuerpo = json.createObjectNode().put("channel", "pasarela");
+        cuerpo.putObject("order").put("purchaseNumber", purchaseNumber).put("transactionDate", transactionDate);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad()
+                + "/api.authorization/v3/reverse/ecommerce/" + c.merchantId(), json.writeValueAsBytes(cuerpo), false);
+        try {
+            JsonNode orden = json.readTree(r.cuerpo()).path("order");
+            if (r.estado() == 200 && "000".equals(texto(orden, "actionCode"))) {
+                return;
+            }
+            throw new PasarelaRechaza("Niubiz no reversó " + purchaseNumber + ": HTTP " + r.estado() + " "
+                    + recortar(r.cuerpo()));
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible al reversar: HTTP " + r.estado());
+        }
+    }
+
+    /**
+     * Devolución de un pago ya abonado (solo Visa y Mastercard, hasta 6 meses): {@code POST {seguridad}/api.refund/v1/
+     * refund/{merchantId}/{transactionId}} con el RUC, el motivo, una referencia única y el importe. Solo registra la
+     * solicitud: cada banco la procesa a su ritmo.
+     */
+    void devolver(Credenciales c, String transactionId, String ruc, String motivo, String referencia, BigDecimal monto) {
+        var cuerpo = json.createObjectNode().put("ruc", ruc).put("comment", motivo).put("externalReferenceId", referencia)
+                .put("amount", monto);
+        Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.refund/v1/refund/" + c.merchantId()
+                + "/" + transactionId, json.writeValueAsBytes(cuerpo), false);
+        try {
+            JsonNode datos = json.readTree(r.cuerpo()).path("data");
+            if (r.estado() == 200 && "100".equals(texto(datos, "CODERROR"))) {
+                return;
+            }
+            throw new PasarelaRechaza("Niubiz no registró la devolución de " + referencia + ": HTTP " + r.estado() + " "
+                    + texto(datos, "DSCERROR"));
+        } catch (JacksonException e) {
+            throw new PasarelaRechaza("Niubiz contestó algo ilegible a la devolución: HTTP " + r.estado());
+        }
+    }
+
     private OrdenNiubiz leerOrden(String cuerpo, String externalId) {
         try {
             JsonNode n = json.readTree(cuerpo);
@@ -152,6 +303,15 @@ class NiubizApi {
     // ------------------------------------------------------------------ red, token y reintentos
 
     private Respuesta llamar(Credenciales c, HttpMethod metodo, String url, byte[] cuerpo) {
+        return llamar(c, metodo, url, cuerpo, true);
+    }
+
+    /**
+     * @param reintentable si es falso (cobros de Yape) un tiempo agotado o un 5xx NO se repite: no se sabe si Niubiz
+     *                     llegó a cobrar, y repetirlo daría un «duplicado» que parecería un rechazo
+     */
+    private Respuesta llamar(Credenciales c, HttpMethod metodo, String url, byte[] cuerpo, boolean reintentable) {
+        int maximo = reintentable ? propiedades.reintentos() : 0;
         boolean tokenRenovado = false;
         for (int intento = 0; ; intento++) {
             try {
@@ -170,7 +330,7 @@ class NiubizApi {
                 }
                 return r;
             } catch (PasarelaNoResponde e) {
-                if (intento >= propiedades.reintentos()) {
+                if (intento >= maximo) {
                     throw e;
                 }
                 log.warn("pagos.niubiz.reintento intento={} causa={}", intento + 1, e.getMessage());

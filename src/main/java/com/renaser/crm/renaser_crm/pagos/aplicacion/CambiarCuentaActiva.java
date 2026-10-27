@@ -3,11 +3,13 @@ package com.renaser.crm.renaser_crm.pagos.aplicacion;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 
@@ -40,6 +42,13 @@ public class CambiarCuentaActiva {
     @Transactional
     public CuentaCobro activar(String proveedor, String alias, String referenciaCredenciales, String datosAbono,
                                String actor) {
+        return activar(proveedor, alias, referenciaCredenciales, datosAbono, actor, null);
+    }
+
+    /** @param metodos los métodos de pago que la pasarela tiene activados para este comercio; vacío = solo tarjeta */
+    @Transactional
+    public CuentaCobro activar(String proveedor, String alias, String referenciaCredenciales, String datosAbono,
+                               String actor, Set<MetodoPago> metodos) {
         if (proveedores.buscar(proveedor).isEmpty()) {
             throw new IllegalArgumentException("Esta pasarela no está disponible: " + proveedor
                     + ". Disponibles: " + proveedores.disponibles());
@@ -50,7 +59,8 @@ public class CambiarCuentaActiva {
         Instant ahora = reloj.instant();
         cuentas.activa().ifPresent(anterior -> cuentas.retirar(anterior.retirada(ahora)));
         CuentaCobro nueva = CuentaCobro.nueva(proveedor.toUpperCase(Locale.ROOT), alias, referenciaCredenciales,
-                datosAbono, ahora);
+                datosAbono, ahora,
+                metodos);
         cuentas.insertar(nueva);
         auditoria.registrar(actor, Acciones.CUENTA_COBRO_ACTIVADA, "CUENTA_COBRO", nueva.id(), nueva.proveedor(),
                 "{\"alias\":\"" + nueva.alias().replace("\"", "'") + "\"}");

@@ -61,7 +61,7 @@ class NiubizPasarelaContratoTest extends ContratoProveedorPagoTest {
     private NiubizPasarela pasarela(boolean exigirFirma) {
         NiubizProperties p = new NiubizProperties(true, Ambiente.SANDBOX, NIUBIZ.url(), NIUBIZ.url(),
                 Duration.ofSeconds(1), Duration.ofSeconds(2), 2, Duration.ofMillis(5), Duration.ofMinutes(45),
-                exigirFirma);
+                exigirFirma, "https://comercio.prueba", "Lima", "LIM", "PER", "15001", "", "");
         return new NiubizPasarela(p, new ResolutorSecretos(entorno), JsonMapper.builder().build(), Clock.systemUTC(),
                 ZoneId.of("America/Lima"), entorno);
     }
@@ -180,7 +180,7 @@ class NiubizPasarelaContratoTest extends ContratoProveedorPagoTest {
         MockEnvironment mala = new MockEnvironment().withProperty("NIUBIZ_TEST_USUARIO", NiubizFalso.USUARIO)
                 .withProperty("NIUBIZ_TEST_CLAVE", "otra").withProperty("NIUBIZ_TEST_MERCHANT_ID", NiubizFalso.MERCHANT);
         NiubizProperties p = new NiubizProperties(true, Ambiente.SANDBOX, NIUBIZ.url(), NIUBIZ.url(),
-                Duration.ofSeconds(1), Duration.ofSeconds(2), 2, Duration.ofMillis(5), Duration.ofMinutes(45), true);
+                Duration.ofSeconds(1), Duration.ofSeconds(2), 2, Duration.ofMillis(5), Duration.ofMinutes(45), true, "https://comercio.prueba", "Lima", "LIM", "PER", "15001", "", "");
         NiubizPasarela conMalaClave = new NiubizPasarela(p, new ResolutorSecretos(mala), JsonMapper.builder().build(),
                 Clock.systemUTC(), ZoneId.of("America/Lima"), mala);
         int antes = NIUBIZ.llamadasCrear();
@@ -203,7 +203,7 @@ class NiubizPasarelaContratoTest extends ContratoProveedorPagoTest {
         MockEnvironment prod = entorno();
         prod.setActiveProfiles("prod");
         NiubizProperties p = new NiubizProperties(true, Ambiente.SANDBOX, "", "", Duration.ofSeconds(1),
-                Duration.ofSeconds(1), 0, Duration.ZERO, Duration.ofMinutes(1), true);
+                Duration.ofSeconds(1), 0, Duration.ZERO, Duration.ofMinutes(1), true, "https://comercio.prueba", "Lima", "LIM", "PER", "15001", "", "");
 
         assertThatThrownBy(() -> new NiubizPasarela(p, new ResolutorSecretos(prod), JsonMapper.builder().build(),
                 Clock.systemUTC(), ZoneId.of("America/Lima"), prod)).isInstanceOf(IllegalStateException.class);

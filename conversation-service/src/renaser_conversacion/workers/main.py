@@ -23,6 +23,7 @@ from renaser_conversacion.settings import Settings
 from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos, RecorridosCambio
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
@@ -53,6 +54,7 @@ async def main():
         entregas.append(BajasEX(almacen, ex))
     # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
     hechos = Hechos(almacen, crm)
+    pagos = Pagos(almacen, crm)
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
     turnos = Turnos(
@@ -97,6 +99,7 @@ async def main():
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
                 ocupado = await hechos.una_vez() or ocupado
+                ocupado = await pagos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
                 if herramientas:
                     ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado

@@ -74,6 +74,12 @@ services:
       NIUBIZ_PRINCIPAL_CLAVE: ${NIUBIZ_PRINCIPAL_CLAVE:-}
       NIUBIZ_PRINCIPAL_MERCHANT_ID: ${NIUBIZ_PRINCIPAL_MERCHANT_ID:-}
       NIUBIZ_PRINCIPAL_CLAVE_FIRMA: ${NIUBIZ_PRINCIPAL_CLAVE_FIRMA:-}
+      # Opcionales según los métodos que Niubiz active: Yape sin enlace, devoluciones y CIP de PagoEfectivo.
+      NIUBIZ_PRINCIPAL_MERCHANT_ID_YAPE: ${NIUBIZ_PRINCIPAL_MERCHANT_ID_YAPE:-}
+      NIUBIZ_PRINCIPAL_TOKEN_AVISO_CIP: ${NIUBIZ_PRINCIPAL_TOKEN_AVISO_CIP:-}
+      RENASER_PAGOS_NIUBIZ_URL_COMERCIO: ${RENASER_PAGOS_NIUBIZ_URL_COMERCIO:-}
+      RENASER_PAGOS_NIUBIZ_RUC: ${RENASER_PAGOS_NIUBIZ_RUC:-}
+      RENASER_PAGOS_NIUBIZ_CORREO_CIP: ${RENASER_PAGOS_NIUBIZ_CORREO_CIP:-}
 
       # Obligatorio si la landing vive en Systeme.io. Sin esto el navegador
       # bloquea el POST y nadie queda inscrito, sin ningún error visible.

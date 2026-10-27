@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.pagos;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -9,9 +10,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.CuentasCobro;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.ElegirMetodoDePago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.SolicitarCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
@@ -28,7 +32,7 @@ public class Cobros {
 
     /** Lo que se le dice a la persona; {@code estado} es el de {@link SolicitarCobro.Estado}. */
     public record InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
-                                    String moneda) {
+                                    String moneda, List<String> metodos) {
 
         public boolean lista() {
             return SolicitarCobro.Estado.LISTA.name().equals(estado);
@@ -40,10 +44,15 @@ public class Cobros {
     private final AtribucionSink atribuciones;
     private final CondicionesDeCobro condiciones;
     private final OrdenesPago ordenes;
+    private final ElegirMetodoDePago metodos;
+    private final CuentasCobro cuentas;
 
     public Cobros(SolicitarCobro solicitar, AsistenteRepository asistentes, AtribucionSink atribuciones,
-                  CondicionesDeCobro condiciones, OrdenesPago ordenes) {
+                  CondicionesDeCobro condiciones, OrdenesPago ordenes, ElegirMetodoDePago metodos,
+                  CuentasCobro cuentas) {
         this.ordenes = ordenes;
+        this.metodos = metodos;
+        this.cuentas = cuentas;
         this.solicitar = solicitar;
         this.asistentes = asistentes;
         this.atribuciones = atribuciones;
@@ -81,15 +90,64 @@ public class Cobros {
 
     private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana) {
         if (campana.isEmpty()) {
-            return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null);
+            return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null, List.of());
         }
         SolicitarCobro.Resultado r = solicitar.para(asistenteId, campana.get(), null);
         OrdenPago o = r.orden();
         if (o == null || o.instruccion() == null) {
-            return new InstruccionDePago(r.estado().name(), o == null ? null : o.codigo().valor(), null, null, null, null);
+            return new InstruccionDePago(r.estado().name(), o == null ? null : o.codigo().valor(), null, null, null, null,
+                    List.of());
         }
         return new InstruccionDePago(r.estado().name(), o.codigo().valor(), o.instruccion().textoParaPersona(),
-                o.venceEn(), o.importe().monto(), o.importe().moneda().getCurrencyCode());
+                o.venceEn(), o.importe().monto(), o.importe().moneda().getCurrencyCode(), metodosOfrecidos(o));
+    }
+
+    /** Solo se listan cuando hay de dónde elegir: con la tarjeta sola, el bot sigue como siempre. */
+    private List<String> metodosOfrecidos(OrdenPago o) {
+        return cuentas.porId(o.cuentaCobroId()).map(metodos::ofrecidos).filter(m -> m.size() > 1)
+                .map(m -> m.stream().sorted().map(Enum::name).toList()).orElse(List.of());
+    }
+
+    /**
+     * Lo que dice el bot cuando la persona eligió cómo pagar (specs/022). {@code estado} es el de
+     * {@link ElegirMetodoDePago.Estado}. Sin transacción propia: Yape llama a la pasarela y no debe retener la base.
+     */
+    public record RespuestaDeMetodo(String estado, String codigo, String texto, boolean puedeReintentar) {
+    }
+
+    /**
+     * @param metodo TARJETA, YAPE o CIP
+     * @throws IllegalArgumentException si no es ninguno de ellos
+     */
+    public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, String metodo, String celular,
+                                          String codigoAprobacion) {
+        return elegirMetodo(asistenteId, campanaElegida, MetodoPago.valueOf(metodo), celular, codigoAprobacion);
+    }
+
+    public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, MetodoPago metodo, String celular,
+                                          String codigoAprobacion) {
+        // Quien ya pagó esa campaña no recibe otra orden ni se le cobra de nuevo: un reintento del bot es inofensivo.
+        Optional<UUID> candidata = campanaElegida != null ? Optional.of(campanaElegida) : campanaQueCobra(asistenteId);
+        if (candidata.isPresent() && ordenes.deAsistente(asistenteId).stream()
+                .anyMatch(o -> o.estado() == EstadoOrden.PAGADA && o.campanaId().equals(candidata.get()))) {
+            return new RespuestaDeMetodo(ElegirMetodoDePago.Estado.PAGADO.name(), null, null, false);
+        }
+        InstruccionDePago base = campanaElegida == null ? instruccionPara(asistenteId)
+                : instruccionPara(asistenteId, campanaElegida);
+        if (!base.lista()) {
+            return new RespuestaDeMetodo(base.estado(), base.codigo(), null, false);
+        }
+        UUID campana = campanaElegida != null ? campanaElegida : campanaQueCobra(asistenteId).orElseThrow();
+        OrdenPago orden = ordenes.pendienteDe(asistenteId, campana).orElseThrow();
+        ElegirMetodoDePago.Resultado r = switch (metodo) {
+            case TARJETA -> metodos.tarjeta(orden.id());
+            case CIP -> {
+                var a = asistentes.findById(asistenteId).orElseThrow();
+                yield metodos.cip(orden.id(), a.getNombre(), a.getEmail());
+            }
+            case YAPE -> metodos.yape(orden.id(), celular, codigoAprobacion);
+        };
+        return new RespuestaDeMetodo(r.estado().name(), orden.codigo().valor(), r.texto(), r.puedeReintentar());
     }
 
     private Optional<UUID> campanaQueCobra(UUID asistenteId) {
