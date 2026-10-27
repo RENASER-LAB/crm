@@ -154,24 +154,33 @@ Es un monolito con **una sola base de datos**, y la base es el árbitro:
 - `conversation-service/tests/unit/test_sin_aforo.py`: los textos del bot.
 - `conversation-service/tools/probar_integracion_crm.py` (`probar_cupos`): casos 1 a 8 por HTTP entre el bot y el CRM.
 
-## Al juntar con la 022 (Niubiz)
+## Con la 022 (Niubiz, Yape, CIP y elegir cómo pagar)
 
-- `ProveedorPago.devolver(OrdenPago orden, String motivo)` está definido en el puerto como método por defecto que lanza
-  `UnsupportedOperationException`, e implementado solo en el `SimuladorPago`. **Niubiz no lo implementa todavía**: la API de
-  anulación solo cubre órdenes pendientes y la spec 022 deja los reembolsos fuera de alcance; hace falta la API de devolución o
-  anulación de una transacción ya liquidada (o un proceso manual avisado al equipo). Mientras tanto la devolución queda
-  `PENDIENTE` y se reintenta sin perderse (visible en `crm.devolucion`).
-- **Vencimiento del CIP / link en Niubiz:** `NiubizPasarela.crearCobro` ya manda `venceEn` de la orden como vencimiento del
-  link; con la reserva de 10 min el link vence a los 10 min. Verificar en el sandbox que Niubiz rechaza el pago pasada esa hora
-  (la doc no lo detalla) y definir el CIP de PagoEfectivo con `medio_pago=CIP` (60 min), que hoy el bot no ofrece como opción.
-- Si la 022 define `devolver` con otra firma, ajustar el puerto y `Devoluciones` (único llamador).
-- El orden de candados (campaña, luego orden) debe respetarse en el código nuevo de la 022 que toque órdenes y cupos.
+La 023 ya está unida a la 022 ampliada (rama `feat/022b-niubiz-medios-de-pago`):
+
+- **`devolver`:** firma de la 022, `ProveedorPago.devolver(OrdenPago, CuentaCobro, String motivo)`. Si la pasarela no sabe devolver ese
+  método por API (`DevolucionNoDisponible`: el CIP de PagoEfectivo, o una tarjeta sin `transactionId`) la devolución pasa a estado
+  **`EQUIPO`** en `crm.devolucion`: queda a la vista, con una línea en la auditoría (`DEVOLUCION_PARA_EL_EQUIPO`), **no se reintenta**
+  y a la persona se le dice la verdad: «una persona del equipo te lo devolverá y te avisa por aquí cuando esté hecho».
+- **Un solo «no hay aforo»:** `/cobros` y `/cobros/metodo` (Yape, tarjeta, CIP) responden `SIN_CUPO` con los mismos datos (nombre, campaña,
+  alternativas, si queda primera) y el bot arma un único texto. Si al elegir método la reserva ya venció pero el cupo sigue libre, el
+  CRM genera una reserva nueva (y avisa) en lugar de decir una falsedad. Yape sigue verificando que la orden esté pendiente y vigente
+  justo antes de autorizar.
+- **Tiempo según el método:** tarjeta y Yape usan los minutos del link (10); quien elige **CIP** amplía su reserva y su orden a los minutos
+  de CIP (60) **sin perder el cupo**, solo si la reserva sigue vigente (`Cupos.ampliar`, `OrdenPago.ampliarPlazo`); una reserva vencida
+  no se resucita. El CIP muestra el menor entre el vencimiento de la orden y el `expiryDate` de PagoEfectivo (lo hace el adaptador).
+- **Aviso de CIP tardío:** si llega cuando la reserva venció y la orden ya está `VENCIDA`, pasa por la red de seguridad: con cupo libre se
+  acepta; sin él, devolución (a mano para el equipo en el caso del CIP).
+- **Capturas de pantalla:** una captura no extiende la reserva ni confirma nada (probado en la e2e).
+- Migración: `V50__cupos_y_reserva.sql`, después de la V49 de la 022.
+- El orden de candados (campaña, luego orden) debe respetarse en el código nuevo que toque órdenes y cupos.
+- Pendiente: probar con el sandbox real de Niubiz que la pasarela rechaza el link pasada la hora de la reserva (la doc no lo detalla).
 
 ## Supuestos
 
 - La campaña de una persona se resuelve como en `Cobros` (su atribución o la única que cobra) y, en un evento gratuito, por su
   atribución o la única con cupos (si hay varias sin atribución, la primera con lugar).
-- El bot todavía no pregunta «¿Yape/tarjeta o CIP?»; `POST /cobros` acepta `medio_pago` y por defecto es `LINK` (10 min).
+- `POST /cobros` acepta `medio_pago` (`LINK` por defecto, 10 min); en el bot la persona elige el método con la 022 y quien elige CIP amplía su reserva.
 - El mensaje de devolución se manda como texto libre; si la ventana ya se cerró, el gate lo rechaza y no se reintenta (nada
   proactivo).
 - Al cancelar o dar de baja a alguien (por cualquier camino) se liberan sus cupos y se le saca de las listas.
@@ -182,5 +191,4 @@ Es un monolito con **una sola base de datos**, y la base es el árbitro:
 
 - **Consola Angular:** mostrar «ocupados / reservados / libres / en espera» en la campaña y editar los minutos de reserva. El
   endpoint existe; falta la pantalla.
-- Opción «¿Yape/tarjeta o CIP?» en el bot para usar `medio_pago=CIP`.
 - Que el equipo vea y atienda la lista de espera desde la consola (hoy solo se atiende sola, por cupo liberado).
