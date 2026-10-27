@@ -112,6 +112,15 @@ renaser:
     simulador:
       # Pasarela de mentira para ensayos. NUNCA en producción: con el perfil prod la aplicación no arranca.
       habilitado: ${RENASER_PAGOS_SIMULADOR:false}
+    niubiz:
+      # Pago Link de Niubiz (specs/022). Apagada hasta que Ricardo ponga las credenciales. Los secretos NO van aquí: la
+      # cuenta de cobro guarda el nombre de una variable (p. ej. NIUBIZ_PRINCIPAL_CLAVE) y de su prefijo salen
+      # NIUBIZ_PRINCIPAL_USUARIO y NIUBIZ_PRINCIPAL_MERCHANT_ID. Con el perfil prod exige ambiente PRODUCCION.
+      habilitado: ${RENASER_PAGOS_NIUBIZ:false}
+      ambiente: ${RENASER_PAGOS_NIUBIZ_AMBIENTE:SANDBOX}
+      url-seguridad: ${RENASER_PAGOS_NIUBIZ_URL_SEGURIDAD:}
+      url-ordenes: ${RENASER_PAGOS_NIUBIZ_URL_ORDENES:}
+      exigir-firma: ${RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA:true}
   hotmart:
     # Token de verificación del webhook de Hotmart (Herramientas → Webhook → Autenticación), que llega en
     # la cabecera X-HOTMART-HOTTOK. Vacío = el webhook responde 503 y no procesa nada (specs/009-pagos-hotmart).

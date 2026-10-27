@@ -34,6 +34,8 @@ public class RecibirAvisoPago {
         /** No coincide con ninguna orden: queda guardado para revisarlo. */
         SIN_ORDEN,
         FIRMA_INVALIDA,
+        /** Auténtico pero sin nada que aplicar (por ejemplo, un enlace que venció): se responde 200 y no se guarda. */
+        IGNORADO,
         /** Proveedor o cuenta que este CRM no tiene: la URL del webhook está mal configurada. */
         DESCONOCIDO
     }
@@ -72,6 +74,9 @@ public class RecibirAvisoPago {
             // No se guarda nada que no venga de la pasarela.
             log.warn("pagos.firma_invalida proveedor={} cuenta={} motivo={}", codigoProveedor, cuentaId, e.getMessage());
             return Resultado.FIRMA_INVALIDA;
+        } catch (ProveedorPago.SinEfecto e) {
+            log.info("pagos.aviso_sin_efecto proveedor={} cuenta={} motivo={}", codigoProveedor, cuentaId, e.getMessage());
+            return Resultado.IGNORADO;
         }
         String codigo = proveedor.get().codigo();
         if (!avisos.registrar(codigo, cuentaId, aviso.idAviso(), new String(crudo.cuerpo(), StandardCharsets.UTF_8),
