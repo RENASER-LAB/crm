@@ -1351,7 +1351,7 @@ class HerramientasNegocio:
             # sola; si el evento tiene varias ofertas distintas, elige una (spec 021); si no, una persona del
             # equipo sigue con el pago.
             if tipo == "INSCRIBIR" and r.instruccion_pago is None:
-                if filas := self._ofertas_de_pago(conn, row, r):
+                if filas := self._ofertas_de_pago(conn, row, s, r):
                     lista = {
                         "type": "interactive",
                         "body": OFERTA_DE_PAGO,
@@ -1402,10 +1402,11 @@ class HerramientasNegocio:
         return [("resultado", {"type": "text", "body": texto})], False
 
     @staticmethod
-    def _ofertas_de_pago(conn, row, r) -> list[dict]:
+    def _ofertas_de_pago(conn, row, s, r) -> list[dict]:
         """Las ofertas de pago del evento que cobra el CRM, cuando son distintas y hay que elegir (spec 021).
         Una fila por campaña: el precio y su nombre. Con menos de dos no hay nada que elegir."""
         evento_id = str(r.crm_ids.get("evento_id"))
+        elegidos = {str(d) for d in s.operation.dias}
         ofertas = []
         for publicacion in conocimiento.publicaciones(conn, row["ambito"]):
             contenido = publicacion["contenido"] or {}
@@ -1415,6 +1416,8 @@ class HerramientasNegocio:
                 and str(facts.get("evento_id")) == evento_id
                 and facts.get("acceso") == "PAGO"
                 and facts.get("cobra_el_crm")
+                # Solo las que valen para los días que eligió (sin días propios, la campaña vale para todos).
+                and (not facts.get("dias") or elegidos & {str(d) for d in facts["dias"]})
                 and (precio := monto(facts))
             ):
                 fila = {

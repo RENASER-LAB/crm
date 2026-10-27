@@ -54,16 +54,20 @@ class CRMDePago(CRMConEvento):
         )
 
 
-def campana(almacen, cuenta, evento_id: UUID, nombre, precio, cobra_el_crm=True):
-    facts = {
-        "campana_id": str(uuid4()),
-        "evento_id": str(evento_id),
-        "codigo": nombre.lower().replace(" ", ""),
-        "nombre": nombre,
-        "acceso": "PAGO",
-        "precio": precio,
-        "moneda": "PEN",
-    } | ({"cobra_el_crm": True} if cobra_el_crm else {})
+def campana(almacen, cuenta, evento_id: UUID, nombre, precio, cobra_el_crm=True, dias=None):
+    facts = (
+        {
+            "campana_id": str(uuid4()),
+            "evento_id": str(evento_id),
+            "codigo": nombre.lower().replace(" ", ""),
+            "nombre": nombre,
+            "acceso": "PAGO",
+            "precio": precio,
+            "moneda": "PEN",
+        }
+        | ({"cobra_el_crm": True} if cobra_el_crm else {})
+        | ({"dias": [str(d) for d in dias]} if dias else {})
+    )
     with almacen.conexion() as con:
         con.execute(
             """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
@@ -168,3 +172,39 @@ async def test_una_oferta_que_el_crm_no_cobra_avisa_sin_inventar_un_codigo(almac
     despachar(almacen, canal)
 
     assert ultimo(almacen)["texto"] == OFERTA_SIN_COBRO
+
+
+def dias_del_evento(almacen):
+    with almacen.conexion() as con:
+        facts = con.execute("SELECT contenido FROM publicacion WHERE entidad_externa='evento:1'").fetchone()
+    return [d["dia_id"] for d in facts["contenido"]["facts"]["dias"]]
+
+
+@pytest.mark.asyncio
+async def test_la_lista_solo_trae_las_ofertas_que_valen_para_los_dias_elegidos(almacen, cuenta):
+    pub, evento_id, crm, canal, turnos, herramientas = await inscribir(almacen, cuenta)
+    dias = dias_del_evento(almacen)
+    campana(almacen, cuenta, evento_id, "Basica", "30.00")
+    campana(almacen, cuenta, evento_id, "Solo el ultimo dia", "50.00", dias=[dias[2]])
+    campana(almacen, cuenta, evento_id, "Solo el segundo dia", "70.00", dias=[dias[1]])
+
+    almacen.ingresar([boton("p3", f"inscribir:{pub}:{dias[0]}", "Acepto: primer dia")])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+
+    # Inscrita solo al primer día, solo la oferta de todos los días aplica: no hay nada que elegir.
+    assert "rows" not in ultimo(almacen)["contenido"]
+
+
+@pytest.mark.asyncio
+async def test_inscrita_a_todos_los_dias_la_lista_trae_todas_las_ofertas_aplicables(almacen, cuenta):
+    pub, evento_id, crm, canal, turnos, herramientas = await inscribir(almacen, cuenta)
+    dias = dias_del_evento(almacen)
+    campana(almacen, cuenta, evento_id, "Basica", "30.00")
+    campana(almacen, cuenta, evento_id, "Solo el ultimo dia", "50.00", dias=[dias[2]])
+
+    almacen.ingresar([boton("p3", f"inscribir:{pub}", "Acepto: todos")])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+
+    assert [f["title"] for f in ultimo(almacen)["contenido"]["rows"]] == ["S/ 30.00", "S/ 50.00"]
