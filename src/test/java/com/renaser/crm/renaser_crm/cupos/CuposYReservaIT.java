@@ -335,15 +335,15 @@ class CuposYReservaIT extends PruebaDeIntegracion {
     // ------------------------------------------------------------------ CIP y devolución al equipo
 
     @Test
-    void quienEligeCipAmpliaSuReservaYSuOrdenSinPerderElCupo() throws Exception {
+    void ampliarLaReservaParaCipNoPierdeElCupoYUnaVencidaNoSeResucita() throws Exception {
         Campana c = campanaDePago("Taller", 1);
         UUID ana = inscrito(true);
         OrdenPago orden = solicitar.para(ana, c.getId(), null).orden();
 
-        metodos.ampliarParaCip(orden.id(), c.getId(), ana);
+        Cupos.Resultado ampliada = cupos.ampliar(c.getId(), ana, Cupos.Medio.CIP, relojMovil.ahora);
 
-        OrdenPago ampliada = ordenes.porCodigo(orden.codigo().valor()).orElseThrow();
-        assertThat(Duration.between(ampliada.creadaEn(), ampliada.venceEn())).isEqualTo(Duration.ofMinutes(60));
+        assertThat(ampliada.estado()).isEqualTo(Cupos.Estado.RESERVADO);
+        assertThat(Duration.between(relojMovil.ahora, ampliada.venceEn())).isEqualTo(Duration.ofMinutes(60));
         // A los 11 minutos la reserva con link ya habría vencido; con CIP sigue.
         relojMovil.ahora = relojMovil.ahora.plus(Duration.ofMinutes(11));
         assertThat(tarea.soltarVencidas()).isZero();
@@ -351,22 +351,13 @@ class CuposYReservaIT extends PruebaDeIntegracion {
         relojMovil.ahora = relojMovil.ahora.plus(Duration.ofMinutes(50));
         assertThat(tarea.soltarVencidas()).isEqualTo(1);
         assertThat(para(enviados(), ana).interactivo().texto()).contains("(60 minutos)");
-    }
 
-    @Test
-    void unaReservaVencidaNoSeResucitaAlElegirCip() throws Exception {
-        Campana c = campanaDePago("Taller", 1);
-        UUID ana = inscrito(true);
+        // Una reserva ya vencida no se resucita.
         UUID bea = inscrito(true);
-        OrdenPago orden = solicitar.para(ana, c.getId(), null).orden();
-        relojMovil.ahora = orden.venceEn().plusSeconds(1);
-        assertThat(solicitar.para(bea, c.getId(), null).estado()).isEqualTo(SolicitarCobro.Estado.LISTA);
-
-        metodos.ampliarParaCip(orden.id(), c.getId(), ana);
-
-        assertThat(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().venceEn())
-                .isEqualTo(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().creadaEn().plus(Duration.ofMinutes(10)));
-        assertThat(estadoDelCupo(c, bea)).isEqualTo("RESERVADO");
+        OrdenPago deBea = solicitar.para(bea, c.getId(), null).orden();
+        relojMovil.ahora = deBea.venceEn().plusSeconds(1);
+        assertThat(cupos.ampliar(c.getId(), bea, Cupos.Medio.CIP, relojMovil.ahora).estado()).isEqualTo(Cupos.Estado.SIN_CUPO);
+        assertThat(orden.codigo()).isNotNull();
     }
 
     @Test
@@ -421,10 +412,10 @@ class CuposYReservaIT extends PruebaDeIntegracion {
 
     @Test
     void enUnEventoGratuitoQuienEsperaEnUnaCampanaYEntraEnOtraTieneEntrada() throws Exception {
-        Campana a = campanaGratuita("Gratis A", 1);
-        Campana b = campanaGratuita("Gratis B", 2);
         UUID ana = inscrito(false);
         UUID bea = inscrito(false);
+        Campana a = campanaGratuita("Gratis A", 1);
+        Campana b = campanaGratuita("Gratis B", 2);
         cupos.ocupar(a.getId(), ana, relojMovil.ahora);
         assertThat(cupos.ocupar(a.getId(), bea, relojMovil.ahora).hayCupo()).isFalse();
         cupos.esperar(a.getId(), bea, false, relojMovil.ahora);
@@ -447,6 +438,36 @@ class CuposYReservaIT extends PruebaDeIntegracion {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .get("/api/campanas/" + c.getId() + "/cupos"))
                 .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void unaDevolucionQueLaPasarelaNuncaLograPasaAlEquipoDespuesDeLosIntentosYNoQuedaPendienteParaSiempre() throws Exception {
+        org.mockito.Mockito.doThrow(new IllegalStateException("la pasarela no responde"))
+                .when(simulador).devolver(any(), any(), any());
+        Campana c = campanaDePago("Taller", 1);
+        UUID ana = inscrito(true);
+        UUID bea = inscrito(true);
+        OrdenPago deAna = solicitar.para(ana, c.getId(), null).orden();
+        relojMovil.ahora = deAna.venceEn().plusSeconds(1);
+        solicitar.para(bea, c.getId(), null);
+        mvc.perform(post("/api/admin/simulador-pagos/" + deAna.codigo().valor() + "/pagar")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"desfaseReloj\":3600}"))
+                .andExpect(status().isOk());
+        assertThat(estadoDeLaDevolucion(deAna)).isEqualTo("PENDIENTE");
+
+        for (int i = 0; i < 30; i++) {
+            devoluciones.reintentar();
+        }
+
+        assertThat(estadoDeLaDevolucion(deAna)).isEqualTo("EQUIPO");
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'DEVOLUCION_PARA_EL_EQUIPO'")
+                .query(Long.class).single()).isEqualTo(1);
+        assertThat(para(enviados(), ana).texto()).contains("una persona del equipo te lo devolver\u00e1");
+        org.mockito.Mockito.verify(simulador, org.mockito.Mockito.times(20)).devolver(any(), any(), any());
+    }
+
+    private String estadoDeLaDevolucion(OrdenPago orden) {
+        return jdbc.sql("select estado from crm.devolucion where orden_id = ?").param(orden.id()).query(String.class).single();
     }
 
     // ------------------------------------------------------------------ caso 5
@@ -473,10 +494,11 @@ class CuposYReservaIT extends PruebaDeIntegracion {
 
     @Test
     void enUnEventoGratuitoLlenoSeEsperaYAlCancelarAlguienElPrimeroRecibeLaOferta() throws Exception {
-        Campana c = campanaGratuita("Taller gratis", 1);
+        // Se inscriben antes de que existan los cupos: aquí el cupo se prueba directamente (la landing, en CuposConNiubizIT).
         UUID ana = inscrito(false);
         UUID bea = inscrito(false);
         UUID carla = inscrito(false);
+        Campana c = campanaGratuita("Taller gratis", 1);
 
         assertThat(cupos.ocupar(c.getId(), ana, relojMovil.ahora).estado()).isEqualTo(Cupos.Estado.OCUPADO);
         assertThat(cupos.ocupar(c.getId(), bea, relojMovil.ahora).hayCupo()).isFalse();
@@ -499,9 +521,9 @@ class CuposYReservaIT extends PruebaDeIntegracion {
 
     @Test
     void enUnEventoGratuitoLaOfertaNoSale_SiLaVentanaDelPrimeroEstaCerrada() throws Exception {
-        Campana c = campanaGratuita("Taller gratis", 1);
         UUID ana = inscrito(false);
         UUID bea = inscrito(false);
+        Campana c = campanaGratuita("Taller gratis", 1);
         cupos.ocupar(c.getId(), ana, relojMovil.ahora);
         cupos.esperar(c.getId(), bea, false, relojMovil.ahora);
 
