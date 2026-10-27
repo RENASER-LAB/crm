@@ -273,6 +273,7 @@ public class OperacionesConversacion {
         // Evento gratuito con cupos (specs/023): la inscripción ocupa el cupo al instante; lleno, queda en espera.
         boolean sinAforo = false;
         String campanaLlena = null;
+        UUID campanaLlenaId = null;
         if (conEntrada) {
             Optional<PoliticaDeCupos.Politica> deCupos = campanaConCupos(alta.asistenteId(), eventoId);
             if (deCupos.isPresent() && !cupos.ocupar(deCupos.get().campanaId(), alta.asistenteId(), reloj.instant()).hayCupo()) {
@@ -280,6 +281,7 @@ public class OperacionesConversacion {
                 sinAforo = true;
                 conEntrada = false;
                 campanaLlena = deCupos.get().nombre();
+                campanaLlenaId = deCupos.get().campanaId();
             }
         }
         if (conEntrada) alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
@@ -290,7 +292,8 @@ public class OperacionesConversacion {
         // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe. Si la
         // campaña cobra con el CRM (specs/018), va también cómo pagar: la persona no espera a nadie del equipo.
         if (sinAforo) {
-            sinAforo(r, nombreDe(alta.asistenteId()), campanaLlena, alternativasDe(eventoId, alta.asistenteId()));
+            sinAforo(r, nombreDe(alta.asistenteId()), campanaLlena, alternativasDe(eventoId, alta.asistenteId()),
+                    primeraEnLaFila(campanaLlenaId, alta.asistenteId()));
         } else if (!conEntrada) {
             r.put("reason", EntradaSinPagoException.RAZON);
             Cobros.InstruccionDePago i = cobros.instruccionPara(alta.asistenteId());
@@ -298,7 +301,7 @@ public class OperacionesConversacion {
                 r.putObject("instruccion_pago").put("codigo", i.codigo()).put("texto", i.texto())
                         .put("vence_en", i.venceEn().toString());
             } else if (SolicitarCobroEstadoSinCupo.equals(i.estado())) {
-                sinAforo(r, i.nombre(), i.campana(), i.alternativas());
+                sinAforo(r, i.nombre(), i.campana(), i.alternativas(), i.primera());
             }
         }
     }
@@ -306,12 +309,16 @@ public class OperacionesConversacion {
     private static final String SolicitarCobroEstadoSinCupo = "SIN_CUPO";
 
     /** «No hay aforo» (specs/023): el bot arma el texto con estos datos; el modelo no inventa nada. */
-    private void sinAforo(ObjectNode r, String nombre, String campana, List<String> alternativas) {
+    private void sinAforo(ObjectNode r, String nombre, String campana, List<String> alternativas, boolean primera) {
         r.put("reason", "sin_aforo");
         ObjectNode datos = r.putObject("sin_aforo");
-        datos.put("nombre", nombre).put("campana", campana);
+        datos.put("nombre", nombre).put("campana", campana).put("primera", primera);
         var lista = datos.putArray("alternativas");
         alternativas.forEach(lista::add);
+    }
+
+    private boolean primeraEnLaFila(UUID campanaId, UUID asistenteId) {
+        return cupos.filaDeEspera(campanaId).indexOf(asistenteId) == 0;
     }
 
     private String nombreDe(UUID asistenteId) {

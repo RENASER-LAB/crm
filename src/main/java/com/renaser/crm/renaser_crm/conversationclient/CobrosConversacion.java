@@ -55,7 +55,7 @@ public class CobrosConversacion {
         }
         if ("SIN_CUPO".equals(i.estado())) {
             // El bot arma el mensaje con esto: nombre, campaña llena y otras campañas del evento con lugar.
-            r.put("nombre", i.nombre()).put("campana", i.campana());
+            r.put("nombre", i.nombre()).put("campana", i.campana()).put("primera", i.primera());
             var alternativas = r.putArray("alternativas");
             i.alternativas().forEach(alternativas::add);
         }

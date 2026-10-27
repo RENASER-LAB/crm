@@ -498,15 +498,29 @@ class InstruccionPago(Contrato):
     vence_en: FechaUTC
 
 
+class SinAforo(Contrato):
+    """Spec 023: la campaña llenó sus cupos. Lo que el bot necesita para explicarlo con cariño."""
+
+    nombre: str | None = Field(default=None, max_length=256)
+    campana: str | None = Field(default=None, max_length=256)
+    alternativas: list[str] = Field(default_factory=list, max_length=10)
+    primera: bool = False
+
+
 class CobroCRM(Contrato):
     """Respuesta de `POST /cobros`: la instrucción si está LISTA; si no, solo el estado."""
 
-    estado: Literal["LISTA", "NO_COBRA_EL_CRM", "SIN_CUENTA", "PROVEEDOR_NO_RESPONDE"]
+    estado: Literal["LISTA", "NO_COBRA_EL_CRM", "SIN_CUENTA", "PROVEEDOR_NO_RESPONDE", "SIN_CUPO"]
     codigo: str | None = None
     texto: str | None = Field(default=None, max_length=1024)
     vence_en: FechaUTC | None = None
     monto: str | None = None
     moneda: str | None = None
+    # Spec 023, solo con SIN_CUPO: con qué se arma el «no hay aforo» (nada se inventa).
+    nombre: str | None = Field(default=None, max_length=256)
+    campana: str | None = Field(default=None, max_length=256)
+    alternativas: list[str] = Field(default_factory=list, max_length=10)
+    primera: bool = False
 
 
 class ResultadoOperacion(Contrato):
@@ -519,6 +533,8 @@ class ResultadoOperacion(Contrato):
     as_of: FechaUTC
     # Spec 018: al inscribirse en una campaña que cobra con el CRM, cómo pagar (opcional).
     instruccion_pago: InstruccionPago | None = None
+    # Spec 023: con reason `sin_aforo`, los datos del mensaje de falta de cupo.
+    sin_aforo: SinAforo | None = None
     # Spec 021: tras INSCRIBIR, si la persona quedó con consentimiento para que le escribamos (quien ya había
     # aceptado antes lo conserva aunque elija «Sin recibir mensajes»).
     mensajes_aceptados: bool | None = None

@@ -48,7 +48,7 @@ from renaser_conversacion.dominio.contratos import (
 )
 from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
 from renaser_conversacion.dominio.modelos import Propuesta, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida
+from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida, texto_sin_aforo_de
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 
@@ -1038,6 +1038,8 @@ class Recorridos:
             cobro = await h.crm.cobro(operacion, registros[0].registro_id)
         except Exception:  # noqa: BLE001 - sin CRM no se inventa un código: pasa a una persona
             return Propuesta(respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_sin_crm")
+        if cobro.estado == "SIN_CUPO":
+            return Propuesta(respuesta=texto_sin_aforo_de(cobro), motivo="recorrido_cobro_sin_cupo")
         if cobro.estado != "LISTA" or not cobro.texto:
             return Propuesta(
                 respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_" + cobro.estado.lower()

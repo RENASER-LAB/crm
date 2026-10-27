@@ -36,13 +36,15 @@ public class Cobros {
      * @param nombre       solo con {@code SIN_CUPO}: cómo se llama la persona, para el mensaje
      * @param campana      solo con {@code SIN_CUPO}: el nombre de la campaña que se llenó
      * @param alternativas solo con {@code SIN_CUPO}: otras campañas del mismo evento que todavía tienen cupo
+     * @param primera      solo con {@code SIN_CUPO}: quedó primera en la lista de espera (ya había reservado antes)
      */
     public record InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
-                                    String moneda, String nombre, String campana, List<String> alternativas) {
+                                    String moneda, String nombre, String campana, List<String> alternativas,
+                                    boolean primera) {
 
         InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
                           String moneda) {
-            this(estado, codigo, texto, venceEn, monto, moneda, null, null, List.of());
+            this(estado, codigo, texto, venceEn, monto, moneda, null, null, List.of(), false);
         }
 
         public boolean lista() {
@@ -142,7 +144,8 @@ public class Cobros {
                 .map(PoliticaDeCupos.Politica::nombre).toList();
         String nombre = asistentes.findById(asistenteId).map(a -> a.getNombre()).orElse(null);
         return new InstruccionDePago(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, null, null, null, nombre,
-                politica == null ? null : politica.nombre(), alternativas);
+                politica == null ? null : politica.nombre(), alternativas,
+                cupos.filaDeEspera(campanaId).indexOf(asistenteId) == 0);
     }
 
     private Optional<UUID> campanaQueCobra(UUID asistenteId) {
