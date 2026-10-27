@@ -7,7 +7,8 @@ CREATE TABLE pago_eleccion (
  registro_id uuid NOT NULL, campana_id uuid,
  -- Los botones que se le mostraron y el importe, para repetirlos en el recordatorio.
  contenido jsonb,
- estado text NOT NULL DEFAULT 'ELEGIR' CHECK (estado IN ('ELEGIR','ELEGIDO')),
+ -- PAGADO: el CRM confirmó el pago y ya se le avisó (una sola vez, llegue como llegue la confirmación).
+ estado text NOT NULL DEFAULT 'ELEGIR' CHECK (estado IN ('ELEGIR','ELEGIDO','PAGADO')),
  creada_en timestamptz NOT NULL DEFAULT now(), recordada_en timestamptz
 );
 
@@ -20,4 +21,11 @@ CREATE TABLE pago_yape_espera (
  registro_id uuid NOT NULL, campana_id uuid,
  creada_en timestamptz NOT NULL DEFAULT now(), expira_en timestamptz NOT NULL,
  secreto text, secreto_en timestamptz
+);
+
+-- `pago_captura`: la persona mandó una imagen (captura, voucher) con un pago pendiente y el bot le dijo que se está
+-- verificando. Las siguientes capturas no generan más mensajes hasta pasados unos minutos. Una imagen nunca confirma un pago.
+CREATE TABLE pago_captura (
+ conversacion_id uuid_v7 PRIMARY KEY REFERENCES conversacion(id) ON DELETE CASCADE,
+ respondida_en timestamptz NOT NULL DEFAULT now()
 );

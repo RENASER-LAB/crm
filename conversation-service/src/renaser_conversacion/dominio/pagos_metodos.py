@@ -1,6 +1,7 @@
 """Elegir cómo pagar (spec 022): Yape, transferencia o banca (CIP de PagoEfectivo) y tarjeta.
 
-Todo es determinista: la persona elige con botones, el CRM arma cada instrucción y el bot la repite tal cual.
+Todo es determinista: la persona elige con botones, el CRM arma cada instrucción y el bot la repite tal
+cual.
 El modelo
 no interviene nunca, y menos con el código de Yape.
 
@@ -9,7 +10,8 @@ no interviene nunca, y menos con el código de Yape.
 - el ingreso lo oculta ANTES de guardar el mensaje (`enmascarar_entrada`): en `mensaje`, en el historial y
 para la IA
   solo queda «[datos de Yape ocultos]»;
-- el valor real espera en `pago_yape_espera.secreto` hasta que el turno lo toma, lo vacía y lo manda al CRM;
+- el valor real espera en `pago_yape_espera.secreto` hasta que el turno lo toma, lo vacía y lo manda al
+CRM;
 el worker
   vacía cualquiera que se haya quedado (`workers.pagos`);
 - no se escribe en ningún log, ni aquí ni en el cliente del CRM, y el CRM tampoco lo guarda.
@@ -50,29 +52,76 @@ SIN_RECORDATORIOS = " No te enviaremos recordatorios."
 PEDIR_YAPE = (
     "Para pagar con Yape, escríbeme en un solo mensaje tu celular de Yape y el código de 6 dígitos que "
     "genera tu app, "
-    "por ejemplo: 987654321 123456. Tu código no se guarda. Si prefieres otra forma de pago, escribe «otro»."
+    "por ejemplo: 987654321 123456. Tu código no se guarda. Si prefieres otra forma de pago, escribe "
+    "«otro»."
 )
 FORMATO_YAPE = (
-    "No pude leer los datos. Escríbeme en un solo mensaje tu celular de Yape (9 dígitos) y el código de 6 "
+    "No pude leer los datos. Escríbeme en un solo mensaje tu celular de Yape (9 dígitos) y el código "
+    "de 6 "
     "dígitos, "
     "por ejemplo: 987654321 123456. O escribe «otro» para elegir otra forma de pago."
 )
 REINTENTO_YAPE = (
-    "\n\nEscríbeme otra vez tu celular de Yape y el código nuevo, o escribe «otro» para elegir otra forma "
+    "\n\nEscríbeme otra vez tu celular de Yape y el código nuevo, o escribe «otro» para elegir otra "
+    "forma "
     "de pago."
 )
-YAPE_PAGADO = "¡Listo! Recibimos tu pago de Yape ✅. En un momento te llega tu entrada por aquí."
+PAGO_LLEGO = "¡Tu pago de {importe} llegó con éxito! ✅"
+PAGO_LLEGO_SIN_IMPORTE = "¡Tu pago llegó con éxito! ✅"
+YAPE_PAGADO = " En un momento te llega tu entrada por aquí."
 YA_PAGADO = "Tu pago ya está confirmado ✅. Tu entrada te llega por aquí."
+CAPTURA = (
+    "Recibimos tu imagen 🙌. Estamos verificando tu pago con el banco; apenas nos llegue la confirmación "
+    "te aviso por aquí."
+)
+ENTRE_CAPTURAS = timedelta(minutes=5)
+# Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
+# PAGADA).
+AFIRMA_PAGO = re.compile(
+    r"(?i)(\b(tu|su|el)\s+pago\b[^.!?\n]{0,40}\b(est[aá]|fue|ha sido|qued[oó]|ya)\s+(ya\s+)?"
+    r"(confirmad|recibid|acreditad|registrad|aprobad|exitos|pagad)"
+    r"|\b(recibimos|confirmamos|registramos|acreditamos|verificamos)\s+tu\s+pago"
+    r"|\bpago\s+(confirmado|exitoso|recibido|acreditado|realizado)"
+    r"|(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente"
+    r"|\b(tu\s+)?pago\s+lleg[oó]\b|\bse\s+confirm[oó]\s+tu\s+pago)"
+)
+SIN_CONFIRMACION = (
+    "Todavía no tengo la confirmación de tu pago. Apenas llegue te aviso por aquí; "
+    "si ya pagaste, puedes seguir esperando o escribir «persona» para hablar con el equipo."
+)
 SIN_COBRO = (
     "No pude generar tu forma de pago en este momento. Alguien del equipo te escribe por aquí para ayudarte."
 )
 SIN_CUPO = "Ya no hay cupo o tu reserva venció, y no se te cobró nada."
 NO_RESPONDE = "No pude conectarme con el medio de pago en este momento. Inténtalo de nuevo en unos minutos."
 SIN_CONFIRMAR = (
-    "No pudimos confirmar tu pago de Yape. No pagues otra vez: una persona del equipo lo revisa y te avisa "
+    "No pudimos confirmar tu pago de Yape. No pagues otra vez: una persona del equipo lo revisa y te "
+    "avisa "
     "por aquí."
 )
 RECORDATORIO = "Tu entrada sigue esperando tu pago{monto}."
+
+
+class PropuestaSilenciosa(Propuesta):
+    """Un turno que se da por atendido sin escribirle a la persona (`Cola.completar` no manda nada)."""
+
+    silencio: bool = True
+
+
+def sin_afirmar_pago(propuesta: Propuesta) -> Propuesta:
+    """Guardia: ninguna respuesta que no venga de la confirmación del CRM puede decir que el pago ya
+    llegó.
+
+    La IA (o cualquier texto libre) no tiene ese dato; solo los textos deterministas con motivo
+    `pago_confirmado…`
+    lo afirman, y solo después de que el CRM tiene la orden en PAGADA."""
+    if propuesta.motivo.startswith("pago_confirmado") or not AFIRMA_PAGO.search(propuesta.respuesta):
+        return propuesta
+    cambios: dict = {"respuesta": SIN_CONFIRMACION, "motivo": "pago_sin_afirmar:" + propuesta.motivo}
+    contenido = getattr(propuesta, "contenido", None)
+    if contenido is not None:
+        cambios["contenido"] = contenido.model_copy(update={"body": SIN_CONFIRMACION})
+    return propuesta.model_copy(update=cambios)
 
 
 class PropuestaMenuPago(Propuesta):
@@ -114,7 +163,11 @@ def menu(
         respuesta=contenido.body,
         contenido=contenido,
         motivo=motivo,
-        recordatorio={"buttons": [b.model_dump() for b in contenido.buttons], "monto": _monto(monto, moneda)},
+        recordatorio={
+            "buttons": [b.model_dump() for b in contenido.buttons],
+            "monto": _monto(monto, moneda),
+            "importe": f"S/ {monto}" if monto and (moneda or "PEN") == "PEN" else None,
+        },
     )
 
 
@@ -131,7 +184,8 @@ def anotar_menu(
 
 
 def enmascarar_entrada(conn, conversacion_id: UUID, entrada) -> tuple[str, dict] | None:
-    """Llamada por el ingreso, antes de guardar el mensaje. Si la persona estaba por darnos su celular y su
+    """Llamada por el ingreso, antes de guardar el mensaje. Si la persona estaba por darnos su celular y
+    su
     código de
     Yape y esto lo trae, devuelve el texto y el contenido que SÍ se guardan (sin los datos); el valor real
     queda en
@@ -221,7 +275,10 @@ class MetodosDePago:
                 campana_id=EXCLUDED.campana_id,creada_en=now(),expira_en=EXCLUDED.expira_en,secreto=NULL,secreto_en=NULL""",
                 (turno["id"], registro_id, campana_id, ahora() + ESPERA_YAPE),
             )
-            conn.execute("UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s", (turno["id"],))
+            conn.execute(
+                "UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s AND estado<>'PAGADO'",
+                (turno["id"],),
+            )
 
     # ---- el mensaje con los datos de Yape ----
     def _tomar_espera(self, turno) -> dict | None:
@@ -281,11 +338,13 @@ class MetodosDePago:
         extra = SIN_RECORDATORIOS if sin_mensajes else ""
         if pago.estado == "PAGADO":
             await asyncio.to_thread(self._cerrar_espera, turno)
-            await asyncio.to_thread(self._elegido_ya, turno)
-            return Propuesta(
-                respuesta=(YAPE_PAGADO if metodo == "YAPE" else YA_PAGADO) + extra,
-                motivo="pago_confirmado_yape",
-            )
+            importe = await asyncio.to_thread(self._marcar_pagado, turno)
+            if metodo == "YAPE":
+                llego = PAGO_LLEGO.format(importe=importe) if importe else PAGO_LLEGO_SIN_IMPORTE
+                texto = llego + YAPE_PAGADO
+            else:
+                texto = YA_PAGADO
+            return Propuesta(respuesta=texto + extra, motivo="pago_confirmado_yape")
         if pago.estado == "LISTA" and pago.texto:
             await asyncio.to_thread(self._elegido_ya, turno)
             return Propuesta(
@@ -311,7 +370,8 @@ class MetodosDePago:
             await asyncio.to_thread(self._cerrar_espera, turno)
             return Propuesta(respuesta=pago.texto or SIN_CONFIRMAR, derivar=True, motivo="pago_en_revision")
         if pago.estado == "SIN_CUPO":
-            # Sin cupo o con la reserva vencida: no se cobró nada ni se ofrece otra forma de pagar esa orden.
+            # Sin cupo o con la reserva vencida: no se cobró nada ni se ofrece otra forma de pagar esa
+            # orden.
             await asyncio.to_thread(self._cerrar_espera, turno)
             await asyncio.to_thread(self._elegido_ya, turno)
             return Propuesta(respuesta=pago.texto or SIN_CUPO, motivo="pago_sin_cupo")
@@ -319,12 +379,74 @@ class MetodosDePago:
             return Propuesta(respuesta=NO_RESPONDE, motivo="pago_proveedor_no_responde")
         return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_" + pago.estado.lower())
 
+    def _marcar_pagado(self, turno) -> str | None:
+        """El CRM confirmó el pago: se avisa una sola vez (el worker no lo repite). @return el importe,
+        si se mostró."""
+        with self.almacen.conexion() as conn:
+            fila = conn.execute(
+                "UPDATE pago_eleccion SET estado='PAGADO' WHERE conversacion_id=%s RETURNING contenido",
+                (turno["id"],),
+            ).fetchone()
+        return ((fila or {}).get("contenido") or {}).get("importe")
+
+    # ---- capturas de pantalla ----
+    async def captura(self, turno) -> Propuesta | None:
+        """Una imagen o un documento con un pago pendiente: «estamos verificando». NUNCA confirma el
+        pago, ni amplía la
+        reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin pago pendiente:
+        flujo normal."""
+        if (
+            self.herramientas is None
+            or not turno["entradas"]
+            or turno.get("proveedor", "whatsapp") != "whatsapp"
+        ):
+            return None
+        mensaje = turno["entradas"][-1]
+        if (
+            mensaje.get("tipo") not in ("image", "document")
+            or turno["cuenta_id"] not in self.herramientas.crm.cuentas
+        ):
+            return None
+        try:
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                identidad = await self.herramientas.crm.resolver_identidad(
+                    ResolverIdentidad(
+                        subject_ref=self.herramientas._sujeto(turno, mensaje), proposito="CONSULTAR_REGISTRO"
+                    )
+                )
+                if identidad.estado != "VINCULADA":
+                    return None
+                registros = (await self.herramientas.crm.registros(identidad, limit=100))["items"]
+        except (ErrorDominio, TimeoutError):
+            return None
+        if not any(r.pago_pendiente for r in registros):
+            return None
+        if await asyncio.to_thread(self._tocar_captura, turno):
+            return Propuesta(respuesta=CAPTURA, motivo="pago_captura")
+        return PropuestaSilenciosa(respuesta="-", motivo="pago_captura_repetida")
+
+    def _tocar_captura(self, turno) -> bool:
+        """True si hay que contestar (la primera, o pasados unos minutos de la última contestación)."""
+        with self.almacen.conexion() as conn:
+            fila = conn.execute(
+                """INSERT INTO pago_captura(conversacion_id) VALUES(%s) ON CONFLICT(conversacion_id)
+                DO UPDATE SET respondida_en=now() WHERE pago_captura.respondida_en < now() -
+                make_interval(secs => %s)
+                RETURNING 1""",
+                (turno["id"], ENTRE_CAPTURAS.total_seconds()),
+            ).fetchone()
+        return fila is not None
+
     def _elegido_ya(self, turno) -> None:
         with self.almacen.conexion() as conn:
-            conn.execute("UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s", (turno["id"],))
+            conn.execute(
+                "UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s AND estado<>'PAGADO'",
+                (turno["id"],),
+            )
 
     async def _menu_otra_vez(self, turno, mensaje, registro_id, campana_id, intro, identidad=None, sin=None):
-        """Muestra de nuevo las formas de pago (menos la que acaba de fallar) con los datos que da el CRM."""
+        """Muestra de nuevo las formas de pago (menos la que acaba de fallar) con los datos que da el
+        CRM."""
         try:
             async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
                 if identidad is None:

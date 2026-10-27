@@ -688,6 +688,8 @@ class RegistroCRM(Contrato):
     )
     # Spec 021: true si se inscribió «sin recibir mensajes» y todavía no escribió ACEPTO.
     sin_mensajes: bool | None = None
+    # Spec 022: true si hay una orden esperando el pago (en plazo). Una imagen de la persona no la confirma.
+    pago_pendiente: bool | None = None
 
 
 class AsistenciaCRM(Contrato):

@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from conftest import entrada
 from test_entradas_por_dia import ultimo
 from test_inscripcion_automatica import SinModelo, boton, despachar, drenar, publicar, texto
 from test_oferta_de_pago import CRMDePago
@@ -33,6 +34,7 @@ class CRMConMetodos(CRMDePago):
         super().__init__(cuenta_id, con_instruccion=True)
         self.metodos = list(metodos)
         self.pagos, self.fallos = [], 0
+        self.pendiente, self.pagado = True, False
 
     async def aplicar(self, s):
         resultado = await super().aplicar(s)
@@ -41,6 +43,19 @@ class CRMConMetodos(CRMDePago):
                 update={"metodos": self.metodos, "monto": "30.00", "moneda": "PEN"}
             )
         return resultado
+
+    async def registros(self, identidad, limit=100, cursor=None):
+        lista = await super().registros(identidad, limit, cursor)
+        lista["items"] = [
+            r.model_copy(
+                update={
+                    "pago_pendiente": True if self.pendiente and not self.pagado else None,
+                    "pago_confirmado": True if self.pagado else None,
+                }
+            )
+            for r in lista["items"]
+        ]
+        return lista
 
     async def cobro(self, identidad, registro_id, campana_id=None):
         cobro = await super().cobro(identidad, registro_id, campana_id or uuid4())
@@ -160,7 +175,7 @@ async def test_yape_pide_celular_y_codigo_cobra_y_el_codigo_no_queda_en_ningun_l
 
     pagado = await turno(almacen, turnos, herramientas, canal, texto("p5", f"{CELULAR} {BUENO}"))
 
-    assert pagado["texto"] == pagos_metodos.YAPE_PAGADO
+    assert pagado["texto"] == "¡Tu pago de S/ 30.00 llegó con éxito! ✅" + pagos_metodos.YAPE_PAGADO
     assert crm.pagos[-1] == ("YAPE", (CELULAR, BUENO))
     assert modelo.llamadas == llamadas_ia  # la IA no vio el mensaje
     # Ni el código ni el celular quedaron en el historial, en la cola, en una observación ni en la espera.
@@ -185,7 +200,7 @@ async def test_un_codigo_incorrecto_se_reintenta_y_luego_paga(almacen, cuenta):
     assert donde_esta(almacen, MALO + "|") == []
 
     bueno = await turno(almacen, turnos, herramientas, canal, texto("p6", f"{CELULAR} {BUENO}"))
-    assert bueno["texto"] == pagos_metodos.YAPE_PAGADO
+    assert bueno["texto"] == "¡Tu pago de S/ 30.00 llegó con éxito! ✅" + pagos_metodos.YAPE_PAGADO
     assert [p[1][1] for p in crm.pagos] == [MALO, BUENO]
 
 
@@ -344,3 +359,148 @@ def test_el_contrato_rechaza_metodos_inventados():
         )
     with pytest.raises(ValueError):
         PagoMetodoCRM(estado="LISTA", extra="no")
+
+
+# ------------------------------------------------ capturas, guardia y aviso de pago (antifraude)
+def imagen(mid):
+    return entrada(mid, "").model_copy(
+        update={
+            "tipo": "image",
+            "texto": "",
+            "contenido": {"type": "image", "image": {"id": "1001", "mime_type": "image/jpeg"}},
+        }
+    )
+
+
+def salientes_texto(almacen):
+    with almacen.conexion() as con:
+        return [
+            r["texto"]
+            for r in con.execute("SELECT texto FROM mensaje WHERE direccion='SALIENTE' ORDER BY secuencia")
+        ]
+
+
+@pytest.mark.asyncio
+async def test_una_captura_con_pago_pendiente_dice_que_se_verifica_y_nunca_confirma(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    llamadas_ia = modelo.llamadas
+
+    respuesta = await turno(almacen, turnos, herramientas, canal, imagen("i1"))
+
+    assert respuesta["texto"] == pagos_metodos.CAPTURA
+    assert modelo.llamadas == llamadas_ia and crm.pagos == []
+    with almacen.conexion() as con:
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        assert con.execute("SELECT estado FROM pago_eleccion").fetchone()["estado"] != "PAGADO"
+
+
+@pytest.mark.asyncio
+async def test_las_capturas_repetidas_no_generan_mas_mensajes_hasta_pasados_unos_minutos(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    await turno(almacen, turnos, herramientas, canal, imagen("i1"))
+    antes = len(salientes_texto(almacen))
+
+    await turno(almacen, turnos, herramientas, canal, imagen("i2"), imagen("i3"))
+    assert len(salientes_texto(almacen)) == antes  # nada nuevo
+    with almacen.conexion() as con:
+        c = con.execute("SELECT procesada_hasta,ultima_entrada_secuencia FROM conversacion").fetchone()
+        assert c["procesada_hasta"] == c["ultima_entrada_secuencia"]  # y el turno quedó atendido
+        con.execute("UPDATE pago_captura SET respondida_en=now()-interval '6 minutes'")
+
+    pasados = await turno(almacen, turnos, herramientas, canal, imagen("i4"))
+    assert pasados["texto"] == pagos_metodos.CAPTURA and len(salientes_texto(almacen)) == antes + 1
+
+
+@pytest.mark.asyncio
+async def test_sin_pago_pendiente_una_imagen_sigue_el_flujo_normal(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    crm.pendiente = False
+
+    respuesta = await turno(almacen, turnos, herramientas, canal, imagen("i1"))
+
+    assert respuesta["texto"] != pagos_metodos.CAPTURA
+    with almacen.conexion() as con:  # el flujo de siempre: un comprobante lo revisa una persona
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
+
+
+def test_la_guardia_cambia_cualquier_afirmacion_de_pago_que_no_venga_del_crm():
+    from renaser_conversacion.dominio.modelos import Propuesta
+
+    for frase in (
+        "¡Tu pago ya fue confirmado!",
+        "Tu pago está confirmado, gracias",
+        "Recibimos tu pago 🙌",
+        "Pago confirmado. Te esperamos.",
+        "Ya pagaste, todo listo",
+        "Tu pago llegó correctamente",
+        "Se confirmó tu pago",
+    ):
+        dicha = pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=frase, motivo="modelo"))
+        assert dicha.respuesta == pagos_metodos.SIN_CONFIRMACION, frase
+    # El texto determinista que sale de un hecho del CRM sí puede decirlo.
+    ok = Propuesta(respuesta="¡Tu pago de S/ 30.00 llegó con éxito! ✅", motivo="pago_confirmado_yape")
+    assert pagos_metodos.sin_afirmar_pago(ok) == ok
+
+
+def test_la_guardia_no_toca_los_textos_deterministas_que_hablan_del_pago_sin_afirmarlo():
+    from renaser_conversacion.dominio import operaciones
+    from renaser_conversacion.dominio.modelos import Propuesta
+
+    for nombre in dir(operaciones) + dir(pagos_metodos):  # todas las constantes de texto
+        valor = getattr(operaciones, nombre, None) or getattr(pagos_metodos, nombre, None)
+        if (
+            isinstance(valor, str)
+            and nombre.isupper()
+            and nombre not in ("SIN_CONFIRMACION", "PAGO_LLEGO", "PAGO_LLEGO_SIN_IMPORTE", "YA_PAGADO")
+        ):
+            assert not pagos_metodos.AFIRMA_PAGO.search(valor), (nombre, valor)
+    assert pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=pagos_metodos.CAPTURA, motivo="pago_captura"))
+
+
+@pytest.mark.asyncio
+async def test_cuando_el_crm_confirma_el_pago_llega_un_solo_aviso_aunque_lleguen_dos_caminos(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    worker = Pagos(almacen, crm)
+    assert await worker.avisar_pagados() == 0  # el CRM todavía no tiene la orden pagada
+    antes = len(salientes_texto(almacen))
+
+    crm.pagado = True  # llegó el webhook (o la conciliación): el CRM tiene la orden PAGADA
+    worker.vistos.clear()
+    assert await worker.avisar_pagados() == 1
+    despachar(almacen, canal)
+    assert salientes_texto(almacen)[-1] == "¡Tu pago de S/ 30.00 llegó con éxito! ✅"
+
+    worker.vistos.clear()  # la conciliación ve lo mismo: no se repite
+    assert await worker.avisar_pagados() == 0
+    assert len(salientes_texto(almacen)) == antes + 1
+    with almacen.conexion() as con:
+        assert con.execute("SELECT estado FROM pago_eleccion").fetchone()["estado"] == "PAGADO"
+
+
+@pytest.mark.asyncio
+async def test_si_pago_con_yape_el_worker_no_repite_el_aviso(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")
+    await turno(almacen, turnos, herramientas, canal, boton("p4", yape, "Yape"))
+    pagado = await turno(almacen, turnos, herramientas, canal, texto("p5", f"{CELULAR} {BUENO}"))
+    assert pagado["texto"].startswith("¡Tu pago de S/ 30.00 llegó con éxito! ✅")
+    antes = len(salientes_texto(almacen))
+
+    crm.pagado = True
+    assert await Pagos(almacen, crm).avisar_pagados() == 0
+    assert len(salientes_texto(almacen)) == antes
+
+
+@pytest.mark.asyncio
+async def test_fuera_de_la_ventana_de_24_horas_no_se_escribe_texto_libre_pero_no_se_repite(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    crm.pagado = True
+    with almacen.conexion() as con:
+        con.execute("UPDATE conversacion SET ultima_entrada=now()-interval '25 hours',revision=revision+1")
+    antes = len(salientes_texto(almacen))
+
+    assert await Pagos(almacen, crm).avisar_pagados() == 0
+
+    assert len(salientes_texto(almacen)) == antes
+    with almacen.conexion() as con:
+        assert con.execute("SELECT estado FROM pago_eleccion").fetchone()["estado"] == "PAGADO"

@@ -54,7 +54,7 @@ async def main():
         entregas.append(BajasEX(almacen, ex))
     # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
     hechos = Hechos(almacen, crm)
-    pagos = Pagos(almacen)
+    pagos = Pagos(almacen, crm)
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
     turnos = Turnos(
