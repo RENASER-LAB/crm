@@ -8,6 +8,7 @@ from psycopg_pool import ConnectionPool
 from renaser_conversacion.dominio.campanas import registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.pagos_metodos import enmascarar_entrada
 from renaser_conversacion.dominio.politica import es_baja, es_baja_de_lista
 from renaser_conversacion.settings import Settings
 
@@ -147,6 +148,12 @@ class Almacen:
                 ).fetchone()
                 secuencia = convo["secuencia"] + 1
                 mid = nuevo_id()
+                # El celular y el código de Yape (spec 022) no se guardan en el mensaje: ni historial ni IA
+                # los ven.
+                texto, contenido = enmascarar_entrada(conn, convo["id"], entrada) or (
+                    entrada.texto,
+                    entrada.contenido,
+                )
                 conn.execute(
                     """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,
                     provider_message_id,tipo,texto,contenido,payload_hash,occurred_at)
@@ -159,8 +166,8 @@ class Almacen:
                         secuencia,
                         entrada.provider_message_id,
                         entrada.tipo,
-                        entrada.texto,
-                        Jsonb(entrada.contenido),
+                        texto,
+                        Jsonb(contenido),
                         huella,
                         entrada.timestamp,
                     ),
@@ -173,8 +180,8 @@ class Almacen:
                 guardado = {
                     "id": mid,
                     "tipo": entrada.tipo,
-                    "texto": entrada.texto,
-                    "contenido": entrada.contenido,
+                    "texto": texto,
+                    "contenido": contenido,
                     "interlocutor": entrada.remitente,
                     "provider_message_id": entrada.provider_message_id,
                     "occurred_at": entrada.timestamp,

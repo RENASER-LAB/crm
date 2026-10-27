@@ -102,6 +102,32 @@ public class Cupos implements ListaDeEspera {
         return new Resultado(Estado.RESERVADO, vence);
     }
 
+    /**
+     * La persona cambió de método y el nuevo vale más tiempo (CIP: 60 min): la reserva vigente se amplía sin perder el
+     * cupo. Nunca acorta ni resucita una vencida: si ya venció, {@link Estado#SIN_CUPO} (el cupo pudo tomarlo otra persona
+     * y quien llama vuelve a pedir una reserva nueva).
+     */
+    @Transactional
+    public Resultado ampliar(UUID campanaId, UUID asistenteId, Medio medio, Instant ahora) {
+        Politica p = politicas.de(campanaId).orElse(null);
+        if (p == null || p.cupos() == null) {
+            return new Resultado(Estado.SIN_LIMITE, null);
+        }
+        bloquear(campanaId);
+        Optional<Fila> propia = fila(campanaId, asistenteId);
+        if (propia.isPresent() && "OCUPADO".equals(propia.get().estado())) {
+            return new Resultado(Estado.OCUPADO, null);
+        }
+        if (propia.isEmpty() || !"RESERVADO".equals(propia.get().estado()) || !ahora.isBefore(propia.get().venceEn())) {
+            return new Resultado(Estado.SIN_CUPO, null);
+        }
+        Instant nuevo = ahora.plus(duracion(p, medio));
+        Instant vence = nuevo.isAfter(propia.get().venceEn()) ? nuevo : propia.get().venceEn();
+        guardar(campanaId, asistenteId, propia, "RESERVADO", medio.name(), vence, ahora);
+        log.info("cupos.ampliado campana={} asistente={} medio={} vence={}", campanaId, asistenteId, medio, vence);
+        return new Resultado(Estado.RESERVADO, vence);
+    }
+
     /** Evento gratuito: el cupo se ocupa al instante, sin reserva. */
     @Transactional
     public Resultado ocupar(UUID campanaId, UUID asistenteId, Instant ahora) {

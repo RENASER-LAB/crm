@@ -17,7 +17,7 @@ from renaser_conversacion.agentes.validadores import (
     limpiar_nombre,
     parece_nombre,
 )
-from renaser_conversacion.dominio import captacion, grupos
+from renaser_conversacion.dominio import captacion, grupos, pagos_metodos
 from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
     ResolverIdentidad,
@@ -1086,8 +1086,25 @@ class HerramientasNegocio:
         if cobro.estado != "LISTA" or not cobro.texto:
             motivo = "oferta_cobro_" + cobro.estado.lower()
             return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo=motivo)
+        if len(cobro.metodos) > 1:
+            # Spec 022: la cuenta ofrece varias formas de pago; la persona elige con botones.
+            menu = pagos_metodos.menu(
+                registro_id,
+                campana_id,
+                cobro.metodos,
+                "Elegiste esa oferta. ",
+                cobro.monto,
+                cobro.moneda,
+                motivo="oferta_cobro_elegir_metodo",
+            )
+            await asyncio.to_thread(self._anotar_menu, turno, registro_id, campana_id, menu)
+            return menu
         plantilla = OFERTA_ELEGIDA_SIN_MENSAJES if registro.sin_mensajes else OFERTA_ELEGIDA
         return Propuesta(respuesta=plantilla.format(instruccion=cobro.texto), motivo="oferta_cobro_crm")
+
+    def _anotar_menu(self, turno, registro_id, campana_id, menu) -> None:
+        with self.almacen.conexion() as conn:
+            pagos_metodos.anotar_menu(conn, turno["id"], registro_id, campana_id, menu)
 
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
@@ -1387,6 +1404,22 @@ class HerramientasNegocio:
             # Inscrito sin entrada: nada de botones de QR. Con la instrucción de pago del CRM, la persona paga
             # sola; si el evento tiene varias ofertas distintas, elige una (spec 021); si no, una persona del
             # equipo sigue con el pago.
+            if tipo == "INSCRIBIR" and r.instruccion_pago is not None and len(r.instruccion_pago.metodos) > 1:
+                # Spec 022: varias formas de pago. El menú lo arma el código con lo que el CRM ofrece.
+                intro = "Tu inscripción quedó registrada. Tu entrada se emite cuando se confirme tu pago."
+                if sin_mensajes(s, r):
+                    intro += pagos_metodos.SIN_RECORDATORIOS
+                registro = r.crm_ids["registro_id"]
+                menu = pagos_metodos.menu(
+                    registro,
+                    None,
+                    r.instruccion_pago.metodos,
+                    intro + " ",
+                    r.instruccion_pago.monto,
+                    r.instruccion_pago.moneda,
+                )
+                pagos_metodos.anotar_menu(conn, s.subject_ref.conversation_id, registro, None, menu)
+                return [("resultado", menu.contenido.model_dump(mode="json", exclude_none=True))], False
             if tipo == "INSCRIBIR" and r.instruccion_pago is None:
                 if filas := self._ofertas_de_pago(conn, row, s, r):
                     lista = {

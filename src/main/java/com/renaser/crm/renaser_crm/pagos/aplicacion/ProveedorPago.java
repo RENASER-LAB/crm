@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CodigoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
@@ -38,14 +39,19 @@ public interface ProveedorPago {
     Optional<AvisoPago> consultar(String referencia, CuentaCobro cuenta);
 
     /**
-     * Devuelve a la persona el dinero de una orden ya pagada (red de seguridad de la spec 023: llegó un pago confirmado
-     * y ya no hay cupo). Idempotente por orden: pedirla dos veces no devuelve dos veces. La firma es la de la spec 022.
+     * Devuelve el dinero de una orden ya pagada (anulación o reversa del pago). Es la red de seguridad para un pago que
+     * llega cuando ya no hay cupo (specs/023): la pasarela devuelve a la persona lo que pagó.
      *
-     * @throws UnsupportedOperationException si la pasarela todavía no sabe devolver (la de Niubiz llega con la 022)
-     * @throws RuntimeException              si la pasarela no responde: el CRM reintenta
+     * @throws DevolucionNoDisponible si esa pasarela no tiene una API documentada para devolver ese método de pago:
+     *                                la devolución se hace entonces a mano desde el panel de la pasarela
      */
-    default void devolver(OrdenPago orden, String motivo) {
-        throw new UnsupportedOperationException(codigo() + " no sabe devolver pagos todavía");
+    void devolver(OrdenPago orden, CuentaCobro cuenta, String motivo);
+
+    /** Esa pasarela no sabe devolver ese método de pago por API. El mensaje dice qué hacer. */
+    class DevolucionNoDisponible extends RuntimeException {
+        public DevolucionNoDisponible(String mensaje) {
+            super(mensaje);
+        }
     }
 
     record SolicitudCobro(CodigoOrden codigo, Dinero importe, Instant venceEn, CuentaCobro cuenta) {

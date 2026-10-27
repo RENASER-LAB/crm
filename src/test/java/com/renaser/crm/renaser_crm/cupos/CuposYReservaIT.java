@@ -319,7 +319,7 @@ class CuposYReservaIT extends PruebaDeIntegracion {
 
         OrdenPago despues = ordenes.porCodigo(deAna.codigo().valor()).orElseThrow();
         assertThat(despues.estado()).isEqualTo(EstadoOrden.REEMBOLSADA);
-        assertThat(simulador.devoluciones()).containsKey(deAna.referenciaProveedor());
+        assertThat(simulador.devoluciones()).containsKey(deAna.codigo().valor());
         assertThat(jdbc.sql("select estado || '/' || cast(avisada as varchar(5)) from crm.devolucion where orden_id = ?")
                 .param(deAna.id()).query(String.class).single()).isEqualToIgnoringCase("HECHA/true");
         assertThat(entradas(ana)).isZero();

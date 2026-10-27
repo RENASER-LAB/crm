@@ -42,7 +42,8 @@ CREATE TABLE devolucion (
     id          uuid PRIMARY KEY,
     orden_id    uuid NOT NULL UNIQUE REFERENCES orden_pago (id),
     motivo      text NOT NULL,
-    estado      text NOT NULL CHECK (estado IN ('PENDIENTE', 'HECHA')),
+    -- EQUIPO: la pasarela no devuelve por API ese método (CIP, tarjeta sin transactionId): lo hace una persona.
+    estado      text NOT NULL CHECK (estado IN ('PENDIENTE', 'HECHA', 'EQUIPO')),
     intentos    integer NOT NULL DEFAULT 0,
     avisada     boolean NOT NULL DEFAULT false,
     creada_en   timestamp with time zone NOT NULL,

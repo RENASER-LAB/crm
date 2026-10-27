@@ -44,6 +44,12 @@ public class IntegracionConversacionController {
             @RequestBody byte[] cuerpo) {
         return cobros.instruccion(credenciales.autenticar(token, "crm:operations"), json.leer(cuerpo));
     }
+    /** Cómo paga la persona (specs/022): tarjeta, CIP o Yape. El cuerpo de Yape lleva un código sensible: no se registra. */
+    @PostMapping("/cobros/metodo")
+    public JsonNode cobroMetodo(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestBody byte[] cuerpo) {
+        return cobros.metodo(credenciales.autenticar(token, "crm:operations"), json.leer(cuerpo));
+    }
     @PostMapping("/operaciones")
     public JsonNode aplicar(@RequestHeader(value = "Authorization", required = false) String token,
             @RequestHeader("Idempotency-Key") String clave, @RequestBody byte[] cuerpo) {

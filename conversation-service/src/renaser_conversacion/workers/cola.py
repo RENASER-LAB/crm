@@ -172,6 +172,14 @@ class Cola:
                         (turno["id"],),
                     )
                 return False
+            if getattr(propuesta, "silencio", False):
+                # Turno atendido sin contestar (capturas repetidas de un pago): no se le escribe nada.
+                conn.execute(
+                    """UPDATE conversacion SET revision=%s,procesada_hasta=%s,worker_token=NULL,
+                    lease_until=NULL WHERE id=%s""",
+                    (actual["revision"] + 1, turno["ultima_entrada_secuencia"], turno["id"]),
+                )
+                return True
             postulante, flujo_normal, contexto = (
                 aplicar_efectos(conn, turno, efectos) if efectos else (False, None, None)
             )

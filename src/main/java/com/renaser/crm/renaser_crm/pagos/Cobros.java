@@ -12,9 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.cupos.Cupos;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.CuentasCobro;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.ElegirMetodoDePago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.SolicitarCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
+import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
@@ -39,12 +42,13 @@ public class Cobros {
      * @param primera      solo con {@code SIN_CUPO}: quedó primera en la lista de espera (ya había reservado antes)
      */
     public record InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
-                                    String moneda, String nombre, String campana, List<String> alternativas,
-                                    boolean primera) {
+                                    String moneda, List<String> metodos, String nombre, String campana,
+                                    List<String> alternativas, boolean primera) {
 
+        /** Sin los datos de «no hay aforo» (specs/023), que solo van con {@code SIN_CUPO}. */
         InstruccionDePago(String estado, String codigo, String texto, Instant venceEn, BigDecimal monto,
-                          String moneda) {
-            this(estado, codigo, texto, venceEn, monto, moneda, null, null, List.of(), false);
+                          String moneda, List<String> metodos) {
+            this(estado, codigo, texto, venceEn, monto, moneda, metodos, null, null, List.of(), false);
         }
 
         public boolean lista() {
@@ -60,11 +64,15 @@ public class Cobros {
     private final Cupos cupos;
     private final PoliticaDeCupos politicas;
     private final Clock reloj;
+    private final ElegirMetodoDePago metodos;
+    private final CuentasCobro cuentas;
 
     public Cobros(SolicitarCobro solicitar, AsistenteRepository asistentes, AtribucionSink atribuciones,
-                  CondicionesDeCobro condiciones, OrdenesPago ordenes, Cupos cupos, PoliticaDeCupos politicas,
-                  Clock reloj) {
+                  CondicionesDeCobro condiciones, OrdenesPago ordenes, ElegirMetodoDePago metodos,
+                  CuentasCobro cuentas, Cupos cupos, PoliticaDeCupos politicas, Clock reloj) {
         this.ordenes = ordenes;
+        this.metodos = metodos;
+        this.cuentas = cuentas;
         this.cupos = cupos;
         this.politicas = politicas;
         this.reloj = reloj;
@@ -121,7 +129,7 @@ public class Cobros {
 
     private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana, Cupos.Medio medio) {
         if (campana.isEmpty()) {
-            return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null);
+            return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null, List.of());
         }
         SolicitarCobro.Resultado r = solicitar.para(asistenteId, campana.get(), null, medio);
         if (r.estado() == SolicitarCobro.Estado.SIN_CUPO) {
@@ -129,10 +137,92 @@ public class Cobros {
         }
         OrdenPago o = r.orden();
         if (o == null || o.instruccion() == null) {
-            return new InstruccionDePago(r.estado().name(), o == null ? null : o.codigo().valor(), null, null, null, null);
+            return new InstruccionDePago(r.estado().name(), o == null ? null : o.codigo().valor(), null, null, null, null,
+                    List.of());
         }
         return new InstruccionDePago(r.estado().name(), o.codigo().valor(), o.instruccion().textoParaPersona(),
-                o.venceEn(), o.importe().monto(), o.importe().moneda().getCurrencyCode());
+                o.venceEn(), o.importe().monto(), o.importe().moneda().getCurrencyCode(), metodosOfrecidos(o));
+    }
+
+    /** Solo se listan cuando hay de dónde elegir: con la tarjeta sola, el bot sigue como siempre. */
+    private List<String> metodosOfrecidos(OrdenPago o) {
+        return cuentas.porId(o.cuentaCobroId()).map(metodos::ofrecidos).filter(m -> m.size() > 1)
+                .map(m -> m.stream().sorted().map(Enum::name).toList()).orElse(List.of());
+    }
+
+    /**
+     * Lo que dice el bot cuando la persona eligió cómo pagar (specs/022). {@code estado} es el de
+     * {@link ElegirMetodoDePago.Estado}. Sin transacción propia: Yape llama a la pasarela y no debe retener la base.
+     */
+    public record RespuestaDeMetodo(String estado, String codigo, String texto, boolean puedeReintentar,
+                                    SinAforo sinAforo) {
+
+        public RespuestaDeMetodo(String estado, String codigo, String texto, boolean puedeReintentar) {
+            this(estado, codigo, texto, puedeReintentar, null);
+        }
+    }
+
+    /** Con lo que el bot arma el «no hay aforo» (specs/023); es el mismo de {@link InstruccionDePago}. */
+    public record SinAforo(String nombre, String campana, List<String> alternativas, boolean primera) {
+    }
+
+    /**
+     * @param metodo TARJETA, YAPE o CIP
+     * @throws IllegalArgumentException si no es ninguno de ellos
+     */
+    public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, String metodo, String celular,
+                                          String codigoAprobacion) {
+        return elegirMetodo(asistenteId, campanaElegida, MetodoPago.valueOf(metodo), celular, codigoAprobacion);
+    }
+
+    public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, MetodoPago metodo, String celular,
+                                          String codigoAprobacion) {
+        // Quien ya pagó esa campaña no recibe otra orden ni se le cobra de nuevo: un reintento del bot es inofensivo.
+        Optional<UUID> candidata = campanaElegida != null ? Optional.of(campanaElegida) : campanaQueCobra(asistenteId);
+        if (candidata.isPresent() && ordenes.deAsistente(asistenteId).stream()
+                .anyMatch(o -> o.estado() == EstadoOrden.PAGADA && o.campanaId().equals(candidata.get()))) {
+            return new RespuestaDeMetodo(ElegirMetodoDePago.Estado.PAGADO.name(), null, null, false);
+        }
+        InstruccionDePago base = campanaElegida == null ? instruccionPara(asistenteId)
+                : instruccionPara(asistenteId, campanaElegida);
+        if (base.estado().equals(SolicitarCobro.Estado.SIN_CUPO.name())) {
+            return sinAforo(base);
+        }
+        if (!base.lista()) {
+            return new RespuestaDeMetodo(base.estado(), base.codigo(), null, false);
+        }
+        UUID campana = campanaElegida != null ? campanaElegida : campanaQueCobra(asistenteId).orElseThrow();
+        OrdenPago orden = ordenes.pendienteDe(asistenteId, campana).orElseThrow();
+        ElegirMetodoDePago.Resultado r = switch (metodo) {
+            case TARJETA -> metodos.tarjeta(orden.id());
+            case CIP -> {
+                // El CIP vale más tiempo que el link (60 min contra 10): la reserva y la orden se amplían sin perder
+                // el cupo, mientras la reserva siga vigente (specs/023).
+                metodos.ampliarParaCip(orden.id(), campana, asistenteId);
+                var a = asistentes.findById(asistenteId).orElseThrow();
+                yield metodos.cip(orden.id(), a.getNombre(), a.getEmail());
+            }
+            case YAPE -> metodos.yape(orden.id(), celular, codigoAprobacion);
+        };
+        if (r.estado() == ElegirMetodoDePago.Estado.SIN_CUPO) {
+            // La reserva venció antes de cobrar: no se cobró nada. Un solo «no hay aforo» para todo el bot: si todavía hay
+            // cupo se le genera una reserva nueva; si no, queda en la lista de espera (specs/023).
+            InstruccionDePago otra = campanaElegida == null ? instruccionPara(asistenteId)
+                    : instruccionPara(asistenteId, campanaElegida);
+            if (otra.estado().equals(SolicitarCobro.Estado.SIN_CUPO.name())) {
+                return sinAforo(otra);
+            }
+            if (otra.lista()) {
+                return new RespuestaDeMetodo(ElegirMetodoDePago.Estado.LISTA.name(), otra.codigo(),
+                        "Se venció el tiempo de tu reserva y generamos otra. " + otra.texto(), false);
+            }
+        }
+        return new RespuestaDeMetodo(r.estado().name(), orden.codigo().valor(), r.texto(), r.puedeReintentar());
+    }
+
+    private static RespuestaDeMetodo sinAforo(InstruccionDePago i) {
+        return new RespuestaDeMetodo(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, false,
+                new SinAforo(i.nombre(), i.campana(), i.alternativas(), i.primera()));
     }
 
     /** Sin cupo: con lo que el bot arma un mensaje cálido, sin culpar a nadie, y las alternativas que sí tienen lugar. */
@@ -143,8 +233,8 @@ public class Cobros {
                 .filter(p -> !p.campanaId().equals(campanaId) && cupos.hayLibre(p.campanaId(), ahora))
                 .map(PoliticaDeCupos.Politica::nombre).toList();
         String nombre = asistentes.findById(asistenteId).map(a -> a.getNombre()).orElse(null);
-        return new InstruccionDePago(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, null, null, null, nombre,
-                politica == null ? null : politica.nombre(), alternativas,
+        return new InstruccionDePago(SolicitarCobro.Estado.SIN_CUPO.name(), null, null, null, null, null, List.of(),
+                nombre, politica == null ? null : politica.nombre(), alternativas,
                 cupos.conPrioridad(campanaId, asistenteId));
     }
 

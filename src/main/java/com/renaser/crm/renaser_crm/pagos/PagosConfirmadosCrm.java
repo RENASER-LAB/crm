@@ -34,6 +34,14 @@ class PagosConfirmadosCrm implements PagosConfirmados {
     }
 
     @Override
+    public boolean tienePagoPendiente(UUID asistenteId) {
+        return !tienePagoConfirmado(asistenteId)
+                && jdbc.sql("select exists(select 1 from crm.orden_pago where asistente_id = ? and estado = 'PENDIENTE'"
+                                + " and vence_en > current_timestamp)")
+                        .param(asistenteId).query(Boolean.class).single();
+    }
+
+    @Override
     public Optional<Boolean> hechoDePago(UUID asistenteId) {
         if (tienePagoConfirmado(asistenteId)) {
             return Optional.of(true);

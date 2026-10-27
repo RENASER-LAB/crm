@@ -27,7 +27,7 @@ public final class OrdenPago {
     private final Dinero importe;
     private final String claveIdempotencia;
     private final Instant creadaEn;
-    private final Instant venceEn;
+    private Instant venceEn;
     private final DatosFiscales datosFiscales;
     private EstadoOrden estado;
     private String referenciaProveedor;
@@ -35,12 +35,17 @@ public final class OrdenPago {
     private Instant pagadaEn;
     private String medio;
     private String numeroOperacion;
+    private MetodoPago metodo;
+    private String referenciaCip;
+    private Instruccion instruccionCip;
+    private int intentosYape;
 
     @SuppressWarnings("java:S107") // reconstituir desde la base necesita todos los campos
     public OrdenPago(UUID id, CodigoOrden codigo, UUID asistenteId, UUID campanaId, UUID eventoId, UUID cuentaCobroId,
                      String proveedor, Dinero importe, String claveIdempotencia, Instant creadaEn, Instant venceEn,
                      DatosFiscales datosFiscales, EstadoOrden estado, String referenciaProveedor, Instruccion instruccion,
-                     Instant pagadaEn, String medio, String numeroOperacion) {
+                     Instant pagadaEn, String medio, String numeroOperacion, MetodoPago metodo, String referenciaCip,
+                     Instruccion instruccionCip, int intentosYape) {
         this.id = Objects.requireNonNull(id, "id");
         this.codigo = Objects.requireNonNull(codigo, "codigo");
         this.asistenteId = Objects.requireNonNull(asistenteId, "asistenteId");
@@ -59,6 +64,10 @@ public final class OrdenPago {
         this.pagadaEn = pagadaEn;
         this.medio = medio;
         this.numeroOperacion = numeroOperacion;
+        this.metodo = metodo;
+        this.referenciaCip = referenciaCip;
+        this.instruccionCip = instruccionCip;
+        this.intentosYape = intentosYape;
         if (!venceEn.isAfter(creadaEn)) {
             throw new IllegalArgumentException("Una orden vence después de crearse");
         }
@@ -73,7 +82,39 @@ public final class OrdenPago {
         }
         return new OrdenPago(UUID.randomUUID(), CodigoOrden.nuevo(), asistenteId, campanaId, eventoId, cuenta.id(),
                 cuenta.proveedor(), importe, claveIdempotencia, ahora, ahora.plus(vigencia), datosFiscales,
-                EstadoOrden.PENDIENTE, null, null, null, null, null);
+                EstadoOrden.PENDIENTE, null, null, null, null, null, null, null, null, 0);
+    }
+
+    /** La persona pidió pagar con un CIP: queda su número (para encontrar la orden cuando avise) y cómo pagarlo. */
+    public void registrarCip(String cip, Instruccion nueva) {
+        // La instrucción del enlace se conserva: la persona puede volver a elegir tarjeta.
+        if (estado != EstadoOrden.PENDIENTE) {
+            throw new IllegalStateException("Solo una orden pendiente recibe un CIP");
+        }
+        this.referenciaCip = Objects.requireNonNull(cip, "cip");
+        this.instruccionCip = Objects.requireNonNull(nueva, "instruccion");
+        this.metodo = MetodoPago.CIP;
+    }
+
+    /** Cuenta un intento de código de Yape (el código mismo nunca se guarda). */
+    public void contarIntentoYape() {
+        if (estado != EstadoOrden.PENDIENTE) {
+            throw new IllegalStateException("Solo una orden pendiente admite un intento de pago");
+        }
+        this.intentosYape++;
+        this.metodo = MetodoPago.YAPE;
+    }
+
+    /**
+     * La reserva del cupo se amplió (la persona eligió CIP, que vale más tiempo que el link): la orden vence con ella.
+     * Nunca acorta. @return si cambió
+     */
+    public boolean ampliarPlazo(Instant nuevoVencimiento) {
+        if (estado != EstadoOrden.PENDIENTE || !nuevoVencimiento.isAfter(venceEn)) {
+            return false;
+        }
+        this.venceEn = nuevoVencimiento;
+        return true;
     }
 
     /** Pendiente y todavía en plazo: se puede volver a mostrar su instrucción en vez de crear otra. */
@@ -178,4 +219,8 @@ public final class OrdenPago {
     public Instant pagadaEn() { return pagadaEn; }
     public String medio() { return medio; }
     public String numeroOperacion() { return numeroOperacion; }
+    public MetodoPago metodo() { return metodo; }
+    public String referenciaCip() { return referenciaCip; }
+    public Instruccion instruccionCip() { return instruccionCip; }
+    public int intentosYape() { return intentosYape; }
 }

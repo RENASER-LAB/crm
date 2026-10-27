@@ -59,6 +59,12 @@ public final class Acciones {
     public static final String AVISO_PAGO = "AVISO_PAGO";
     /** Un aviso cuyo importe o moneda no coincide con la orden: no se pagó, hay que revisarlo. */
     public static final String PAGO_MONTO_DISTINTO = "PAGO_MONTO_DISTINTO";
+    /** La persona eligió pagar con Yape o con un CIP (specs/022); el código de Yape nunca se anota. */
+    /** Un pago que no hubo cupo para recibir y que la pasarela no devuelve por API: lo devuelve el equipo a mano (specs/023). */
+    public static final String DEVOLUCION_PARA_EL_EQUIPO = "DEVOLUCION_PARA_EL_EQUIPO";
+    public static final String PAGO_METODO_ELEGIDO = "PAGO_METODO_ELEGIDO";
+    /** Yape no respondió a tiempo y no se sabe si cobró: lo revisa una persona. */
+    public static final String PAGO_YAPE_INCIERTO = "PAGO_YAPE_INCIERTO";
     /** Se activó otra cuenta de cobro; la anterior quedó retirada. */
     public static final String CUENTA_COBRO_ACTIVADA = "CUENTA_COBRO_ACTIVADA";
     /** Un aviso de Hotmart que no es de compra, sin transacción o más viejo que el último aplicado. */

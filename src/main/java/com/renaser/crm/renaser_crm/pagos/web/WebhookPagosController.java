@@ -61,6 +61,19 @@ public class WebhookPagosController {
         };
     }
 
+    /**
+     * El aviso de una pasarela que no firma sus avisos (PagoEfectivo por Niubiz): la ruta lleva un token secreto que el
+     * adaptador compara con el configurado. Mismas respuestas que el webhook con firma; el token nunca se loguea.
+     */
+    @PostMapping("/{proveedor}/{cuentaId}/{token}")
+    public ResponseEntity<String> avisoConToken(@PathVariable String proveedor, @PathVariable UUID cuentaId,
+                                                @PathVariable String token, @RequestHeader Map<String, String> cabeceras,
+                                                @RequestBody(required = false) byte[] cuerpo) {
+        Map<String, String> con = new HashMap<>(cabeceras);
+        con.put("x-token-ruta", token);
+        return aviso(proveedor, cuentaId, con, cuerpo);
+    }
+
     private static Map<String, String> enMinusculas(Map<String, String> cabeceras) {
         Map<String, String> m = new HashMap<>();
         cabeceras.forEach((k, v) -> m.put(k.toLowerCase(Locale.ROOT), v));

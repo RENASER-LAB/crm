@@ -18,6 +18,17 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param vigenciaToken    cuánto se reutiliza un token (la doc no la dice; su ejemplo dura 1 h)
  * @param exigirFirma      si es verdadero, un aviso sin {@code NBZ-Signature} válida se rechaza (la doc no detalla
  *                         cómo se firma, así que además todo aviso se confirma consultando la orden en Niubiz)
+ * @param urlComercio      dirección web del comercio que exige la API de Autorización de Yape ({@code urlAddress}); vacío =
+ *                         Yape no se puede cobrar
+ * @param ciudad          dato de ubicación del servicio que exige esa misma API (la doc no dice qué validan; confirmar)
+ * @param subdivision     ISO 3166-2, hasta 3 caracteres
+ * @param pais            ISO 3166-1 alfa-3
+ * @param codigoPostal    hasta 10 caracteres
+ * @param ruc             RUC de la empresa: la API de Devoluciones lo exige (specs/022, devolver)
+ * @param correoCip       correo que se manda a PagoEfectivo cuando la persona no dejó uno (la doc no dice si es obligatorio)
+ *
+ * <p>{@code urlSeguridad} sirve también para las APIs de Yape, Autorización y PagoEfectivo (en el sandbox de la doc las
+ * tres viven en el mismo host); solo Pago Link usa {@code urlOrdenes}.
  */
 @ConfigurationProperties(prefix = "renaser.pagos.niubiz")
 public record NiubizProperties(@DefaultValue("false") boolean habilitado,
@@ -29,7 +40,14 @@ public record NiubizProperties(@DefaultValue("false") boolean habilitado,
                                @DefaultValue("2") int reintentos,
                                @DefaultValue("300ms") Duration esperaReintento,
                                @DefaultValue("45m") Duration vigenciaToken,
-                               @DefaultValue("true") boolean exigirFirma) {
+                               @DefaultValue("true") boolean exigirFirma,
+                               @DefaultValue("") String urlComercio,
+                               @DefaultValue("Lima") String ciudad,
+                               @DefaultValue("LIM") String subdivision,
+                               @DefaultValue("PER") String pais,
+                               @DefaultValue("15001") String codigoPostal,
+                               @DefaultValue("") String correoCip,
+                               @DefaultValue("") String ruc) {
 
     public enum Ambiente {
         SANDBOX("https://apisandbox.vnforappstest.com", "https://apitestenv.vnforapps.com"),

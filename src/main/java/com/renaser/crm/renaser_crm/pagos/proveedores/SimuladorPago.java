@@ -56,8 +56,6 @@ public class SimuladorPago implements ProveedorPago {
     private final Map<String, AvisoPago> cobrados = new ConcurrentHashMap<>();
     /** referencia → cuándo vence el link o el CIP: pasado ese instante la pasarela rechaza el pago (specs/023). */
     private final Map<String, Instant> vencimientos = new ConcurrentHashMap<>();
-    /** referencia → motivo de la devolución. Devolver dos veces la misma orden no devuelve dos veces. */
-    private final Map<String, String> devueltos = new ConcurrentHashMap<>();
 
     /** La persona intentó pagar un link o un CIP que ya venció: la pasarela no lo cobra. */
     public static class EnlaceVencido extends RuntimeException {
@@ -134,12 +132,14 @@ public class SimuladorPago implements ProveedorPago {
         return firmado(aviso, cuenta);
     }
 
+    /** Lo que el CRM devolvió por la pasarela simulada: código de orden → motivo (para las pruebas). */
+    private final Map<String, String> devueltos = new ConcurrentHashMap<>();
+
     @Override
-    public void devolver(OrdenPago orden, String motivo) {
-        devueltos.putIfAbsent(orden.referenciaProveedor(), motivo);
+    public void devolver(OrdenPago orden, CuentaCobro cuenta, String motivo) {
+        devueltos.put(orden.codigo().valor(), motivo);
     }
 
-    /** Lo que la pasarela simulada devolvió: referencia → motivo. Para las pruebas. */
     public Map<String, String> devoluciones() {
         return Map.copyOf(devueltos);
     }

@@ -15,6 +15,7 @@ from renaser_conversacion.dominio.contratos import (
     EntradasQR,
     FlujoCRM,
     IdentidadResuelta,
+    PagoMetodoCRM,
     RegistroCRM,
     ResolverIdentidad,
     ResultadoAplicacion,
@@ -81,9 +82,16 @@ class ClienteCRM:
         if sujeto.account_id not in self.cuentas:
             raise ErrorDominio("fuera_de_ambito", "Cuenta no autorizada para este cliente CRM", 403)
 
-    async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
+    async def _request(
+        self, method: str, path: str, espera_s: float | None = None, **kwargs
+    ) -> httpx.Response:
+        """`espera_s` alarga el plazo de una llamada que sabemos lenta (cobrar con Yape son dos llamadas del
+        CRM a la
+        pasarela); el resto usa el plazo corto de siempre."""
+        if espera_s is not None:
+            kwargs["timeout"] = httpx.Timeout(espera_s)
         try:
-            async with asyncio.timeout(self.timeout_s):
+            async with asyncio.timeout(espera_s or self.timeout_s):
                 async with self.semaforo:
                     response = await self.http.request(method, PREFIJO + path, **kwargs)
         except (TimeoutError, httpx.TransportError):
@@ -436,6 +444,38 @@ class ClienteCRM:
             | ({"campana_id": str(campana_id)} if campana_id else {}),
         )
         return self._modelo(response, CobroCRM)
+
+    async def cobro_metodo(
+        self,
+        identidad: IdentidadResuelta,
+        registro_id: UUID,
+        metodo: str,
+        campana_id: UUID | None = None,
+        yape: tuple[str, str] | None = None,
+        espera_s: float = 25,
+    ) -> PagoMetodoCRM:
+        """La persona eligió cómo pagar (spec 022): tarjeta, CIP o Yape.
+
+        `yape` = (celular, código de aprobación). El código es sensible: viaja solo en este cuerpo, no se
+        guarda ni se
+        escribe en un log aquí, y el CRM tampoco lo guarda."""
+        self.exigir_sujeto(identidad.subject_ref)
+        if identidad.estado != "VINCULADA":
+            raise ErrorDominio("cobro_no_autorizado", "Vínculo verificado requerido", 422)
+        cuerpo: dict = {
+            "subject_ref": identidad.subject_ref.model_dump(mode="json", exclude_none=True),
+            "vinculo_id": str(identidad.vinculo_id),
+            "registro_id": str(registro_id),
+            "metodo": metodo,
+        }
+        if campana_id:
+            cuerpo["campana_id"] = str(campana_id)
+        if yape:
+            cuerpo["yape"] = {"celular": yape[0], "codigo": yape[1]}
+        response = await self._request(
+            "POST", "/cobros/metodo", espera_s=espera_s if yape else None, json=cuerpo
+        )
+        return self._modelo(response, PagoMetodoCRM)
 
     async def registros(
         self,
