@@ -16,7 +16,9 @@ public enum ResultadoAviso {
     /** El aviso no tiene sentido para el estado actual (por ejemplo, reembolsar una orden que nunca se pagó). */
     TRANSICION_INVALIDA,
     /** Llegó un pago confirmado pero ya no había cupo (specs/023): se devuelve, no se emite entrada. */
-    DEVUELTA_SIN_CUPO;
+    DEVUELTA_SIN_CUPO,
+    /** Una orden ya pagada recibió un segundo cobro por otro camino: se devuelve el segundo (specs/023). */
+    PAGO_DUPLICADO;
 
     public boolean pago() {
         return this == PAGADA || this == PAGADA_TARDE;

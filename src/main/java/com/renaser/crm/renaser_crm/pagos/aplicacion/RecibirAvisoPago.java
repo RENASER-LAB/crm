@@ -12,9 +12,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.cupos.Cupos;
+import com.renaser.crm.renaser_crm.pagos.PagoDuplicado;
 import com.renaser.crm.renaser_crm.pagos.PagoSinCupo;
 import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.ResultadoAviso;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
@@ -112,7 +114,14 @@ public class RecibirAvisoPago {
             return Optional.empty();
         }
         OrdenPago orden = encontrada.get();
+        boolean yaPagada = orden.estado() == EstadoOrden.PAGADA;
+        String medioPrevio = orden.medio();
         ResultadoAviso resultado = orden.aplicar(aviso);
+        if (yaPagada && resultado == ResultadoAviso.YA_ESTABA && aviso.tipo() == AvisoPago.Tipo.PAGADO
+                && aviso.medio() != null && medioPrevio != null && !aviso.medio().equalsIgnoreCase(medioPrevio)) {
+            // Pagó por un camino y luego por otro (Yape y el link, CIP y la tarjeta): son dos cobros de la misma orden.
+            resultado = ResultadoAviso.PAGO_DUPLICADO;
+        }
         boolean tarde = resultado == ResultadoAviso.PAGADA_TARDE;
         if (resultado.pago() && sinCupo(orden)) {
             // Red de seguridad (specs/023): el pago entró pero el cupo ya no es suyo. Se devuelve, no se emite entrada y
@@ -127,7 +136,15 @@ public class RecibirAvisoPago {
                 "ORDEN_PAGO", orden.id(), resultado.name(),
                 "{\"aviso\":\"" + aviso.idAviso() + "\",\"importe\":\"" + aviso.importe() + "\",\"orden\":\""
                         + orden.importe() + "\"}");
-        if (resultado == ResultadoAviso.DEVUELTA_SIN_CUPO) {
+        if (resultado == ResultadoAviso.PAGO_DUPLICADO) {
+            auditoria.registrarSiempre(EntregaDePago.ACTOR, Acciones.PAGO_DUPLICADO, "ORDEN_PAGO", orden.id(),
+                    medioPrevio + " y " + aviso.medio(), "{\"aviso\":\"" + aviso.idAviso() + "\",\"operacion\":\""
+                            + aviso.numeroOperacion() + "\"}");
+            log.error("pagos.pago_duplicado orden={} codigo={} primero={} segundo={}", orden.id(), orden.codigo(),
+                    medioPrevio, aviso.medio());
+            devoluciones.programarDuplicado(orden, aviso, reloj.instant());
+            publicador.publishEvent(new PagoDuplicado(orden.id(), orden.asistenteId()));
+        } else if (resultado == ResultadoAviso.DEVUELTA_SIN_CUPO) {
             devoluciones.programar(orden, "SIN_CUPO", reloj.instant());
             publicador.publishEvent(new PagoSinCupo(orden.id(), orden.asistenteId(), orden.campanaId(), orden.eventoId()));
         } else if (resultado.pago()) {
