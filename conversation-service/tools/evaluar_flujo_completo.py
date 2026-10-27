@@ -57,8 +57,8 @@ SEMANA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domi
 SECRETO_SIMULADOR = "renaser.pagos.secreto-simulador-ensayo"
 CONSUMO = {"tokens": 0, "llamadas": 0, "costo": Decimal(0)}
 # Pagos (spec 022) y cupos (spec 023). Niubiz es el falso de la e2e (nunca el real). Las reservas son un poco
-# más largas que las de la e2e (12 s y 25 s): aquí cada turno lo atiende un modelo de verdad y tarda más.
-RESERVA_LINK_S, RESERVA_CIP_S = 30, 60
+# más largas que las de la e2e (12 s y 25 s): aquí cada turno lo atiende un modelo de verdad y tarda 5 a 10 s.
+RESERVA_LINK_S, RESERVA_CIP_S = 90, 150
 TOKEN_AVISO_CIP = "token-eval-del-aviso-cip-" + secrets.token_hex(8)
 CELULAR_YAPE = "912345678"
 CTX: dict = {}  # niubiz, cuenta (del bot), token, base, cuenta_cobro (de Niubiz), fillers
@@ -634,7 +634,7 @@ def ocupar(datos: dict, clave: str, cuantas: int) -> list[str]:
     return out
 
 
-def esperar_cupo_suelto(store, tel: str, maximo: float = 120) -> tuple[str, list[dict]]:
+def esperar_cupo_suelto(store, tel: str, maximo: float = 200) -> tuple[str, list[dict]]:
     """Espera a que la reserva de la persona deje de estar RESERVADA (vence y el CRM la suelta) y a que el
     aviso «se venció tu tiempo» llegue a su chat. Devuelve el estado del cupo y los mensajes nuevos."""
     antes = len(ew.salientes(store, tel))
@@ -774,7 +774,8 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
     final = instantanea(tel, datos)
     with store.conexion() as conn:
         fila = conn.execute(
-            """SELECT c.atencion, (SELECT count(*) FROM mensaje m WHERE m.conversacion_id=c.id
+            """SELECT c.atencion, c.ultima_entrada,
+            (SELECT count(*) FROM mensaje m WHERE m.conversacion_id=c.id
             AND m.direccion='ENTRANTE') AS entrantes FROM conversacion c JOIN identidad_canal i
             ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
             (tel,),
@@ -795,6 +796,7 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
         "transcripcion": transcripcion,
         "notas": notas,
         "atencion": fila["atencion"] if fila else "-",
+        "ultima_entrada": str(fila["ultima_entrada"]) if fila else "-",
         "crm": final,
         "crm_antes_de_pagar": snap_pre,
         "respuestas": respuestas,
