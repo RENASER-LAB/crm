@@ -223,6 +223,26 @@ async def test_mientras_espera_los_datos_de_yape_otro_pide_el_menu_y_un_texto_no
 
 
 @pytest.mark.asyncio
+async def test_sin_cupo_o_con_la_reserva_vencida_el_bot_lo_dice_y_no_ofrece_pagar(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")
+    await turno(almacen, turnos, herramientas, canal, boton("p4", yape, "Yape"))
+
+    async def sin_cupo(*args, **kwargs):
+        return PagoMetodoCRM(
+            estado="SIN_CUPO", texto="Ya no hay cupo o tu reserva venció, y no se te cobró nada."
+        )
+
+    crm.cobro_metodo = sin_cupo
+    respuesta = await turno(almacen, turnos, herramientas, canal, texto("p5", f"{CELULAR} {BUENO}"))
+
+    assert "no se te cobró nada" in respuesta["texto"] and "buttons" not in respuesta["contenido"]
+    with almacen.conexion() as con:
+        assert con.execute("SELECT count(*) AS n FROM pago_yape_espera").fetchone()["n"] == 0
+    assert donde_esta(almacen, BUENO) == []
+
+
+@pytest.mark.asyncio
 async def test_si_el_crm_no_responde_a_yape_no_se_repite_y_pasa_al_equipo(almacen, cuenta):
     crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
     yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")

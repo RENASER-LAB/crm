@@ -66,6 +66,7 @@ YA_PAGADO = "Tu pago ya está confirmado ✅. Tu entrada te llega por aquí."
 SIN_COBRO = (
     "No pude generar tu forma de pago en este momento. Alguien del equipo te escribe por aquí para ayudarte."
 )
+SIN_CUPO = "Ya no hay cupo o tu reserva venció, y no se te cobró nada."
 NO_RESPONDE = "No pude conectarme con el medio de pago en este momento. Inténtalo de nuevo en unos minutos."
 SIN_CONFIRMAR = (
     "No pudimos confirmar tu pago de Yape. No pagues otra vez: una persona del equipo lo revisa y te avisa "
@@ -309,6 +310,11 @@ class MetodosDePago:
         if pago.estado == "EN_REVISION":
             await asyncio.to_thread(self._cerrar_espera, turno)
             return Propuesta(respuesta=pago.texto or SIN_CONFIRMAR, derivar=True, motivo="pago_en_revision")
+        if pago.estado == "SIN_CUPO":
+            # Sin cupo o con la reserva vencida: no se cobró nada ni se ofrece otra forma de pagar esa orden.
+            await asyncio.to_thread(self._cerrar_espera, turno)
+            await asyncio.to_thread(self._elegido_ya, turno)
+            return Propuesta(respuesta=pago.texto or SIN_CUPO, motivo="pago_sin_cupo")
         if pago.estado == "PROVEEDOR_NO_RESPONDE":
             return Propuesta(respuesta=NO_RESPONDE, motivo="pago_proveedor_no_responde")
         return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_" + pago.estado.lower())

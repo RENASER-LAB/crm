@@ -530,6 +530,7 @@ class PagoMetodoCRM(Contrato):
         "INTENTOS_AGOTADOS",
         "METODO_NO_DISPONIBLE",
         "SIN_ORDEN",
+        "SIN_CUPO",
         "PROVEEDOR_NO_RESPONDE",
         "EN_REVISION",
         "NO_COBRA_EL_CRM",
