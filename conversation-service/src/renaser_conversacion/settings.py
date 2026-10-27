@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     devolver_al_bot_min: int | None = Field(default=10, ge=1, le=1440)
     channel_mode: Literal["fake", "meta"] = "fake"
     meta_app_secret: SecretStr = SecretStr("solo-desarrollo-firma")
+    # Clave (base64 de 16, 24 o 32 bytes) con la que se cifra el código de Yape mientras espera su turno
+    # (spec 022/023). Sin ella se deriva del secreto de la app de Meta, que el API y el worker ya comparten.
+    pagos_yape_clave: SecretStr = SecretStr("")
     meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")
     # Canal real (T047): apagado salvo channel_mode=meta con token y versión explícitos.
     meta_token: SecretStr = SecretStr("")
