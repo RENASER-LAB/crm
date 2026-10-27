@@ -80,7 +80,7 @@ public class AltaCampana {
                                String mapsUrl, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
                                CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago,
                                String quienDirige, @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                               String saludoWa) {
+                               String saludoWa, CondicionesCampana.ModoCobro modoCobro) {
     }
 
     /** @param repetida un reintento con la misma clave: el controlador responde 200 en vez de 201 */
@@ -243,7 +243,7 @@ public class AltaCampana {
                         + " para copiar"));
         DatosCampana c = alta.campana() == null
                 ? new DatosCampana(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                        null, null)
+                        null, null, null)
                 : alta.campana();
 
         List<DiasDeCampana.DiaPedido> dias = validarDias(c, errores);
@@ -279,7 +279,8 @@ public class AltaCampana {
         }
 
         CondicionesCampana condiciones = conOrigen(new CondicionesCampana(c.ciudad(), c.cupos(), c.modalidad(),
-                c.acceso(), c.precio(), c.moneda(), c.enlacePago(), c.comoLlegar(), c.quienDirige(), c.horaRegistro()),
+                c.acceso(), c.precio(), c.moneda(), c.enlacePago(), c.comoLlegar(), c.quienDirige(), c.horaRegistro(),
+                c.modoCobro()),
                 origen).normalizada();
         condiciones.errores().forEach((campo, mensaje) -> errores.putIfAbsent("campana." + campo, mensaje));
 
@@ -378,12 +379,13 @@ public class AltaCampana {
                 pedidas.enlacePago() != null ? pedidas.enlacePago() : o.enlacePago(),
                 pedidas.comoLlegar() != null ? pedidas.comoLlegar() : o.comoLlegar(),
                 pedidas.quienDirige() != null ? pedidas.quienDirige() : o.quienDirige(),
-                pedidas.horaRegistro() != null ? pedidas.horaRegistro() : o.horaRegistro());
+                pedidas.horaRegistro() != null ? pedidas.horaRegistro() : o.horaRegistro(),
+                pedidas.modoCobro() != null ? pedidas.modoCobro() : o.modoCobro());
     }
 
     private static CondicionesCampana conQuienDirige(CondicionesCampana c, String quien) {
         return new CondicionesCampana(c.ciudad(), c.cupos(), c.modalidad(), c.acceso(), c.precio(), c.moneda(),
-                c.enlacePago(), c.comoLlegar(), quien, c.horaRegistro());
+                c.enlacePago(), c.comoLlegar(), quien, c.horaRegistro(), c.modoCobro());
     }
 
     /** «Arequipa · octubre»: la ciudad y el mes de la primera fecha. */

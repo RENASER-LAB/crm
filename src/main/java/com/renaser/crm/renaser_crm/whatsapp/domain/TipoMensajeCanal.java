@@ -13,5 +13,7 @@ public enum TipoMensajeCanal {
     IMAGEN,
     UBICACION,
     /** Saliente con botones o lista. Lo que la persona toca vuelve como {@link #BOTON}. */
-    INTERACTIVO
+    INTERACTIVO,
+    /** Saliente con imagen, video o documento por enlace (specs/019). */
+    MEDIO
 }

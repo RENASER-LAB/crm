@@ -138,8 +138,8 @@ public class AtribucionesConversacion {
      */
     public Optional<String> codigoPara(String telefono, UUID eventoId) {
         try {
-            Optional<Origen> o = origenes.resolver(telefono, null)
-                    .filter(x -> x.campanaId() != null && eventoId.equals(x.eventoId()));
+            // Dentro de este evento: una atribución más reciente de otro evento (un cliente que repite) no la tapa.
+            Optional<Origen> o = origenes.resolverEnEvento(telefono, eventoId);
             if (o.isEmpty()) return Optional.empty();
             if (o.get().varianteId() != null) {
                 Optional<String> variante = jdbc.sql("select codigo from crm.campana_variante where id = ?")

@@ -105,7 +105,10 @@ async def test_par05_mas_de_tres_eventos_van_en_lista_y_la_fila_elegida_ofrece_e
     webhook(client, almacen, mensaje("interactive", opcion=("list_reply", (elegido["id"], elegido["title"]))))
     await turnos.una_vez()
     oferta = salientes(almacen)[-1]["contenido"]
-    assert [b["id"] for b in oferta["buttons"]] == [f"inscribir:{publicados[3]}"]
+    assert [b["id"] for b in oferta["buttons"]] == [
+        f"inscribir:{publicados[3]}",
+        f"inscribir-sin:{publicados[3]}",
+    ]
     assert "Taller ficticio 3" in oferta["body"] and CONSENTIMIENTO in oferta["body"]
     assert not crm.aplicadas
 
@@ -175,7 +178,10 @@ async def test_par11_dos_personas_y_dos_eventos_no_se_mezclan(almacen, cuenta, c
             ).fetchall()
         }
     por_persona = {o["interlocutor"]: [b["id"] for b in o["contenido"]["buttons"]] for o in ofertas}
-    assert por_persona == {PERSONA: [f"inscribir:{pub_a}"], "51999999002": [f"inscribir:{pub_b}"]}
+    assert por_persona == {
+        PERSONA: [f"inscribir:{pub_a}", f"inscribir-sin:{pub_a}"],
+        "51999999002": [f"inscribir:{pub_b}", f"inscribir-sin:{pub_b}"],
+    }
     assert nombres == {PERSONA: "Rosa", "51999999002": "Ana"}
 
 

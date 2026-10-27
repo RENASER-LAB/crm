@@ -50,6 +50,10 @@ public class Asistente extends EntidadBase {
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn;
 
+    /** Se inscribió en algo que se paga: sin pago confirmado no tiene entrada ({@link PoliticaEntrada}). */
+    @Column(name = "requiere_pago", nullable = false)
+    private boolean requierePago;
+
     protected Asistente() {
     }
 
@@ -94,6 +98,21 @@ public class Asistente extends EntidadBase {
 
     void registrarCambioInscripcion(Instant cuando) {
         this.actualizadoEn = cuando;
+    }
+
+    /**
+     * Desde ahora su entrada depende del pago. Nunca se desmarca sola: quien se inscribió en algo de
+     * pago no pasa a gratis por volver a registrarse desde una campaña gratuita del mismo evento.
+     */
+    public void exigirPago(Instant ahora) {
+        if (!requierePago) {
+            this.requierePago = true;
+            this.actualizadoEn = ahora;
+        }
+    }
+
+    public boolean isRequierePago() {
+        return requierePago;
     }
 
     public long getVersionConversacion() {

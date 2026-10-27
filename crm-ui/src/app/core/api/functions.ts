@@ -255,6 +255,14 @@ export type { ApiAdminEventosEventoIdGrupoWhatsappGet$Params as ApiAdminEventosE
 export { apiAdminEventosEventoIdGrupoWhatsappGet as apiAdminEventosEventoIdGrupoWhatsappGet } from './fn/operations/api-admin-eventos-evento-id-grupo-whatsapp-get';
 export type { ApiAdminEventosEventoIdGrupoWhatsappPut$Params as ApiAdminEventosEventoIdGrupoWhatsappPut$Params } from './fn/operations/api-admin-eventos-evento-id-grupo-whatsapp-put';
 export { apiAdminEventosEventoIdGrupoWhatsappPut as apiAdminEventosEventoIdGrupoWhatsappPut } from './fn/operations/api-admin-eventos-evento-id-grupo-whatsapp-put';
+export type { ApiAdminBienvenidasDuenoDuenoIdGet$Params as ApiAdminBienvenidasDuenoDuenoIdGet$Params } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-get';
+export { apiAdminBienvenidasDuenoDuenoIdGet as apiAdminBienvenidasDuenoDuenoIdGet } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-get';
+export type { ApiAdminBienvenidasDuenoDuenoIdPut$Params as ApiAdminBienvenidasDuenoDuenoIdPut$Params } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-put';
+export { apiAdminBienvenidasDuenoDuenoIdPut as apiAdminBienvenidasDuenoDuenoIdPut } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-put';
+export type { ApiAdminBienvenidasDuenoDuenoIdDelete$Params as ApiAdminBienvenidasDuenoDuenoIdDelete$Params } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-delete';
+export { apiAdminBienvenidasDuenoDuenoIdDelete as apiAdminBienvenidasDuenoDuenoIdDelete } from './fn/operations/api-admin-bienvenidas-dueno-dueno-id-delete';
+export type { ApiAdminBienvenidasArchivosPost$Params as ApiAdminBienvenidasArchivosPost$Params } from './fn/operations/api-admin-bienvenidas-archivos-post';
+export { apiAdminBienvenidasArchivosPost as apiAdminBienvenidasArchivosPost } from './fn/operations/api-admin-bienvenidas-archivos-post';
 export type { ApiAdminRedesAutomatizacionesCuentasGet$Params as ApiAdminRedesAutomatizacionesCuentasGet$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-get';
 export { apiAdminRedesAutomatizacionesCuentasGet as apiAdminRedesAutomatizacionesCuentasGet } from './fn/operations/api-admin-redes-automatizaciones-cuentas-get';
 export type { ApiAdminRedesAutomatizacionesCuentasPost$Params as ApiAdminRedesAutomatizacionesCuentasPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-post';

@@ -528,7 +528,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("POST a mano: 201; una fecha que la campaña no tiene da un hallazgo y 409 al ponerla en uso o descargarla")
     void manual() throws Exception {
-        String otroDia = FormatoParaPersonas.fecha(dia.getFecha().plusDays(1));
+        // Otro día del mismo mes: si fuera del mes siguiente, el primer hallazgo sería MES_INCORRECTO (falla a fin de mes).
+        LocalDate fecha = dia.getFecha();
+        String otroDia = FormatoParaPersonas.fecha(fecha.getDayOfMonth() < fecha.lengthOfMonth()
+                ? fecha.plusDays(1) : fecha.minusDays(1));
         String id = com.jayway.jsonpath.JsonPath.read(aMano("""
                 {"idPeticion":"%s","angulo":"ESPEJO","contenido":{"antetitulo":"SESIÓN PRIVADA",\
                 "titular":"Llevas años decidiendo","titularAcento":"por todos menos por ti",\

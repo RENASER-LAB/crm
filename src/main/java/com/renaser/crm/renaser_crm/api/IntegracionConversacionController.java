@@ -19,13 +19,16 @@ public class IntegracionConversacionController {
     private final AtribucionesConversacion atribuciones;
     private final FlujosConversacion flujos;
     private final RecorridosConversacion recorridos;
+    private final CobrosConversacion cobros;
     public IntegracionConversacionController(IntegracionCredenciales credenciales, JsonContrato json,
             OperacionesConversacion operaciones, ConsultasConversacion consultas, ObservacionesConversacion observaciones,
             PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas,
-            AtribucionesConversacion atribuciones, FlujosConversacion flujos, RecorridosConversacion recorridos) {
+            AtribucionesConversacion atribuciones, FlujosConversacion flujos, RecorridosConversacion recorridos,
+            CobrosConversacion cobros) {
         this.credenciales = credenciales; this.json = json; this.operaciones = operaciones; this.consultas = consultas;
         this.observaciones = observaciones; this.publicaciones = publicaciones; this.proyecciones = proyecciones;
         this.entradas = entradas; this.atribuciones = atribuciones; this.flujos = flujos; this.recorridos = recorridos;
+        this.cobros = cobros;
     }
     /** Entradas QR (PNG en base64) de una operación aplicada; nunca se cachean. */
     @GetMapping("/operaciones/{operation_id}/entradas")
@@ -34,6 +37,12 @@ public class IntegracionConversacionController {
         var cuerpo = entradas.entradas(credenciales.autenticar(token, "crm:tickets:read"), operation_id, account_id);
         return org.springframework.http.ResponseEntity.ok()
                 .cacheControl(org.springframework.http.CacheControl.noStore()).body(cuerpo);
+    }
+    /** La instrucción de pago de un registro, para el botón de pago (specs/018). Crea la orden si hace falta. */
+    @PostMapping("/cobros")
+    public JsonNode cobro(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestBody byte[] cuerpo) {
+        return cobros.instruccion(credenciales.autenticar(token, "crm:operations"), json.leer(cuerpo));
     }
     @PostMapping("/operaciones")
     public JsonNode aplicar(@RequestHeader(value = "Authorization", required = false) String token,

@@ -46,6 +46,7 @@ from renaser_conversacion.dominio.contratos import (
     SobreIntegracion,
     SujetoCanal,
 )
+from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
 from renaser_conversacion.dominio.modelos import Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
@@ -92,6 +93,10 @@ ETIQUETAS = {
 }
 GRUPO = "¡Claro! 🙌 Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
 ENLACE_PAGO = "Este es tu enlace de pago:\n{enlace}"
+COBRO_NO_DISPONIBLE = (
+    "En este momento no puedo generar tu código de pago. "
+    "Alguien del equipo te escribe por aquí para ayudarte."
+)
 BOTON_LISTA = "Ver opciones"
 GRATUITA = "💳 Precio: es gratis, no tiene costo 🙌"
 # Preguntas por un dato publicado del evento, dentro de un recorrido abierto. Las reconoce el código
@@ -112,38 +117,6 @@ MAX_PREGUNTA = 90  # una pregunta corta por un dato; un texto largo no se trata 
 
 def _sin_tildes(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
-
-
-# Palabras de un nombre de evento que no lo distinguen de otros: no bastan solas para nombrarlo.
-GENERICAS = frozenset(
-    {"evento", "eventos", "taller", "talleres", "sesion", "curso", "charla", "seminario", "renaser"}
-)
-PALABRA = re.compile(r"[a-z0-9]+")
-
-
-def eventos_nombrados(publicaciones: list[dict], texto: str) -> set[str]:
-    """Los eventos publicados que el texto nombra: con el nombre completo («…al evento Mujeres que Crean
-    Imperios») o con una palabra que solo está en el nombre de ese evento («al evento de mujeres»).
-    Sin tildes ni mayúsculas; palabras de menos de 5 letras o genéricas no cuentan."""
-    limpio = " ".join(_sin_tildes(texto).split())
-    palabras_texto = set(PALABRA.findall(limpio))
-    eventos = {}
-    for p in publicaciones:
-        contenido = p.get("contenido") or {}
-        facts = contenido.get("facts") or {}
-        if contenido.get("type") == "EVENTO" and facts.get("evento_id"):
-            nombre = " ".join(_sin_tildes(facts.get("nombre") or "").split())
-            eventos[str(facts["evento_id"])] = nombre.strip(" .")
-    palabras = {
-        e: {w for w in PALABRA.findall(n) if len(w) >= 5 and w not in GENERICAS} for e, n in eventos.items()
-    }
-    nombrados = set()
-    for evento_id, nombre in eventos.items():
-        otras = set().union(*(w for e, w in palabras.items() if e != evento_id))
-        propias = palabras[evento_id] - otras
-        if (len(nombre) >= 6 and nombre in limpio) or propias & palabras_texto:
-            nombrados.add(evento_id)
-    return nombrados
 
 
 def dato_preguntado(texto: str) -> str | None:
@@ -267,6 +240,8 @@ def datos_de_campana(publicaciones: list[dict], campana_id, grupo_url: str = "")
         "enlace_pago": campana.get("enlace_pago"),
         "precio": _precio(campana) if campana.get("acceso") == "PAGO" else None,
         "grupo": grupo_url or None,
+        # Spec 018: no es un marcador; dice que el botón de pago pide la orden de la persona al CRM.
+        "cobra_el_crm": "si" if campana.get("cobra_el_crm") else None,
     }
     if dias:
         datos["fecha"] = _fechas_texto(sorted({_fecha(d["fecha"]) for d in dias}))
@@ -943,6 +918,11 @@ class Recorridos:
                 return derivar("recorrido_dato_faltante")
             propuesta = con_los_botones_del_paso(GRUPO.format(enlace=eleccion.enlace))
             propuesta.efecto_grupo = eleccion.efecto()
+        elif tipo == "ENLACE_PAGO" and datos.get("cobra_el_crm"):
+            # Spec 018: cada persona paga su propia orden. Sin inscripción, primero se inscribe (y de ahí
+            # sale su código); inscrita, se le da su instrucción, la misma mientras esté en plazo.
+            propuesta = await self._cobrar(turno, campana)
+            datos_nuevos = propuesta.datos
         elif tipo == "ENLACE_PAGO":
             if not datos.get("enlace_pago"):
                 return derivar("recorrido_dato_faltante")
@@ -1034,6 +1014,35 @@ class Recorridos:
         facts = propio["contenido"]["facts"]
         facts["dias"] = dias_de_campana(campana, facts) or facts.get("dias") or []
         return [propio]
+
+    async def _cobrar(self, turno: dict, campana: dict) -> Propuesta:
+        """El botón de pago de una campaña que cobra con el CRM (spec 018)."""
+        h = self.herramientas
+        if h is None:
+            return Propuesta(respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_sin_crm")
+        mensaje = turno["entradas"][-1]
+        try:
+            sujeto = h._sujeto(turno, mensaje)
+            identidad = await h.crm.resolver_identidad(
+                ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+            )
+            registros = []
+            if identidad.estado == "VINCULADA":
+                pagina = await h.crm.registros(identidad, evento_id=UUID(str(campana["evento_id"])), limit=10)
+                registros = pagina["items"]
+            if not registros:
+                return await self._inscribir(turno, campana)
+            operacion = await h.crm.resolver_identidad(
+                ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION")
+            )
+            cobro = await h.crm.cobro(operacion, registros[0].registro_id)
+        except Exception:  # noqa: BLE001 - sin CRM no se inventa un código: pasa a una persona
+            return Propuesta(respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_sin_crm")
+        if cobro.estado != "LISTA" or not cobro.texto:
+            return Propuesta(
+                respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_" + cobro.estado.lower()
+            )
+        return Propuesta(respuesta=cobro.texto, motivo="recorrido_cobro_crm")
 
     async def _reenviar_qr(self, turno: dict, campana: dict) -> Propuesta | None:
         h = self.herramientas

@@ -62,14 +62,15 @@ public class CampanasAdminController {
                                 Long expectedVersion, String ciudad, String comoLlegar, Integer cupos,
                                 CondicionesCampana.Modalidad modalidad, CondicionesCampana.Acceso acceso,
                                 BigDecimal precio, String moneda, String enlacePago, String quienDirige,
-                                @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro) {
+                                @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
+                                CondicionesCampana.ModoCobro modoCobro) {
 
         CondicionesCampana condiciones() {
             if (modalidad == null && acceso == null) {
                 return null;
             }
             return new CondicionesCampana(ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar,
-                    quienDirige, horaRegistro);
+                    quienDirige, horaRegistro, modoCobro);
         }
     }
 

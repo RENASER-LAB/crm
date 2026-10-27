@@ -85,4 +85,30 @@ class CondicionesCampanaTest {
         assertThatThrownBy(() -> campana.fijarCondiciones(pago(null, null), Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("cobrando con el CRM (spec 018) el enlace no hace falta y no se guarda; con enlace externo sí hace falta")
+    void cobroDelCrmSinEnlace() {
+        CondicionesCampana crm = new CondicionesCampana(null, null, Modalidad.PRESENCIAL, Acceso.PAGO,
+                new BigDecimal("30.00"), null, "https://pay.hotmart.com/x", null, null, null,
+                CondicionesCampana.ModoCobro.CRM).normalizada();
+        assertThat(crm.errores()).isEmpty();
+        assertThat(crm.enlacePago()).isNull();
+        assertThat(crm.modoCobro()).isEqualTo(CondicionesCampana.ModoCobro.CRM);
+
+        CondicionesCampana externo = new CondicionesCampana(null, null, Modalidad.PRESENCIAL, Acceso.PAGO,
+                new BigDecimal("30.00"), null, null, null, null, null,
+                CondicionesCampana.ModoCobro.ENLACE_EXTERNO).normalizada();
+        assertThat(externo.errores()).containsKey("enlacePago");
+
+        // Sin decir el modo (una consola de antes): como siempre, enlace externo.
+        assertThat(new CondicionesCampana(null, null, Modalidad.PRESENCIAL, Acceso.PAGO, new BigDecimal("30.00"), null,
+                "https://pay.hotmart.com/x", null, null, null).normalizada().modoCobro())
+                .isEqualTo(CondicionesCampana.ModoCobro.ENLACE_EXTERNO);
+
+        // Una gratuita nunca cobra con el CRM.
+        assertThat(new CondicionesCampana(null, null, Modalidad.PRESENCIAL, Acceso.GRATIS, null, null, null, null, null,
+                null, CondicionesCampana.ModoCobro.CRM).normalizada().modoCobro())
+                .isEqualTo(CondicionesCampana.ModoCobro.ENLACE_EXTERNO);
+    }
 }

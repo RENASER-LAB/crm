@@ -108,6 +108,9 @@ def main() -> None:
          f"--renaser.ticket.private-key={llaves['privateKey']}",
          f"--renaser.ticket.public-key={llaves['publicKey']}", "--renaser.noshow.cron=-",
          "--renaser.plantillas.seguimiento-cron=-", "--renaser.conversacion.integracion.habilitada=true",
+         # Núcleo de pagos (spec 018) con el simulador, para pago-con-crm.spec.ts. Nunca en producción.
+         "--renaser.pagos.simulador.habilitado=true",
+         "--renaser.pagos.secreto-simulador-e2e=secreto-de-ensayo-e2e",
          "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
          f"--renaser.conversacion.envios.base-url=http://127.0.0.1:{P_BOT}",
          f"--renaser.conversacion.envios.token={token_consola}"],

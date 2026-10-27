@@ -18,10 +18,19 @@ import java.util.List;
  * @param cupos      {@code null} = sin límite
  * @param hayLugar   la campaña, un día o el evento tienen sede o dirección
  * @param dias       los días de la campaña (si no eligió, los del evento)
+ * @param cobraElCrm de pago y cobrando con el CRM (specs/018): el enlace de pago es el de cada persona
  */
 public record DatosDeCampana(String nombre, String acceso, BigDecimal precio, String moneda, String enlacePago,
                              String comoLlegar, String quienDirige, Integer cupos, boolean hayLugar,
-                             LocalTime horaRegistro, List<Dia> dias) {
+                             LocalTime horaRegistro, List<Dia> dias, boolean cobraElCrm) {
+
+    /** Cobrando con un enlace de afuera, como antes de V45. */
+    public DatosDeCampana(String nombre, String acceso, BigDecimal precio, String moneda, String enlacePago,
+                          String comoLlegar, String quienDirige, Integer cupos, boolean hayLugar,
+                          LocalTime horaRegistro, List<Dia> dias) {
+        this(nombre, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige, cupos, hayLugar, horaRegistro, dias,
+                false);
+    }
 
     /** Un día de la campaña con su horario. */
     public record Dia(LocalDate fecha, LocalTime inicio, LocalTime fin) {

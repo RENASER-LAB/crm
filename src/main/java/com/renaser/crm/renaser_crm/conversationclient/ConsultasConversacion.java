@@ -2,7 +2,7 @@ package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
-import com.renaser.crm.renaser_crm.pagos.EstadoCompra;
+import com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.nio.charset.StandardCharsets;
@@ -29,11 +29,12 @@ public class ConsultasConversacion {
     private final AsistenteRepository asistentes;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final PagosConfirmados pagos;
 
     public ConsultasConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
-            AsistenteRepository asistentes, AuditoriaService auditoria, Clock reloj) {
+            AsistenteRepository asistentes, AuditoriaService auditoria, Clock reloj, PagosConfirmados pagos) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion;
-        this.asistentes = asistentes; this.auditoria = auditoria; this.reloj = reloj;
+        this.asistentes = asistentes; this.auditoria = auditoria; this.reloj = reloj; this.pagos = pagos;
     }
 
     @Transactional
@@ -122,6 +123,8 @@ public class ConsultasConversacion {
                 .filter(a -> p.eventos().contains(a.getEventoId()) && (evento == null || evento.equals(a.getEventoId())))
                 .sorted(Comparator.comparing(a -> a.getId().toString())).toList();
         var filas = new java.util.ArrayList<Fila>();
+        Set<UUID> sinMensajes = asistencia ? Set.of()
+                : sinMensajes(visibles.stream().map(Asistente::getId).toList());
         for (Asistente a : visibles) {
             if (!asistencia) {
                 ObjectNode item = c.json.createObjectNode().put("registro_id", a.getId().toString())
@@ -129,6 +132,8 @@ public class ConsultasConversacion {
                         .put("business_version", a.getVersionConversacion()).put("as_of", reloj.instant().toString());
                 Boolean pago = pagoConfirmado(a.getId());
                 if (pago != null) item.put("pago_confirmado", pago);
+                // Inscrita «sin recibir mensajes» (specs/021): el bot le ofrece ACEPTO para sumarse después.
+                if (sinMensajes.contains(a.getId())) item.put("sin_mensajes", true);
                 var dias = item.putArray("dias");
                 jdbc.sql("select dia_evento_id from crm.inscripcion_dia where asistente_id = ? order by dia_evento_id")
                         .param(a.getId()).query(UUID.class).list().forEach(id -> dias.add(id.toString()));
@@ -160,25 +165,29 @@ public class ConsultasConversacion {
     }
 
     /**
-     * Lo que Hotmart dice del pago de este registro (spec 012, FR-012): {@code true} si alguna compra está APROBADA;
+     * Quiénes de estas personas se inscribieron «sin recibir mensajes» (specs/021): tienen un consentimiento no
+     * aceptado y ninguno aceptado y vigente. Una sola consulta para todas, no una por registro.
+     */
+    private Set<UUID> sinMensajes(List<UUID> asistentes) {
+        if (asistentes.isEmpty()) {
+            return Set.of();
+        }
+        return new java.util.HashSet<>(jdbc.sql("""
+                select asistente_id from crm.consentimiento where asistente_id in (:ids)
+                group by asistente_id
+                having sum(case when aceptado = false then 1 else 0 end) > 0
+                   and sum(case when aceptado = true and revocado_en is null then 1 else 0 end) = 0
+                """).param("ids", asistentes).query(UUID.class).list());
+    }
+
+    /**
+     * Lo que dicen los pagos de este registro, de Hotmart o del CRM (spec 012, FR-012; spec 018): {@code true} si alguno está confirmado;
      * {@code false} si no y alguna fue anulada (reembolso, contracargo, cancelación); {@code null} (el campo no
      * viaja) si el registro no viene de una compra o está pendiente: un gratuito nunca lo lleva. Es un hecho del
      * CRM que el bot lee para fijar PAGO_CONFIRMADO (o volver a CHECKOUT); la IA no lo decide.
      */
     private Boolean pagoConfirmado(UUID asistente) {
-        List<String> estados = jdbc.sql("select estado from crm.compra_hotmart where asistente_id = ?").param(asistente)
-                .query(String.class).list();
-        boolean anulada = false;
-        for (String e : estados) {
-            try {
-                EstadoCompra estado = EstadoCompra.valueOf(e);
-                if (estado == EstadoCompra.APROBADA) return true;
-                anulada |= estado.anulaLaEntrada();
-            } catch (IllegalArgumentException desconocido) {
-                // Un estado que este CRM no conoce no confirma ni anula nada.
-            }
-        }
-        return anulada ? Boolean.FALSE : null;
+        return pagos.hechoDePago(asistente).orElse(null);
     }
 
     private record Fila(String clave, JsonNode item) { }

@@ -93,7 +93,7 @@ public class EventosAdminConsulta {
                         .toList(),
                 new EventoDetalle.Mensajeria(config.recordatoriosMin(), config.qrMin(),
                         config.encuestaPostMin(), config.topeMensajesDia(), config.cierreRegistroMin(),
-                        configuracion.origenDe(evento).name()),
+                        configuracion.origenDe(evento).name(), evento.isRecordarSinConfirmar()),
                 infos.findByEventoIdOrderByOrdenAsc(eventoId).stream()
                         .map(i -> new EventoDetalle.Info(i.getTipo().name(), i.getTexto()))
                         .toList(),

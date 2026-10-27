@@ -20,13 +20,18 @@ export interface EventoGuardar {
   /**
    * Ausente: al crear la de por defecto, al editar como estaba
    */
-  mensajeria?: ({
+  mensajeria?: {
 'recordatoriosMin'?: Array<number>;
 'qrMin'?: number;
 'encuestaPostMin'?: number;
 'topeMensajesDia'?: number;
 'cierreRegistroMin'?: number;
-}) | null;
+
+/**
+ * Recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó (V44). Ausente: sin cambios; un evento nuevo nace en true
+ */
+'recordarSinConfirmar'?: boolean | null;
+};
   nombre: string;
 
   /**

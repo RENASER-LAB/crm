@@ -20,6 +20,7 @@ import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
+import com.renaser.crm.renaser_crm.shared.ports.CobroDeCampanas;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import java.time.Clock;
 import java.time.Instant;
@@ -70,6 +71,7 @@ public class IntakeService {
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher publicador;
     private final AtribucionSink atribucion;
+    private final CobroDeCampanas cobro;
     private final Clock reloj;
 
     public IntakeService(EventoRepository eventos, DiaEventoRepository diasEvento,
@@ -77,7 +79,8 @@ public class IntakeService {
                          ConsentimientoRepository consentimientos,
                          SupresionGlobalRepository supresiones, TelefonoNormalizador normalizador,
                          EventConfigSource configuracion, AuditoriaService auditoria,
-                         ApplicationEventPublisher publicador, AtribucionSink atribucion, Clock reloj) {
+                         ApplicationEventPublisher publicador, AtribucionSink atribucion,
+                         CobroDeCampanas cobro, Clock reloj) {
         this.eventos = eventos;
         this.diasEvento = diasEvento;
         this.asistentes = asistentes;
@@ -89,6 +92,7 @@ public class IntakeService {
         this.auditoria = auditoria;
         this.publicador = publicador;
         this.atribucion = atribucion;
+        this.cobro = cobro;
         this.reloj = reloj;
     }
 
@@ -98,7 +102,7 @@ public class IntakeService {
 
         // 1. Sin consentimiento aceptado, no se escribe nada.
         SolicitudIntake.DatosConsentimiento datos = solicitud.consentimiento();
-        if (datos == null || !datos.aceptado()) {
+        if (datos == null || (!datos.aceptado() && !datos.sinMensajes())) {
             rechazar(CodigoError.SIN_CONSENTIMIENTO, telefono,
                     "La casilla de consentimiento no está aceptada");
         }
@@ -135,11 +139,13 @@ public class IntakeService {
     private ResultadoIntake alta(Evento evento, String telefono, SolicitudIntake solicitud,
                                  SolicitudIntake.DatosConsentimiento datos, List<DiaEvento> dias,
                                  Instant ahora) {
-        Asistente asistente = asistentes.save(Asistente.registrar(evento.getId(),
-                solicitud.nombre(), telefono, solicitud.email(), ahora));
+        Asistente asistente = Asistente.registrar(evento.getId(), solicitud.nombre(), telefono,
+                solicitud.email(), ahora);
+        marcarSiEsDePago(asistente, evento.getId(), solicitud, ahora);
+        asistente = asistentes.save(asistente);
 
         // Misma transacción que el asistente: si esto falla, no queda nadie registrado.
-        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
+        consentimientos.save(new Consentimiento(asistente.getId(), datos.aceptado(), datos.textoVersion(),
                 datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
 
         List<UUID> inscritos = new ArrayList<>();
@@ -169,6 +175,7 @@ public class IntakeService {
     private ResultadoIntake reingreso(Asistente asistente, SolicitudIntake solicitud, List<DiaEvento> dias,
                                       SolicitudIntake.DatosConsentimiento datos, Instant ahora,
                                       String telefono) {
+        marcarSiEsDePago(asistente, asistente.getEventoId(), solicitud, ahora);
         List<UUID> nuevos = new ArrayList<>();
         for (DiaEvento dia : dias) {
             if (!inscripciones.existsByAsistenteIdAndDiaEventoId(asistente.getId(), dia.getId())) {
@@ -176,9 +183,12 @@ public class IntakeService {
                 nuevos.add(dia.getId());
             }
         }
-        // El consentimiento es append-only: una aceptación nueva es una fila nueva.
-        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
-                datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+        // El consentimiento es append-only: una aceptación nueva es una fila nueva. Inscribirse otra vez «sin
+        // mensajes» no quita lo que ya aceptó: solo quien no ha aceptado nunca queda sin consentimiento.
+        if (datos.aceptado() || consentimientos.findByAsistenteIdOrderByOtorgadoEnDesc(asistente.getId()).isEmpty()) {
+            consentimientos.save(new Consentimiento(asistente.getId(), datos.aceptado(), datos.textoVersion(),
+                    datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+        }
         auditoria.registrarConClave(ACTOR, Acciones.ASISTENTE_REINGRESO, "ASISTENTE",
                 asistente.getId(), telefono, null, "{\"diasNuevos\":" + nuevos.size() + "}");
         // Registrarse otra vez desde otra variante es un toque más: la primera atribución sigue mandando.
@@ -188,6 +198,16 @@ public class IntakeService {
                 .map(InscripcionDia::getDiaEventoId)
                 .toList();
         return new ResultadoIntake(asistente.getId(), asistente.getEstado(), todos, false);
+    }
+
+    /**
+     * Si se inscribió en algo que se paga, su entrada depende del pago (R0). La persona igual queda
+     * registrada: es un interesado aunque no pague.
+     */
+    private void marcarSiEsDePago(Asistente asistente, UUID eventoId, SolicitudIntake solicitud, Instant ahora) {
+        if (solicitud.requierePago() || cobro.esDePago(eventoId, solicitud.campana())) {
+            asistente.exigirPago(ahora);
+        }
     }
 
     /**

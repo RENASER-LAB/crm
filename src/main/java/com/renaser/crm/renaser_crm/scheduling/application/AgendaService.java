@@ -4,8 +4,12 @@ import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioPr
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -18,11 +22,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
+import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados;
 
 /**
  * Traduce los eventos de P2 en filas de agenda.
@@ -39,25 +45,35 @@ public class AgendaService {
 
     private static final Logger log = LoggerFactory.getLogger(AgendaService.class);
 
+    /** Las horas de contacto de la víspera en que puede salir la entrada de un día (specs/021). */
+    static final LocalTime VISPERA_DESDE = LocalTime.of(8, 0);
+    static final LocalTime VISPERA_HASTA = LocalTime.of(19, 0);
+
     private final ProgramacionEscritor escritor;
     private final EnvioProgramadoRepository agenda;
     private final MessagingContextSource contextos;
     private final EventConfigSource eventos;
     private final SchedulingProperties propiedades;
     private final ZoneId zonaEvento;
+    private final Clock reloj;
+    private final PagosConfirmados pagos;
 
     public AgendaService(ProgramacionEscritor escritor,
                          EnvioProgramadoRepository agenda,
                          MessagingContextSource contextos,
                          EventConfigSource eventos,
                          SchedulingProperties propiedades,
-                         ZoneId zonaEvento) {
+                         ZoneId zonaEvento,
+                         Clock reloj,
+                         PagosConfirmados pagos) {
+        this.pagos = pagos;
         this.escritor = escritor;
         this.agenda = agenda;
         this.contextos = contextos;
         this.eventos = eventos;
         this.propiedades = propiedades;
         this.zonaEvento = zonaEvento;
+        this.reloj = reloj;
     }
 
     /** {@code AsistenteRegistrado} → confirmación inmediata. */
@@ -90,12 +106,24 @@ public class AgendaService {
             }
             Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zona).toInstant();
             Instant fin = dia.fecha().atTime(dia.fin()).atZone(zona).toInstant();
+            if (yaTermino(fin)) {
+                // Confirmó en un mensaje viejo: ese día ya fue. Nada que recordar, ni dónde es, ni encuesta.
+                log.info("schedule.dia_terminado asistenteId={} diaEventoId={} - no se programa nada", asistenteId,
+                        diaEventoId);
+                continue;
+            }
 
             List<Integer> recordatorios = config.recordatoriosMin();
-            for (Integer minutos : recordatorios) {
-                escritor.programar(asistenteId, diaEventoId, eventoId,
-                        config.plantillas().recordatorio(), -minutos,
-                        inicio.minusSeconds(minutos * 60L), null);
+            // Ya empezó: un «falta poco» o «es mañana» llega tarde y confunde. La ubicación sí sirve, sale ya.
+            if (yaEmpezo(inicio)) {
+                log.info("schedule.dia_en_curso asistenteId={} diaEventoId={} - sin recordatorios", asistenteId,
+                        diaEventoId);
+            } else {
+                for (Integer minutos : recordatorios) {
+                    escritor.programar(asistenteId, diaEventoId, eventoId,
+                            config.plantillas().recordatorio(), -minutos,
+                            inicio.minusSeconds(minutos * 60L), null);
+                }
             }
             if (!recordatorios.isEmpty()) {
                 int ultimo = recordatorios.get(recordatorios.size() - 1);
@@ -107,6 +135,43 @@ public class AgendaService {
                     config.plantillas().encuesta(), config.encuestaPostMin(),
                     fin.plusSeconds(config.encuestaPostMin() * 60L), null);
         }
+    }
+
+    /**
+     * {@code TicketEmitido} con el evento en «recordar sin confirmar» (V44) → recordatorios, ubicación y
+     * encuesta de ese día, aunque la persona no haya confirmado. Tener entrada es la condición: quien debe un
+     * pago no la tiene (R0) y no recibe nada. Lo ya vencido se omite, no se manda tarde. Si después confirma,
+     * {@link #programarParaDias} no duplica: la agenda no admite dos filas iguales.
+     */
+    public void programarConEntrada(UUID asistenteId, UUID diaEventoId) {
+        Optional<ConfigYContexto> par = configuracionDe(asistenteId);
+        if (par.isEmpty() || !par.get().config().recordarSinConfirmar()) {
+            return;
+        }
+        EventConfig config = par.get().config();
+        UUID eventoId = par.get().contexto().evento().id();
+        MessagingContext.Dia dia = diaDe(par.get().contexto(), diaEventoId);
+        if (dia == null) {
+            log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={} origen=entrada", asistenteId, diaEventoId);
+            return;
+        }
+        Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
+        Instant fin = dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant();
+        if (yaTermino(fin)) {
+            return;
+        }
+        List<Integer> recordatorios = config.recordatoriosMin();
+        for (Integer minutos : recordatorios) {
+            escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().recordatorio(),
+                    -minutos, inicio.minusSeconds(minutos * 60L));
+        }
+        if (!recordatorios.isEmpty()) {
+            int ultimo = recordatorios.get(recordatorios.size() - 1);
+            escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().ubicacion(),
+                    -ultimo, inicio.minusSeconds(ultimo * 60L));
+        }
+        escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().encuesta(),
+                config.encuestaPostMin(), fin.plusSeconds(config.encuestaPostMin() * 60L));
     }
 
     /**
@@ -133,8 +198,38 @@ public class AgendaService {
                     asistenteId, diaEventoId);
             return;
         }
+        if (yaTermino(dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant())) {
+            // La entrada de un día que ya terminó no abre ninguna puerta: no se manda.
+            log.info("schedule.qr_dia_terminado asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+            return;
+        }
         String plantilla = config.plantillas().qr();
-        boolean reemision = agenda.existsByAsistenteIdAndDiaEventoIdAndPlantilla(asistenteId, diaEventoId, plantilla);
+        if (!entregarYa) {
+            // Volver a anunciar el mismo ticket (ACEPTO tras haber pagado «sin mensajes», specs/021 D4): si su entrega
+            // pagada ya salió, no se reprograma la de la víspera; si sigue pendiente, la manda la agenda normal.
+            if (agenda.existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdAndEstado(asistenteId, diaEventoId,
+                    plantilla, ticketId, EstadoEnvio.ENVIADO)) {
+                log.info("schedule.qr_ya_entregada asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+                return;
+            }
+            Instant inicioDia = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
+            Instant cuandoSale = momentoDeLaEntrada(inicioDia, config.qrMin());
+            int offset = (int) -Duration.between(cuandoSale, inicioDia).toMinutes();
+            int canceladas = agenda.cancelarEntregaPendienteDelTicket(asistenteId, diaEventoId, plantilla, ticketId,
+                    offset);
+            // Con el mismo desfase la fila no puede repetirse: la pendiente pasa a la hora de la agenda normal.
+            int movidas = agenda.reprogramarEntregaPendienteDelTicket(asistenteId, diaEventoId, plantilla, ticketId,
+                    offset, cuandoSale);
+            if (canceladas + movidas > 0) {
+                log.info("schedule.entrega_pagada_reemplazada asistenteId={} diaEventoId={} canceladas={} movidas={}",
+                        asistenteId, diaEventoId, canceladas, movidas);
+            }
+            if (movidas > 0) {
+                return;
+            }
+        }
+        boolean reemision = agenda.existsByAsistenteIdAndDiaEventoIdAndPlantillaAndTicketIdNot(asistenteId,
+                diaEventoId, plantilla, ticketId);
         if (reemision) {
             int cancelados = agenda.cancelarQrDeOtrosTickets(asistenteId, diaEventoId, plantilla, ticketId);
             log.info("schedule.qr_reemitido asistenteId={} diaEventoId={} pendientesCancelados={}",
@@ -147,8 +242,59 @@ public class AgendaService {
             return;
         }
         Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
-        escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(),
-                inicio.minusSeconds(config.qrMin() * 60L), ticketId);
+        Instant cuando = momentoDeLaEntrada(inicio, config.qrMin());
+        // El desfase real (no -qr_min): la bienvenida y el cambio de hora de un día se anclan a él.
+        long minutos = Duration.between(cuando, inicio).toMinutes();
+        escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, (int) -minutos, cuando, ticketId);
+    }
+
+    /**
+     * {@code TicketEmitido} de quien eligió «sin recibir mensajes» y <b>ya pagó</b> (specs/021, D4): la entrada que
+     * compró le llega igual, una vez por cada día que no ha pasado y que tiene ticket. Es lo único: ni recordatorios,
+     * ni ubicación, ni encuesta, ni bienvenida, ni la pregunta «¿vienes?». Sale en cuanto el pago se confirma (el
+     * calendario de contacto del bot la retiene si es de noche) y con el origen
+     * {@link com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio#ENTREGA_PAGADA}, que es la excepción del gate.
+     *
+     * <p>Idempotente: el pago repetido no emite otro ticket y la agenda no admite dos filas del mismo ticket.
+     * Quien se inscribió sin pagar (o un evento gratuito) no entra aquí: sin pago confirmado no se programa nada.
+     *
+     * @return {@code true} si quedó programada
+     */
+    public boolean programarEntregaPagada(UUID asistenteId, UUID diaEventoId, UUID ticketId) {
+        Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
+        if (contexto.isEmpty() || contexto.get().mensajesAceptados() || !pagos.tienePagoConfirmado(asistenteId)) {
+            return false;
+        }
+        EventConfig config = cargarConfig(contexto.get().evento().slug());
+        MessagingContext.Dia dia = diaDe(contexto.get(), diaEventoId);
+        if (config == null || dia == null) {
+            return false;
+        }
+        if (yaTermino(dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant())) {
+            log.info("schedule.entrega_pagada_dia_terminado asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+            return false;
+        }
+        boolean nueva = escritor.programarYa(asistenteId, diaEventoId, contexto.get().evento().id(),
+                config.plantillas().qr(), -config.qrMin(), ticketId).isPresent();
+        log.info("schedule.entrega_pagada asistenteId={} diaEventoId={} nueva={}", asistenteId, diaEventoId, nueva);
+        return nueva;
+    }
+
+    /**
+     * Cuándo sale sola la entrada de un día (specs/021): <b>la víspera</b>, 24 h antes del inicio de ese día pero a una
+     * hora de contacto (entre las 08:00 y las 19:00 de la víspera), que es lo que le promete el bot a quien se inscribe.
+     * Quien se inscribe cuando esa hora ya pasó la recibe como antes: a -{@code qr_min} del inicio (o ya, si eso
+     * también pasó). Un evento que configura {@code qr_min} de un día o más conserva su hora.
+     */
+    Instant momentoDeLaEntrada(Instant inicio, int qrMin) {
+        Instant tardio = inicio.minusSeconds(qrMin * 60L);
+        ZonedDateTime visperaExacta = inicio.minus(Duration.ofHours(24)).atZone(zonaEvento);
+        LocalTime hora = visperaExacta.toLocalTime();
+        LocalTime deContacto = hora.isBefore(VISPERA_DESDE) ? VISPERA_DESDE
+                : hora.isAfter(VISPERA_HASTA) ? VISPERA_HASTA : hora;
+        Instant vispera = visperaExacta.toLocalDate().atTime(deContacto).atZone(zonaEvento).toInstant();
+        Instant candidato = vispera.isBefore(tardio) ? vispera : tardio;
+        return reloj.instant().isBefore(candidato) ? candidato : tardio;
     }
 
     /**
@@ -166,6 +312,10 @@ public class AgendaService {
         Instant ahora = Instant.now();
         List<EnvioProgramadoEntity> pendientes = agenda.pendientesDelDia(cambio.diaEventoId());
         for (EnvioProgramadoEntity fila : pendientes) {
+            if (AgendaBienvenida.posicion(fila.getPlantilla()).isPresent() && fila.getOffsetMin() == 0) {
+                // La bienvenida «antes de la entrada» sale al confirmarse, no a una hora del día: no se mueve.
+                continue;
+            }
             Instant base = fila.getPlantilla().equals(encuesta) ? cambio.fin() : cambio.inicio();
             Instant nuevo = base.plusSeconds(fila.getOffsetMin() * 60L);
             fila.moverA(nuevo.isBefore(ahora) ? ahora : nuevo);
@@ -203,6 +353,12 @@ public class AgendaService {
         return cancelados;
     }
 
+    /** Los días que la persona quitó de su inscripción dejan de recordarse. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int cancelarDeDias(UUID asistenteId, List<UUID> dias, String motivo) {
+        return dias.isEmpty() ? 0 : agenda.cancelarPendientesDeDias(asistenteId, dias, motivo);
+    }
+
     /**
      * El día por su id, tomado del contexto de P2 y no del vault.
      *
@@ -224,6 +380,14 @@ public class AgendaService {
      * Contexto de la persona y configuración de su evento. Ambos vienen de puertos de P2:
      * P1 no consulta ni una tabla de dominio.
      */
+    private boolean yaTermino(Instant fin) {
+        return !fin.isAfter(reloj.instant());
+    }
+
+    private boolean yaEmpezo(Instant inicio) {
+        return !inicio.isAfter(reloj.instant());
+    }
+
     private Optional<ConfigYContexto> configuracionDe(UUID asistenteId) {
         Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
         if (contexto.isEmpty()) {
@@ -233,6 +397,11 @@ public class AgendaService {
             // dominio, o que no tiene teléfono con el que escribirle.
             log.warn("schedule.sin_contexto asistenteId={} - no se programa nada para esa persona",
                     asistenteId);
+            return Optional.empty();
+        }
+        if (!contexto.get().mensajesAceptados()) {
+            // Se inscribió «sin recibir mensajes» (specs/021): nada proactivo, ni recordatorios ni entrada.
+            log.info("schedule.sin_mensajes asistenteId={} - no se programa nada", asistenteId);
             return Optional.empty();
         }
         String slug = contexto.get().evento().slug();

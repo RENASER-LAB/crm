@@ -38,9 +38,13 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
         }
     }
 
-    /** @param origen de dónde sale hoy: {@code CRM}, {@code VAULT} o {@code DEFECTO} */
+    /**
+     * @param origen               de dónde sale hoy: {@code CRM}, {@code VAULT} o {@code DEFECTO}
+     * @param recordarSinConfirmar recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó
+     */
     public record Mensajeria(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin,
-                             int topeMensajesDia, int cierreRegistroMin, String origen) {
+                             int topeMensajesDia, int cierreRegistroMin, String origen,
+                             boolean recordarSinConfirmar) {
     }
 
     public record Info(String tipo, String texto) {

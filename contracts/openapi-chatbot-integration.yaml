@@ -2961,6 +2961,79 @@ components:
       - body
       title: ContenidoInteractivo
       type: object
+    MedioEnlace:
+      additionalProperties: false
+      description: 'Imagen, video o documento que Meta descarga de un enlace firmado y
+        vencible del CRM (bienvenida, spec 019). Solo HTTPS; `filename` solo en un documento.'
+      properties:
+        kind:
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+          type: string
+        link:
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+          type: string
+        filename:
+          default: null
+          maxLength: 240
+          minLength: 1
+          nullable: true
+          title: Filename
+          type: string
+      required:
+      - kind
+      - link
+      title: MedioEnlace
+      type: object
+    ContenidoMedio:
+      additionalProperties: false
+      description: 'Imagen, video o documento por enlace, con pie opcional. Mensaje
+        libre: solo con la ventana abierta.'
+      properties:
+        type:
+          enum:
+          - media
+          title: Type
+          type: string
+        kind:
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+          type: string
+        link:
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+          type: string
+        filename:
+          default: null
+          maxLength: 240
+          minLength: 1
+          nullable: true
+          title: Filename
+          type: string
+        caption:
+          default: null
+          maxLength: 1024
+          minLength: 1
+          nullable: true
+          title: Caption
+          type: string
+      required:
+      - type
+      - kind
+      - link
+      title: ContenidoMedio
+      type: object
     ContenidoPlantilla:
       additionalProperties: false
       properties:
@@ -2988,6 +3061,26 @@ components:
           - $ref: '#/components/schemas/CabeceraImagen'
           - $ref: '#/components/schemas/CabeceraPrivada'
           title: Header Image
+        header_media:
+          allOf:
+          - $ref: '#/components/schemas/MedioEnlace'
+          description: Cabecera de imagen, video o documento por enlace (bienvenida con la
+            ventana cerrada, spec 019). Excluye header_image.
+          nullable: true
+        quick_replies:
+          default: null
+          description: 'Spec 021. El payload de cada botón de respuesta rápida de la
+            plantilla, en su orden (hasta 3): entrada_dia manda CONFIRMO_DIA:<día> y
+            NO_PODRE_DIA:<día>.'
+          items:
+            maxLength: 256
+            minLength: 1
+            type: string
+          maxItems: 3
+          minItems: 1
+          title: Quick Replies
+          type: array
+          nullable: true
       required:
       - type
       - name
@@ -3148,6 +3241,7 @@ components:
               image: '#/components/schemas/ContenidoImagen'
               interactive: '#/components/schemas/ContenidoInteractivo'
               location: '#/components/schemas/ContenidoUbicacion'
+              media: '#/components/schemas/ContenidoMedio'
               template: '#/components/schemas/ContenidoPlantilla'
               text: '#/components/schemas/ContenidoTexto'
             propertyName: type
@@ -3155,6 +3249,7 @@ components:
           - $ref: '#/components/schemas/ContenidoTexto'
           - $ref: '#/components/schemas/ContenidoPlantilla'
           - $ref: '#/components/schemas/ContenidoImagen'
+          - $ref: '#/components/schemas/ContenidoMedio'
           - $ref: '#/components/schemas/ContenidoUbicacion'
           - $ref: '#/components/schemas/ContenidoInteractivo'
           title: Content
@@ -3777,6 +3872,13 @@ components:
           type: array
         consentimiento:
           $ref: '#/components/schemas/Consentimiento'
+        sin_mensajes:
+          default: null
+          description: Spec 021 (D2). true si se inscribe pero NO acepta que le escribamos;
+            el CRM guarda el consentimiento como no aceptado y no programa nada proactivo.
+          title: Sin Mensajes
+          type: boolean
+          nullable: true
       required:
       - type
       - nombre
@@ -3784,6 +3886,52 @@ components:
       - dias
       - consentimiento
       title: Inscribir
+      type: object
+    AceptarMensajes:
+      additionalProperties: false
+      description: ACEPTO (spec 021). Quien se inscribió sin recibir mensajes acepta
+        ahora, con el texto que se le mostró.
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - ACEPTAR_MENSAJES
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        consentimiento:
+          $ref: '#/components/schemas/Consentimiento'
+      required:
+      - type
+      - registro_id
+      - consentimiento
+      title: AceptarMensajes
+      type: object
+    ConfirmarDia:
+      additionalProperties: false
+      description: '«Confirmo» en la entrada de un día (spec 021): confirma la asistencia
+        a ese día, no a todos.'
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - CONFIRMAR_DIA
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        dia_id:
+          format: uuid
+          title: Dia Id
+          type: string
+      required:
+      - type
+      - registro_id
+      - dia_id
+      title: ConfirmarDia
       type: object
     ReenviarQR:
       additionalProperties: false
@@ -3838,6 +3986,8 @@ components:
               ELEGIR_DIAS: '#/components/schemas/ElegirDias'
               INSCRIBIR: '#/components/schemas/Inscribir'
               REENVIAR_QR: '#/components/schemas/ReenviarQR'
+              CONFIRMAR_DIA: '#/components/schemas/ConfirmarDia'
+              ACEPTAR_MENSAJES: '#/components/schemas/AceptarMensajes'
             propertyName: type
           oneOf:
           - $ref: '#/components/schemas/Inscribir'
@@ -3845,6 +3995,8 @@ components:
           - $ref: '#/components/schemas/CancelarParticipacion'
           - $ref: '#/components/schemas/ElegirDias'
           - $ref: '#/components/schemas/ReenviarQR'
+          - $ref: '#/components/schemas/ConfirmarDia'
+          - $ref: '#/components/schemas/AceptarMensajes'
           title: Operation
         request_evidence:
           maxLength: 4096
@@ -4320,6 +4472,13 @@ components:
           description: Opcional (spec 012). true solo si el registro proviene de una
             compra de Hotmart APROBADA; false si fue ANULADA; ausente en eventos gratuitos.
           title: Pago Confirmado
+          type: boolean
+          nullable: true
+        sin_mensajes:
+          default: null
+          description: 'Spec 021: true si se inscribió «sin recibir mensajes» y todavía
+            no escribió ACEPTO.'
+          title: Sin Mensajes
           type: boolean
           nullable: true
       required:

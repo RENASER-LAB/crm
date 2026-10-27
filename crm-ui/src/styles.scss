@@ -674,6 +674,7 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
   &[data-estado="CANCELADO"]  { background: #fbeed0; color: #8a5a10; }
   &[data-estado="NO_SHOW"]    { background: #f8e6d5; color: #8a4718; }
   &[data-estado="BAJA"]       { background: #fbe1de; color: #9b2d21; }
+  &[data-estado="PAGO_PENDIENTE"] { background: #fbeed0; color: #8a5a10; margin-left: 4px; }
 }
 
 /* En oscuro, los mismos siete tonos como velo sobre la superficie: un pastel
@@ -685,6 +686,7 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
   &[data-estado="CANCELADO"]  { background: rgb(230 170 60 / 0.16); color: #f0c46e; }
   &[data-estado="NO_SHOW"]    { background: rgb(225 135 70 / 0.16); color: #f0a878; }
   &[data-estado="BAJA"]       { background: rgb(235 90 75 / 0.16);  color: #f59a8f; }
+  &[data-estado="PAGO_PENDIENTE"] { background: rgb(230 170 60 / 0.16); color: #f0c46e; }
 }
 
 /* ==================  Lector de QR  ==================

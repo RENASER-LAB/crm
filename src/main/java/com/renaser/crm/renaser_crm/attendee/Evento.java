@@ -82,6 +82,13 @@ public class Evento extends EntidadBase {
     @Column(name = "encuesta_post_min")
     private Integer encuestaPostMin;
 
+    /**
+     * Recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó (V44). Los eventos
+     * creados desde entonces nacen encendidos; los de antes, apagados.
+     */
+    @Column(name = "recordar_sin_confirmar", nullable = false)
+    private boolean recordarSinConfirmar;
+
     /** Plantilla elegida para cada paso del flujo (V19). {@code null} = la de siempre. */
     @Column(name = "plantilla_confirmacion")
     private String plantillaConfirmacion;
@@ -154,6 +161,14 @@ public class Evento extends EntidadBase {
         this.mapsUrl = mapsUrl;
         this.lat = lat;
         this.lng = lng;
+    }
+
+    public void recordarSinConfirmar(boolean encendido) {
+        this.recordarSinConfirmar = encendido;
+    }
+
+    public boolean isRecordarSinConfirmar() {
+        return recordarSinConfirmar;
     }
 
     /**

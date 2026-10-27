@@ -55,10 +55,12 @@ export function hayEnCurso(p: Preparacion | null): boolean {
 }
 
 /** Lo que dice la confirmación de «Aprobar y publicar», según la entrada de la campaña. */
-export function textoConfirmar(dePago: boolean, sinLanding = false, sinFlyer = false): string {
-  const base = dePago
-    ? 'Se publicará el evento. La gente se inscribe pagando por su enlace; la inscripción por WhatsApp queda apagada.'
-    : 'Se publicará el evento y se encenderá la inscripción por WhatsApp: el enlace empieza a inscribir desde ya.';
+export function textoConfirmar(dePago: boolean, sinLanding = false, sinFlyer = false, cobraElCrm = false): string {
+  const base = dePago && cobraElCrm
+    ? 'Se publicará el evento y se encenderá la inscripción por WhatsApp: cada persona recibe su código de pago y su entrada llega al pagar.'
+    : dePago
+      ? 'Se publicará el evento. La gente se inscribe pagando por su enlace; la inscripción por WhatsApp queda apagada.'
+      : 'Se publicará el evento y se encenderá la inscripción por WhatsApp: el enlace empieza a inscribir desde ya.';
   const sin = [sinLanding ? 'landing' : '', sinFlyer ? 'flyer' : ''].filter(Boolean).join(' ni ');
   return sin ? `${base} Sin ${sin}: la gente entrará por el enlace de WhatsApp.` : base;
 }
@@ -210,7 +212,7 @@ const SONDEO_MS = 5000;
           <div class="publicar">
             @if (confirmando()) {
               <div class="confirmar" role="group" aria-label="Confirmar publicación">
-                <p>{{ textoConfirmar(p.dePago ?? campana().acceso === 'PAGO', sinLanding(p), sinFlyer(p)) }}</p>
+                <p>{{ textoConfirmar(p.dePago ?? campana().acceso === 'PAGO', sinLanding(p), sinFlyer(p), campana().modoCobro === 'CRM') }}</p>
                 <span class="acciones">
                   <button type="button" class="primary" (click)="publicar(true)" [disabled]="publicando()">
                     {{ publicando() ? 'Publicando…' : 'Sí, publicar ahora' }}</button>
@@ -229,7 +231,9 @@ const SONDEO_MS = 5000;
           </div>
         } @else {
           <p class="caja ok publicada">
-            {{ campana().acceso === 'PAGO' ? 'Publicada. La gente se inscribe pagando por su enlace.'
+            {{ campana().acceso === 'PAGO'
+              ? (campana().modoCobro === 'CRM' ? 'Publicada. El enlace de WhatsApp inscribe y cada persona recibe su código de pago.'
+                : 'Publicada. La gente se inscribe pagando por su enlace.')
               : 'Publicada. El enlace de WhatsApp ya inscribe.' }}</p>
         }
       }

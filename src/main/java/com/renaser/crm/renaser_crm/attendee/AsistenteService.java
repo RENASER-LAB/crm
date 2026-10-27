@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
+import com.renaser.crm.renaser_crm.shared.events.DiaConfirmado;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,20 +30,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class AsistenteService {
 
     private static final Logger log = LoggerFactory.getLogger(AsistenteService.class);
+    public static final String PAGO_PENDIENTE = "PAGO_PENDIENTE";
 
     private final AsistenteRepository asistentes;
     private final InscripcionDiaRepository inscripciones;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher eventos;
+    private final PoliticaEntrada politica;
     private final Clock reloj;
 
     public AsistenteService(AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
                             AuditoriaService auditoria, ApplicationEventPublisher eventos,
-                            Clock reloj) {
+                            PoliticaEntrada politica, Clock reloj) {
         this.asistentes = asistentes;
         this.inscripciones = inscripciones;
         this.auditoria = auditoria;
         this.eventos = eventos;
+        this.politica = politica;
         this.reloj = reloj;
     }
 
@@ -59,6 +63,12 @@ public class AsistenteService {
             return noEncontrado(asistenteId, Estado.CONFIRMADO, actor);
         }
         Asistente asistente = encontrado.get();
+        // Confirmar es pedir la entrada: en una inscripción de pago, solo con el pago confirmado (R0).
+        if (!politica.puedeTenerEntrada(asistenteId)) {
+            auditoria.registrar(actor, Acciones.TRANSICION_RECHAZADA, "ASISTENTE", asistenteId,
+                    PAGO_PENDIENTE, detalle(asistente.getEstado(), Estado.CONFIRMADO, motivo));
+            return ResultadoTransicion.rechazada(asistente.getEstado(), Estado.CONFIRMADO, PAGO_PENDIENTE);
+        }
         boolean inscripcionNueva = false;
         if (diaEventoId != null && !asistente.getEstado().esTerminal()) {
             inscripcionNueva = asegurarInscripcion(asistenteId, diaEventoId);
@@ -125,6 +135,33 @@ public class AsistenteService {
         encontrado.get().registrarCambioInscripcion(reloj.instant());
         auditoria.registrar(actor, Acciones.DIAS_ACTUALIZADOS, "ASISTENTE", asistenteId, null,
                 "dias=" + diasElegidos);
+    }
+
+    /**
+     * «Confirmo» en la entrada de un día (specs/021): marca solo ese día, sin tocar el estado de la inscripción
+     * ni los demás días. Lo pide quien está inscrito (no cancelado ni de baja) y puede tener entrada (R0); el día
+     * tiene que ser uno de los suyos. Confirmar dos veces no hace nada más. Publica {@link DiaConfirmado} para que
+     * la agenda le recuerde ese día.
+     *
+     * @return true si el día quedó confirmado (ahora o antes)
+     */
+    @Transactional
+    public boolean confirmarDia(UUID asistenteId, UUID diaEventoId, String actor) {
+        Optional<Asistente> encontrado = asistentes.findById(asistenteId);
+        boolean inscrito = encontrado.map(a -> a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
+                .orElse(false);
+        Optional<InscripcionDia> delDia = inscripciones.findByAsistenteIdAndDiaEventoId(asistenteId, diaEventoId);
+        if (!inscrito || delDia.isEmpty() || !politica.puedeTenerEntrada(asistenteId)) {
+            auditoria.registrar(actor, Acciones.TRANSICION_RECHAZADA, "ASISTENTE", asistenteId,
+                    "DIA_NO_CONFIRMABLE", "dia=" + diaEventoId);
+            return false;
+        }
+        if (delDia.get().getConfirmadoEn() == null) {
+            delDia.get().confirmar(reloj.instant());
+            auditoria.registrar(actor, Acciones.DIA_CONFIRMADO, "ASISTENTE", asistenteId, null, "dia=" + diaEventoId);
+            eventos.publishEvent(new DiaConfirmado(asistenteId, diaEventoId));
+        }
+        return true;
     }
 
     /** @return true si la inscripción no existía y se creó. */

@@ -19,6 +19,7 @@ import { formatoDia } from '../../shared/fechas';
 import { enlaceEntradaPorWhatsApp } from '../../shared/whatsapp';
 import { PlantillaWa, PlantillasApi } from '../../core/plantillas/plantillas-api';
 import { SelectorGrupo } from '../campanas/selector-grupo';
+import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
 
 /**
@@ -150,7 +151,7 @@ function nulo(texto: string | null): string | null {
 
 @Component({
   selector: 'app-evento-editor',
-  imports: [RouterLink, FlujoMensajes, SelectorGrupo],
+  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el evento…</p>
@@ -269,6 +270,14 @@ function nulo(texto: string | null): string | null {
         </section>
       }
 
+      <!-- ============================== Al confirmarse (spec 019) -->
+      @if (detalle(); as d) {
+        <section class="card seccion" aria-labelledby="t-bienvenida">
+          <h2 id="t-bienvenida">Al confirmarse</h2>
+          <app-bienvenida-editor dueno="evento" [id]="d.id" />
+        </section>
+      }
+
       <!-- ============================== Compartir -->
       @if (detalle(); as d) {
         <section class="card seccion" aria-labelledby="t-compartir">
@@ -315,6 +324,18 @@ function nulo(texto: string | null): string | null {
                 <small class="muted">Cuántos mensajes automáticos puede recibir una persona en un día, como máximo.</small>
               </label>
             }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Recordar a quien no confirmó</span>
+            <span class="valor">{{ (borrador().mensajeria.recordarSinConfirmar ?? false) ? 'Sí' : 'No' }}</span>
+            <label class="interruptor">
+              <span class="sr-only">Recordar a quien no confirmó</span>
+              <input type="checkbox" role="switch" [checked]="borrador().mensajeria.recordarSinConfirmar ?? false"
+                     (change)="cambiarRecordarSinConfirmar(marcado($event))" />
+            </label>
+            <small class="muted ayuda-fila">Quien tiene entrada recibe recordatorios, ubicación y encuesta aunque no haya
+              tocado «Confirmo». Nunca lo que ya pasó. Son más mensajes: si la gente los reporta, WhatsApp puede limitar
+              el número. Quien todavía debe el pago no recibe nada.</small>
           </li>
           <li class="fila-valor">
             <span class="que">Cierre del registro</span>
@@ -423,6 +444,7 @@ function nulo(texto: string | null): string | null {
     .fila-valor .que { color: var(--texto-sec); font-size: var(--fs-sm); }
     .fila-valor .valor { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .fila-valor .editor { grid-column: 1 / -1; }
+    .fila-valor .ayuda-fila { grid-column: 1 / -1; font-size: var(--fs-sm); }
     .cambiar { min-height: 2.5rem; padding: 0.35rem 0.9rem; background: transparent; color: var(--acento-texto);
                border-color: transparent; font-weight: 600; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -555,6 +577,10 @@ export class EventoEditor {
 
   protected cambiarQuien(campo: 'quienDirige' | 'quienDirigeRol', valor: string): void {
     this.borrador.update((b) => ({ ...b, [campo]: valor }));
+  }
+
+  protected cambiarRecordarSinConfirmar(encendido: boolean): void {
+    this.borrador.update((b) => ({ ...b, mensajeria: { ...b.mensajeria, recordarSinConfirmar: encendido } }));
   }
 
   protected cambiarNumero(campo: 'topeMensajesDia' | 'cierreRegistroMin', valor: string): void {
