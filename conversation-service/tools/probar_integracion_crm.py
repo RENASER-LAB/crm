@@ -1034,23 +1034,28 @@ def crear_evento_diario(con, evento, slug, nombre, pago=False, recordar=False, s
             (dia, evento, hoy + timedelta(days=3 + i)),
         )
     if pago:
-        campana = nuevo_id()
-        con.execute(
-            """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
-            ruta_activa, creado_por, creado_en, actualizado_en, acceso, precio, moneda, modo_cobro)
-            VALUES (%s,%s,%s,'Campaña diaria cobrada por el CRM',%s,'ACTIVA',false,'ensayo',now(),now(),
-                    'PAGO',30.00,'PEN','CRM')""",
-            (
-                campana,
-                evento,
-                dias[0],
-                "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)),
-            ),
-        )
-        for dia in dias:
+        # Dos campañas que cobran lo mismo con el CRM (p. ej. la de Instagram y la de Facebook): sin enlace de
+        # campaña da igual cuál, se cobra S/ 30.00 (spec 021).
+        for nombre in ("Campaña diaria cobrada por el CRM", "Campaña diaria hermana"):
+            campana = nuevo_id()
             con.execute(
-                "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)", (campana, dia)
+                """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                ruta_activa, creado_por, creado_en, actualizado_en, acceso, precio, moneda, modo_cobro)
+                VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now(),
+                        'PAGO',30.00,'PEN','CRM')""",
+                (
+                    campana,
+                    evento,
+                    dias[0],
+                    nombre,
+                    "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)),
+                ),
             )
+            for dia in dias:
+                con.execute(
+                    "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                    (campana, dia),
+                )
     if solo_un_dia:
         campana, codigo, indice = solo_un_dia
         con.execute(
@@ -1131,10 +1136,43 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7712','NUEVO')",
                 (cuenta, AMBITO_DIARIO),
             )
+        nombres = {libre[1]: "Encuentro diario gratuito", pago[1]: "Encuentro diario premium"}
         pubs = {
-            slug: publicar_diario(store, evento, slug, "Encuentro diario " + slug[-4:], dias)
+            slug: publicar_diario(store, evento, slug, nombres[slug], dias)
             for evento, slug, dias in (libre, pago)
         }
+        # Lo que el CRM publica de cada oferta (acceso, precio): de ahí sale «¿cuánto cuesta?».
+        for evento, slug, _ in (libre, pago):
+            oferta = (
+                {"acceso": "GRATIS"}
+                if evento == libre[0]
+                else {"acceso": "PAGO", "precio": "30.00", "moneda": "PEN", "cobra_el_crm": True}
+            )
+            with store.conexion() as con:
+                con.execute(
+                    """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,
+                    published_at,valid_until,approved_by) VALUES(%s,%s,'fixture',%s,1,%s,%s,%s,'ensayo')""",
+                    (
+                        nuevo_id(),
+                        AMBITO_DIARIO,
+                        "oferta-" + slug,
+                        Jsonb(
+                            {
+                                "type": "CAMPANA",
+                                "respuesta": "Oferta",
+                                "facts": {
+                                    "campana_id": str(nuevo_id()),
+                                    "evento_id": str(evento),
+                                    "codigo": "oferta" + slug[-4:],
+                                    "nombre": "Oferta " + nombres[slug],
+                                }
+                                | oferta,
+                            }
+                        ),
+                        ahora(),
+                        ahora() + timedelta(hours=2),
+                    ),
+                )
         campana_id, codigo_campana, dia_campana = solo_un_dia
         with store.conexion() as con:
             con.execute(
@@ -1153,6 +1191,7 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                                 "evento_id": str(libre[0]),
                                 "codigo": codigo_campana,
                                 "nombre": "Campaña de un solo día",
+                                "acceso": "GRATIS",
                                 "dias": [str(libre[2][dia_campana])],
                             },
                         }
@@ -1164,7 +1203,8 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
         async with ClienteCRM.configurado(settings) as crm:
             herramientas = HerramientasNegocio(store, crm)
             turnos = Turnos(store, Coordinador(settings), herramientas)
-            envios = Despachador(store, MetaFake())
+            meta = MetaFake()
+            envios = Despachador(store, meta)
             atribuciones = Atribuciones(store, crm)
             with TestClient(crear_app(settings, store)) as api:
 
@@ -1206,6 +1246,17 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                     decir(telefono, texto)
                     await correr()
 
+                def ultima_solicitud(telefono):
+                    with store.conexion() as con:
+                        f = con.execute(
+                            """SELECT n.tipo, n.resultado->>'estado' e, n.resultado->>'reason' r
+                            FROM solicitud_negocio n JOIN conversacion c ON c.id=n.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id
+                            WHERE i.interlocutor=%s ORDER BY n.created_at DESC LIMIT 1""",
+                            (telefono,),
+                        ).fetchone()
+                    return f["tipo"], f["e"], f["r"]
+
                 async def elegir(telefono, opcion, lista=False):
                     pulsar(telefono, opcion, lista)
                     await correr()
@@ -1217,7 +1268,12 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                             WHERE i.interlocutor=%s ORDER BY n.created_at DESC LIMIT 1""",
                             (telefono,),
                         ).fetchone()["e"]
-                    assert estado == "APLICADA", (opcion, estado)
+                    assert estado == "APLICADA", (
+                        opcion,
+                        estado,
+                        ultima_solicitud(telefono),
+                        ultimo(telefono),
+                    )
 
                 def ultimo(telefono):
                     with store.conexion() as con:
@@ -1229,9 +1285,13 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                             (telefono,),
                         ).fetchone()["contenido"]
 
-                def opciones(contenido):
+                def todas_las_opciones(contenido):
                     assert contenido["type"] == "interactive", contenido
                     return [o["id"] for o in (contenido.get("buttons") or contenido.get("rows"))]
+
+                def opciones(contenido):
+                    """Las opciones de aceptar; «Sin recibir mensajes» se mira aparte (spec 021)."""
+                    return [o for o in todas_las_opciones(contenido) if not o.startswith("inscribir-sin:")]
 
                 def consulta(sentencia, *args):
                     with psycopg.connect(DB) as con:
@@ -1407,6 +1467,249 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                 assert recordados(reg6) == {dp[1], dp[4]}, recordados(reg6)
                 resultados.append(
                     {"caso": "diario de pago: sumar antes de pagar, un solo cobro", "ordenes": 1}
+                )
+
+                # ---------------------------------------------------------------- Spec 021
+                def plantilla(telefono, payload, titulo):
+                    """Lo que llega al tocar un botón de la entrada de un día: una respuesta a plantilla."""
+                    enviar(telefono, {"type": "button", "button": {"payload": payload, "text": titulo}})
+
+                async def responder(telefono, payload, titulo):
+                    plantilla(telefono, payload, titulo)
+                    await correr()
+                    return ultima_solicitud(telefono)
+
+                def atencion(telefono):
+                    with store.conexion() as con:
+                        return con.execute(
+                            """SELECT c.atencion FROM conversacion c
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                            (telefono,),
+                        ).fetchone()["atencion"]
+
+                def confirmados(registro):
+                    return {
+                        str(f[0])
+                        for f in consulta(
+                            "SELECT dia_evento_id FROM crm.inscripcion_dia WHERE asistente_id=%s"
+                            " AND confirmado_en IS NOT NULL",
+                            registro,
+                        )
+                    }
+
+                def pendientes_de_dia(registro, dia):
+                    return consulta(
+                        "SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s AND dia_evento_id=%s"
+                        " AND estado IN ('PENDIENTE','DIFERIDO')",
+                        registro,
+                        dia,
+                    )[0][0]
+
+                def entradas_programadas(registro):
+                    return {
+                        str(f[0])
+                        for f in consulta(
+                            "SELECT dia_evento_id FROM crm.envio_programado WHERE asistente_id=%s"
+                            " AND plantilla='entrada_evento' AND estado='PENDIENTE'",
+                            registro,
+                        )
+                    }
+
+                def pagar(registro):
+                    codigo = consulta("SELECT codigo FROM crm.orden_pago WHERE asistente_id=%s", registro)[0][
+                        0
+                    ]
+                    assert httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/pagar").text == "PROCESADO"
+
+                # AC-01 y AC-04, gratuito: la entrada de cada día tiene su propia víspera; se puede pedir
+                # cualquiera con una lista y escribiéndolo, sin pasar al equipo.
+                t10 = "51999999210"
+                await quiere(t10, slug_l)
+                await elegir(t10, f"inscribir:{pub_l}", lista=True)
+                reg10 = registro_de(t10, ev_l)
+                assert dias_de("inscripcion_dia", reg10) == set(dl)
+                visperas = consulta(
+                    "SELECT dia_evento_id, send_at FROM crm.envio_programado WHERE asistente_id=%s"
+                    " AND plantilla='entrada_evento' AND estado='PENDIENTE'",
+                    reg10,
+                )
+                assert {str(f[0]) for f in visperas} == set(dl) and len(
+                    {f[1] for f in visperas}
+                ) == DIAS_DIARIO
+                acuse = ultimo(t10)
+                assert "la víspera" in acuse["body"] and "equipo" not in acuse["body"], acuse
+                assert [o["id"] for o in acuse["rows"]] == [f"qr:{reg10}:{d}" for d in dl], acuse
+                await escribir(t10, f"quiero mi entrada del {nombre_del_dia(dl, 5)}")
+                assert opciones(ultimo(t10)) == [f"qr:{reg10}:{dl[5]}"], ultimo(t10)
+                imagenes = len(meta.imagenes)
+                await elegir(t10, f"qr:{reg10}:{dl[5]}")
+                assert len(meta.imagenes) == imagenes + 1 and atencion(t10) == "AUTOMATICA"
+                resultados.append(
+                    {"caso": "diario gratuito: 7 entradas, cada una su víspera; pedir una sin el equipo"}
+                )
+
+                # AC-02 y AC-03, gratuito: «Confirmo» marca solo ese día; «No podré» lo suelta.
+                estado10 = consulta("SELECT estado FROM crm.asistente WHERE id=%s", reg10)
+                assert await responder(t10, f"CONFIRMO_DIA:{dl[2]}", "Confirmo") == (
+                    "CONFIRMAR_DIA",
+                    "APLICADA",
+                    None,
+                )
+                assert confirmados(reg10) == {dl[2]}
+                assert consulta("SELECT estado FROM crm.asistente WHERE id=%s", reg10) == estado10
+                assert await responder(t10, f"NO_PODRE_DIA:{dl[3]}", "No podré") == (
+                    "ELEGIR_DIAS",
+                    "APLICADA",
+                    None,
+                )
+                assert dias_de("inscripcion_dia", reg10) == set(dl) - {dl[3]}
+                assert dl[3] not in dias_de("ticket_checkin", reg10) and pendientes_de_dia(reg10, dl[3]) == 0
+                assert pendientes_de_dia(reg10, dl[2]) > 0 and pendientes_de_dia(reg10, dl[4]) > 0
+                assert atencion(t10) == "AUTOMATICA"
+                resultados.append(
+                    {"caso": "diario gratuito: «Confirmo» y «No podré» por día", "libera": dl[3]}
+                )
+
+                # AC-02 y AC-03, de pago: antes de pagar «Confirmo» se rechaza con su razón; pagado, confirma;
+                # «No podré» deja el otro día con su entrada.
+                t17 = "51999999217"
+                await quiere(t17, slug_p, f"el {nombre_del_dia(dp, 2)}")
+                await elegir(t17, f"inscribir:{pub_p}:{dp[2]}")
+                reg17 = registro_de(t17, ev_p)
+                assert await responder(t17, f"CONFIRMO_DIA:{dp[2]}", "Confirmo") == (
+                    "CONFIRMAR_DIA",
+                    "RECHAZADA",
+                    "pago_pendiente",
+                )
+                assert confirmados(reg17) == set()
+                t16 = "51999999216"
+                await quiere(t16, slug_p, f"el {nombre_del_dia(dp, 1)}")
+                await elegir(t16, f"inscribir:{pub_p}:{dp[1]}")
+                reg16 = registro_de(t16, ev_p)
+                pagar(reg16)
+                await escribir(t16, f"además el {nombre_del_dia(dp, 3)}")
+                await elegir(t16, f"sumar:{reg16}:{dp[3]}")
+                assert await responder(t16, f"CONFIRMO_DIA:{dp[3]}", "Confirmo") == (
+                    "CONFIRMAR_DIA",
+                    "APLICADA",
+                    None,
+                )
+                assert confirmados(reg16) == {dp[3]}
+                assert await responder(t16, f"NO_PODRE_DIA:{dp[1]}", "No podré") == (
+                    "ELEGIR_DIAS",
+                    "APLICADA",
+                    None,
+                )
+                assert dias_de("inscripcion_dia", reg16) == {dp[3]} and dias_de("ticket_checkin", reg16) == {
+                    dp[3]
+                }
+                assert pendientes_de_dia(reg16, dp[1]) == 0 and pendientes_de_dia(reg16, dp[3]) > 0
+                resultados.append({"caso": "diario de pago: «Confirmo» y «No podré» por día, tras pagar"})
+
+                # AC-05, gratuito: sin mensajes se inscribe, recibe sus 7 entradas al instante, no se le
+                # programa nada y ACEPTO programa lo pendiente.
+                t11 = "51999999211"
+                await quiere(t11, slug_l)
+                assert f"inscribir-sin:{pub_l}" in todas_las_opciones(ultimo(t11))
+                imagenes = len(meta.imagenes)
+                await elegir(t11, f"inscribir-sin:{pub_l}", lista=True)
+                reg11 = registro_de(t11, ev_l)
+                assert dias_de("inscripcion_dia", reg11) == set(dl)
+                assert consulta("SELECT aceptado FROM crm.consentimiento WHERE asistente_id=%s", reg11) == [
+                    (False,)
+                ]
+                assert (
+                    consulta("SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s", reg11)[0][0]
+                    == 0
+                )
+                assert len(meta.imagenes) == imagenes + DIAS_DIARIO
+                with store.conexion() as con:
+                    avisos = [
+                        m["texto"]
+                        for m in con.execute(
+                            """SELECT m.texto FROM mensaje m JOIN conversacion c ON c.id=m.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id
+                            WHERE i.interlocutor=%s AND m.direccion='SALIENTE'""",
+                            (t11,),
+                        )
+                    ]
+                assert any("No te enviaremos recordatorios" in (a or "") and "ACEPTO" in a for a in avisos), (
+                    avisos
+                )
+                await escribir(t11, "ACEPTO")
+                assert ultima_solicitud(t11)[:2] == ("ACEPTAR_MENSAJES", "APLICADA")
+                assert consulta(
+                    "SELECT aceptado FROM crm.consentimiento WHERE asistente_id=%s ORDER BY otorgado_en",
+                    reg11,
+                ) == [(False,), (True,)]
+                assert entradas_programadas(reg11) == set(dl)
+                resultados.append(
+                    {"caso": "diario gratuito: sin mensajes, 7 entradas al instante y ACEPTO", "dias": 7}
+                )
+
+                # AC-05 y AC-08, de pago: el CRM resuelve la oferta (dos campañas, mismo precio); sin mensajes
+                # entradas hasta pagar y, pagado, tampoco programación hasta ACEPTO.
+                t12 = "51999999212"
+                await quiere(t12, slug_p)
+                imagenes = len(meta.imagenes)
+                await elegir(t12, f"inscribir-sin:{pub_p}", lista=True)
+                reg12 = registro_de(t12, ev_p)
+                assert not dias_de("ticket_checkin", reg12) and len(meta.imagenes) == imagenes
+                assert len(consulta("SELECT codigo FROM crm.orden_pago WHERE asistente_id=%s", reg12)) == 1
+                assert "S/ 30.00" in ultimo(t12)["body"], ultimo(t12)
+                pagar(reg12)
+                assert dias_de("ticket_checkin", reg12) == set(dp)
+                assert (
+                    consulta("SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s", reg12)[0][0]
+                    == 0
+                )
+                await escribir(t12, "ACEPTO")
+                assert ultima_solicitud(t12)[:2] == ("ACEPTAR_MENSAJES", "APLICADA")
+                assert entradas_programadas(reg12) == set(dp)
+                resultados.append(
+                    {"caso": "diario de pago: sin mensajes, código de pago, pago y ACEPTO", "ordenes": 1}
+                )
+
+                # AC-06: «¿cuánto cuesta?» responde el dato publicado, de pago o gratuito.
+                t13 = "51999999213"
+                await escribir(t13, "¿Cuánto cuesta el evento gratuito?")
+                assert "es gratis" in ultimo(t13)["body"], ultimo(t13)
+                await escribir(t13, "¿Cuánto cuesta el evento premium?")
+                assert "S/ 30.00" in ultimo(t13)["body"], ultimo(t13)
+                resultados.append({"caso": "precio: gratuito dice «es gratis» y de pago dice S/ 30.00"})
+
+                # AC-07: con varios eventos, «al evento premium» va directo a ese evento.
+                t14 = "51999999214"
+                await escribir(t14, "Me llamo Ana Prueba")
+                await escribir(t14, "Quiero inscribirme al evento premium")
+                pulsar(t14, "menu:inscribir")
+                await correr()
+                assert all(str(pub_p) in i for i in todas_las_opciones(ultimo(t14))), ultimo(t14)
+                assert "premium" in ultimo(t14)["body"]
+                resultados.append({"caso": "varios eventos: «al evento premium» va a ese evento"})
+
+                # D5: inscrita por la campaña de un día, pide el sábado: «Cambiar a…», sin derivar.
+                await escribir(t7, f"mejor solo el {nombre_del_dia(dl, 5)}")
+                assert opciones(ultimo(t7)) == [f"cambiar:{reg7}:{dl[5]}"], ultimo(t7)
+                await elegir(t7, f"cambiar:{reg7}:{dl[5]}")
+                assert dias_de("inscripcion_dia", reg7) == {dl[5]} and atencion(t7) == "AUTOMATICA"
+                # D2: enlace de la campaña del día 5 y pide otro día: gana la persona; sigue atribuida.
+                t15 = "51999999215"
+                await escribir(t15, f"Hola (c:{codigo_campana})")
+                await quiere(t15, slug_l, f"el {nombre_del_dia(dl, 6)}")
+                assert opciones(ultimo(t15)) == [f"inscribir:{pub_l}:{dl[6]}", f"evento:{pub_l}:lista"], (
+                    ultimo(t15)
+                )
+                await elegir(t15, f"inscribir:{pub_l}:{dl[6]}")
+                reg15 = registro_de(t15, ev_l)
+                assert dias_de("inscripcion_dia", reg15) == {dl[6]}
+                # La atribución no depende del día elegido: la misma que tiene quien se inscribió en el día de la campaña.
+                atribucion = (
+                    "SELECT count(*) FROM crm.campana_atribucion WHERE asistente_id=%s AND campana_id=%s"
+                )
+                assert consulta(atribucion, reg15, campana_id) == consulta(atribucion, reg7, campana_id)
+                resultados.append(
+                    {"caso": "campaña de un día: gana la persona al nombrar otro día", "dia": dl[6]}
                 )
         return resultados
     finally:
