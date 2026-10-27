@@ -2037,6 +2037,11 @@ async def probar_bienvenida(salida):
                 "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,%s,'NUEVO')",
                 (cuenta, AMBITO_BIENVENIDA, PNID_BIENVENIDA),
             )
+            # La prueba no es del horario de contacto: todo el día, para que corra a cualquier hora.
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
+            )
         token_bot = Autenticacion(store).alta_servicio(AMBITO_BIENVENIDA, ["channel:send"], [cuenta])
         puerto_bot = puerto_libre()
         servidor = uvicorn.Server(
