@@ -149,6 +149,22 @@ para el comercio, se agrega como otro método detrás de los mismos puertos; mie
 - Contratos pydantic con `extra=forbid` (`InstruccionPago.metodos/monto/moneda`, `CobroCRM.metodos`, `PagoMetodoCRM`) y OpenAPI
   actualizado (esquemas `InstruccionPago`, `CobroCRM`, `PagoMetodoCRM`; `instruccion_pago` en `ResultadoOperacion`).
 
+### Antifraude: capturas de pantalla y «pago confirmado»
+
+- **Una imagen (captura del Yape, voucher, QR, cualquier foto) nunca confirma un pago.** Si la persona manda una imagen o un
+  documento mientras tiene un pago PENDIENTE y en plazo (hecho del CRM: `pago_pendiente` en el registro), el bot contesta sin IA:
+  «Recibimos tu imagen 🙌. Estamos verificando tu pago con el banco; apenas nos llegue la confirmación te aviso por aquí.» No
+  amplía la reserva ni el vencimiento. Las capturas repetidas no generan más mensajes (turno silencioso) hasta pasados 5 minutos.
+  Sin pago pendiente sigue el flujo normal de imágenes (las revisa el equipo).
+- **El bot no puede decir «pago confirmado»** (ni equivalentes: «recibimos tu pago», «ya pagaste», «tu pago llegó»…) con un texto que
+  no venga de la confirmación del CRM: `sin_afirmar_pago` reemplaza cualquier respuesta así, incluida la de la IA, por «Todavía no tengo
+  la confirmación de tu pago». Solo los textos deterministas con motivo `pago_confirmado…` lo afirman.
+- **Cuando llega la confirmación de verdad** (webhook, conciliación con Niubiz o la respuesta síncrona de Yape), la persona recibe
+  «¡Tu pago de S/ X llegó con éxito! ✅» **una sola vez**: el worker del bot lee `pago_confirmado` del CRM y marca el menú como `PAGADO`
+  (si Yape ya lo dijo en el turno, no se repite; si llegan webhook y conciliación a la vez, el CRM aplica una vez y el bot avisa una
+  vez). Dentro de la ventana de 24 h; fuera de ella no hay texto libre y la entrada sale por su plantilla. Después sigue todo lo
+  que ya existe: entrada, bienvenida, recordatorios.
+
 ### Plazo de la orden y cupo (con la spec 023)
 
 - **Antes de autorizar el cobro de Yape**, en la misma transacción que consulta la orden se verifica que siga `PENDIENTE` y que su
@@ -309,6 +325,11 @@ activar (la 018 ya lo valida).
 - AC-16: Si la persona no elige, se le recuerda una sola vez, dentro de la ventana de 24 h y entre 8:00 y 20:00; nunca dos.
 - AC-17: `devolver` reversa Yape, devuelve la tarjeta con el RUC y lanza una excepción clara para el CIP o sin `transactionId`.
 - AC-18: Un evento gratuito no ofrece métodos ni toca la pasarela.
+- AC-19: Una captura con un pago pendiente recibe «estamos verificando» sin IA, una vez cada 5 minutos como máximo, y no confirma
+  nada: la orden sigue `PENDIENTE` y sin entrada hasta que llega el aviso de verdad.
+- AC-20: Ni la IA ni ningún texto libre pueden afirmar que el pago llegó; solo el aviso «llegó con éxito» que sale del hecho del CRM.
+- AC-21: Al confirmarse el pago, por el camino que sea, la persona recibe «¡Tu pago de S/ X llegó con éxito! ✅» una sola vez.
+- AC-22: Quien manda una captura y nunca paga no recibe confirmación y su reserva vence igual.
 
 **Tarjeta con Pago Link**
 
