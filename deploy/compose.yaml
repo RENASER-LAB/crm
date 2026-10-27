@@ -309,6 +309,9 @@ services:
       CONVERSATION_EX_SECRETO_ENTRADA: ${CONVERSATION_EX_SECRETO_ENTRADA:-}
       CONVERSATION_EX_SECRETO_SALIDA: ${CONVERSATION_EX_SECRETO_SALIDA:-}
       CONVERSATION_EX_TIMEOUT_S: ${CONVERSATION_EX_TIMEOUT_S:-3}
+      # Contrato EX v2 (spec 014). 1 por defecto; 2 solo con el lado de EX desplegado: primero el bot, después
+      # el productor v2 de EX (C-10, contracts/integracion-ex-v2.md).
+      CONVERSATION_EX_VERSION: ${CONVERSATION_EX_VERSION:-1}
       # Redes sociales (specs/014): el bot delega al portero lo que se envía por Instagram/Messenger.
       # Sin PORTERO_URL el bot es solo WhatsApp, como antes.
       PORTERO_URL: ${PORTERO_URL:-http://portero:8011}
