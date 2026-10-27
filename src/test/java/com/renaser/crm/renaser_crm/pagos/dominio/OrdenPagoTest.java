@@ -40,6 +40,18 @@ class OrdenPagoTest {
     }
 
     @Test
+    void alElegirOtraOfertaLaOrdenDejaDeEstarVivaPeroUnPagoPrevioSeReconoce() {
+        OrdenPago orden = orden("30.00");
+
+        assertThat(orden.dejarDeEstarViva()).isTrue();
+        assertThat(orden.estado()).isEqualTo(EstadoOrden.VENCIDA);
+        assertThat(orden.vigente(T0)).isFalse();
+        assertThat(orden.dejarDeEstarViva()).isFalse();
+        // Quien ya había pagado con ese código no pierde su dinero.
+        assertThat(orden.aplicar(pago("30"))).isEqualTo(ResultadoAviso.PAGADA_TARDE);
+    }
+
+    @Test
     void elPagoConElMismoImporteLaPaga() {
         OrdenPago orden = orden("30.00");
 
