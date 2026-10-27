@@ -61,6 +61,7 @@ def publicar(
             {
                 "dia_id": str(d),
                 "fecha": (ahora() + timedelta(days=30 + i)).date().isoformat(),
+                "inicio": "18:00",
                 "inicio_utc": (ahora() + timedelta(days=30 + i)).isoformat(),
             }
             for i, d in enumerate(dias_ids)

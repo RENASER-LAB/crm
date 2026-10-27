@@ -148,3 +148,95 @@ def test_el_evento_nombrado_manda_sobre_el_de_su_enlace():
     p = _Precios(codigo="f").atender(turno(publicaciones, "¿cuánto cuesta el retiro?"))
 
     assert "es gratis" in p.respuesta
+
+
+def evento_con_horario(nombre, slug, hora="18:00", lugar=None, acceso=None):
+    pub, evento_id = evento(nombre, slug)
+    facts = pub["contenido"]["facts"]
+    from datetime import timedelta
+
+    from renaser_conversacion.dominio.modelos import ahora
+
+    inicio = ahora() + timedelta(days=5)
+    facts["dias"] = [
+        {
+            "dia_id": str(uuid4()),
+            "fecha": inicio.date().isoformat(),
+            "inicio": hora,
+            "inicio_utc": inicio.isoformat(),
+        }
+    ]
+    if lugar:
+        facts["lugar"] = lugar
+    if acceso:
+        facts["acceso"] = acceso
+    return pub, evento_id
+
+
+def test_un_evento_publicado_como_gratuito_y_sin_campanas_dice_que_es_gratis():
+    pub, _ = evento_con_horario("Taller de ventas", "ventas-26", acceso="GRATIS")
+
+    p = _Precios().atender(turno([pub], "¿cuánto cuesta?"))
+
+    assert "es gratis" in p.respuesta and "Taller de ventas" in p.respuesta
+
+
+def test_sin_campanas_y_sin_que_el_crm_diga_que_es_gratis_no_inventa_un_precio():
+    pub, _ = evento_con_horario("Taller de ventas", "ventas-26")
+
+    assert _Precios().atender(turno([pub], "¿cuánto cuesta?")) is None
+
+
+def test_con_campanas_manda_el_precio_de_ellas_aunque_el_evento_diga_gratis():
+    pub, evento_id = evento_con_horario("Taller de ventas", "ventas-26", acceso="GRATIS")
+
+    p = _Precios().atender(turno([pub, campana(evento_id, **PAGO)], "¿cuánto cuesta?"))
+
+    assert "S/ 30.00" in p.respuesta
+
+
+@pytest.mark.parametrize("oferta", [PAGO, GRATIS], ids=["de pago", "gratuito"])
+def test_precio_y_hora_en_el_mismo_mensaje_responde_las_dos_cosas(oferta):
+    pub, evento_id = evento_con_horario("Encuentro de Finanzas", "finanzas-26", hora="18:30")
+
+    p = _Precios().atender(turno([pub, campana(evento_id, **oferta)], "¿Cuánto cuesta y a qué hora es?"))
+
+    assert ("S/ 30.00" if oferta is PAGO else "es gratis") in p.respuesta
+    assert "6:30 p. m." in p.respuesta and not p.derivar
+
+
+def test_precio_y_lugar_responde_el_lugar_publicado():
+    pub, evento_id = evento_con_horario(
+        "Encuentro de Finanzas",
+        "finanzas-26",
+        lugar={"sede": "Auditorio Umacollo", "direccion": "Av. Belaúnde 117"},
+    )
+
+    p = _Precios().atender(turno([pub, campana(evento_id, **PAGO)], "cuanto cuesta y donde es"))
+
+    assert "S/ 30.00" in p.respuesta and "Auditorio Umacollo, Av. Belaúnde 117" in p.respuesta
+
+
+def test_precio_y_fecha_responde_la_fecha():
+    pub, evento_id = evento_con_horario("Encuentro de Finanzas", "finanzas-26")
+
+    p = _Precios().atender(turno([pub, campana(evento_id, **PAGO)], "¿cuánto cuesta y cuándo es?"))
+
+    assert "S/ 30.00" in p.respuesta and "📅 Fecha:" in p.respuesta
+
+
+def test_si_falta_el_dato_que_ademas_pregunta_no_responde_a_medias():
+    pub, evento_id = evento("Encuentro de Finanzas", "finanzas-26")  # sin horario publicado
+
+    assert (
+        _Precios().atender(turno([pub, campana(evento_id, **PAGO)], "¿cuánto cuesta y a qué hora es?"))
+        is None
+    )
+
+
+def test_donde_pago_no_se_toma_por_el_lugar():
+    pub, evento_id = evento_con_horario("Encuentro de Finanzas", "finanzas-26")
+
+    p = _Precios().atender(turno([pub, campana(evento_id, **PAGO)], "¿cuánto cuesta y dónde pago?"))
+
+    assert "S/ 30.00" in p.respuesta and "📍" not in p.respuesta

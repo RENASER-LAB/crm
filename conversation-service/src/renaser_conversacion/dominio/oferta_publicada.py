@@ -30,15 +30,19 @@ def oferta_de(facts: dict) -> tuple[str, str | None] | None:
 
 
 def precio_del_evento(
-    publicaciones: list[dict], evento_id, codigo: str | None = None
+    publicaciones: list[dict], evento_id, codigo: str | None = None, evento: dict | None = None
 ) -> tuple[str, str | None] | None:
-    """La oferta única del evento (o de la campaña de su enlace); None si no hay datos o se contradicen."""
+    """La oferta única del evento (o de la campaña de su enlace); None si no hay datos o se contradicen.
+
+    Sin campañas publicadas manda el evento: el CRM lo publica gratuito (`acceso`) si no tiene ninguna."""
     campanas = [
         (p.get("contenido") or {}).get("facts") or {}
         for p in publicaciones
         if (p.get("contenido") or {}).get("type") == "CAMPANA"
         and str(((p.get("contenido") or {}).get("facts") or {}).get("evento_id")) == str(evento_id)
     ]
+    if not campanas and (evento or {}).get("acceso") == "GRATIS":
+        return "GRATIS", None
     propia = [c for c in campanas if codigo and str(c.get("codigo") or "").lower() == codigo.lower()]
     ofertas = {oferta_de(c) for c in (propia or campanas)}
     return next(iter(ofertas)) if len(ofertas) == 1 and None not in ofertas else None
