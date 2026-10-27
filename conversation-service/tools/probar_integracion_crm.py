@@ -18,19 +18,20 @@ import httpx
 import psycopg
 import uvicorn
 from fastapi.testclient import TestClient
+from niubiz_falso import CLAVE as NIUBIZ_CLAVE
+from niubiz_falso import MERCHANT as NIUBIZ_MERCHANT
+from niubiz_falso import OTP_BUENO, OTP_MALO, TRANSACCION, NiubizFalso
+from niubiz_falso import USUARIO as NIUBIZ_USUARIO
 from psycopg import sql
 from psycopg.types.json import Jsonb
 from pydantic import SecretStr
 
-from niubiz_falso import CLAVE as NIUBIZ_CLAVE
-from niubiz_falso import MERCHANT as NIUBIZ_MERCHANT
-from niubiz_falso import OTP_BUENO, OTP_MALO, TRANSACCION, USUARIO as NIUBIZ_USUARIO
-from niubiz_falso import NiubizFalso
 from renaser_conversacion.agentes.coordinador import Coordinador
 from renaser_conversacion.api.app import crear_app
+from renaser_conversacion.dominio import pagos_metodos
 from renaser_conversacion.dominio.contratos import ResolverIdentidad, SolicitudOperacion, SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
-from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.operaciones import PEDIR_NOMBRE, HerramientasNegocio
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.crm import ClienteCRM
@@ -40,6 +41,7 @@ from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
 from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
 from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.turnos import Turnos
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -904,7 +906,7 @@ CELULAR_YAPE = "912345678"
 
 
 async def inscribir_completo(crm, cuenta, evento, dia, telefono, nombre):
-    """Como `inscribir`, pero devuelve también la persona acreditada y el resultado (con la instrucción de pago)."""
+    """Como `inscribir`, pero devuelve también la persona acreditada y el resultado (con la instrucción)."""
     sujeto = SujetoCanal(
         account_id=cuenta,
         conversation_id=nuevo_id(),
@@ -963,23 +965,25 @@ def columnas_crm_con(valor):
 def orden_de(registro):
     with psycopg.connect(DB) as con:
         return con.execute(
-            "SELECT codigo, estado, medio, intentos_yape FROM crm.orden_pago WHERE asistente_id=%s", (registro,)
+            "SELECT codigo, estado, medio, intentos_yape FROM crm.orden_pago WHERE asistente_id=%s",
+            (registro,),
         ).fetchone()
 
 
 def entradas_de(registro):
     with psycopg.connect(DB) as con:
         return con.execute(
-            "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL", (registro,)
+            "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL",
+            (registro,),
         ).fetchone()[0]
 
 
 async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_libre, dias_libre, niubiz):
     """Pagar por Yape, por CIP y por tarjeta (spec 022) con Niubiz falso, y un evento gratuito que no lo toca.
 
-    El bot elige el método con botones; aquí se prueba el contrato bot -> CRM real por HTTP: la instrucción de la
-    inscripción trae los métodos, cada uno paga por el mismo camino del núcleo, y el código de Yape no queda en ninguna
-    tabla del CRM."""
+    El bot elige el método con botones; aquí se prueba el contrato bot -> CRM real por HTTP: la instrucción
+    de la inscripción trae los métodos, cada uno paga por el mismo camino del núcleo, y el código de Yape no
+    queda en ninguna tabla del CRM."""
     resultados = []
     activar = httpx.post(
         base + "/api/admin/cobros/cuentas",
@@ -1043,17 +1047,31 @@ async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_li
             codigo = orden_de(registro)[0]
             assert link.estado == "LISTA" and "https://pagos.niubiz.prueba/l/" in link.texto, link
             cuerpo = json.dumps(
-                {"externalId": codigo, "orderId": niubiz.ordenes[codigo]["orderId"], "statusOrder": "COMPLETED",
-                 "amount": 30.0, "currency": "PEN", "transactionId": TRANSACCION}
+                {
+                    "externalId": codigo,
+                    "orderId": niubiz.ordenes[codigo]["orderId"],
+                    "statusOrder": "COMPLETED",
+                    "amount": 30.0,
+                    "currency": "PEN",
+                    "transactionId": TRANSACCION,
+                }
             ).encode()
             firma = hmac.new(NIUBIZ_CLAVE.encode(), cuerpo, hashlib.sha256).hexdigest()
-            sin_pago = httpx.post(url, content=cuerpo, headers={"NBZ-Signature": firma, "Content-Type": "application/json"})
-            assert sin_pago.status_code == 401, sin_pago.text  # Niubiz todavía no cobró: el callback solo no basta
+            sin_pago = httpx.post(
+                url, content=cuerpo, headers={"NBZ-Signature": firma, "Content-Type": "application/json"}
+            )
+            assert sin_pago.status_code == 401, (
+                sin_pago.text
+            )  # Niubiz todavía no cobró: el callback solo no basta
             niubiz.pagar_link(codigo)
-            pago = httpx.post(url, content=cuerpo, headers={"NBZ-Signature": firma, "Content-Type": "application/json"})
+            pago = httpx.post(
+                url, content=cuerpo, headers={"NBZ-Signature": firma, "Content-Type": "application/json"}
+            )
             assert pago.text == "PROCESADO", pago.text
             assert orden_de(registro)[1] == "PAGADA" and entradas_de(registro) == 1
-            resultados.append({"caso": "métodos: paga con tarjeta (enlace y callback firmado)", "orden": "PAGADA"})
+            resultados.append(
+                {"caso": "métodos: paga con tarjeta (enlace y callback firmado)", "orden": "PAGADA"}
+            )
 
             # ---- Evento gratuito: no hay cobro ni método, y Niubiz no se entera.
             antes = dict(niubiz.llamadas)
@@ -1066,12 +1084,169 @@ async def probar_metodos_de_pago(base, cuenta, evento_pago, dias_pago, evento_li
                 assert r.estado == "NO_COBRA_EL_CRM", r
             assert niubiz.llamadas == antes, (antes, niubiz.llamadas)
             resultados.append({"caso": "métodos: evento gratuito, sin pasarela", "llamadas": niubiz.llamadas})
+            resultados.extend(
+                await probar_capturas_de_pago(base, cuenta, evento_pago, dias_pago, niubiz, cuenta_cobro)
+            )
     finally:
         # Las demás pruebas cobran con el simulador: se vuelve a dejar activa su cuenta.
         httpx.post(
             base + "/api/admin/cobros/cuentas",
-            json={"proveedor": "SIMULADOR", "alias": "Simulador de ensayo", "referenciaCredenciales": SECRETO_SIMULADOR},
+            json={
+                "proveedor": "SIMULADOR",
+                "alias": "Simulador de ensayo",
+                "referenciaCredenciales": SECRETO_SIMULADOR,
+            },
         )
+    return resultados
+
+
+async def probar_capturas_de_pago(base, cuenta, evento, dias, niubiz, cuenta_cobro):
+    """Antifraude (spec 022): el bot real, con el CRM real por HTTP, ante capturas de pantalla.
+
+    Una captura con un pago pendiente recibe «estamos verificando» (sin IA, una vez cada pocos minutos) y
+    NUNCA confirma nada: la entrada sale cuando llega el aviso de verdad, y entonces el bot avisa «llegó con
+    éxito» una sola vez. Quien manda una captura y no paga no recibe confirmación y su reserva vence igual."""
+    resultados = []
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_" + nuevo_id().hex,
+        burst_seconds=0,
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    try:
+        with store.conexion() as con:
+            con.execute(
+                "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7711','NUEVO')",
+                (cuenta, "renaser-http-ficticio"),
+            )
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (cuenta,),
+            )
+        canal = MetaFake()
+
+        def despachar():
+            while Despachador(store, canal).una_vez():
+                pass
+
+        def salientes():
+            with store.conexion() as con:
+                return [
+                    f["texto"]
+                    for f in con.execute(
+                        "SELECT texto FROM mensaje WHERE direccion='SALIENTE' ORDER BY secuencia"
+                    )
+                ]
+
+        def imagen(telefono, numero):
+            return Entrada(
+                cuenta_externa="7711",
+                provider_message_id=f"wamid.captura.{telefono}.{numero}",
+                remitente=telefono,
+                tipo="image",
+                texto="",
+                timestamp=ahora().replace(microsecond=0),
+                contenido={"type": "image", "image": {"id": "1001", "mime_type": "image/jpeg"}},
+            )
+
+        async with ClienteCRM.configurado(settings) as crm:
+            turnos = Turnos(store, Coordinador(settings), HerramientasNegocio(store, crm))
+            avisos = Pagos(store, crm)
+
+            async def captura(telefono, numero):
+                store.ingresar([imagen(telefono, numero)])
+                await turnos.una_vez()
+                despachar()
+
+            def menu_mostrado(telefono, registro):
+                """Lo que anota el bot al enseñar los botones de pago (la misma función del turno)."""
+                with store.conexion() as con:
+                    conversacion = con.execute(
+                        "SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id "
+                        "WHERE i.interlocutor=%s",
+                        (telefono,),
+                    ).fetchone()["id"]
+                    menu = pagos_metodos.menu(registro, None, ["YAPE", "CIP", "TARJETA"], "", "30.00", "PEN")
+                    pagos_metodos.anotar_menu(con, conversacion, registro, None, menu)
+
+            # ---- Quien paga: captura -> «verificando» -> llega el aviso -> «llegó con éxito» y la entrada.
+            tel = "51999999111"
+            identidad, registro, _ = await inscribir_completo(
+                crm, cuenta, evento, dias[0], tel, "Cata Captura"
+            )
+            cip = await crm.cobro_metodo(identidad, registro, "CIP")
+            assert cip.estado == "LISTA", cip
+            await captura(tel, 1)
+            assert salientes() == [pagos_metodos.CAPTURA], salientes()
+            await captura(tel, 2)  # repetida: ningún mensaje más
+            assert salientes() == [pagos_metodos.CAPTURA], salientes()
+            codigo = orden_de(registro)[0]
+            assert (
+                orden_de(registro)[1] == "PENDIENTE" and entradas_de(registro) == 0
+            )  # la captura no confirma
+            menu_mostrado(tel, registro)
+            assert await avisos.avisar_pagados() == 0
+            aviso = {"operationNumber": codigo, "cip": niubiz.cips[codigo], "status": "Paid", "amount": 30.0}
+            url = f"{base}/webhooks/pagos/niubiz/{cuenta_cobro}/{TOKEN_AVISO_CIP}"
+            assert httpx.post(url, json=aviso).text == "PROCESADO"
+            assert orden_de(registro)[1] == "PAGADA" and entradas_de(registro) == 1
+            avisos.vistos.clear()
+            assert await avisos.avisar_pagados() == 1
+            despachar()
+            assert salientes()[-1] == "¡Tu pago de S/ 30.00 llegó con éxito! ✅", salientes()
+            avisos.vistos.clear()
+            assert await avisos.avisar_pagados() == 0  # ni la conciliación ni otra vuelta lo repiten
+            assert salientes().count("¡Tu pago de S/ 30.00 llegó con éxito! ✅") == 1
+            resultados.append(
+                {"caso": "capturas: verificando, luego el aviso de verdad y la entrada", "bot": salientes()}
+            )
+
+            # ---- Quien manda una captura y nunca paga: nada se confirma y la reserva vence igual.
+            tel2 = "51999999112"
+            identidad2, registro2, _ = await inscribir_completo(
+                crm, cuenta, evento, dias[0], tel2, "Nora Nunca"
+            )
+            await captura(tel2, 1)
+            menu_mostrado(tel2, registro2)
+            avisos.vistos.clear()
+            assert await avisos.avisar_pagados() == 0
+            assert orden_de(registro2)[1] == "PENDIENTE" and entradas_de(registro2) == 0
+            with psycopg.connect(DB) as con:  # pasa el plazo de la reserva sin pagar
+                con.execute(
+                    "UPDATE crm.orden_pago SET creada_en=now()-interval '25 hours', "
+                    "vence_en=now()-interval '1 minute' WHERE asistente_id=%s",
+                    (registro2,),
+                )
+            vigentes = (
+                await crm.registros(
+                    await crm.resolver_identidad(
+                        ResolverIdentidad(subject_ref=identidad2.subject_ref, proposito="CONSULTAR_REGISTRO")
+                    )
+                )
+            )["items"]
+            assert not any(v.pago_pendiente for v in vigentes if v.registro_id == registro2), vigentes
+            avisos.vistos.clear()
+            assert await avisos.avisar_pagados() == 0
+            assert orden_de(registro2)[1] != "PAGADA" and entradas_de(registro2) == 0
+            textos = salientes()
+            assert not any("llegó con éxito" in t and "Nora" in t for t in textos)
+            assert textos.count("¡Tu pago de S/ 30.00 llegó con éxito! ✅") == 1  # solo el de quien sí pagó
+            resultados.append(
+                {
+                    "caso": "capturas: sin pago no hay confirmación y la reserva vence",
+                    "orden": orden_de(registro2)[1],
+                }
+            )
+    finally:
+        store.cerrar()
     return resultados
 
 

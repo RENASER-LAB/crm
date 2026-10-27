@@ -1,7 +1,7 @@
-"""Un Niubiz de mentira para la prueba de punta a punta (spec 022). Nunca se llama a Niubiz real ni hay dinero.
+"""Un Niubiz de mentira para la prueba de punta a punta (spec 022). Ni Niubiz real ni dinero.
 
-Habla las rutas de la documentación de Niubiz que usa el CRM: token, Pago Link (crear y consultar por externalId), Yape
-(validar y autorizar), PagoEfectivo (crear el CIP) y las devoluciones. Guarda lo cobrado para que la prueba lo mire.
+Habla las rutas de la documentación de Niubiz que usa el CRM: token, Pago Link (crear y consultar por
+externalId), Yape (validar y autorizar) y PagoEfectivo (crear el CIP). Guarda lo cobrado para la prueba.
 """
 
 import base64
@@ -50,7 +50,9 @@ class NiubizFalso:
                 if "/order/query/" in self.path:
                     orden = estado.ordenes.get(self.path.rsplit("/", 1)[1])
                     if not orden:
-                        return self._responder(400, {"responseCode": 404, "responseMessage": "Order not found", "data": {}})
+                        return self._responder(
+                            400, {"responseCode": 404, "responseMessage": "Order not found", "data": {}}
+                        )
                     return self._responder(200, orden | {"currencyId": "PEN"})
                 self._responder(404, "")
 
@@ -68,11 +70,16 @@ class NiubizFalso:
                     estado.llamadas["crear"] += 1
                     externo = cuerpo["externalId"]
                     if externo in estado.ordenes:
-                        return self._responder(200, {"externalId": externo, "status": "FAILED", "message": "ya existe"})
+                        return self._responder(
+                            200, {"externalId": externo, "status": "FAILED", "message": "ya existe"}
+                        )
                     orden_id = f"{len(estado.ordenes) + 1:012d}"
                     estado.ordenes[externo] = {
-                        "orderId": orden_id, "externalId": externo, "amount": cuerpo["amount"],
-                        "status": "PENDING", "link": "https://pagos.niubiz.prueba/l/" + orden_id,
+                        "orderId": orden_id,
+                        "externalId": externo,
+                        "amount": cuerpo["amount"],
+                        "status": "PENDING",
+                        "link": "https://pagos.niubiz.prueba/l/" + orden_id,
                     }
                     return self._responder(200, estado.ordenes[externo] | {"message": "Successfully created"})
                 if "/api.yape/" in self.path:
@@ -81,24 +88,41 @@ class NiubizFalso:
                     if cuerpo["yape"]["otp"] != OTP_BUENO:
                         return self._responder(400, {"data": {"YAPE_ACTION_CODE": "410"}})
                     estado.yape_tokens["YT-" + compra] = compra
-                    return self._responder(200, {"data": {"YAPE_ACTION_CODE": "000", "YAPE_TRX_TOKEN": "YT-" + compra}})
+                    return self._responder(
+                        200, {"data": {"YAPE_ACTION_CODE": "000", "YAPE_TRX_TOKEN": "YT-" + compra}}
+                    )
                 if "/api.authorization/" in self.path:
                     estado.llamadas["autorizacion"] += 1
                     orden = cuerpo["order"]
                     if estado.yape_tokens.get(orden["tokenId"]) != orden["purchaseNumber"]:
                         return self._responder(400, {"errorCode": 400})
                     estado.yape_cobros[orden["purchaseNumber"]] = orden["amount"]
-                    return self._responder(200, {
-                        "order": {"purchaseNumber": orden["purchaseNumber"], "amount": str(orden["amount"]),
-                                  "authorizedAmount": f"{orden['amount']:.2f}", "currency": "PEN", "actionCode": "000",
-                                  "transactionDate": "261027100000", "transactionId": TRANSACCION},
-                        "dataMap": {"STATUS": "Authorized", "ACTION_CODE": "000"},
-                    })
+                    return self._responder(
+                        200,
+                        {
+                            "order": {
+                                "purchaseNumber": orden["purchaseNumber"],
+                                "amount": str(orden["amount"]),
+                                "authorizedAmount": f"{orden['amount']:.2f}",
+                                "currency": "PEN",
+                                "actionCode": "000",
+                                "transactionDate": "261027100000",
+                                "transactionId": TRANSACCION,
+                            },
+                            "dataMap": {"STATUS": "Authorized", "ACTION_CODE": "000"},
+                        },
+                    )
                 if "/api.pagoefectivo/" in self.path:
                     estado.llamadas["cip"] += 1
                     cip = estado.cips.setdefault(cuerpo["externalTransactionId"], 2556870 + len(estado.cips))
-                    return self._responder(200, {"cip": cip, "cipUrl": "https://pe.prueba/" + str(cip),
-                                                 "expiryDate": "2099-01-01 23:59:59"})
+                    return self._responder(
+                        200,
+                        {
+                            "cip": cip,
+                            "cipUrl": "https://pe.prueba/" + str(cip),
+                            "expiryDate": "2099-01-01 23:59:59",
+                        },
+                    )
                 self._responder(404, "")
 
         self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), Manejador)
