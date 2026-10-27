@@ -58,7 +58,8 @@ precio o «es gratis», el evento nombrado a medias y cómo pagar un evento diar
    Con esa opción se inscribe y **en ese mismo momento** recibe todas sus entradas (dentro de la ventana de 24 h), con
    el aviso «No te enviaremos recordatorios. Si cambias de opinión, escríbenos ACEPTO». No se programa nada proactivo
    para esa persona. Escribir ACEPTO después registra el consentimiento y programa lo que falte de los días que no
-   pasaron.
+   pasaron. **Excepción (decisión D4):** si esa persona paga, igual se le envía la entrada de cada día vigente al
+   confirmarse el pago —solo la entrada—, con el origen `ENTREGA_PAGADA` y una excepción explícita en el filtro de salida.
 4. **Precio o gratis**: a «¿cuánto cuesta?» el bot responde con el precio publicado de la campaña o del evento, o
    «es gratis», con datos del CRM (no inventados por el modelo).
 5. **Evento nombrado a medias** con varios eventos: si el texto nombra uno sin ambigüedad (`eventos_nombrados`), va
@@ -87,6 +88,10 @@ Queda fuera: paquetes (no existen todavía), cambiar el precio por día.
   equipo.
 - AC-05: Sin consentimiento recibe todas sus entradas en el momento y el aviso; ningún envío proactivo queda
   programado. ACEPTO después programa lo pendiente de los días futuros.
+- AC-05b: Quien está «sin mensajes» y paga recibe, una sola vez, la entrada de cada día que no ha pasado y que tiene ticket
+  vigente, y nada más (ni recordatorios, ni ubicación, ni encuesta, ni bienvenida); un aviso de pago repetido no la duplica,
+  el texto del bot le dice «Apenas se confirme tu pago te llega tu entrada por aquí» y quien aceptó mensajes y paga queda
+  como siempre (sin envíos `ENTREGA_PAGADA`).
 - AC-06: «¿Cuánto cuesta?» responde S/ 30.00 en un evento de pago y «es gratis» en uno gratuito.
 - AC-07: Con 5 eventos, «al de finanzas» va al evento de finanzas.
 - AC-08: Evento diario de pago sin enlace, con una sola campaña de pago: recibe su código de pago.
@@ -109,6 +114,12 @@ Queda fuera: paquetes (no existen todavía), cambiar el precio por día.
 - **D2:** sin consentimiento, todas las entradas en el momento con aviso y la palabra ACEPTO para sumarse después;
   descartados «no inscribirla» y «pedirlo después» (riesgo de baneo).
 - Pago por evento o por campaña, sin paquete (decisión del 26/10, spec 020).
+- **D4 (26/10):** si alguien está «sin recibir mensajes» y paga, igual se le entrega la entrada. Es la entrega de lo que
+  compró, no un mensaje de marketing: `PolicyGateImpl` abre una excepción estrecha (origen `ENTREGA_PAGADA`; solo la
+  plantilla de la entrada del evento, nunca `entrada_dia` con «¿vienes?»; solo con el pago confirmado y solo para días que
+  no han pasado). Cualquier otro mensaje sigue bloqueado sin consentimiento y la baja gana siempre. Sale al confirmarse el
+  pago; el horario de contacto del bot (8:00 a 20:00) la difiere de noche. Revierte el «escríbenos» que tenía el bot para
+  este caso. No aplica a quien aceptó mensajes ni a los eventos gratuitos.
 - **D3 (26/10):** con el enlace de una campaña de un día, si la persona nombra otro día gana la persona (AC-11).
 - Implementación: el título de «Sin recibir mensajes» es ese (WhatsApp corta los botones a 20 caracteres y las filas a
   24); con 2 o más días la oferta va en lista para que quepan los días, «Todos los días» y esa opción. Cuando varias
