@@ -220,8 +220,14 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         }
     }
 
-    private static String nombreParaCip(String nombre) {
-        String limpio = nombre == null ? "" : nombre.strip().replaceAll("[^\\p{L} ]", "");
+    /**
+     * El primer nombre, sin tildes ni espacios: el sandbox de PagoEfectivo rechaza «Ana Maria» y «José» con «First
+     * Name is not valid» y acepta «Ana» o «Nunez» (probado el 27/10/2026).
+     */
+    static String nombreParaCip(String nombre) {
+        String primero = nombre == null ? "" : nombre.strip().split("\\s+")[0];
+        String limpio = java.text.Normalizer.normalize(primero, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^A-Za-z]", "");
         return limpio.isBlank() ? "Participante" : limpio.length() > 50 ? limpio.substring(0, 50) : limpio;
     }
 

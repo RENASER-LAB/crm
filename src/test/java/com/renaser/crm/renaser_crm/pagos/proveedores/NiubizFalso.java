@@ -258,6 +258,12 @@ public class NiubizFalso implements AutoCloseable {
             responder(x, 400, "application/json", "{\"responseCode\":400,\"responseMessage\":\"Bad request\",\"data\":{}}");
             return;
         }
+        if (!n.path("customer").isObject()) {
+            // Como el sandbox real (27/10/2026): sin «customer» no crea la orden.
+            responder(x, 200, "application/json", "{\"batchId\":\"ONLINE\",\"externalId\":\"" + externalId
+                    + "\",\"status\":\"FAILED\",\"message\":\"Customer cannot be null\"}");
+            return;
+        }
         if (ordenes.containsKey(externalId)) {
             responder(x, 200, "application/json", "{\"batchId\":\"ONLINE\",\"externalId\":\"" + externalId
                     + "\",\"status\":\"FAILED\",\"message\":\"externalId already exists\"}");
@@ -363,8 +369,15 @@ public class NiubizFalso implements AutoCloseable {
         cuerposCip.add(cuerpo);
         JsonNode n = json.readTree(cuerpo);
         String externo = n.path("externalTransactionId").asString();
-        if (externo.isBlank() || n.path("email").asString().isBlank() || n.path("firstName").asString().isBlank()) {
+        // Como el sandbox real (27/10/2026): el nombre es una sola palabra sin tildes y el importe va como texto
+        // con dos decimales; un número da «Amount not found».
+        if (externo.isBlank() || n.path("email").asString().isBlank()
+                || !n.path("firstName").asString().matches("[A-Za-z]+")) {
             responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"First Name is not valid\"}");
+            return;
+        }
+        if (!n.path("amount").isString() || !n.path("amount").asString().matches("\\d+\\.\\d{2}")) {
+            responder(x, 400, "application/json", "{\"errorCode\":400,\"errorMessage\":\"Amount not found\"}");
             return;
         }
         String cip = cips.computeIfAbsent(externo, k -> String.valueOf(siguienteCip.getAndIncrement()));

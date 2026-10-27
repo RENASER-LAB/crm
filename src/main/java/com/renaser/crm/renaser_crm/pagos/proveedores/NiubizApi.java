@@ -109,6 +109,10 @@ class NiubizApi {
     OrdenNiubiz crear(Credenciales c, String externalId, String descripcion, String vence, BigDecimal monto) {
         var cuerpo = json.createObjectNode().put("externalId", externalId).put("orderType", "SINGLEPAY")
                 .put("description", descripcion).put("expirationDate", vence).put("amount", monto);
+        // La doc marca «customer» como opcional, pero el sandbox responde «Customer cannot be null» sin él (probado el
+        // 27/10/2026). Va un cliente genérico: el pagador pone sus datos en el checkout de Niubiz y así no mandamos
+        // datos personales que la orden no necesita.
+        cuerpo.putObject("customer").put("firstName", "Participante").put("lastName", "RENASER");
         Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseOrdenes()
                 + "/api.ordermgmt/api/v1/order/create/" + c.merchantId(), json.writeValueAsBytes(cuerpo));
         OrdenNiubiz creada = r.estado() == 200 ? leerOrden(r.cuerpo(), externalId) : null;
@@ -152,7 +156,9 @@ class NiubizApi {
      */
     CipNiubiz crearCip(Credenciales c, String externalTransactionId, BigDecimal monto, String nombre, String correo) {
         var cuerpo = json.createObjectNode().put("channel", "web").put("email", correo).put("firstName", nombre)
-                .put("amount", monto).put("externalTransactionId", externalTransactionId);
+                // Como texto con dos decimales: con número el sandbox responde «Amount not found» (probado el 27/10/2026).
+                .put("amount", monto.setScale(2, java.math.RoundingMode.UNNECESSARY).toPlainString())
+                .put("externalTransactionId", externalTransactionId);
         Respuesta r = llamar(c, HttpMethod.POST, propiedades.baseSeguridad() + "/api.pagoefectivo/v1/create/"
                 + c.merchantId(), json.writeValueAsBytes(cuerpo));
         try {
