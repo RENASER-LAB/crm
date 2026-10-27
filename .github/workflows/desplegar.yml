@@ -40,6 +40,27 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Historia completa: «Qué cambió» compara este push con el anterior.
+          fetch-depth: 0
+
+      # El generador de landings tarda varios minutos (npm ci de cuatro paquetes y Chromium para Playwright) y casi
+      # ningún push lo toca. Solo se prueba, construye y despliega cuando cambia landing-service/. A mano
+      # (workflow_dispatch) o sin un push anterior con qué comparar, va completo.
+      - name: Qué cambió
+        id: cambios
+        env:
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ] || [ -z "$ANTES" ] || [ "$ANTES" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
+            echo "landings=true" >> "$GITHUB_OUTPUT"; echo "sin push anterior: el generador de landings va completo"; exit 0
+          fi
+          if git diff --quiet "$ANTES" "$GITHUB_SHA" -- landing-service; then
+            echo "landings=false" >> "$GITHUB_OUTPUT"; echo "landing-service sin cambios: se omite el generador de landings"
+          else
+            echo "landings=true" >> "$GITHUB_OUTPUT"; echo "landing-service cambió: se prueba y despliega"
+          fi
 
       # Sin estas dos, el runner usa el JDK que trae por defecto y `./mvnw`
       # muere con «release version 25 not supported» antes de compilar nada.
@@ -283,6 +304,7 @@ jobs:
       # se simulan); si pasan, la imagen. En la instancia solo se reinicia si su compose ya tiene el servicio.
       - name: Probar el generador de landings
         id: landings_pruebas
+        if: steps.cambios.outputs.landings == 'true'
         continue-on-error: true
         run: |
           cd landing-service
