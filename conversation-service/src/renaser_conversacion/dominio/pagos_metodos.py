@@ -373,7 +373,7 @@ class MetodosDePago:
 
     def _cerrar_espera(self, turno) -> None:
         with self.almacen.conexion() as conn:
-            # Queda cerrada, no se borra: marca los 15 minutos tras el último intento en que se sigue ocultando.
+            # Queda cerrada, no se borra: marca los 15 min tras el último intento en que se sigue ocultando.
             conn.execute(
                 """UPDATE pago_yape_espera SET abierta=false,secreto=NULL,secreto_en=NULL,
                 expira_en=now()+interval '15 minutes' WHERE conversacion_id=%s""",
