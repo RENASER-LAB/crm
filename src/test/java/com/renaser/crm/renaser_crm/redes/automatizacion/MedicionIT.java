@@ -44,7 +44,7 @@ class MedicionIT extends PruebaRedes {
     void embudo() throws Exception {
         conectarInstagram();
         String cuenta = "cuenta:instagram:17841400000000001";
-        String hoy = java.time.LocalDate.now().toString();
+        String hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Lima")).toString(); // el embudo cuenta días de Lima
         Evento e = crearEvento("evento-embudo", 30, 5);
         UUID camp = campana(e);
         String regla = "regla:" + Uuid7.nuevo();
