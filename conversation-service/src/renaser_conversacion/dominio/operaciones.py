@@ -125,9 +125,10 @@ GRUPO_DEL_EVENTO = (
 
 def sin_mensajes(s, r=None) -> bool:
     """Se inscribió «sin recibir mensajes» y el CRM la dejó así (quien ya aceptó conserva el permiso)."""
-    operacion = s.operation
+    operacion = getattr(s, "operation", None)  # el texto de un pago pendiente se pide a veces sin solicitud
     return (
-        operacion.type == "INSCRIBIR"
+        operacion is not None
+        and operacion.type == "INSCRIBIR"
         and bool(getattr(operacion, "sin_mensajes", None))
         and not (r is not None and getattr(r, "mensajes_aceptados", None))
     )

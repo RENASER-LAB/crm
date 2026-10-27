@@ -212,3 +212,9 @@ def test_con_mensajes_y_pago_pendiente_el_texto_no_cambia():
     texto = HerramientasNegocio._texto_resultado(con, _aplicada(PAGO_PENDIENTE, instruccion=instruccion))
 
     assert "Apenas se confirme tu pago te llega tu entrada por aquí" in texto
+
+
+def test_el_texto_de_pago_pendiente_se_arma_aunque_no_haya_solicitud():
+    texto = HerramientasNegocio._texto_resultado(None, _aplicada(PAGO_PENDIENTE))
+
+    assert "te mandamos tu entrada" not in texto and "Tu inscripción quedó registrada" in texto
