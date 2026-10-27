@@ -62,10 +62,17 @@ precio o «es gratis», el evento nombrado a medias y cómo pagar un evento diar
 4. **Precio o gratis**: a «¿cuánto cuesta?» el bot responde con el precio publicado de la campaña o del evento, o
    «es gratis», con datos del CRM (no inventados por el modelo).
 5. **Evento nombrado a medias** con varios eventos: si el texto nombra uno sin ambigüedad (`eventos_nombrados`), va
-   directo a ese evento; si es ambiguo, menú solo con los que coinciden.
+   directo a ese evento; si es ambiguo, menú solo con los que coinciden. Lo mismo con un **día**: si el texto nombra
+   un día («quiero ir el jueves») que solo UNO de los eventos tiene abierto, va a ese evento con ese día; si varios lo
+   tienen, el menú trae solo esos. Nombrar el evento manda sobre nombrar un día.
 6. **Evento diario de pago sin enlace de campaña**: si el cobro se resuelve sin ambigüedad (una sola campaña activa
    de pago que cobra con el CRM, o todas con el mismo precio y modo), se entrega el código de pago como con enlace;
    si no, el bot pregunta por cuál oferta (lista) en vez de dejarla esperando al equipo.
+
+7. **Enlace de campaña de un día y la persona nombra otro día** (decisión del dueño, 26/10): gana la persona. Con el
+   enlace (c:…) de una campaña limitada a días, si nombra otro día abierto del evento se le propone e inscribe ese día; la
+   atribución sigue siendo esa campaña (métricas y precio). Lo mismo al sumar o cambiar de día: se acepta un día abierto
+   fuera de los de la campaña. Si no nombra ningún día, la oferta sigue limitada a los días de la campaña.
 
 Queda fuera: paquetes (no existen todavía), cambiar el precio por día.
 
@@ -84,6 +91,10 @@ Queda fuera: paquetes (no existen todavía), cambiar el precio por día.
 - AC-07: Con 5 eventos, «al de finanzas» va al evento de finanzas.
 - AC-08: Evento diario de pago sin enlace, con una sola campaña de pago: recibe su código de pago.
 - AC-09: Ninguno de los casos A–D de la evaluación queda esperando al equipo salvo que la persona lo pida.
+- AC-10: Con varios eventos, «quiero ir el jueves» cuando solo uno tiene ese día abierto va a ese evento con ese día; si
+  varios lo tienen, el menú trae solo esos.
+- AC-11: Con el enlace de una campaña de un día, quien pide otro día abierto queda inscrita en ese día (la campaña sigue
+  siendo la suya); quien ya está inscrita y escribe «cámbiame al sábado» recibe «Cambiar a sáb dd/mm», sin derivar.
 
 ## Verificación
 
@@ -98,3 +109,8 @@ Queda fuera: paquetes (no existen todavía), cambiar el precio por día.
 - **D2:** sin consentimiento, todas las entradas en el momento con aviso y la palabra ACEPTO para sumarse después;
   descartados «no inscribirla» y «pedirlo después» (riesgo de baneo).
 - Pago por evento o por campaña, sin paquete (decisión del 26/10, spec 020).
+- **D3 (26/10):** con el enlace de una campaña de un día, si la persona nombra otro día gana la persona (AC-11).
+- Implementación: el título de «Sin recibir mensajes» es ese (WhatsApp corta los botones a 20 caracteres y las filas a
+  24); con 2 o más días la oferta va en lista para que quepan los días, «Todos los días» y esa opción. Cuando varias
+  campañas de un evento cobran con el CRM por lo mismo (precio y moneda) se cobra por cualquiera; con ofertas distintas la
+  persona elige en una lista.
