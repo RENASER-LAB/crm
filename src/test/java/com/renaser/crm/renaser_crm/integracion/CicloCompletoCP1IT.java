@@ -157,13 +157,13 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
         publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
         confirmar();
 
-        // El orden es el de send_at: recordatorios, QR, y al final la encuesta.
+        // El orden es el de send_at: la entrada sale la víspera (specs/021), luego los recordatorios y, al final, la encuesta.
         assertThat(plantillas()).containsExactly(
                 "confirmacion_registro",
+                "entrada_evento",
                 "recordatorio_evento",
                 "recordatorio_evento",
                 "ubicacion_evento",
-                "entrada_evento",
                 "encuesta_post_evento");
     }
 

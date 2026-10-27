@@ -12,7 +12,10 @@ public interface CondicionesDeCobro {
 
     Optional<Cobro> de(UUID campanaId);
 
-    /** La campaña del evento que cobra con el CRM, si hay exactamente una (para quien llegó sin código de campaña). */
+    /**
+     * La campaña del evento que cobra con el CRM para quien llegó sin código de campaña: la única, o cualquiera si
+     * todas ofrecen lo mismo (mismo precio y moneda). Con ofertas distintas, vacío: la persona elige.
+     */
     Optional<Cobro> unicaQueCobraElCrm(UUID eventoId);
 
     /**

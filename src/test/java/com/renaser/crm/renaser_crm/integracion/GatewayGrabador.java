@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 
@@ -18,6 +19,8 @@ public class GatewayGrabador implements WhatsAppGateway {
 
     private final List<Envio> envios = new CopyOnWriteArrayList<>();
     private final AtomicLong secuencia = new AtomicLong();
+    /** Cuántos archivos por enlace fallan antes de que el canal vuelva a responder (specs/019, AC-06). */
+    private final java.util.concurrent.atomic.AtomicInteger mediosQueFallan = new java.util.concurrent.atomic.AtomicInteger();
 
     public record Envio(String tipo, String to, String plantilla, List<String> params) {
     }
@@ -32,6 +35,11 @@ public class GatewayGrabador implements WhatsAppGateway {
 
     public void limpiar() {
         envios.clear();
+    }
+
+    /** Los próximos {@code veces} archivos por enlace fallan como un 500 de Meta (reintentable). */
+    public void fallarMedios(int veces) {
+        mediosQueFallan.set(veces);
     }
 
     @Override
@@ -70,6 +78,22 @@ public class GatewayGrabador implements WhatsAppGateway {
         List<MensajeInteractivo.Opcion> opciones = mensaje.esLista() ? mensaje.filas() : mensaje.botones();
         envios.add(new Envio("INTERACTIVO", to, null,
                 opciones.stream().map(MensajeInteractivo.Opcion::id).toList()));
+        return id();
+    }
+
+    /** {@code tipo} es {@code MEDIO_<IMAGEN|VIDEO|DOCUMENTO>}; {@code params}, el enlace y el pie. */
+    @Override
+    public String sendMedio(String to, MedioPorEnlace medio, String pie) {
+        if (mediosQueFallan.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            throw new com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaApiException("500 de prueba", 500, true);
+        }
+        envios.add(new Envio("MEDIO_" + medio.tipo(), to, null, java.util.Arrays.asList(medio.enlace(), pie)));
+        return id();
+    }
+
+    @Override
+    public String sendTemplateConMedio(String to, String plantilla, List<String> params, MedioPorEnlace medio) {
+        envios.add(new Envio("PLANTILLA_MEDIO_" + medio.tipo(), to, plantilla, params));
         return id();
     }
 

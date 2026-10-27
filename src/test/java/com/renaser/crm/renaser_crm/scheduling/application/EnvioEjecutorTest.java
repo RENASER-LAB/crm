@@ -64,13 +64,18 @@ class EnvioEjecutorTest {
         fabrica.addBean("canal", canal);
         infoEventos = mock(EventoInfoSource.class);
         fabrica.addBean("infoEventos", infoEventos);
+        ruta = mock(com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida.class);
+        given(ruta.fase()).willReturn(com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida.Fase.NUEVO);
+        fabrica.addBean("ruta", ruta);
         ejecutor = new EnvioEjecutor(contextos, eventos, tickets,
                 new ReglasSupresion(propiedades), mensajeria, propiedades,
                 fabrica.getBeanProvider(com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy.class),
-                fabrica.getBeanProvider(EventoInfoSource.class));
+                fabrica.getBeanProvider(EventoInfoSource.class), null, null,
+                fabrica.getBeanProvider(com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida.class));
     }
 
     private com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy canal;
+    private com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida ruta;
     private EventoInfoSource infoEventos;
 
     @Test
@@ -164,6 +169,73 @@ class EnvioEjecutorTest {
                 .contains("https://maps.app.goo.gl/abc");
         assertThat(ubicacion.ubicacion()).isNotNull();
         assertThat(ubicacion.ubicacion().lat()).isEqualTo(-12.09);
+    }
+
+    @Test
+    @DisplayName("entrada_dia aprobada: la entrada de la vispera sale con los botones «Confirmo» y «No podre» de ese dia")
+    void entradaConPreguntaSaleConBotonesDelDia() {
+        prepararQrQueSale();
+        given(canal.estadoDe(EnvioEjecutor.ENTRADA_CON_PREGUNTA))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.APROBADA);
+
+        ejecutor.ejecutar(filaDeQr());
+
+        ArgumentCaptor<PeticionEnvio> enviada = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria).enviar(enviada.capture());
+        assertThat(enviada.getValue().plantilla()).isEqualTo("entrada_dia");
+        assertThat(enviada.getValue().tipo()).isEqualTo(PeticionEnvio.Tipo.PLANTILLA_CON_IMAGEN);
+        assertThat(enviada.getValue().params())
+                .containsExactly("María", "Congreso IA Lima", "Martes 20 de octubre, 9:00 a. m.");
+        assertThat(enviada.getValue().botonesRapidos())
+                .containsExactly("CONFIRMO_DIA:" + Fixtures.DIA, "NO_PODRE_DIA:" + Fixtures.DIA);
+    }
+
+    @Test
+    @DisplayName("entrada_dia sin aprobar: sale la entrada de siempre, sin botones")
+    void sinAprobarSaleLaEntradaDeSiempre() {
+        prepararQrQueSale();
+        given(canal.estadoDe(EnvioEjecutor.ENTRADA_CON_PREGUNTA))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.PENDIENTE);
+
+        ejecutor.ejecutar(filaDeQr());
+
+        ArgumentCaptor<PeticionEnvio> enviada = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria).enviar(enviada.capture());
+        assertThat(enviada.getValue().plantilla()).isEqualTo("entrada_evento");
+        assertThat(enviada.getValue().botonesRapidos()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("si Java envia por su cuenta (no el bot) la entrada sale sin botones: no puede poner el dia en ellos")
+    void sinElBotNoSePreguntaPorDia() {
+        prepararQrQueSale();
+        given(canal.estadoDe(EnvioEjecutor.ENTRADA_CON_PREGUNTA))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.APROBADA);
+        given(ruta.fase()).willReturn(com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida.Fase.RETORNO);
+
+        ejecutor.ejecutar(filaDeQr());
+
+        ArgumentCaptor<PeticionEnvio> enviada = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria).enviar(enviada.capture());
+        assertThat(enviada.getValue().plantilla()).isEqualTo("entrada_evento");
+        assertThat(enviada.getValue().botonesRapidos()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("la entrada que la persona pidio no pregunta «¿vienes?»: ya dijo que viene")
+    void laEntradaAPedidoNoLlevaPregunta() {
+        prepararQrQueSale();
+        given(canal.estadoDe(EnvioEjecutor.ENTRADA_CON_PREGUNTA))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.APROBADA);
+        EnvioProgramadoEntity fila = filaDeQr();
+        fila.marcarAPedido();
+
+        ejecutor.ejecutar(fila);
+
+        ArgumentCaptor<PeticionEnvio> enviadas = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria, times(2)).enviar(enviadas.capture());
+        assertThat(enviadas.getAllValues().get(0).plantilla()).isEqualTo("entrada_evento");
+        assertThat(enviadas.getAllValues().get(0).botonesRapidos()).isEmpty();
     }
 
     @Test

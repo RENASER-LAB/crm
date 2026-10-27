@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.conversationclient.JsonContrato;
 import com.renaser.crm.renaser_crm.conversationclient.RuteoDeEnvios;
 import com.renaser.crm.renaser_crm.conversationclient.SolicitudesEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ClaveDeEnvio;
@@ -93,6 +94,31 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     }
 
     @Test
+    void laEntradaDeUnDiaLlevaElPayloadDeSusBotonesConElDia() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
+        String dia = UUID.randomUUID().toString();
+        PeticionEnvio entrada = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_dia",
+                        List.of("Rosa", "Encuentro", "Jueves 30 de octubre, 6:00 p. m."), MediaAdjunto.png(png, "qr.png"),
+                        OrigenEnvio.AGENDA)
+                .conBotones(List.of("CONFIRMO_DIA:" + dia, "NO_PODRE_DIA:" + dia)).conClave("agenda:qr-3", Instant.now());
+
+        JsonNode c = traducir(entrada).getFirst().cuerpo().path("content");
+
+        assertThat(c.path("name").asString()).isEqualTo("entrada_dia");
+        assertThat(c.path("quick_replies")).hasSize(2);
+        assertThat(c.path("quick_replies").get(0).asString()).isEqualTo("CONFIRMO_DIA:" + dia);
+        assertThat(c.path("quick_replies").get(1).asString()).isEqualTo("NO_PODRE_DIA:" + dia);
+        // Sin botones con payload, la plantilla viaja como siempre (sin el campo).
+        PeticionEnvio sinBotones = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_evento",
+                List.of("Rosa"), MediaAdjunto.png(png, "qr.png"), OrigenEnvio.AGENDA).conClave("agenda:qr-4", Instant.now());
+        assertThat(traducir(sinBotones).getFirst().cuerpo().path("content").has("quick_replies")).isFalse();
+        PeticionEnvio demasiados = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_dia",
+                        List.of("Rosa"), MediaAdjunto.png(png, "qr.png"), OrigenEnvio.AGENDA)
+                .conBotones(List.of("a", "b", "c", "d")).conClave("agenda:qr-5", Instant.now());
+        assertThatThrownBy(() -> traductor.traducir(demasiados, CUENTA)).hasMessage("plantilla_demasiados_botones");
+    }
+
+    @Test
     void par04ConfirmacionDeAgendaEsPlantillaConVariablesEnOrden() {
         Instant programado = Instant.parse("2026-10-04T13:00:00Z");
         PeticionEnvio p = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999403", "confirmacion_registro",
@@ -108,6 +134,21 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
         assertThat(n.path("subject_ref").path("occurred_at").asString()).isEqualTo("2026-10-04T13:00:00Z");
         assertThat(n.path("valid_until").asString()).isEqualTo("2026-10-04T19:00:00Z");
         assertThat(n.path("subject_ref").path("provider_message_id").asString()).isEqualTo("crm:agenda:fila-1");
+    }
+
+    @Test
+    void entregaPagadaViajaComoAgendaConLaVigenciaDeLaAgenda() {
+        Instant programado = Instant.parse("2026-10-04T13:00:00Z");
+        PeticionEnvio agenda = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999404", "entrada_evento",
+                List.of("Rosa"), OrigenEnvio.AGENDA).conClave("agenda:fila-pagada", programado);
+        PeticionEnvio pagada = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999404", "entrada_evento",
+                List.of("Rosa"), OrigenEnvio.ENTREGA_PAGADA).conClave("agenda:fila-pagada", programado);
+
+        JsonNode n = traducir(pagada).getFirst().cuerpo();
+
+        // Para el servicio de conversación es un envío de trámite como la entrada de la agenda: mismo horario de contacto.
+        assertThat(n.path("origin").asString()).isEqualTo("AGENDA");
+        assertThat(n.path("valid_until").asString()).isEqualTo(traducir(agenda).getFirst().cuerpo().path("valid_until").asString());
     }
 
     @Test
@@ -189,6 +230,34 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
         assertThat(traducir(p).getFirst().cuerpo()).isEqualTo(a.cuerpo());
         // El recordatorio vence pronto: solo vale con la ventana recién abierta.
         assertThat(a.cuerpo().path("valid_until").asString()).isEqualTo("2026-10-02T15:15:00Z");
+    }
+
+    static final String ENLACE = "https://crm.example.pe/archivos/bienvenida?clave=k&mime=video%2Fmp4&exp=1&firma=ab";
+
+    @Test
+    void bienvenidaConArchivoViajaPorEnlaceLibreOEnLaCabeceraDeLaPlantilla() {
+        MedioPorEnlace video = new MedioPorEnlace(MedioPorEnlace.Tipo.VIDEO, ENLACE, "video/mp4", "v.mp4");
+        JsonNode libre = traducir(PeticionEnvio.medio(UUID.randomUUID(), "+51999999410", video, "¡Bienvenida!",
+                OrigenEnvio.AGENDA).conClave("agenda:bienvenida-1", Instant.now())).getFirst().cuerpo().path("content");
+        assertThat(libre.path("type").asString()).isEqualTo("media");
+        assertThat(libre.path("kind").asString()).isEqualTo("video");
+        assertThat(libre.path("link").asString()).isEqualTo(ENLACE);
+        assertThat(libre.path("caption").asString()).isEqualTo("¡Bienvenida!");
+        assertThat(libre.has("filename")).as("solo un documento lleva nombre").isFalse();
+
+        MedioPorEnlace guia = new MedioPorEnlace(MedioPorEnlace.Tipo.DOCUMENTO, ENLACE, "application/pdf", "guia.pdf");
+        JsonNode plantilla = traducir(PeticionEnvio.plantillaConMedio(UUID.randomUUID(), "+51999999410", "bienvenida_guia",
+                List.of("Ana", "Taller"), guia, OrigenEnvio.AGENDA).conClave("agenda:bienvenida-2", Instant.now()))
+                .getFirst().cuerpo().path("content");
+        assertThat(plantilla.path("type").asString()).isEqualTo("template");
+        assertThat(plantilla.path("variables").path("1").asString()).isEqualTo("Ana");
+        assertThat(plantilla.path("header_media").path("kind").asString()).isEqualTo("document");
+        assertThat(plantilla.path("header_media").path("filename").asString()).isEqualTo("guia.pdf");
+        assertThat(plantilla.has("header_image")).isFalse();
+
+        MedioPorEnlace inseguro = new MedioPorEnlace(MedioPorEnlace.Tipo.IMAGEN, "http://crm.local/a.png", "image/png", null);
+        assertThatThrownBy(() -> traducir(PeticionEnvio.medio(null, "+51999999410", inseguro, null, OrigenEnvio.AGENDA)))
+                .hasMessageContaining("medio_sin_https");
     }
 
     @Test

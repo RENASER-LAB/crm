@@ -61,7 +61,15 @@ public class CobroCampanasJpa implements CobroDeCampanas, CondicionesDeCobro {
                 .flatMap(Optional::stream)
                 .filter(c -> c.dePago() && c.cobraElCrm())
                 .toList();
-        return cobran.size() == 1 ? Optional.of(cobran.getFirst()) : Optional.empty();
+        // Una sola, o varias que ofrecen lo mismo (mismo precio y moneda): da igual cuál, se cobra lo mismo. Con
+        // ofertas distintas no se adivina: la persona elige (specs/021).
+        return !cobran.isEmpty() && cobran.stream().allMatch(c -> mismaOferta(c, cobran.getFirst()))
+                ? Optional.of(cobran.getFirst()) : Optional.empty();
+    }
+
+    private static boolean mismaOferta(Cobro a, Cobro b) {
+        return a.precio() != null && b.precio() != null && a.precio().compareTo(b.precio()) == 0
+                && java.util.Objects.equals(a.moneda(), b.moneda());
     }
 
     private Optional<Campana> campanaDelCodigo(String codigo) {

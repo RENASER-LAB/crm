@@ -53,7 +53,8 @@ class EmisorUnicoIT extends PruebaDeIntegracion {
      */
     static final Set<String> EMISORES = Set.of(
             RAIZ + ".api.RespuestaConsola",                     // respuesta manual desde /conversaciones
-            RAIZ + ".scheduling.application.EnvioEjecutor");    // agenda: confirmación, recordatorios, QR, encuesta
+            RAIZ + ".scheduling.application.EnvioEjecutor",     // agenda: confirmación, recordatorios, QR, encuesta
+            RAIZ + ".scheduling.application.EnvioBienvenida");  // agenda: pasos de la bienvenida (specs/019), solo vía EnvioEjecutor
 
     @Autowired ApplicationContext contexto;
 

@@ -20,6 +20,13 @@ TELEFONO = "51999999001"
 
 @pytest.fixture
 def api(almacen, cuenta):
+    # Estas pruebas no son del horario de contacto (eso es test_envios_calendario): un horario de todo el día
+    # evita que fallen por la hora en que se corren.
+    with almacen.conexion() as conn:
+        conn.execute(
+            "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59:59')",
+            (cuenta["id"],),
+        )
     with TestClient(crear_app(almacen.settings, almacen)) as client:
         yield client
 

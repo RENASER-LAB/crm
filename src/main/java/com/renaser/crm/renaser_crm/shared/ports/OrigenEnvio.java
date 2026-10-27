@@ -31,5 +31,12 @@ public enum OrigenEnvio {
      * respuesta y, como a la inscripción, le deja contestar con texto o botones a un número que
      * todavía no es asistente (nunca con plantilla).
      */
-    MENU
+    MENU,
+    /**
+     * La entrada que la persona compró, enviada cuando se confirma su pago aunque haya elegido «sin recibir
+     * mensajes» (specs/021, D4). No es un mensaje nuestro sino la entrega de lo que pagó: el gate solo deja pasar
+     * con este origen la plantilla de la entrada de un día que no ha pasado, y solo con el pago confirmado.
+     * Ningún otro mensaje (recordatorio, ubicación, encuesta, bienvenida, la entrada con «¿vienes?») lo usa.
+     */
+    ENTREGA_PAGADA
 }

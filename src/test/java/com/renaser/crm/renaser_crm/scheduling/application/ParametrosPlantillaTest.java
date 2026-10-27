@@ -128,6 +128,21 @@ class ParametrosPlantillaTest {
     }
 
     @Test
+    @DisplayName("entrada_dia: nombre, evento y el dia con su hora, para preguntar «¿vienes?» por ese dia")
+    void entradaDiaLlevaElDiaYLaHora() {
+        assertThat(ParametrosPlantilla.entradaDia(Fixtures.contexto(), Fixtures.eventConfig(), Fixtures.DIA))
+                .containsExactly("María", "Congreso IA Lima", "Martes 20 de octubre, 9:00 a. m.");
+    }
+
+    @Test
+    @DisplayName("entrada_dia sin el dia en el contexto: falta un dato de P2, no se inventa")
+    void entradaDiaSinDiaNoSeInventa() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> ParametrosPlantilla.entradaDia(sinDias(), Fixtures.eventConfig(), Fixtures.DIA))
+                .isInstanceOf(EnvioEjecutor.DatosInsuficientes.class);
+    }
+
+    @Test
     @DisplayName("entrada_evento sin dias conocidos: el evento solo, nunca una hora inventada")
     void entradaSinDiaNoInventaHora() {
         assertThat(ParametrosPlantilla.entrada(sinDias(), Fixtures.eventConfig(), Fixtures.DIA))

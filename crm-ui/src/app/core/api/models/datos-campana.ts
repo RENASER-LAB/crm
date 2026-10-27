@@ -26,14 +26,9 @@ export interface DatosCampana {
   direccion?: string | null;
 
   /**
-   * URL https; obligatorio si acceso=PAGO
+   * URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO
    */
   enlacePago?: string | null;
-
-  /**
-   * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
-   */
-  modoCobro?: 'ENLACE_EXTERNO' | 'CRM';
 
   /**
    * Por defecto 30 min antes del inicio
@@ -45,6 +40,11 @@ export interface DatosCampana {
    */
   mapsUrl?: string | null;
   modalidad?: 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
+
+  /**
+   * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
+   */
+  modoCobro?: 'ENLACE_EXTERNO' | 'CRM';
 
   /**
    * ISO 4217; por defecto PEN si hay precio

@@ -264,6 +264,11 @@ public class PublicacionesConversacion {
                 .put("nombre", e.getNombre()).put("zona", e.getZona().getId()).put("inscripcion_whatsapp", e.isInscripcionWhatsapp())
                 .put("cierre_registro_min", cierre);
         if (e.getDescripcion() != null) hechos.put("descripcion", e.getDescripcion());
+        // Un evento sin ninguna campaña (ni activa ni pausada) no cobra: es gratuito (R0 solo exige pago a quien se
+        // inscribe en algo de pago). Con campañas, el precio sale de ellas (specs/021).
+        Long campanas = jdbc.sql("select count(*) from crm.campana where evento_id = ? and estado <> 'ARCHIVADA'")
+                .param(e.getId()).query(Long.class).single();
+        if (campanas == 0) hechos.put("acceso", "GRATIS");
         // El mismo consentimiento versionado que presenta la inscripción por WhatsApp: el bot nuevo lo
         // muestra literal y el CRM lo vuelve a exigir al inscribir.
         hechos.putObject("consentimiento")

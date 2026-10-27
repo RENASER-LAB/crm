@@ -73,6 +73,12 @@ recrear_caddy() { docker compose up -d --force-recreate --no-deps caddy >/dev/nu
 # Secretos internos de las automatizaciones de redes: se generan una sola vez, aquí, y nunca viajan por el repo ni el
 # flujo. La clave de tránsito y la de cifrado son 32 bytes en base64 (el CRM y el portero las leen así; hex no sirve).
 base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
+# Firma de los enlaces con que Meta descarga los archivos de la bienvenida (spec 019). Si ya existe NO se toca: los
+# envíos pendientes llevan enlaces firmados con ella; cambiarla los deja en 404 y choca con la idempotencia del bot.
+secretos_crm() {
+  env_falta RENASER_ARCHIVOS_SECRETO && env_set RENASER_ARCHIVOS_SECRETO "$(openssl rand -hex 32)"
+}
+
 secretos_redes() {
   env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
   env_falta PORTERO_BOT_TOKEN && env_set PORTERO_BOT_TOKEN "$(openssl rand -hex 32)"
@@ -123,6 +129,7 @@ archivos() {
   : "${ARCHIVOS_B64:?falta ARCHIVOS_B64}"
   # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
   secretos_redes
+  secretos_crm
   credencial_bot_todos_los_eventos
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"

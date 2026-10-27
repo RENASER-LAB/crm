@@ -15,6 +15,7 @@ import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambi
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { SelectorGrupo } from './selector-grupo';
+import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { ListaPublicar } from './lista-publicar';
 
 /**
@@ -68,7 +69,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -161,6 +162,13 @@ export function condicionesDeCampana(c: Campana): string {
             }
           </details>
 
+          <details class="bienvenida" (toggle)="alternarBienvenida(c.id, $event)">
+            <summary>Al confirmarse (bienvenida)</summary>
+            @if (bienvenidas().has(c.id)) {
+              <div class="extra"><app-bienvenida-editor dueno="campana" [id]="c.id" /></div>
+            }
+          </details>
+
           <details (toggle)="alternar(c.id, $event)">
             <summary>Recorrido en la landing y resultados</summary>
             @if (abiertas().has(c.id)) {
@@ -245,6 +253,9 @@ export class CampanasEvento {
   /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
+  /** Campañas con «Al confirmarse» abierto: la bienvenida se pide al abrirlo. */
+  protected readonly bienvenidas = signal<Set<string>>(new Set());
+
   /** Campañas con «Conversación del bot» abierta: se pide al abrirla. */
   protected readonly conversaciones = signal<Set<string>>(new Set());
   /** Sube cuando cambia lo que usa el bot, para que «Lista para publicar» vuelva a mirar. */
@@ -295,6 +306,16 @@ export class CampanasEvento {
   protected alternar(id: string, e: Event): void {
     const abierto = (e.target as HTMLDetailsElement).open;
     this.abiertas.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  protected alternarBienvenida(id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.bienvenidas.update((s) => {
       const n = new Set(s);
       if (abierto) n.add(id);
       else n.delete(id);

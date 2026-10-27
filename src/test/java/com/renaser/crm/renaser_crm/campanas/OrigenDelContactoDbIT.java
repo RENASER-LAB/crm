@@ -137,4 +137,23 @@ class OrigenDelContactoDbIT extends PruebaConCampanasEncendidas {
 
         assertThat(origenes.resolver(TELEFONO, "(c:" + verde.getCodigo() + ")")).map(Origen::rutaActiva).contains(true);
     }
+
+    @Test
+    @DisplayName("cliente que repite: su atribución de otro evento no le tapa la campaña por la que llega a este")
+    void clienteQueRepiteSeAtribuyeALaCampanaDeEsteEvento() {
+        Evento anterior = crearEvento("anterior-" + UUID.randomUUID().toString().substring(0, 8), 15, 30);
+        DiaEvento diaAnterior = crearDiaFuturo(anterior);
+        Campana deAntes = campana(anterior, diaAnterior, "Taller de antes");
+        atribuir(registrar(anterior, diaAnterior.getFecha(), TELEFONO), deAntes, null);
+        // Ahora llega por el enlace de una campaña del evento nuevo (el bot lo anota en su recorrido).
+        recorrido.anotar(TELEFONO, evento.getId(), null, RecorridoBot.Paso.CAMPANA_ENTRADA, campana.getId(), verde.getId());
+
+        assertThat(origenes.resolver(TELEFONO, "hola")).map(Origen::campanaId).contains(deAntes.getId());
+        Origen enEste = origenes.resolverEnEvento(TELEFONO, evento.getId()).orElseThrow();
+        assertThat(enEste.campanaId()).isEqualTo(campana.getId());
+        assertThat(enEste.varianteId()).isEqualTo(verde.getId());
+        assertThat(enEste.fuente()).isEqualTo(Fuente.RECORRIDO);
+        assertThat(origenes.resolverEnEvento(TELEFONO, anterior.getId())).map(Origen::campanaId).contains(deAntes.getId());
+        assertThat(origenes.resolverEnEvento(TELEFONO, UUID.randomUUID())).isEmpty();
+    }
 }

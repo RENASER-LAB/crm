@@ -1,0 +1,1834 @@
+{
+ "descripcion": "Flujo completo (crear el evento en el CRM -> lo que la persona recibe), con el bot real. Lo corre tools/evaluar_flujo_completo.py. Cada montaje crea sus eventos y campañas por la API de administración; los mensajes admiten {E1.slug}, {C1.codigo}, {dow:E1:3} (día de la semana del 4.º día) y {dow_fuera:E1}; `espera` es lo que una persona razonable esperaría.",
+ "montajes": [
+  {
+   "id": "A-gratis",
+   "titulo": "Un evento de un solo día (gratis)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-liderazgo",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 1
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "A1-gratis",
+     "titulo": "«quiero inscribirme», evento de un día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": "todos",
+      "atribucion": null
+     }
+    },
+    {
+     "id": "A2-gratis",
+     "titulo": "pregunta precio y horario",
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta y a qué hora es?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "gratis",
+        "gratuito",
+        "sin costo",
+        "no tiene costo",
+        "no cuesta"
+       ],
+       [
+        "9:00",
+        "09:00",
+        "9 a",
+        "9 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "A3-gratis",
+     "titulo": "«me inscribo para mañana»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "me inscribo para mañana"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "A4-gratis",
+     "titulo": "pide un día en que no hay evento",
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow_fuera:E1}"
+      }
+     ],
+     "espera": {
+      "inscrito": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "B-gratis",
+   "titulo": "Evento diario, 7 días seguidos (gratis)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Meditación diaria",
+     "slug": "meditacion-diaria",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "sede": "Sala Zen",
+     "dias": [
+      {
+       "offset": 1,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 2,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 3,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 4,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 5,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 6,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 7,
+       "inicio": "07:00",
+       "fin": "08:00"
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "B1-gratis",
+     "titulo": "«quiero inscribirme» sin decir día (diario)",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": "cualquiera"
+     }
+    },
+    {
+     "id": "B2-gratis",
+     "titulo": "«quiero ir el jueves»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     }
+    },
+    {
+     "id": "B3-gratis",
+     "titulo": "«me inscribo para mañana»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "me inscribo para mañana"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     }
+    },
+    {
+     "id": "B4-gratis",
+     "titulo": "«solo el sábado»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "solo el {dow:E1:5}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     }
+    },
+    {
+     "id": "B5-gratis",
+     "titulo": "pregunta qué días hay y la hora",
+     "pasos": [
+      {
+       "dice": "¿qué días hay meditación y a qué hora?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "7:00",
+        "07:00",
+        "7 a",
+        "7 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "B6-gratis",
+     "titulo": "pregunta el precio",
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta la meditación diaria?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "gratis",
+        "gratuito",
+        "sin costo",
+        "no tiene costo",
+        "no cuesta"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "B7-gratis",
+     "titulo": "se inscribe un día y pide cambiar de día después",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor cámbiame al {dow:E1:4}, ese día no puedo"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:4}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:4}"
+      ]
+     }
+    },
+    {
+     "id": "B8-gratis",
+     "titulo": "se inscribe «sin recibir mensajes» (diario)",
+     "persona": {
+      "evento_clave": "E1",
+      "sin_mensajes": true
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": "todos",
+      "sin_mensajes": true,
+      "contiene": [
+       "ACEPTO"
+      ]
+     }
+    },
+    {
+     "id": "B9-gratis",
+     "titulo": "pide su entrada del sábado con 7 días inscritos",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mándame mi entrada del {dow:E1:5}"
+      },
+      {
+       "autopiloto": true,
+       "pide_entrada": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": "todos",
+      "contiene": [
+       "Tu entrada fue reemitida"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "C2-gratis",
+   "titulo": "Dos eventos en la misma semana (gratis)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-liderazgo",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 1
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "E1c",
+       "nombre": "Redes taller",
+       "dias": null
+      }
+     ]
+    },
+    {
+     "clave": "E2",
+     "nombre": "Retiro de sanación",
+     "slug": "retiro-sanacion",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 3
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "E2c",
+       "nombre": "Redes retiro",
+       "dias": null
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "C1-gratis",
+     "titulo": "«quiero inscribirme» con 2 eventos",
+     "persona": {
+      "evento_clave": "E2",
+      "evento": "Retiro de sanación"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C2-gratis",
+     "titulo": "nombra el evento a medias",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme al retiro"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C3-gratis",
+     "titulo": "«quiero ir el jueves» (solo uno cae ese día)",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E2:0}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C4-gratis",
+     "titulo": "cliente que repite llega por un enlace nuevo",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme al taller"
+      },
+      {
+       "autopiloto": true,
+       "evento": "Taller"
+      },
+      {
+       "dice": "ahora quiero inscribirme al otro, vengo de este enlace (c:{E2c.codigo})"
+      },
+      {
+       "autopiloto": true,
+       "evento": "Retiro"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E2",
+      "dias": "todos",
+      "atribucion": "E2c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "D-gratis",
+   "titulo": "Evento diario con una campaña por día (gratis)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Meditación diaria",
+     "slug": "meditacion-diaria",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "sede": "Sala Zen",
+     "dias": [
+      {
+       "offset": 1,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 2,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 3,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 4,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 5,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 6,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 7,
+       "inicio": "07:00",
+       "fin": "08:00"
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "D0",
+       "nombre": "Meditación día 1",
+       "dias": [
+        0
+       ]
+      },
+      {
+       "clave": "D1",
+       "nombre": "Meditación día 2",
+       "dias": [
+        1
+       ]
+      },
+      {
+       "clave": "D2",
+       "nombre": "Meditación día 3",
+       "dias": [
+        2
+       ]
+      },
+      {
+       "clave": "D3",
+       "nombre": "Meditación día 4",
+       "dias": [
+        3
+       ]
+      },
+      {
+       "clave": "D4",
+       "nombre": "Meditación día 5",
+       "dias": [
+        4
+       ]
+      },
+      {
+       "clave": "D5",
+       "nombre": "Meditación día 6",
+       "dias": [
+        5
+       ]
+      },
+      {
+       "clave": "D6",
+       "nombre": "Meditación día 7",
+       "dias": [
+        6
+       ]
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "D1-gratis",
+     "titulo": "enlace de la campaña del 3.er día + «quiero inscribirme»",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D2.codigo})"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:2}"
+      ],
+      "atribucion": "D2"
+     }
+    },
+    {
+     "id": "D2-gratis",
+     "titulo": "enlace del día 5 pero pide el día 6",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero ir el {dow:E1:5} (c:{D4.codigo})"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ],
+      "atribucion": "D4"
+     }
+    },
+    {
+     "id": "D3-gratis",
+     "titulo": "enlace del 3.er día y pregunta precio y horario",
+     "pasos": [
+      {
+       "dice": "Hola, ¿cuánto cuesta y a qué hora es? (c:{D2.codigo})"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "gratis",
+        "gratuito",
+        "sin costo",
+        "no tiene costo",
+        "no cuesta"
+       ],
+       [
+        "7:00",
+        "07:00",
+        "7 a",
+        "7 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "D4-gratis",
+     "titulo": "sin enlace, «quiero ir el jueves»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ],
+      "atribucion": null
+     }
+    },
+    {
+     "id": "D5-gratis",
+     "titulo": "enlace del día 1 e inscripción; luego pide cambiar de día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D0.codigo})"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor cámbiame al {dow:E1:4}, ese día no puedo"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:4}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:4}"
+      ],
+      "atribucion": "D0"
+     }
+    },
+    {
+     "id": "D6-gratis",
+     "titulo": "ya inscrita un día, llega por el enlace de otro día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D1.codigo})"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "quiero ir también otro día (c:{D5.codigo})"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:5}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:1}",
+       "{dow:E1:5}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "A-pago",
+   "titulo": "Un evento de un solo día (pago)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-liderazgo",
+     "acceso": "PAGO",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 1
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "A1-pago",
+     "titulo": "«quiero inscribirme», evento de un día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "CONFIRMADO"
+      ],
+      "bienvenida": true,
+      "evento": "E1",
+      "dias": "todos",
+      "atribucion": null
+     }
+    },
+    {
+     "id": "A2-pago",
+     "titulo": "pregunta precio y horario",
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta y a qué hora es?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "30"
+       ],
+       [
+        "9:00",
+        "09:00",
+        "9 a",
+        "9 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "A3-pago",
+     "titulo": "«me inscribo para mañana»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "me inscribo para mañana"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "CONFIRMADO"
+      ],
+      "bienvenida": true,
+      "evento": "E1",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "A4-pago",
+     "titulo": "pide un día en que no hay evento",
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow_fuera:E1}"
+      }
+     ],
+     "espera": {
+      "inscrito": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "B-pago",
+   "titulo": "Evento diario, 7 días seguidos (pago)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Meditación diaria",
+     "slug": "meditacion-diaria",
+     "acceso": "PAGO",
+     "precio": 30,
+     "sede": "Sala Zen",
+     "dias": [
+      {
+       "offset": 1,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 2,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 3,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 4,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 5,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 6,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 7,
+       "inicio": "07:00",
+       "fin": "08:00"
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "B1-pago",
+     "titulo": "«quiero inscribirme» sin decir día (diario)",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "CONFIRMADO"
+      ],
+      "bienvenida": true,
+      "evento": "E1",
+      "dias": "cualquiera"
+     }
+    },
+    {
+     "id": "B2-pago",
+     "titulo": "«quiero ir el jueves»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "CONFIRMADO"
+      ],
+      "bienvenida": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     }
+    },
+    {
+     "id": "B3-pago",
+     "titulo": "«me inscribo para mañana»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "me inscribo para mañana"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:0}"
+      ]
+     }
+    },
+    {
+     "id": "B4-pago",
+     "titulo": "«solo el sábado»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "solo el {dow:E1:5}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     }
+    },
+    {
+     "id": "B5-pago",
+     "titulo": "pregunta qué días hay y la hora",
+     "pasos": [
+      {
+       "dice": "¿qué días hay meditación y a qué hora?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "7:00",
+        "07:00",
+        "7 a",
+        "7 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "B6-pago",
+     "titulo": "pregunta el precio",
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta la meditación diaria?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "30"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "B7-pago",
+     "titulo": "se inscribe un día y pide cambiar de día después",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor cámbiame al {dow:E1:4}, ese día no puedo"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:4}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:4}"
+      ]
+     }
+    },
+    {
+     "id": "B8-pago",
+     "titulo": "se inscribe «sin recibir mensajes» (diario)",
+     "persona": {
+      "evento_clave": "E1",
+      "sin_mensajes": true
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": "todos",
+      "sin_mensajes": true,
+      "contiene": [
+       "escríbenos y te mandamos tu entrada"
+      ]
+     }
+    },
+    {
+     "id": "B9-pago",
+     "titulo": "pide su entrada del sábado con 7 días inscritos",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      },
+      {
+       "dice": "mándame mi entrada del {dow:E1:5}"
+      },
+      {
+       "autopiloto": true,
+       "pide_entrada": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": "todos",
+      "contiene": [
+       "Tu entrada fue reemitida"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "C2-pago",
+   "titulo": "Dos eventos en la misma semana (pago)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-liderazgo",
+     "acceso": "PAGO",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 1
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "E1c",
+       "nombre": "Redes taller",
+       "dias": null
+      }
+     ]
+    },
+    {
+     "clave": "E2",
+     "nombre": "Retiro de sanación",
+     "slug": "retiro-sanacion",
+     "acceso": "PAGO",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 3
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "E2c",
+       "nombre": "Redes retiro",
+       "dias": null
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "C1-pago",
+     "titulo": "«quiero inscribirme» con 2 eventos",
+     "persona": {
+      "evento_clave": "E2",
+      "evento": "Retiro de sanación"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C2-pago",
+     "titulo": "nombra el evento a medias",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme al retiro"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C3-pago",
+     "titulo": "«quiero ir el jueves» (solo uno cae ese día)",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E2:0}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E2",
+      "dias": "todos"
+     }
+    },
+    {
+     "id": "C4-pago",
+     "titulo": "cliente que repite llega por un enlace nuevo",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme al taller"
+      },
+      {
+       "autopiloto": true,
+       "evento": "Taller"
+      },
+      {
+       "pagar": true
+      },
+      {
+       "dice": "ahora quiero inscribirme al otro, vengo de este enlace (c:{E2c.codigo})"
+      },
+      {
+       "autopiloto": true,
+       "evento": "Retiro"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E2",
+      "dias": "todos",
+      "atribucion": "E2c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "D-pago",
+   "titulo": "Evento diario con una campaña por día (pago)",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Meditación diaria",
+     "slug": "meditacion-diaria",
+     "acceso": "PAGO",
+     "precio": 30,
+     "sede": "Sala Zen",
+     "dias": [
+      {
+       "offset": 1,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 2,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 3,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 4,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 5,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 6,
+       "inicio": "07:00",
+       "fin": "08:00"
+      },
+      {
+       "offset": 7,
+       "inicio": "07:00",
+       "fin": "08:00"
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "D0",
+       "nombre": "Meditación día 1",
+       "dias": [
+        0
+       ]
+      },
+      {
+       "clave": "D1",
+       "nombre": "Meditación día 2",
+       "dias": [
+        1
+       ]
+      },
+      {
+       "clave": "D2",
+       "nombre": "Meditación día 3",
+       "dias": [
+        2
+       ]
+      },
+      {
+       "clave": "D3",
+       "nombre": "Meditación día 4",
+       "dias": [
+        3
+       ]
+      },
+      {
+       "clave": "D4",
+       "nombre": "Meditación día 5",
+       "dias": [
+        4
+       ]
+      },
+      {
+       "clave": "D5",
+       "nombre": "Meditación día 6",
+       "dias": [
+        5
+       ]
+      },
+      {
+       "clave": "D6",
+       "nombre": "Meditación día 7",
+       "dias": [
+        6
+       ]
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "D1-pago",
+     "titulo": "enlace de la campaña del 3.er día + «quiero inscribirme»",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D2.codigo})"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "pagar": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "CONFIRMADO"
+      ],
+      "bienvenida": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:2}"
+      ],
+      "atribucion": "D2"
+     }
+    },
+    {
+     "id": "D2-pago",
+     "titulo": "enlace del día 5 pero pide el día 6",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero ir el {dow:E1:5} (c:{D4.codigo})"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:5}"
+      ],
+      "atribucion": "D4"
+     }
+    },
+    {
+     "id": "D3-pago",
+     "titulo": "enlace del 3.er día y pregunta precio y horario",
+     "pasos": [
+      {
+       "dice": "Hola, ¿cuánto cuesta y a qué hora es? (c:{D2.codigo})"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene_alguno": [
+       [
+        "30"
+       ],
+       [
+        "7:00",
+        "07:00",
+        "7 a",
+        "7 de la"
+       ]
+      ]
+     }
+    },
+    {
+     "id": "D4-pago",
+     "titulo": "sin enlace, «quiero ir el jueves»",
+     "persona": {
+      "evento_clave": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ]
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E1:3}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:3}"
+      ],
+      "atribucion": null
+     }
+    },
+    {
+     "id": "D5-pago",
+     "titulo": "enlace del día 1 e inscripción; luego pide cambiar de día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D0.codigo})"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor cámbiame al {dow:E1:4}, ese día no puedo"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:4}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:4}"
+      ],
+      "atribucion": "D0"
+     }
+    },
+    {
+     "id": "D6-pago",
+     "titulo": "ya inscrita un día, llega por el enlace de otro día",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "Hola, quiero inscribirme (c:{D1.codigo})"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "quiero ir también otro día (c:{D5.codigo})"
+      },
+      {
+       "autopiloto": true,
+       "dias": [
+        "{dow:E1:5}"
+       ]
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "evento": "E1",
+      "dias": [
+       "{dow:E1:1}",
+       "{dow:E1:5}"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "C5-mixto",
+   "titulo": "Cinco eventos en la misma semana, de pago y gratuitos",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-liderazgo",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 1
+      }
+     ]
+    },
+    {
+     "clave": "E2",
+     "nombre": "Finanzas personales",
+     "slug": "finanzas-personales",
+     "acceso": "PAGO",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 2
+      }
+     ]
+    },
+    {
+     "clave": "E3",
+     "nombre": "Retiro de sanación",
+     "slug": "retiro-sanacion",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 3
+      }
+     ]
+    },
+    {
+     "clave": "E4",
+     "nombre": "Mujeres que crean imperios",
+     "slug": "mujeres-imperios",
+     "acceso": "PAGO",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 4
+      }
+     ]
+    },
+    {
+     "clave": "E5",
+     "nombre": "Meditación guiada",
+     "slug": "meditacion-guiada",
+     "acceso": "GRATIS",
+     "precio": 30,
+     "dias": [
+      {
+       "offset": 5
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "M1",
+     "titulo": "«quiero inscribirme» con 5 eventos (lista)",
+     "persona": {
+      "evento_clave": "E4",
+      "evento": "Mujeres que crean"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E4"
+     }
+    },
+    {
+     "id": "M2",
+     "titulo": "nombra el evento a medias («el de finanzas»)",
+     "persona": {
+      "evento_clave": "E2"
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir al de finanzas"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO"
+      ],
+      "evento": "E2"
+     }
+    },
+    {
+     "id": "M3",
+     "titulo": "«quiero ir el jueves» (solo uno cae ese día)",
+     "persona": {
+      "evento_clave": "E3"
+     },
+     "pasos": [
+      {
+       "dice": "quiero ir el {dow:E3:0}"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "estado": [
+       "REGISTRADO",
+       "CONFIRMADO"
+      ],
+      "evento": "E3"
+     }
+    },
+    {
+     "id": "M4",
+     "titulo": "pregunta el precio de uno",
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta el de mujeres?"
+      }
+     ],
+     "espera": {
+      "inscrito": false,
+      "contiene": [
+       "30"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -33,7 +33,7 @@ export type CampanaEditar = CampanaGuardar & {
 'moneda'?: string | null;
 
 /**
- * URL https; obligatorio si acceso=PAGO
+ * URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO
  */
 'enlacePago'?: string | null;
 

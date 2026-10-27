@@ -19,6 +19,7 @@ import { formatoDia } from '../../shared/fechas';
 import { enlaceEntradaPorWhatsApp } from '../../shared/whatsapp';
 import { PlantillaWa, PlantillasApi } from '../../core/plantillas/plantillas-api';
 import { SelectorGrupo } from '../campanas/selector-grupo';
+import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
 
 /**
@@ -150,7 +151,7 @@ function nulo(texto: string | null): string | null {
 
 @Component({
   selector: 'app-evento-editor',
-  imports: [RouterLink, FlujoMensajes, SelectorGrupo],
+  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el evento…</p>
@@ -266,6 +267,14 @@ function nulo(texto: string | null): string | null {
           <h2 id="t-grupo">Grupo de WhatsApp</h2>
           <p class="muted ayuda">El que el bot da por defecto a quien llega por este evento. Cada campaña puede tener el suyo, y manda sobre este.</p>
           <app-selector-grupo tipo="evento" [id]="d.id" />
+        </section>
+      }
+
+      <!-- ============================== Al confirmarse (spec 019) -->
+      @if (detalle(); as d) {
+        <section class="card seccion" aria-labelledby="t-bienvenida">
+          <h2 id="t-bienvenida">Al confirmarse</h2>
+          <app-bienvenida-editor dueno="evento" [id]="d.id" />
         </section>
       }
 

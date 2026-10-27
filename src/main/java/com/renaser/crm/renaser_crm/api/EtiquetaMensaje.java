@@ -16,18 +16,19 @@ import java.util.Map;
  */
 final class EtiquetaMensaje {
 
-    private static final Map<String, String> PLANTILLAS = Map.of(
-            "confirmacion_registro", "Confirmación de registro",
-            "confirmacion_inscripcion", "Confirmación de registro",
-            "entrada_evento", "Entrada del evento",
-            "recordatorio_evento", "Recordatorio del evento",
-            "ubicacion_evento", "Ubicación del evento",
-            "encuesta_post_evento", "Encuesta posterior al evento",
-            "recordatorio_confirmacion", "Recordatorio para confirmar",
-            "evento_hoy", "Hoy es el evento",
-            "cambio_evento", "Cambio en el evento",
+    private static final Map<String, String> PLANTILLAS = Map.ofEntries(
+            Map.entry("confirmacion_registro", "Confirmación de registro"),
+            Map.entry("confirmacion_inscripcion", "Confirmación de registro"),
+            Map.entry("entrada_evento", "Entrada del evento"),
+            Map.entry("entrada_dia", "Entrada del día con «¿vienes?»"),
+            Map.entry("recordatorio_evento", "Recordatorio del evento"),
+            Map.entry("ubicacion_evento", "Ubicación del evento"),
+            Map.entry("encuesta_post_evento", "Encuesta posterior al evento"),
+            Map.entry("recordatorio_confirmacion", "Recordatorio para confirmar"),
+            Map.entry("evento_hoy", "Hoy es el evento"),
+            Map.entry("cambio_evento", "Cambio en el evento"),
             // El nombre viejo: Meta ya no lo conoce, pero sigue en filas historicas.
-            "qr_acceso", "Entrada del evento (nombre antiguo)");
+            Map.entry("qr_acceso", "Entrada del evento (nombre antiguo)"));
 
     /**
      * Cómo se lee cada estado. Se respeta lo que dijo Meta y no se mejora: un {@code ACEPTADO} es
