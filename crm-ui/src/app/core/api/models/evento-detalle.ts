@@ -36,6 +36,7 @@ export interface EventoDetalle {
 'topeMensajesDia'?: number;
 'cierreRegistroMin'?: number;
 'origen'?: 'CRM' | 'VAULT' | 'DEFECTO';
+'recordarSinConfirmar'?: boolean;
 };
   nombre?: string;
   plantillas?: {

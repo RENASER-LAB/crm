@@ -96,6 +96,8 @@ services:
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
       # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
+      # Firma de los enlaces de archivos de la bienvenida (spec 019). La genera desplegar.remoto.sh una vez.
+      RENASER_ARCHIVOS_SECRETO: ${RENASER_ARCHIVOS_SECRETO:-}
       # (RENASER_BOT_GRUPO_WHATSAPP ya no lo lee el CRM: era del bot de Spring, que se quito. El bot
       # de conversacion lo recibe como CONVERSATION_GRUPO_WHATSAPP_URL, mas abajo.)
 

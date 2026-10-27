@@ -80,6 +80,8 @@ export interface Mensajeria {
   encuestaPostMin: number;
   topeMensajesDia: number;
   cierreRegistroMin: number;
+  /** Recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó (V44). */
+  recordarSinConfirmar?: boolean;
 }
 
 export interface MensajeriaDetalle extends Mensajeria {
@@ -289,4 +291,6 @@ export const MENSAJERIA_POR_DEFECTO: Mensajeria = {
   encuestaPostMin: 120,
   topeMensajesDia: 8,
   cierreRegistroMin: -180,
+  // Lo que hace el backend con un evento nuevo (GestionEventos.crear).
+  recordarSinConfirmar: true,
 };

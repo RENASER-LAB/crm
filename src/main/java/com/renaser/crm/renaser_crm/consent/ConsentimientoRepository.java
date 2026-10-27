@@ -10,5 +10,7 @@ public interface ConsentimientoRepository extends JpaRepository<Consentimiento, 
 
     boolean existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(UUID asistenteId);
 
+    boolean existsByAsistenteIdAndAceptadoFalse(UUID asistenteId);
+
     List<Consentimiento> findByAsistenteIdInAndAceptadoTrueAndRevocadoEnIsNull(List<UUID> ids);
 }

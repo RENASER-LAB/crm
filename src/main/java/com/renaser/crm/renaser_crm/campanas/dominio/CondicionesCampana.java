@@ -20,11 +20,21 @@ import java.util.Map;
  */
 public record CondicionesCampana(String ciudad, Integer cupos, Modalidad modalidad, Acceso acceso, BigDecimal precio,
                                  String moneda, String enlacePago, String comoLlegar, String quienDirige,
-                                 LocalTime horaRegistro) {
+                                 LocalTime horaRegistro, ModoCobro modoCobro) {
+
+    /** Sin decir cómo se cobra: con un enlace de afuera, como antes de V45. */
+    public CondicionesCampana(String ciudad, Integer cupos, Modalidad modalidad, Acceso acceso, BigDecimal precio,
+                              String moneda, String enlacePago, String comoLlegar, String quienDirige,
+                              LocalTime horaRegistro) {
+        this(ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige, horaRegistro, null);
+    }
 
     public enum Modalidad { PRESENCIAL, VIRTUAL, MIXTA }
 
     public enum Acceso { GRATIS, PAGO }
+
+    /** Cómo se cobra una campaña de pago (V45): con un enlace de afuera (Hotmart u otro) o con el CRM (specs/018). */
+    public enum ModoCobro { ENLACE_EXTERNO, CRM }
 
     public static final int CIUDAD_MAX = 80;
     public static final int CUPOS_MAX = 100_000;
@@ -38,7 +48,7 @@ public record CondicionesCampana(String ciudad, Integer cupos, Modalidad modalid
     /** Lo de siempre: presencial, gratis y sin límite de cupos. */
     public static CondicionesCampana porDefecto() {
         return new CondicionesCampana(null, null, Modalidad.PRESENCIAL, Acceso.GRATIS, null, null, null, null, null,
-                null);
+                null, ModoCobro.ENLACE_EXTERNO);
     }
 
     /**
@@ -50,11 +60,13 @@ public record CondicionesCampana(String ciudad, Integer cupos, Modalidad modalid
         Acceso a = acceso == null ? Acceso.GRATIS : acceso;
         boolean pago = a == Acceso.PAGO;
         String m = vacioANulo(moneda);
+        // Cobrando con el CRM, cada persona recibe su orden: un enlace fijo no se usa y no se guarda.
+        ModoCobro modo = pago && modoCobro == ModoCobro.CRM ? ModoCobro.CRM : ModoCobro.ENLACE_EXTERNO;
         return new CondicionesCampana(vacioANulo(ciudad), cupos, modalidad == null ? Modalidad.PRESENCIAL : modalidad, a,
                 pago ? precio : null,
                 pago ? (m == null ? MONEDA_POR_DEFECTO : m.toUpperCase(Locale.ROOT)) : null,
-                pago ? vacioANulo(enlacePago) : null,
-                vacioANulo(comoLlegar), vacioANulo(quienDirige), horaRegistro);
+                pago && modo == ModoCobro.ENLACE_EXTERNO ? vacioANulo(enlacePago) : null,
+                vacioANulo(comoLlegar), vacioANulo(quienDirige), horaRegistro, modo);
     }
 
     /** Lo que no vale, por campo y en llano. Vacío si todo vale. Se llama sobre la {@link #normalizada()}. */
@@ -72,7 +84,9 @@ public record CondicionesCampana(String ciudad, Integer cupos, Modalidad modalid
             } else if (precio.compareTo(PRECIO_MAX) > 0 || precio.scale() > 2) {
                 errores.put("precio", "El precio va con hasta dos decimales, por ejemplo 150 o 149.90.");
             }
-            if (enlacePago == null) {
+            if (modoCobro == ModoCobro.CRM) {
+                // Sin enlace: la orden de cada persona la crea el CRM.
+            } else if (enlacePago == null) {
                 errores.put("enlacePago", "Pega el enlace donde se paga (Hotmart u otro): sin él nadie puede inscribirse.");
             } else if (!enlacePago.toLowerCase(Locale.ROOT).startsWith("https://")) {
                 errores.put("enlacePago", "El enlace de pago tiene que empezar por https://");

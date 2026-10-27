@@ -57,6 +57,55 @@ def test_cuerpos_por_tipo_sin_urls_y_con_referencia_de_conciliacion():
     assert imagen["image"] == {"id": "MEDIA9", "caption": "Tu entrada"} and "link" not in json.dumps(imagen)
 
 
+ENLACE = "https://crm.example.pe/archivos/bienvenida?clave=k&mime=video%2Fmp4&exp=1&firma=ab"
+
+
+def test_bienvenida_por_enlace_firmado_libre_y_en_cabecera_de_plantilla():
+    video = cuerpo_mensaje(envio({"type": "media", "kind": "video", "link": ENLACE, "caption": "¡Hola!"}))
+    assert video["type"] == "video"
+    assert video["video"] == {"link": ENLACE, "caption": "¡Hola!"}
+    guia = cuerpo_mensaje(envio({"type": "media", "kind": "document", "link": ENLACE, "filename": "g.pdf"}))
+    assert guia["document"] == {"link": ENLACE, "filename": "g.pdf"}
+    plantilla = cuerpo_mensaje(
+        envio(
+            {
+                "type": "template",
+                "name": "bienvenida_video",
+                "language": "es",
+                "variables": {"1": "Ana"},
+                "header_media": {"kind": "video", "link": ENLACE},
+            }
+        )
+    )
+    cabecera, cuerpo = plantilla["template"]["components"]
+    assert cabecera == {"type": "header", "parameters": [{"type": "video", "video": {"link": ENLACE}}]}
+    assert cuerpo["parameters"] == [{"type": "text", "text": "Ana"}]
+
+
+@pytest.mark.parametrize(
+    "contenido",
+    [
+        {"type": "media", "kind": "video", "link": "http://inseguro.pe/v.mp4"},
+        {"type": "media", "kind": "audio", "link": ENLACE},
+        {"type": "media", "kind": "image", "link": ENLACE, "filename": "no.png"},
+        {
+            "type": "template",
+            "name": "x",
+            "language": "es",
+            "header_media": {"kind": "image", "link": ENLACE},
+            "header_image": {"private_media_id": "01a0fe7c-0000-7000-8000-000000000009", "sha256": "a" * 64},
+        },
+    ],
+)
+def test_el_contrato_rechaza_medios_que_whatsapp_no_aceptaria(contenido):
+    from pydantic import TypeAdapter, ValidationError
+
+    from renaser_conversacion.dominio.contratos import Contenido
+
+    with pytest.raises(ValidationError):
+        TypeAdapter(Contenido).validate_python(contenido)
+
+
 def test_acepta_y_devuelve_wamid():
     vistos = []
 

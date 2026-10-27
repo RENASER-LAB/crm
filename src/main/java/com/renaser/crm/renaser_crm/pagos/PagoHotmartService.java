@@ -154,6 +154,10 @@ public class PagoHotmartService {
         }
         Asistente persona = asistente.get();
         compra.asociar(evento.getId(), persona.getId());
+        // Compró en un evento de pago: si después se reembolsa, la entrada vuelve a depender de un pago (R0).
+        persona.exigirPago(ahora);
+        // A la base antes de emitir: la política de entrada busca el pago confirmado con una consulta.
+        compras.saveAndFlush(compra);
 
         List<UUID> dias = new ArrayList<>(asistenteService.diasDe(persona.getId()));
         if (dias.isEmpty()) {
@@ -170,6 +174,9 @@ public class PagoHotmartService {
                         diasEvento.findById(dia).map(DiaEvento::getFecha).orElse(null), ticket.getToken()));
             }
         }
+        // Pagar es confirmar (specs/017): sin esto no se programan recordatorios, ubicación ni encuesta,
+        // que la agenda cuelga de AsistenteConfirmado. Quien ya había confirmado no publica otra vez.
+        asistenteService.confirmar(persona.getId(), null, ACTOR, "PAGO_APROBADO");
     }
 
     /**

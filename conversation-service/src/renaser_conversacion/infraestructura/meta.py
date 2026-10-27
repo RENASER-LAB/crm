@@ -62,8 +62,22 @@ RECHAZOS_DEFINITIVOS = {
 }
 
 
+def medio_por_enlace(medio: dict, caption: str | None = None) -> dict:
+    """El objeto de Cloud API para un medio que Meta descarga del enlace firmado del CRM (spec 019)."""
+    objeto = {"link": medio["link"]}
+    if caption:
+        objeto["caption"] = caption
+    if medio.get("filename"):
+        objeto["filename"] = medio["filename"]
+    return objeto
+
+
 def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
-    """Traduce el contenido validado del contrato al cuerpo de Cloud API. Sin URLs de medios."""
+    """Traduce el contenido validado del contrato al cuerpo de Cloud API.
+
+    Las imágenes privadas (la entrada QR) van por id de medio subido; solo la bienvenida (spec 019) va por el
+    enlace firmado y vencible del CRM.
+    """
     contenido = envio["contenido"]
     base = {
         "messaging_product": "whatsapp",
@@ -86,12 +100,30 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
             componentes.append(
                 {"type": "header", "parameters": [{"type": "image", "image": {"id": media_id}}]}
             )
+        elif contenido.get("header_media"):
+            medio = contenido["header_media"]
+            componentes.append(
+                {
+                    "type": "header",
+                    "parameters": [{"type": medio["kind"], medio["kind"]: medio_por_enlace(medio)}],
+                }
+            )
         if orden:
             parametros = [
                 {"type": "text", "text": variables[k]} | ({} if k.isdigit() else {"parameter_name": k})
                 for k in orden
             ]
             componentes.append({"type": "body", "parameters": parametros})
+        # Botones de respuesta rápida con su payload: es lo que vuelve al tocarlos (la entrada de cada día).
+        for indice, payload in enumerate(contenido.get("quick_replies") or ()):
+            componentes.append(
+                {
+                    "type": "button",
+                    "sub_type": "quick_reply",
+                    "index": str(indice),
+                    "parameters": [{"type": "payload", "payload": payload}],
+                }
+            )
         if componentes:
             plantilla["components"] = componentes
         return base | {"type": "template", "template": plantilla}
@@ -100,6 +132,9 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
             raise ValueError("Imagen sin medio subido")
         imagen = {"id": media_id} | ({"caption": contenido["caption"]} if contenido.get("caption") else {})
         return base | {"type": "image", "image": imagen}
+    if tipo == "media":
+        medio = medio_por_enlace(contenido, contenido.get("caption"))
+        return base | {"type": contenido["kind"], contenido["kind"]: medio}
     if tipo == "location":
         campos = ("latitude", "longitude", "name", "address")
         return base | {"type": "location", "location": {k: contenido[k] for k in campos}}

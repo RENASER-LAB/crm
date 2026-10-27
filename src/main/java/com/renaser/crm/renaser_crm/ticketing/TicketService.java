@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import com.renaser.crm.renaser_crm.attendee.PoliticaEntrada;
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
@@ -43,6 +44,7 @@ public class TicketService {
     private final TicketSigner firmante;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher publicador;
+    private final PoliticaEntrada politica;
     private final Clock reloj;
     private final ZoneId zonaPorDefecto;
 
@@ -50,7 +52,7 @@ public class TicketService {
                          EventoRepository eventos, AsistenteRepository asistentes,
                          SupresionGlobalRepository supresiones, TicketSigner firmante,
                          AuditoriaService auditoria, ApplicationEventPublisher publicador,
-                         Clock reloj, ZoneId zonaPorDefecto) {
+                         PoliticaEntrada politica, Clock reloj, ZoneId zonaPorDefecto) {
         this.tickets = tickets;
         this.dias = dias;
         this.eventos = eventos;
@@ -59,6 +61,7 @@ public class TicketService {
         this.firmante = firmante;
         this.auditoria = auditoria;
         this.publicador = publicador;
+        this.politica = politica;
         this.reloj = reloj;
         this.zonaPorDefecto = zonaPorDefecto;
     }
@@ -70,6 +73,18 @@ public class TicketService {
                 .findFirstByAsistenteIdAndDiaEventoIdAndInvalidadoEnIsNullOrderByEmitidoEnDesc(
                         asistenteId, diaEventoId);
         return vigente.orElseGet(() -> emitir(asistenteId, diaEventoId));
+    }
+
+    /**
+     * Check-in manual en la puerta: quien está ahí decide, con motivo y usuario auditados, aunque la
+     * inscripción sea de pago y no figure el pago (pagó en efectivo, el aviso de la pasarela se demoró).
+     * Es el único camino que no pasa por {@link PoliticaEntrada}.
+     */
+    @Transactional
+    public TicketCheckin emitirSiFaltaPorStaff(UUID asistenteId, UUID diaEventoId) {
+        return tickets.findFirstByAsistenteIdAndDiaEventoIdAndInvalidadoEnIsNullOrderByEmitidoEnDesc(
+                        asistenteId, diaEventoId)
+                .orElseGet(() -> emitir(asistenteId, diaEventoId, false, true));
     }
 
     /** Invalida el ticket vigente de ese día (si lo hay) y emite uno nuevo: {@code reenviar-qr}. */
@@ -117,15 +132,19 @@ public class TicketService {
     @Transactional
     public TicketCheckin entregarYa(UUID asistenteId, UUID diaEventoId) {
         invalidarVigentes(asistenteId, diaEventoId);
-        return emitir(asistenteId, diaEventoId, true);
+        return emitir(asistenteId, diaEventoId, true, false);
     }
 
     @Transactional
     public TicketCheckin emitir(UUID asistenteId, UUID diaEventoId) {
-        return emitir(asistenteId, diaEventoId, false);
+        return emitir(asistenteId, diaEventoId, false, false);
     }
 
-    private TicketCheckin emitir(UUID asistenteId, UUID diaEventoId, boolean entregarYa) {
+    /** Todo ticket nace aquí. Sin pago no hay entrada (R0), salvo el check-in manual del staff. */
+    private TicketCheckin emitir(UUID asistenteId, UUID diaEventoId, boolean entregarYa, boolean porStaff) {
+        if (!porStaff) {
+            politica.exigirEntradaPermitida(asistenteId);
+        }
         DiaEvento dia = dias.findById(diaEventoId).orElseThrow(
                 () -> new RecursoNoEncontradoException("No existe el día " + diaEventoId));
         Instant exp = dia.finEn(zonaDe(dia));
@@ -151,6 +170,26 @@ public class TicketService {
                     asistenteId);
         }
         return ticket;
+    }
+
+    /**
+     * Vuelve a anunciar los tickets vigentes de la persona (specs/021): quien se inscribió sin recibir mensajes y
+     * después acepta (ACEPTO) tiene sus entradas, pero la agenda no programó nada. Cada anuncio hace lo de siempre:
+     * programa la entrada de ese día (los que ya terminaron los descarta la agenda) y, si el evento lo pide, su
+     * recordatorio, ubicación y encuesta.
+     */
+    @Transactional
+    public int anunciarVigentes(UUID asistenteId) {
+        if (!anunciable(asistenteId)) {
+            return 0;
+        }
+        Instant ahora = reloj.instant();
+        List<TicketCheckin> vigentes = tickets.findByAsistenteId(asistenteId).stream()
+                .filter(t -> !t.estaInvalidado() && t.getExpiraEn().isAfter(ahora))
+                .toList();
+        vigentes.forEach(t -> publicador.publishEvent(
+                new TicketEmitido(asistenteId, t.getDiaEventoId(), t.getId(), false)));
+        return vigentes.size();
     }
 
     /** Falso si el asistente está en {@code BAJA} o su teléfono está suprimido globalmente. */

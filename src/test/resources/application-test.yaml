@@ -24,6 +24,11 @@ renaser:
   # El webhook de Hotmart encendido en las pruebas (specs/009-pagos-hotmart).
   hotmart:
     hottok: hottok-de-prueba
+  # Núcleo de pagos (specs/018): el simulador encendido y su secreto de prueba (el nombre que guarda la cuenta).
+  pagos:
+    simulador:
+      habilitado: true
+    secreto-simulador-prueba: secreto-de-prueba-del-simulador
   gestion-eventos: true
   campanas:
     almacen: disco

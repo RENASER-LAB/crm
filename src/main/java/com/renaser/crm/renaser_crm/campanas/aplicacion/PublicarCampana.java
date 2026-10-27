@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.campanas.aplicacion;
 
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.recorridos.RecorridosCampana;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
@@ -93,15 +94,20 @@ public class PublicarCampana {
     }
 
     /**
-     * Gratis: encendida. De pago: apagada, salvo que otra campaña gratis y activa del mismo evento ya la use (la
-     * inscripción por WhatsApp es del evento): entonces se queda como está.
+     * Gratis o de pago con cobro del CRM (specs/018): encendida; con el CRM el bot inscribe y entrega el código de
+     * pago, y sin pago no hay entrada (R0). De pago con enlace de afuera: apagada, salvo que otra campaña gratis y
+     * activa del mismo evento ya la use (la inscripción por WhatsApp es del evento): entonces se queda como está.
      */
     private boolean inscripcionWhatsapp(Campana campana) {
-        if (!campana.dePago()) {
+        if (!campana.dePago() || cobraElCrm(campana)) {
             return true;
         }
         boolean otraGratis = campanas.findByEventoIdOrderByCreadoEnAsc(campana.getEventoId()).stream()
                 .anyMatch(c -> !c.getId().equals(campana.getId()) && !c.archivada() && !c.dePago());
         return otraGratis && eventos.evento(campana.getEventoId()).isInscripcionWhatsapp();
+    }
+
+    private static boolean cobraElCrm(Campana campana) {
+        return campana.getModoCobro() == CondicionesCampana.ModoCobro.CRM;
     }
 }

@@ -9,6 +9,11 @@ export interface AsistenteResumen {
   nombre?: string;
 
   /**
+   * Se inscribió en algo de pago y todavía no pagó: sin entrada (specs/018, R0)
+   */
+  pagoPendiente?: boolean;
+
+  /**
    * E.164 completo. La consola lo necesita para contactar en la puerta
    */
   telefono?: string;

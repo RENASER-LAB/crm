@@ -3,11 +3,12 @@ import os
 import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
-from renaser_conversacion.dominio import captacion, grupos, menu
+from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
+from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
@@ -33,6 +34,7 @@ TELEFONO = re.compile(r"(?<![\w.])\+?\d(?:[\s.-]?\d){6,14}(?![\w])")
 class Turnos:
     def __init__(self, almacen, coordinador, herramientas=None, postulantes=None, recorridos=None):
         self.cola = Cola(almacen)
+        self.precios = Precios(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
         # Paso de postulantes de EX (spec 007); None con CONVERSATION_EX_MODE=disabled. Su IA (spec 014)
@@ -206,6 +208,10 @@ class Turnos:
             # Un saludo o una respuesta al menú: opciones y seguimiento, no «te escribe el equipo».
             propuesta = menu.atender(turno, con_inscripcion=self.herramientas is not None or red)
             modelo = menu.MODELO if propuesta else modelo
+        if not propuesta and not red:
+            # «¿Cuánto cuesta?»: el precio publicado del evento, o «es gratis», con datos del CRM (spec 021).
+            propuesta = await asyncio.to_thread(self.precios.atender, turno)
+            modelo = precio.MODELO if propuesta else modelo
         if not propuesta and red and turno.get("intencion") == "inscribir":
             propuesta, modelo = await asyncio.to_thread(self.continuar_por_whatsapp, turno), "red-whatsapp-v1"
         if not propuesta and self.herramientas and not red:

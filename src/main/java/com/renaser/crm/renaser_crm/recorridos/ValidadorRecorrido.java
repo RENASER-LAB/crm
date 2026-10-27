@@ -311,7 +311,8 @@ public class ValidadorRecorrido {
             case "ENLACE_PAGO" -> {
                 if (!"PAGADO".equals(tipo)) {
                     f.add(new Falta(id, "opciones", n + "tiene el botón \"" + t + "\" con enlace de pago, pero este evento es gratuito."));
-                } else if (datos != null && (datos.enlacePago() == null || datos.enlacePago().isBlank())) {
+                } else if (datos != null && !datos.cobraElCrm()
+                        && (datos.enlacePago() == null || datos.enlacePago().isBlank())) {
                     f.add(new Falta(id, "opciones", n + "tiene el botón \"" + t + "\" con enlace de pago, pero la campaña no tiene enlace de pago."));
                 }
             }
@@ -343,7 +344,9 @@ public class ValidadorRecorrido {
         for (String u : usados) {
             String problema = switch (u) {
                 case "precio" -> datos.dePago() && datos.precio() != null ? null : "no tiene precio (la campaña es gratuita o no tiene precio escrito)";
-                case "enlace_pago" -> datos.enlacePago() != null && !datos.enlacePago().isBlank() ? null : "no tiene enlace de pago";
+                case "enlace_pago" -> datos.cobraElCrm()
+                        ? "cobra con el CRM: cada persona recibe su propio código con el botón de pago, no un enlace fijo"
+                        : datos.enlacePago() != null && !datos.enlacePago().isBlank() ? null : "no tiene enlace de pago";
                 case "como_llegar" -> hay("como_llegar", datos) ? null : "no tiene escrito cómo llegar";
                 case "quien_dirige" -> hay("quien_dirige", datos) ? null : "no tiene escrito quién dirige";
                 case "lugar" -> datos.hayLugar() ? null : "no tiene lugar";

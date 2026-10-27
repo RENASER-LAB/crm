@@ -9,6 +9,7 @@
 #   ACCION=revertir   vuelve a los archivos del último respaldo (lo pide el flujo si desde fuera la clave no está).
 #   ACCION=bot        imagen nueva del bot (API y worker; migra el esquema). Si no queda sano, vuelve a la anterior.
 #   ACCION=portero    arranca/actualiza el portero. Si no queda sano lo avisa y lo deja parado; no toca a WhatsApp.
+#   ACCION=limpiar    borra las imágenes de Docker sin uso de más de un día (siguen en ECR).
 #
 # Variables: ACCION, REGION, IMAGEN_REMOTA (bot y portero), ARCHIVOS_B64 (tar.gz en base64, solo `archivos`).
 #
@@ -18,6 +19,9 @@ set -euo pipefail
 : "${ACCION:?ACCION=archivos|bot|portero}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
+# Sin poder leer el .env, env_get da vacío y env_set lo reescribiría solo con lo nuevo (20 oct: quedó de root y el
+# despliegue lo dejó en 7 variables, sin DOMINIO; Caddy sin sitio). Mejor parar.
+[ -r .env ] && [ -w .env ] && grep -q '^DOMINIO=' .env || { echo "!! .env ilegible o sin DOMINIO ($(stat -c '%U %a' .env 2>&1)): no se toca nada"; exit 1; }
 SELLO=$(date +%Y%m%d-%H%M%S)
 RESPALDO="respaldos-despliegue/$SELLO"
 
@@ -69,6 +73,12 @@ recrear_caddy() { docker compose up -d --force-recreate --no-deps caddy >/dev/nu
 # Secretos internos de las automatizaciones de redes: se generan una sola vez, aquí, y nunca viajan por el repo ni el
 # flujo. La clave de tránsito y la de cifrado son 32 bytes en base64 (el CRM y el portero las leen así; hex no sirve).
 base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
+# Firma de los enlaces con que Meta descarga los archivos de la bienvenida (spec 019). Si ya existe NO se toca: los
+# envíos pendientes llevan enlaces firmados con ella; cambiarla los deja en 404 y choca con la idempotencia del bot.
+secretos_crm() {
+  env_falta RENASER_ARCHIVOS_SECRETO && env_set RENASER_ARCHIVOS_SECRETO "$(openssl rand -hex 32)"
+}
+
 secretos_redes() {
   env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
   env_falta PORTERO_BOT_TOKEN && env_set PORTERO_BOT_TOKEN "$(openssl rand -hex 32)"
@@ -89,6 +99,26 @@ secretos_redes() {
   return 0
 }
 
+# La credencial con la que el bot lee el catálogo del CRM ve TODOS los eventos ("eventos":"*", specs/011):
+# así un evento recién publicado le llega solo, sin ningún comando. Una instancia encendida con un CRM anterior
+# a V37 quedó con una lista fija de los eventos de ese día, y los nuevos nunca llegaban al bot (20 oct: «no
+# tenemos inscripción abierta» con dos eventos publicados). Solo cambia el campo «eventos»; lo demás queda igual.
+credencial_bot_todos_los_eventos() {
+  env_falta RENASER_CONVERSACION_INTEGRACION_CREDENCIALES && return 0
+  local nuevo
+  nuevo=$(env_get RENASER_CONVERSACION_INTEGRACION_CREDENCIALES | python3 -c '
+import json, sys
+creds = json.load(sys.stdin)
+if all(c.get("eventos") == "*" for c in creds):
+    sys.exit(0)
+for c in creds:
+    c["eventos"] = "*"
+print(json.dumps(creds, separators=(",", ":")))') || { echo "!! la credencial del bot no es JSON válido: no se toca"; return 0; }
+  [ -z "$nuevo" ] && return 0
+  echo "-- credencial del bot: de una lista fija de eventos a todos (\"*\")"
+  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "$nuevo"
+}
+
 restaurar_archivos() {
   echo "-- devolviendo los archivos anteriores ($RESPALDO)"
   for f in "${ARCHIVOS[@]}"; do [ -f "$RESPALDO/$f" ] && cp -p "$RESPALDO/$f" "$f" || true; done
@@ -99,6 +129,8 @@ archivos() {
   : "${ARCHIVOS_B64:?falta ARCHIVOS_B64}"
   # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
   secretos_redes
+  secretos_crm
+  credencial_bot_todos_los_eventos
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"
   for f in compose.yaml Caddyfile crm.caddy Caddyfile.chatbot; do
@@ -149,6 +181,20 @@ archivos() {
   [ -x instalar-tareas.sh ] && ./instalar-tareas.sh || true
 }
 
+# Cada despliegue baja imágenes nuevas (landings pesa 2,7 GB) y las viejas se quedaban: el 20 oct el disco llegó al
+# 100 % y el bot no pudo bajar la suya. Se borran las que ningún contenedor usa y tienen más de un día (siguen en ECR).
+limpiar() {
+  local antes; antes=$(df -h / | awk 'NR==2{print $4}')
+  docker image prune -af --filter until=24h >/dev/null 2>&1 || true
+  echo "-- disco: $antes libres antes, $(df -h / | awk 'NR==2{print $4" libres ("$5")"}') ahora"
+}
+
+# Antes de bajar una imagen: con menos de 4 GB libres se limpia primero.
+hacer_sitio() {
+  [ "$(df -Pk / | awk 'NR==2{print $4}')" -ge $((4 * 1024 * 1024)) ] && return 0
+  limpiar
+}
+
 imagen() {
   [ -n "${IMAGEN_REMOTA:-}" ] || { echo "!! falta IMAGEN_REMOTA"; exit 1; }
   case ",$(env_get COMPOSE_PROFILES)," in
@@ -156,6 +202,7 @@ imagen() {
     *) echo "AVISO: el perfil chatbot no está en el .env de la instancia; el bot no se instaló aquí. No se hace nada."; exit 0 ;;
   esac
   ANTERIOR_ID=$(docker image inspect --format '{{.Id}}' renaser-conversation:local 2>/dev/null || true)
+  hacer_sitio
   echo "-- imagen $IMAGEN_REMOTA"
   aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
   docker pull -q "$IMAGEN_REMOTA" >/dev/null
@@ -210,5 +257,6 @@ case "$ACCION" in
   archivos) archivos ;;
   bot) bot ;;
   portero) portero ;;
+  limpiar) limpiar ;;
   *) echo "ACCION desconocida: $ACCION"; exit 1 ;;
 esac

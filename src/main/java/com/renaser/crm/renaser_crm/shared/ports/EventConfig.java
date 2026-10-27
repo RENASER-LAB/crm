@@ -14,11 +14,21 @@ import java.util.List;
  * @param qrMin            minutos antes del inicio en que se manda el QR
  * @param encuestaPostMin  minutos después del fin en que se manda la encuesta
  * @param cierreRegistroMin minutos antes del inicio en que se cierra el registro de ese día
+ * @param recordarSinConfirmar recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó
  */
 public record EventConfig(String slug, String nombre, String sede, Double lat, Double lng,
                           List<DiaConfig> dias, List<Integer> recordatoriosMin, int qrMin,
                           int encuestaPostMin, int topeMensajesDia, int cierreRegistroMin,
-                          PlantillasEvento plantillas) {
+                          PlantillasEvento plantillas, boolean recordarSinConfirmar) {
+
+    /** Sin la opción de recordar a quien no confirmó: la forma de antes (y la del vault). */
+    public EventConfig(String slug, String nombre, String sede, Double lat, Double lng,
+                       List<DiaConfig> dias, List<Integer> recordatoriosMin, int qrMin,
+                       int encuestaPostMin, int topeMensajesDia, int cierreRegistroMin,
+                       PlantillasEvento plantillas) {
+        this(slug, nombre, sede, lat, lng, dias, recordatoriosMin, qrMin, encuestaPostMin, topeMensajesDia,
+                cierreRegistroMin, plantillas, false);
+    }
 
     public EventConfig {
         dias = dias == null ? List.of() : List.copyOf(dias);

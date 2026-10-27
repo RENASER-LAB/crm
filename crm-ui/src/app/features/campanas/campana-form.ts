@@ -7,6 +7,7 @@ import {
   CondicionesCampana,
   DiaCampana,
   Modalidad,
+  ModoCobro,
 } from '../../core/campanas/campanas-api';
 import type { DatosCampana } from '../../core/api/models';
 import { DiaDetalle } from '../../core/eventos/gestion-eventos';
@@ -48,6 +49,8 @@ export interface FormularioCampana {
   acceso: Acceso;
   precio: string;
   enlacePago: string;
+  /** Con el CRM, cada persona recibe su propio código de pago y el enlace no hace falta (specs/018). */
+  modoCobro: ModoCobro;
   /** Vacío = 30 minutos antes del inicio. */
   horaRegistro: string;
   /** Vacío = el del evento. */
@@ -94,7 +97,8 @@ export function fechaVacia(): FechaFormulario {
 export function formularioVacio(): FormularioCampana {
   return {
     nombre: '', fechas: [fechaVacia()], ciudad: '', sede: '', direccion: '', mapsUrl: '', comoLlegar: '',
-    cupos: '', modalidad: 'PRESENCIAL', acceso: 'GRATIS', precio: '', enlacePago: '', horaRegistro: '', quienDirige: '',
+    cupos: '', modalidad: 'PRESENCIAL', acceso: 'GRATIS', precio: '', enlacePago: '', modoCobro: 'ENLACE_EXTERNO',
+    horaRegistro: '', quienDirige: '',
   };
 }
 
@@ -105,7 +109,8 @@ function enOrden<T extends { fecha: string; inicio: string }>(dias: readonly T[]
 /** Lo que no son las fechas: para «Copiar de una campaña anterior» y para editar. */
 export function condicionesDe(c: CondicionesCampana): Pick<
   FormularioCampana,
-  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'horaRegistro' | 'quienDirige'
+  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'modoCobro' | 'horaRegistro'
+  | 'quienDirige'
 > {
   return {
     ciudad: c.ciudad ?? '',
@@ -115,6 +120,7 @@ export function condicionesDe(c: CondicionesCampana): Pick<
     acceso: c.acceso ?? 'GRATIS',
     precio: c.precio == null ? '' : String(c.precio),
     enlacePago: c.enlacePago ?? '',
+    modoCobro: c.modoCobro ?? 'ENLACE_EXTERNO',
     horaRegistro: c.horaRegistro?.slice(0, 5) ?? '',
     quienDirige: c.quienDirige ?? '',
   };
@@ -223,7 +229,8 @@ export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima(), op: O
     if (p === null || Number.isNaN(p) || p <= 0) precio = 'Escribe cuánto paga cada persona: una campaña de pago necesita su precio.';
     else if (Math.round(p * 100) !== p * 100) precio = 'El precio va con hasta dos decimales, por ejemplo 150 o 149.90.';
     const e = f.enlacePago.trim();
-    if (!e) enlacePago = 'Pega el enlace donde se paga (Hotmart u otro): sin él nadie puede inscribirse.';
+    if (f.modoCobro === 'CRM') enlacePago = null; // cada persona recibe su código: no hay enlace fijo
+    else if (!e) enlacePago = 'Pega el enlace donde se paga (Hotmart u otro): sin él nadie puede inscribirse.';
     else if (!/^https:\/\//i.test(e)) enlacePago = 'El enlace de pago tiene que empezar por https://';
   }
   const q = f.quienDirige.trim();
@@ -251,7 +258,8 @@ export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<Con
     acceso: f.acceso,
     precio: pago && p !== null && !Number.isNaN(p) ? p : null,
     moneda: pago ? 'PEN' : null,
-    enlacePago: pago ? nulo(f.enlacePago) : null,
+    enlacePago: pago && f.modoCobro === 'ENLACE_EXTERNO' ? nulo(f.enlacePago) : null,
+    modoCobro: pago ? f.modoCobro : 'ENLACE_EXTERNO',
     quienDirige: nulo(f.quienDirige),
     horaRegistro: nulo(f.horaRegistro),
   };
@@ -293,6 +301,7 @@ export function datosAlta(f: FormularioCampana, saludoWa: string | null = null):
     precio: c.precio,
     moneda: c.moneda,
     enlacePago: c.enlacePago,
+    modoCobro: c.modoCobro,
     quienDirige: c.quienDirige,
     horaRegistro: c.horaRegistro,
     saludoWa,
@@ -510,14 +519,28 @@ let siguienteForm = 0;
                              [attr.aria-invalid]="ver() && !!e().precio" />
                       @if (ver() && e().precio) { <small class="error-campo">{{ e().precio }}</small> }
                     </label>
-                    <label class="campo ancho">
-                      <span class="etiqueta">Enlace de pago</span>
-                      <input type="url" [value]="f().enlacePago" (input)="cambiar('enlacePago', valor($event))" placeholder="https://pay.hotmart.com/…"
-                             [attr.aria-invalid]="ver() && !!e().enlacePago" />
-                      @if (ver() && e().enlacePago) { <small class="error-campo">{{ e().enlacePago }}</small> }
-                    </label>
+                    @if (f().modoCobro === 'ENLACE_EXTERNO') {
+                      <label class="campo ancho">
+                        <span class="etiqueta">Enlace de pago</span>
+                        <input type="url" [value]="f().enlacePago" (input)="cambiar('enlacePago', valor($event))" placeholder="https://pay.hotmart.com/…"
+                               [attr.aria-invalid]="ver() && !!e().enlacePago" />
+                        @if (ver() && e().enlacePago) { <small class="error-campo">{{ e().enlacePago }}</small> }
+                      </label>
+                    }
                   </div>
-                  <small class="muted">Quien se inscribe paga por este enlace; la inscripción por WhatsApp queda apagada.</small>
+                  <span class="opciones" role="radiogroup" aria-label="¿Cómo se cobra?">
+                    <span class="etiqueta">¿Cómo se cobra?</span>
+                    <label><input type="radio" [name]="id + '-cobro'" value="CRM" [checked]="f().modoCobro === 'CRM'"
+                                  (change)="cambiar('modoCobro', 'CRM')" /> Cobro del CRM</label>
+                    <label><input type="radio" [name]="id + '-cobro'" value="ENLACE_EXTERNO" [checked]="f().modoCobro === 'ENLACE_EXTERNO'"
+                                  (change)="cambiar('modoCobro', 'ENLACE_EXTERNO')" /> Enlace externo (Hotmart u otro)</label>
+                  </span>
+                  @if (f().modoCobro === 'CRM') {
+                    <small class="muted">Cada persona recibe por WhatsApp su propio código de pago (Yape o transferencia, según
+                      la cuenta de cobro activa en Ajustes → Cobros). Al confirmarse el pago le llega su entrada.</small>
+                  } @else {
+                    <small class="muted">Quien se inscribe paga por este enlace; la inscripción por WhatsApp queda apagada.</small>
+                  }
                 }
               </div>
             }

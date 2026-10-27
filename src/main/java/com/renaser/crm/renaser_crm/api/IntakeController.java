@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.api.dto.IntakeResponse;
 import com.renaser.crm.renaser_crm.api.dto.TicketEmitidoDto;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.PoliticaEntrada;
 import com.renaser.crm.renaser_crm.correo.CorreoEntradaService;
 import com.renaser.crm.renaser_crm.correo.EntradaPorCorreo;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
@@ -43,13 +44,15 @@ public class IntakeController {
     private final TicketService tickets;
     private final DiaEventoRepository dias;
     private final CorreoEntradaService correo;
+    private final PoliticaEntrada politica;
 
     public IntakeController(IntakeService intake, TicketService tickets, DiaEventoRepository dias,
-                            CorreoEntradaService correo) {
+                            CorreoEntradaService correo, PoliticaEntrada politica) {
         this.intake = intake;
         this.tickets = tickets;
         this.dias = dias;
         this.correo = correo;
+        this.politica = politica;
     }
 
     @PostMapping
@@ -58,8 +61,8 @@ public class IntakeController {
         // Importación (una hoja de cálculo, gente que atiende otro número): queda registrada sin
         // entrada todavía, así que la agenda no le programa el QR. Si escribe al bot y la pide,
         // se le emite en ese momento; en la puerta, el check-in manual la emite si falta.
-        // Evento de pago (specs/009): la entrada la emite el webhook de Hotmart cuando el pago se aprueba.
-        List<TicketEmitidoDto> emitidos = esImportacion(peticion) || Boolean.TRUE.equals(peticion.requierePago())
+        // De pago (requierePago, campaña o evento de pago): la entrada sale cuando se confirma el pago (R0).
+        List<TicketEmitidoDto> emitidos = esImportacion(peticion) || !politica.puedeTenerEntrada(resultado.asistenteId())
                 ? List.of() : emitir(resultado);
         avisarPorCorreo(peticion, emitidos);
         IntakeResponse cuerpo = new IntakeResponse(resultado.asistenteId(), resultado.estado(),
@@ -134,6 +137,7 @@ public class IntakeController {
                 origen == null ? null : origen.utmCampaign(),
                 origen == null ? null : origen.utmContent(),
                 origen == null ? null : origen.campana(),
-                origen == null ? null : origen.campanaVersion());
+                origen == null ? null : origen.campanaVersion(),
+                Boolean.TRUE.equals(peticion.requierePago()));
     }
 }

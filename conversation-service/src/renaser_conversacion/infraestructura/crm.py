@@ -11,6 +11,7 @@ from renaser_conversacion.dominio.contratos import (
     AsistenciaCRM,
     AtribucionCRM,
     CapturaCRM,
+    CobroCRM,
     EntradasQR,
     FlujoCRM,
     IdentidadResuelta,
@@ -306,7 +307,7 @@ class ClienteCRM:
         GET /operaciones/{operation_id}/entradas?account_id=... -> EntradasQR, Cache-Control no-store.
         """
         self.exigir_sujeto(solicitud.subject_ref)
-        if solicitud.operation.type not in ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION"):
+        if solicitud.operation.type not in ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION", "INSCRIBIR"):
             raise ErrorDominio("qr_no_aplicable", "La operación no entrega entradas", 422)
         response = await self._request(
             "GET",
@@ -319,9 +320,10 @@ class ClienteCRM:
         if response.status_code != 200:
             raise ErrorDominio("crm_protocolo_invalido", "Entradas del CRM fuera de contrato", 502)
         entradas = self._modelo(response, EntradasQR)
-        if (
-            entradas.operation_id != solicitud.operation_id
-            or entradas.registro_id != solicitud.operation.registro_id
+        # Una inscripción no trae registro: lo dice el resultado y lo comprueba quien entrega.
+        if entradas.operation_id != solicitud.operation_id or (
+            solicitud.operation.type != "INSCRIBIR"
+            and entradas.registro_id != solicitud.operation.registro_id
         ):
             raise ErrorDominio("crm_protocolo_invalido", "Las entradas no corresponden a la operación", 502)
         try:
@@ -413,6 +415,27 @@ class ClienteCRM:
             }
         except ValidationError:
             raise ErrorDominio("crm_protocolo_invalido", "Listado del CRM fuera de contrato", 502) from None
+
+    async def cobro(
+        self, identidad: IdentidadResuelta, registro_id: UUID, campana_id: UUID | None = None
+    ) -> CobroCRM:
+        """La instrucción de pago de un registro (spec 018). Crea la orden en el CRM si hace falta.
+
+        `campana_id` (spec 021): la oferta que la persona eligió cuando el evento tiene varias distintas."""
+        self.exigir_sujeto(identidad.subject_ref)
+        if identidad.estado != "VINCULADA":
+            raise ErrorDominio("cobro_no_autorizado", "Vínculo verificado requerido", 422)
+        response = await self._request(
+            "POST",
+            "/cobros",
+            json={
+                "subject_ref": identidad.subject_ref.model_dump(mode="json", exclude_none=True),
+                "vinculo_id": str(identidad.vinculo_id),
+                "registro_id": str(registro_id),
+            }
+            | ({"campana_id": str(campana_id)} if campana_id else {}),
+        )
+        return self._modelo(response, CobroCRM)
 
     async def registros(
         self,

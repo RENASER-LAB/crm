@@ -15,20 +15,39 @@ import java.util.List;
 public record SolicitudIntake(String eventoSlug, String nombre, String telefono, String email,
                               List<LocalDate> dias, DatosConsentimiento consentimiento,
                               String utmSource, String ctwaClid, String utmCampaign, String utmContent,
-                              String campana, Integer campanaVersion) {
+                              String campana, Integer campanaVersion, boolean requierePago) {
 
     public SolicitudIntake {
         dias = dias == null ? List.of() : List.copyOf(dias);
+    }
+
+    /** Sin decir si se paga: lo decide la campaña o el evento ({@code CobroDeCampanas}). */
+    public SolicitudIntake(String eventoSlug, String nombre, String telefono, String email,
+                           List<LocalDate> dias, DatosConsentimiento consentimiento,
+                           String utmSource, String ctwaClid, String utmCampaign, String utmContent,
+                           String campana, Integer campanaVersion) {
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, utmSource, ctwaClid, utmCampaign,
+                utmContent, campana, campanaVersion, false);
     }
 
     /** La forma de siempre, sin campaña: las landings y la inscripción por chat anteriores. */
     public SolicitudIntake(String eventoSlug, String nombre, String telefono, String email,
                            List<LocalDate> dias, DatosConsentimiento consentimiento,
                            String utmSource, String ctwaClid) {
-        this(eventoSlug, nombre, telefono, email, dias, consentimiento, utmSource, ctwaClid, null, null, null, null);
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, utmSource, ctwaClid, null, null, null, null, false);
     }
 
+    /**
+     * @param sinMensajes la persona se inscribe pero <b>no</b> acepta que le escribamos (specs/021, D2): se guarda su
+     *                    consentimiento como no aceptado y no se programa nada proactivo. Con {@code aceptado} falso
+     *                    y sin esto, el registro se rechaza como siempre.
+     */
     public record DatosConsentimiento(boolean aceptado, String textoVersion, String textoAceptado,
-                                      String ip, CanalOrigen canalOrigen) {
+                                      String ip, CanalOrigen canalOrigen, boolean sinMensajes) {
+
+        public DatosConsentimiento(boolean aceptado, String textoVersion, String textoAceptado,
+                                   String ip, CanalOrigen canalOrigen) {
+            this(aceptado, textoVersion, textoAceptado, ip, canalOrigen, false);
+        }
     }
 }

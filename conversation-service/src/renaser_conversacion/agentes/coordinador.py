@@ -6,7 +6,13 @@ import unicodedata
 
 from pydantic import BaseModel, Field
 
-from renaser_conversacion.agentes.validadores import PATRONES, RESPALDO, validar, validar_postulante
+from renaser_conversacion.agentes.validadores import (
+    PATRONES,
+    RESPALDO,
+    SOLO_DEL_CODIGO,
+    validar,
+    validar_postulante,
+)
 from renaser_conversacion.dominio.modelos import DatoCaptado, ErrorDominio, Propuesta, SalidaPostulante
 from renaser_conversacion.dominio.presupuesto import (
     SIN_PROVEEDOR,
@@ -224,12 +230,14 @@ def para_el_modelo(contexto: dict) -> dict:
         if (m.get("texto") or "").strip()
     ][-MENSAJES_DE_HISTORIAL:]
     entradas = [{"texto": e.get("texto") or "", "tipo": e.get("tipo")} for e in contexto.get("entradas", [])]
-    # Los recorridos por campaña los ejecuta el código (dominio/recorridos): el modelo no los lee. Las
-    # preguntas frecuentes para postulantes (spec 014) son solo de la IA de postulantes.
+    # Los recorridos por campaña (dominio/recorridos) y el catálogo de grupos (dominio/grupos) los usa el
+    # código: el modelo no los lee. Con los grupos a la vista llegó a responder su título, «Grupos de
+    # WhatsApp (1).», como si fuera una respuesta aprobada. Las preguntas frecuentes para postulantes
+    # (spec 014) son solo de la IA de postulantes.
     publicaciones = [
         {"id": str(p["id"]), "contenido": p.get("contenido")}
         for p in contexto.get("publicaciones", [])
-        if (p.get("contenido") or {}).get("type") != "RECORRIDO"
+        if (p.get("contenido") or {}).get("type") not in SOLO_DEL_CODIGO
         and (p.get("contenido") or {}).get("publico") != "POSTULANTES"
     ]
     return {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}

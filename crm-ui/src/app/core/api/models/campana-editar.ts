@@ -33,9 +33,14 @@ export type CampanaEditar = CampanaGuardar & {
 'moneda'?: string | null;
 
 /**
- * URL https; obligatorio si acceso=PAGO
+ * URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO
  */
 'enlacePago'?: string | null;
+
+/**
+ * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
+ */
+'modoCobro'?: 'ENLACE_EXTERNO' | 'CRM';
 
 /**
  * Solo si cambia para esta campaña; null = el del evento

@@ -119,7 +119,7 @@ public class CheckinService {
         if (asistenteId == null || !asistentes.existsById(asistenteId)) {
             throw new RecursoNoEncontradoException("No existe el asistente " + asistenteId);
         }
-        TicketCheckin ticket = ticketService.emitirSiFalta(asistenteId, diaEventoId);
+        TicketCheckin ticket = ticketService.emitirSiFaltaPorStaff(asistenteId, diaEventoId);
         ResultadoCheckin resultado = registrarEntrada(ticket.getId(), asistenteId, diaEventoId,
                 momentoDe(null), null, ModoCheckin.MANUAL, motivo, staffUsuario);
         auditoria.registrarSiempre(ACTOR, Acciones.CHECKIN_MANUAL, "ASISTENTE", asistenteId,

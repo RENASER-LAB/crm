@@ -12,7 +12,10 @@ import java.util.UUID;
  *                           sirve para eso. Sale sin autenticación delante, así que cualquiera con
  *                           la URL lo ve: ponerle una es deuda pendiente y anotada.
  * @param telefonoEnmascarado el mismo número tapado, para capturas y pantallas compartidas
+ * @param pagoPendiente      se inscribió en algo de pago y todavía no pagó: está guardado como interesado,
+ *                           pero sin entrada (specs/018, R0)
  */
 public record AsistenteResumen(UUID id, String nombre, String telefono, String telefonoEnmascarado,
-                               Estado estado, List<LocalDate> dias, Instant ultimoContacto) {
+                               Estado estado, List<LocalDate> dias, Instant ultimoContacto,
+                               boolean pagoPendiente) {
 }

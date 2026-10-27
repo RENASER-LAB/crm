@@ -9,6 +9,7 @@ import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.InscripcionDia;
 import com.renaser.crm.renaser_crm.attendee.InscripcionDiaRepository;
+import com.renaser.crm.renaser_crm.attendee.PoliticaEntrada;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.Telefonos;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
@@ -39,16 +40,19 @@ public class AsistenteConsultaService {
     private final DiaEventoRepository dias;
     private final EscaneoRepository escaneos;
     private final EnviosLookup envios;
+    private final PoliticaEntrada politica;
 
     public AsistenteConsultaService(AsistenteRepository asistentes,
                                     InscripcionDiaRepository inscripciones,
                                     DiaEventoRepository dias, EscaneoRepository escaneos,
-                                    EnviosLookup envios) {
+                                    EnviosLookup envios,
+                                    PoliticaEntrada politica) {
         this.asistentes = asistentes;
         this.inscripciones = inscripciones;
         this.dias = dias;
         this.escaneos = escaneos;
         this.envios = envios;
+        this.politica = politica;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +68,8 @@ public class AsistenteConsultaService {
                 .map(a -> new AsistenteResumen(a.getId(), a.getNombre(),
                         a.getTelefonoNormalizado(),
                         Telefonos.enmascarar(a.getTelefonoNormalizado()), a.getEstado(),
-                        fechas.getOrDefault(a.getId(), List.of()), a.getUltimoContacto()))
+                        fechas.getOrDefault(a.getId(), List.of()), a.getUltimoContacto(),
+                        a.isRequierePago() && !politica.puedeTenerEntrada(a.getId())))
                 .toList();
         return new AsistentePage(items, pagina.getTotalElements());
     }

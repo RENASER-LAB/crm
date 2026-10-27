@@ -76,7 +76,13 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
                            y desde una tablet el tel: abre el marcador directamente. -->
                       <a class="tel" [href]="'tel:' + a.telefono">{{ a.telefono }}</a>
                     </td>
-                    <td><span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span></td>
+                    <td>
+                      <span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span>
+                      <!-- Se interesó en algo de pago y no pagó: guardado, pero sin entrada (specs/018, R0). -->
+                      @if (a.pagoPendiente) {
+                        <span class="badge" data-estado="PAGO_PENDIENTE">Pago pendiente</span>
+                      }
+                    </td>
                     <td class="muted">{{ dias(a.dias) }}</td>
                     <td class="muted">{{ fechaHora(a.ultimoContacto) }}</td>
                   </tr>

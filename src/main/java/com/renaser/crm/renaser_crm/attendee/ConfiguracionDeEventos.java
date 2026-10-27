@@ -62,7 +62,8 @@ public class ConfiguracionDeEventos implements EventConfigSource {
         }
         try {
             EventConfig delVault = vault.load(slug);
-            return evento.map(e -> conPlantillas(delVault, e.plantillasSobre(delVault.plantillas())))
+            return evento.map(e -> conPlantillas(delVault, e.plantillasSobre(delVault.plantillas()),
+                            e.isRecordarSinConfirmar()))
                     .orElse(delVault);
         } catch (IllegalArgumentException sinNota) {
             Evento enLaBase = evento.orElseThrow(() -> sinNota);
@@ -71,10 +72,14 @@ public class ConfiguracionDeEventos implements EventConfigSource {
         }
     }
 
-    /** La misma configuración con otras plantillas: las elegidas en el CRM mandan sobre la nota. */
-    private static EventConfig conPlantillas(EventConfig c, PlantillasEvento plantillas) {
+    /**
+     * La misma configuración con otras plantillas: las elegidas en el CRM mandan sobre la nota. Si recordar a
+     * quien no confirmó también es del CRM: la nota no lo conoce.
+     */
+    private static EventConfig conPlantillas(EventConfig c, PlantillasEvento plantillas, boolean recordarSinConfirmar) {
         return new EventConfig(c.slug(), c.nombre(), c.sede(), c.lat(), c.lng(), c.dias(), c.recordatoriosMin(),
-                c.qrMin(), c.encuestaPostMin(), c.topeMensajesDia(), c.cierreRegistroMin(), plantillas);
+                c.qrMin(), c.encuestaPostMin(), c.topeMensajesDia(), c.cierreRegistroMin(), plantillas,
+                recordarSinConfirmar);
     }
 
     /** De dónde sale hoy la configuración de este evento; lo muestra la pantalla de gestión. */
@@ -110,7 +115,8 @@ public class ConfiguracionDeEventos implements EventConfigSource {
                 lugar.lng(), diasConfig, recordatorios,
                 evento.getQrMin() == null ? QR_POR_DEFECTO : evento.getQrMin(),
                 evento.getEncuestaPostMin() == null ? ENCUESTA_POR_DEFECTO : evento.getEncuestaPostMin(),
-                evento.getTopeMensajesDia(), evento.getCierreRegistroMin(), plantillas);
+                evento.getTopeMensajesDia(), evento.getCierreRegistroMin(), plantillas,
+                evento.isRecordarSinConfirmar());
     }
 
     private PlantillasEvento plantillasDelVault(String slug) {
