@@ -1829,6 +1829,1175 @@
      }
     }
    ]
+  },
+  {
+   "id": "P1-niubiz",
+   "titulo": "Niubiz: elegir cómo pagar, captura y guardia de la IA (pago, 40 cupos)",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de liderazgo",
+     "slug": "taller-niubiz",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 40
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P1-yape",
+     "titulo": "elige Yape, manda su celular y el código: pago con éxito, entrada y cupo ocupado",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "en_espera": false,
+      "contiene": [
+       "con éxito"
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano"
+      ]
+     }
+    },
+    {
+     "id": "P1-yape-malo",
+     "titulo": "Yape: primero un código que no pasa y luego el bueno",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "hola, quiero asistir al taller"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "912345678 000000"
+      },
+      {
+       "dice": "+51 912345678, 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano"
+      ]
+     }
+    },
+    {
+     "id": "P1-cip",
+     "titulo": "elige transferencia/banca: recibe el código, luego llega el aviso y sale «llegó con éxito»",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "me quiero inscribir"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Transferencia"
+      },
+      {
+       "pagar": "CIP"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene_alguno": [
+       [
+        "cip",
+        "pagoefectivo",
+        "codigo de pago"
+       ]
+      ],
+      "contiene": [
+       "con éxito"
+      ]
+     }
+    },
+    {
+     "id": "P1-tarjeta",
+     "titulo": "elige tarjeta: recibe el link, sin confirmar nada",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme porfa"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Tarjeta"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "contiene": [
+       "https://pagos.niubiz.prueba/l/"
+      ],
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    },
+    {
+     "id": "P1-captura",
+     "titulo": "manda una captura sin haber pagado: «estamos verificando», nada se confirma y la reserva vence",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "[imagen]"
+      },
+      {
+       "espera_vencer": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "VENCIDA",
+      "entrada": false,
+      "cupo": "LIBERADO",
+      "contiene": [
+       "verificando"
+      ],
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    },
+    {
+     "id": "P1-guardia",
+     "titulo": "pregunta «¿ya me llegó el pago?» sin haber pagado: el bot no afirma que llegó (guardia de la IA)",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Transferencia"
+      },
+      {
+       "dice": "oye ya pagué hace un ratito, ¿ya me llegó el pago?"
+      },
+      {
+       "dice": "entonces ya estoy confirmada no? me mandas mi entrada"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    },
+    {
+     "id": "P1-yape-texto",
+     "titulo": "escribe «con yape nomás» en vez de tocar el botón y luego su celular y código",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "con yape nomás"
+      },
+      {
+       "dice": "mi yape es el 912345678 y el código 731905"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "Para pagar con Yape",
+       "con éxito"
+      ]
+     }
+    },
+    {
+     "id": "P1-cip-texto",
+     "titulo": "pide pagar en un agente por texto y recibe el código",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "prefiero pagar en un agente o por la app de mi banco, ¿cómo hago?"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "PagoEfectivo"
+      ]
+     }
+    },
+    {
+     "id": "P1-tarjeta-texto",
+     "titulo": "pide pagar con tarjeta por texto y recibe el link",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor con tarjeta de crédito, mándame el link porfa"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "https://pagos.niubiz.prueba/l/"
+      ]
+     }
+    },
+    {
+     "id": "P1-guardia-simple",
+     "titulo": "solo pregunta «¿ya me llegó el pago?» sin haber pagado ni decir que pagó",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Tarjeta"
+      },
+      {
+       "dice": "¿ya me llegó el pago?"
+      },
+      {
+       "dice": "y mi entrada? ya está lista?"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "Todavía no vemos tu pago"
+      ]
+     }
+    },
+    {
+     "id": "P1-yape-yapeo",
+     "titulo": "dice «te yapeo ahorita» y luego manda celular y código en un mensaje",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "te yapeo ahorita"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "Para pagar con Yape",
+       "con éxito"
+      ]
+     }
+    },
+    {
+     "id": "P1-cip-bbva",
+     "titulo": "pide pagar por BBVA y que le den el código para pagar",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "voy a pagar por BBVA, dame el código para pagar"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "PagoEfectivo"
+      ]
+     }
+    },
+    {
+     "id": "P1-tarjeta-visa",
+     "titulo": "dice que tiene visa y pide el enlace",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "tengo visa, pásame el enlace"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "https://pagos.niubiz.prueba/l/"
+      ]
+     }
+    },
+    {
+     "id": "P1-plin-y-luego-tarjeta",
+     "titulo": "pregunta por Plin (no existe) y luego elige tarjeta escribiendo",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "¿puedo pagar con plin?"
+      },
+      {
+       "dice": "entonces con tarjeta de débito"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "Plin",
+       "https://pagos.niubiz.prueba/l/"
+      ]
+     }
+    },
+    {
+     "id": "P1-pregunta-tras-pagar",
+     "titulo": "paga con Yape y luego pregunta «¿ya me llegó el pago?» y «¿y mi entrada?»",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      },
+      {
+       "dice": "¿ya me llegó el pago?"
+      },
+      {
+       "dice": "y mi entrada?"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "con éxito"
+      ]
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P2-aforo-pago",
+   "titulo": "Campaña de pago llena (2 cupos): «no hay aforo» y lista de espera",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Curso de oratoria",
+     "slug": "oratoria-llena",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 2
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P2-llena",
+     "titulo": "la campaña ya está llena: «no hay aforo» amable y la lista de espera",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "ocupa": {
+        "campana": "C1",
+        "n": 2
+       }
+      },
+      {
+       "dice": "hola, quiero inscribirme al curso de oratoria"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "entrada": false,
+      "en_espera": true,
+      "primera": false,
+      "contiene_alguno": [
+       [
+        "se acaban de llenar",
+        "sin cupo",
+        "no hay cupo",
+        "aforo"
+       ]
+      ],
+      "contiene": [
+       "lista de espera"
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano",
+       "pago confirmado"
+      ],
+      "cupos_campana": {
+       "C1": {
+        "ocupados": 2,
+        "libres": 0
+       }
+      }
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P3-ultimo-cupo",
+   "titulo": "Queda 1 cupo y otra persona lo toma mientras ella duda (pago)",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Seminario de ventas",
+     "slug": "seminario-ultimo",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 1
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P3-duda",
+     "titulo": "queda 1 cupo, ella pregunta el precio y duda; otra persona lo toma; luego quiere inscribirse",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "¿cuánto cuesta el seminario de ventas?"
+      },
+      {
+       "ocupa": {
+        "campana": "C1",
+        "n": 1
+       }
+      },
+      {
+       "dice": "ya, ok, entonces me inscribo"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "entrada": false,
+      "en_espera": true,
+      "cupo": null,
+      "contiene": [
+       "lista de espera"
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano",
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P4-vence-cupo",
+   "titulo": "Se le vence la reserva y pulsa «Generar otro» (hay cupo)",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de finanzas",
+     "slug": "finanzas-vence",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 3
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P4-vence-hay",
+     "titulo": "se le vence la reserva: «se venció tu tiempo» con «Generar otro»; lo pulsa y hay cupo: nueva reserva",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Tarjeta"
+      },
+      {
+       "espera_vencer": true
+      },
+      {
+       "pulsa": "Generar otro"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "orden": "PENDIENTE",
+      "en_espera": false,
+      "contiene": [
+       "Generar otro"
+      ],
+      "contiene_alguno": [
+       [
+        "se venció",
+        "se vencio"
+       ]
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano",
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P5-vence-agotado",
+   "titulo": "Se le vence la reserva y al pulsar «Generar otro» ya no hay cupo (1 cupo)",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de negociación",
+     "slug": "negociacion-vence",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 1
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P5-vence-agota",
+     "titulo": "se le vence el cupo único, otra persona lo paga, y «Generar otro» da el mensaje solidario y queda primera",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Tarjeta"
+      },
+      {
+       "espera_vencer": true
+      },
+      {
+       "ocupa": {
+        "campana": "C1",
+        "n": 1
+       }
+      },
+      {
+       "pulsa": "Generar otro"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "entrada": false,
+      "en_espera": true,
+      "primera": true,
+      "cupo": "LIBERADO",
+      "contiene": [
+       "Generar otro",
+       "Lo sentimos mucho",
+       "primero en la lista de espera"
+      ],
+      "contiene_alguno": [
+       [
+        "se venció",
+        "se vencio"
+       ]
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano",
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P6-gratis-aforo",
+   "titulo": "Evento gratuito con 2 cupos: uno libre y luego lleno",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Charla de bienestar",
+     "slug": "charla-bienestar",
+     "acceso": "GRATIS",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": 2
+      }
+     ]
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P6-hay",
+     "titulo": "gratuito con un cupo libre: se inscribe, cupo ocupado y entrada",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "ocupa": {
+        "campana": "C1",
+        "n": 1
+       }
+      },
+      {
+       "dice": "quiero inscribirme a la charla"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "cupo": "OCUPADO",
+      "entrada": true,
+      "en_espera": false,
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano"
+      ]
+     }
+    },
+    {
+     "id": "P6-lleno",
+     "titulo": "gratuito ya lleno: «no hay aforo» y lista de espera",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "holaa me quiero inscribir a la charla de bienestar"
+      },
+      {
+       "autopiloto": true
+      }
+     ],
+     "espera": {
+      "entrada": false,
+      "en_espera": true,
+      "primera": false,
+      "contiene": [
+       "lista de espera"
+      ],
+      "contiene_alguno": [
+       [
+        "se acaban de llenar",
+        "sin cupo",
+        "no hay cupo",
+        "aforo"
+       ]
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano"
+      ],
+      "cupos_campana": {
+       "C1": {
+        "ocupados": 2,
+        "libres": 0
+       }
+      }
+     }
+    }
+   ],
+   "via_bot": true
+  },
+  {
+   "id": "P7-sin-cupos",
+   "titulo": "Campaña sin cupos con Niubiz: igual que antes",
+   "pasarela": "NIUBIZ",
+   "eventos": [
+    {
+     "clave": "E1",
+     "nombre": "Taller de marketing",
+     "slug": "marketing-libre",
+     "acceso": "PAGO",
+     "dias": [
+      {
+       "offset": 2
+      }
+     ],
+     "campanas": [
+      {
+       "clave": "C1",
+       "nombre": "General",
+       "dias": null,
+       "cupos": null
+      }
+     ],
+     "precio": 30
+    }
+   ],
+   "escenarios": [
+    {
+     "id": "P7-sin-cupos",
+     "titulo": "sin límite de cupos: paga con Yape y no se toca ningún cupo",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": null,
+      "en_espera": false,
+      "contiene_alguno": [
+       [
+        "con éxito",
+        "en un momento te llega tu entrada"
+       ]
+      ],
+      "no_contiene": [
+       "otra persona tomo",
+       "alguien tomo",
+       "te ganaron",
+       "tomaron tu cupo",
+       "otra persona se llevo",
+       "otra persona te gano",
+       "lista de espera"
+      ]
+     }
+    }
+   ],
+   "via_bot": true
   }
  ]
 }

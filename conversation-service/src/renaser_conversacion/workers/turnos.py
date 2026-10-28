@@ -227,7 +227,13 @@ class Turnos:
         if not propuesta and red and turno.get("intencion") == "inscribir":
             propuesta, modelo = await asyncio.to_thread(self.continuar_por_whatsapp, turno), "red-whatsapp-v1"
         if not propuesta and self.herramientas and not red:
-            propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
+            quiere = getattr(self.herramientas, "_quiere_inscribirse", None)
+            if quiere and quiere(turno):
+                propuesta = await self.pagos.ya_inscrita_con_pago_pendiente(turno)
+            if propuesta:
+                modelo = MetodosDePago.MODELO
+            else:
+                propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:
             modelo = self.coordinador.nombre
             medir = getattr(self.coordinador, "responder_medido", None)
@@ -243,7 +249,12 @@ class Turnos:
             if resuelta is None and turno.get("intencion") == "inscribir" and red:
                 resuelta = await asyncio.to_thread(self.continuar_por_whatsapp, turno)
             elif resuelta is None and turno.get("intencion") == "inscribir" and self.herramientas:
-                resuelta = await self.herramientas.atender_turno(turno)
+                # Quien ya se inscribió y debe su pago no vuelve al aviso de consentimiento (spec 022).
+                resuelta = await self.pagos.ya_inscrita_con_pago_pendiente(turno)
+                if resuelta:
+                    modelo = MetodosDePago.MODELO
+                else:
+                    resuelta = await self.herramientas.atender_turno(turno)
             propuesta = resuelta or propuesta
         if propuesta.derivar and propuesta.respuesta == RESPALDO:
             # Sin un dato confirmado el bot no se calla ni pasa solo a una persona: ofrece el menú,
