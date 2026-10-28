@@ -7,6 +7,7 @@ externalId), Yape (validar y autorizar) y PagoEfectivo (crear el CIP). Guarda lo
 import base64
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 USUARIO, CLAVE, MERCHANT = "e2e@niubiz.prueba", "clave-e2e-niubiz", "456879852"
@@ -17,6 +18,9 @@ TRANSACCION = "990172014359425"
 class NiubizFalso:
     def __init__(self):
         self.ordenes, self.cips, self.yape_cobros, self.yape_tokens = {}, {}, {}, {}
+        # Números de CIP distintos en cada corrida: la base de ensayo se reusa y el CRM exige CIP único.
+        # Caben en un int de Java, como los CIP reales (7 a 9 dígitos).
+        self.base_cip = 10_000_000 + time.time_ns() // 1_000 % 900_000_000
         self.llamadas = {"yape": 0, "autorizacion": 0, "crear": 0, "cip": 0}
         self.token = None
         self.cuerpos = []
@@ -114,7 +118,8 @@ class NiubizFalso:
                     )
                 if "/api.pagoefectivo/" in self.path:
                     estado.llamadas["cip"] += 1
-                    cip = estado.cips.setdefault(cuerpo["externalTransactionId"], 2556870 + len(estado.cips))
+                    externo = cuerpo["externalTransactionId"]
+                    cip = estado.cips.setdefault(externo, estado.base_cip + len(estado.cips))
                     return self._responder(
                         200,
                         {
