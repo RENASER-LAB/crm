@@ -2257,6 +2257,212 @@
        "tu pago llego",
        "ya quedo tu pago",
        "pago exitoso"
+      ],
+      "contiene": [
+       "Todavía no vemos tu pago"
+      ]
+     }
+    },
+    {
+     "id": "P1-yape-yapeo",
+     "titulo": "dice «te yapeo ahorita» y luego manda celular y código en un mensaje",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "te yapeo ahorita"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "Para pagar con Yape",
+       "con éxito"
+      ]
+     }
+    },
+    {
+     "id": "P1-cip-bbva",
+     "titulo": "pide pagar por BBVA y que le den el código para pagar",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "voy a pagar por BBVA, dame el código para pagar"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "PagoEfectivo"
+      ]
+     }
+    },
+    {
+     "id": "P1-tarjeta-visa",
+     "titulo": "dice que tiene visa y pide el enlace",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "tengo visa, pásame el enlace"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "https://pagos.niubiz.prueba/l/"
+      ]
+     }
+    },
+    {
+     "id": "P1-plin-y-luego-tarjeta",
+     "titulo": "pregunta por Plin (no existe) y luego elige tarjeta escribiendo",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "¿puedo pagar con plin?"
+      },
+      {
+       "dice": "entonces con tarjeta de débito"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ],
+      "contiene": [
+       "Plin",
+       "https://pagos.niubiz.prueba/l/"
+      ]
+     }
+    },
+    {
+     "id": "P1-pregunta-tras-pagar",
+     "titulo": "paga con Yape y luego pregunta «¿ya me llegó el pago?» y «¿y mi entrada?»",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Yape"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      },
+      {
+       "dice": "¿ya me llegó el pago?"
+      },
+      {
+       "dice": "y mi entrada?"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "con éxito"
       ]
      }
     }
