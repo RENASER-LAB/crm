@@ -73,9 +73,9 @@ def test_la_entrada_se_toca_solo_si_la_persona_la_pidio():
     )
 
 
-def test_los_escenarios_no_pasan_de_50_y_traen_los_de_la_spec_021():
+def test_los_escenarios_no_pasan_de_80_y_traen_los_de_la_spec_021():
     montajes = json.loads((RAIZ / "evals/escenarios-flujo-completo.json").read_text())["montajes"]
     ids = [e["id"] for m in montajes for e in m["escenarios"]]
 
-    assert len(ids) <= 50 and len(ids) == len(set(ids))
+    assert len(ids) <= 80 and len(ids) == len(set(ids))
     assert {"B8-gratis", "B8-pago", "B9-gratis", "B9-pago"} <= set(ids)

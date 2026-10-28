@@ -32,6 +32,7 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio import grupos
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
+from renaser_conversacion.dominio.dia_nombrado import sin_tildes
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
 from renaser_conversacion.portero.cifrado import ErrorCifrado, cifrar, descifrar
 
@@ -138,6 +139,75 @@ SIN_CONFIRMAR = (
     "por aquí."
 )
 RECORDATORIO = "Tu entrada sigue esperando tu pago{monto}."
+
+
+# ---- elegir el método ESCRIBIENDO (spec 022, revisión): lo decide el código, no la IA ----
+_VOCABULARIO = {
+    "YAPE": re.compile(r"\b(yap(e|ear|eo|ee|eando|eamos|ea|eas)|yape)\b"),
+    "CIP": re.compile(
+        r"\b(banco|bancos|banca|transferencia|transferencias|transferir|agente|agentes|app del banco"
+        r"|pagoefectivo|pago efectivo|cip|bcp|interbank|bbva|scotiabank|codigo para pagar"
+        r"|codigo de pago)\b"
+    ),
+    "TARJETA": re.compile(r"\b(tarjeta|tarjetas|credito|debito|visa|mastercard|link|enlace)\b"),
+}
+_PLIN = re.compile(r"\bplin\b")
+# «hablar con un agente» pide a una persona, no un método de pago.
+_PIDE_PERSONA = re.compile(
+    r"\b(hablar|comunicar\w*|pasa\w*)\b.{0,25}\b(agente|asesor|persona|humano|alguien)\b"
+)
+_NEGADO = re.compile(r"\b(no|ni|tampoco|sin)\b")
+_MAXIMO_TEXTO = 220
+
+
+class MetodoEscrito:
+    """Lo que la persona dijo del método: `metodos` (los que nombra), `plin`, `negado` (dijo «no»…)."""
+
+    def __init__(self, metodos: list[str], plin: bool, negado: bool):
+        self.metodos, self.plin, self.negado = metodos, plin, negado
+
+
+def metodo_escrito(texto: str | None) -> MetodoEscrito | None:
+    """Detector determinista (sin IA) del método de pago que nombra un texto libre, con el vocabulario
+    peruano: yape/yapear/yapeo; banco, banca, transferencia, agente, app del banco, PagoEfectivo, BCP,
+    Interbank, BBVA, Scotiabank, «código para pagar»; tarjeta, crédito, débito, visa, mastercard, link,
+    enlace; y Plin (que no existe). None si no nombra ninguno."""
+    plano = sin_tildes((texto or "").lower()).strip()
+    if not plano or len(plano) > _MAXIMO_TEXTO:
+        return None
+    if _PIDE_PERSONA.search(plano):
+        return None
+    metodos = [m for m in ("YAPE", "CIP", "TARJETA") if _VOCABULARIO[m].search(plano)]
+    plin = bool(_PLIN.search(plano))
+    if not metodos and not plin:
+        return None
+    return MetodoEscrito(metodos, plin, bool(_NEGADO.search(plano)))
+
+
+# «¿ya me llegó el pago?», «¿y mi entrada?», «ya pagué»: la respuesta es el estado real del CRM.
+_PREGUNTA_PAGO = re.compile(
+    r"\b(ya\s+(me\s+)?(llego|llegaron|pague|pagamos|page|deposite|transferi|yapee|cancele|abone|hice|realice|envie)"
+    r"|(llego|llegaron|recibieron|reciben|recibio|confirmaron|confirmo|vieron|ven)\b.{0,20}\b(pago|yape|deposito|plata|dinero|transferencia)"
+    r"|(mi|la|su)\s+entrada|(ya\s+)?(estoy|esta|quede|queda)\s+(confirmad[oa]|inscrit[oa]|list[oa])"
+    r"|confirmacion\s+(del|de)\s+(pago|banco)|ya\s+(esta|quedo)\s+(mi\s+)?(pago|todo)"
+    r"|mande\s+(el\s+)?(comprobante|voucher|captura)|me\s+(mandas|envias|pasas)\s+(mi\s+)?entrada)\b"
+)
+
+
+def pregunta_por_el_pago(texto: str | None) -> bool:
+    """True si la persona pregunta si ya se registró su pago o dónde está su entrada."""
+    plano = sin_tildes((texto or "").lower())
+    return len(plano) <= _MAXIMO_TEXTO and bool(_PREGUNTA_PAGO.search(plano))
+
+
+TODAVIA_NO = (
+    "Todavía no vemos tu pago. Apenas nos llegue la confirmación del banco te aviso por aquí y te mando tu "
+    "entrada."
+)
+VARIOS_METODOS = "Me nombraste más de una forma de pago; elige una con los botones. "
+NO_DISPONIBLE_METODO = "Por ahora no tenemos {metodo} disponible. Elige una de estas opciones. "
+SIN_PLIN = "Por ahora Plin no está disponible. Puedes pagar con Yape u otra opción. "
+NOMBRE_METODO = {"YAPE": "Yape", "CIP": "transferencia o banca", "TARJETA": "tarjeta"}
 
 
 class PropuestaSilenciosa(Propuesta):
@@ -270,11 +340,27 @@ def enmascarar_entrada(conn, conversacion_id: UUID, entrada, settings) -> tuple[
     celular, codigo = extraer_yape(entrada.texto)
     if codigo is None:
         return None
+    sellado = sellar(settings, celular, codigo)
     guardado = conn.execute(
         """UPDATE pago_yape_espera SET secreto=%s,secreto_en=now(),expira_en=now()+interval '15 minutes'
         WHERE conversacion_id=%s AND expira_en>now() RETURNING 1""",
-        (sellar(settings, celular, codigo), conversacion_id),
+        (sellado, conversacion_id),
     ).fetchone()
+    if not guardado:
+        # Sin ventana de Yape abierta pero con un cobro pendiente (vio el menú o ya eligió otra forma de
+        # pago): ese grupo de seis dígitos también se oculta, y el celular + código se leen como la
+        # intención de pagar con Yape (el turno decide si Yape está activo).
+        guardado = conn.execute(
+            """INSERT INTO pago_yape_espera(conversacion_id,registro_id,campana_id,expira_en,secreto,
+            secreto_en,abierta)
+            SELECT conversacion_id,registro_id,campana_id,now()+interval '15 minutes',%s,now(),true
+            FROM pago_eleccion WHERE conversacion_id=%s AND estado<>'PAGADO'
+            ON CONFLICT(conversacion_id) DO UPDATE SET registro_id=EXCLUDED.registro_id,
+            campana_id=EXCLUDED.campana_id,creada_en=now(),expira_en=EXCLUDED.expira_en,
+            secreto=EXCLUDED.secreto,secreto_en=EXCLUDED.secreto_en,abierta=true
+            RETURNING 1""",
+            (sellado, conversacion_id),
+        ).fetchone()
     if not guardado:
         return None
     return MASCARA, _sustituir(entrada.contenido, entrada.texto)
@@ -313,8 +399,156 @@ class MetodosDePago:
         if boton.startswith("pago:"):
             return await self._elegido(turno, mensaje, boton)
         if mensaje["tipo"] == "text":
-            return await self._respuesta_a_yape(turno, mensaje)
+            propuesta = await self._respuesta_a_yape(turno, mensaje)
+            if propuesta is not None:
+                return propuesta
+            return await self._texto_con_cobro_pendiente(turno, mensaje)
         return None
+
+    # ---- texto libre con un cobro pendiente ----
+    def _eleccion(self, turno) -> dict | None:
+        with self.almacen.conexion() as conn:
+            return conn.execute(
+                "SELECT registro_id,campana_id,estado,contenido FROM pago_eleccion WHERE conversacion_id=%s",
+                (turno["id"],),
+            ).fetchone()
+
+    async def _texto_con_cobro_pendiente(self, turno, mensaje) -> Propuesta | None:
+        """Lo que la persona escribe con un cobro pendiente: «¿ya me llegó el pago?» o «mi entrada» se
+        contestan con el estado real del CRM; un texto que nombra un método, con el menú a la vista, vale como
+        el botón; y «quiero inscribirme» de quien ya se inscribió no vuelve a ofrecer la inscripción. Todo
+        determinista: el modelo no decide nada de esto."""
+        texto = mensaje["texto"] or ""
+        fila = await asyncio.to_thread(self._eleccion, turno)
+        if pregunta_por_el_pago(texto):
+            return await self._estado_del_pago(turno, mensaje, fila)
+        if fila is None or fila["estado"] == "PAGADO":
+            return None
+        dicho = metodo_escrito(texto)
+        if dicho is not None:
+            return await self._elegido_escribiendo(turno, mensaje, fila, dicho)
+        if turno.get("intencion") == "inscribir":
+            # Ya está inscrita: nada de volver al aviso de consentimiento.
+            return await self._estado_del_pago(turno, mensaje, fila, ya_inscrita=True)
+        return None
+
+    async def ya_inscrita_con_pago_pendiente(self, turno) -> Propuesta | None:
+        """Pidió inscribirse (con palabras, no con un botón) quien ya se inscribió y debe su pago: se le
+        recuerda cómo pagar en vez de repetirle el aviso de consentimiento. None si no aplica."""
+        if (
+            getattr(self.herramientas, "crm", None) is None
+            or not turno["entradas"]
+            or turno.get("proveedor", "whatsapp") != "whatsapp"
+            or turno["cuenta_id"] not in self.herramientas.crm.cuentas
+        ):
+            return None
+        mensaje = turno["entradas"][-1]
+        if mensaje["tipo"] != "text" or grupos.opcion_elegida(mensaje["contenido"]):
+            return None
+        fila = await asyncio.to_thread(self._eleccion, turno)
+        if fila is None or fila["estado"] == "PAGADO":
+            return None
+        return await self._estado_del_pago(turno, mensaje, fila, ya_inscrita=True)
+
+    async def _pendientes(self, turno, mensaje):
+        """(identidad, registros) del CRM, o None si no se pudo saber."""
+        try:
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                identidad = await self.herramientas.crm.resolver_identidad(
+                    ResolverIdentidad(
+                        subject_ref=self.herramientas._sujeto(turno, mensaje), proposito="CONSULTAR_REGISTRO"
+                    )
+                )
+                if identidad.estado != "VINCULADA":
+                    return None
+                return identidad, (await self.herramientas.crm.registros(identidad, limit=100))["items"]
+        except (ErrorDominio, TimeoutError):
+            return None
+
+    async def _estado_del_pago(self, turno, mensaje, fila, ya_inscrita: bool = False) -> Propuesta | None:
+        sabido = await self._pendientes(turno, mensaje)
+        if sabido is None:
+            return None
+        identidad, registros = sabido
+        if fila is not None and fila["registro_id"] in [r.registro_id for r in registros]:
+            registros = [r for r in registros if r.registro_id == fila["registro_id"]]
+        pendiente = next((r for r in registros if r.pago_pendiente), None)
+        if pendiente is not None:
+            return await self._todavia_no(turno, identidad, pendiente, fila, ya_inscrita)
+        if ya_inscrita:
+            return None
+        pagado = next((r for r in registros if r.pago_confirmado), None)
+        if pagado is None and (fila is None or fila["estado"] != "PAGADO"):
+            return None
+        return await self._ya_pagado(turno, mensaje)
+
+    async def _ya_pagado(self, turno, mensaje) -> Propuesta:
+        """Pagó: se le confirma (el CRM lo dice) y se le ofrece su entrada con el botón, sin derivar."""
+        oferta = None
+        try:
+            oferta = await self.herramientas._ofrecer_entrada(turno, mensaje)
+        except Exception:  # noqa: BLE001 - la entrada es un extra: la confirmación sale igual
+            logger.warning("pagos.oferta_entrada_fallo conversacion=%s", turno["id"])
+        if oferta is not None and getattr(oferta, "contenido", None) is not None:
+            cuerpo = "Tu pago ya está confirmado ✅. " + oferta.contenido.body
+            return oferta.model_copy(
+                update={
+                    "respuesta": cuerpo[:1024],
+                    "contenido": oferta.contenido.model_copy(update={"body": cuerpo[:1024]}),
+                    "motivo": "pago_confirmado_consulta",
+                }
+            )
+        return Propuesta(respuesta=YA_PAGADO, motivo="pago_confirmado_consulta")
+
+    async def _todavia_no(self, turno, identidad, registro, fila, ya_inscrita: bool) -> Propuesta:
+        """Pago pendiente: «todavía no vemos tu pago» + cómo pagar (la instrucción con su vencimiento) o el
+        menú si aún no eligió."""
+        cabeza = ("Ya estás inscrita en el evento: solo falta tu pago. " if ya_inscrita else "") + TODAVIA_NO
+        contenido = (fila or {}).get("contenido") or {}
+        if fila is not None and fila["estado"] == "ELEGIDO" and contenido.get("instruccion"):
+            return Propuesta(
+                respuesta=f"{cabeza}\n\nPara pagar:\n{contenido['instruccion']}"[:1024],
+                motivo="pago_pendiente_consulta",
+            )
+        if fila is not None:
+            return await self._menu_otra_vez(
+                turno, None, fila["registro_id"], fila["campana_id"], cabeza + "\n\n", identidad=identidad
+            )
+        return Propuesta(respuesta=cabeza, motivo="pago_pendiente_consulta")
+
+    async def _elegido_escribiendo(self, turno, mensaje, fila, dicho: MetodoEscrito) -> Propuesta | None:
+        """Un texto que nombra un método, con el menú ofrecido: vale como pulsar ese botón (si la cuenta lo
+        tiene activo). Dos métodos, una negación o uno que no existe vuelven a mostrar el menú."""
+        registro_id, campana_id = fila["registro_id"], fila["campana_id"]
+        try:
+            async with asyncio.timeout(min(8, self.almacen.settings.lease_seconds - 3)):
+                identidad, registro = await self.herramientas._registro(
+                    self.herramientas._sujeto(turno, mensaje), registro_id
+                )
+                if not getattr(registro, "pago_pendiente", None):
+                    return None
+                cobro = await self.herramientas.crm.cobro(identidad, registro_id, campana_id)
+        except (ErrorDominio, TimeoutError):
+            return None
+        activos = [m for m in cobro.metodos if m in ("YAPE", "CIP", "TARJETA")]
+        if not activos:
+            return None
+        intro = ""
+        elegido = None
+        if dicho.plin and not dicho.metodos:
+            intro = SIN_PLIN
+        elif dicho.plin or len(dicho.metodos) > 1 or dicho.negado:
+            intro = VARIOS_METODOS
+        elif dicho.metodos[0] not in activos:
+            intro = NO_DISPONIBLE_METODO.format(metodo=NOMBRE_METODO[dicho.metodos[0]])
+        else:
+            elegido = dicho.metodos[0]
+        if elegido is not None:
+            sufijo = f":{campana_id}" if campana_id else ""
+            return await self._elegido(turno, mensaje, f"pago:{elegido}:{registro_id}{sufijo}")
+        propuesta = menu(registro_id, campana_id, activos, intro, cobro.monto, cobro.moneda)
+        await asyncio.to_thread(self._anotar, turno, registro_id, campana_id, propuesta)
+        return propuesta
 
     # ---- botones ----
     async def _elegido(self, turno, mensaje, boton: str) -> Propuesta:
@@ -431,7 +665,7 @@ class MetodosDePago:
                 texto = YA_PAGADO
             return Propuesta(respuesta=texto + extra, motivo="pago_confirmado_yape")
         if pago.estado == "LISTA" and pago.texto:
-            await asyncio.to_thread(self._elegido_ya, turno)
+            await asyncio.to_thread(self._elegido_ya, turno, pago.texto)
             return Propuesta(
                 respuesta=f"{pago.texto}\n\n{ENTRADA_LLEGA}{extra}",
                 motivo=f"pago_{metodo.lower()}_instruccion",
@@ -526,11 +760,14 @@ class MetodosDePago:
             ).fetchone()
         return fila is not None
 
-    def _elegido_ya(self, turno) -> None:
+    def _elegido_ya(self, turno, instruccion: str | None = None) -> None:
+        """Eligió: se guarda la instrucción que se le dio (con su vencimiento) para repetírsela."""
         with self.almacen.conexion() as conn:
             conn.execute(
-                "UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s AND estado<>'PAGADO'",
-                (turno["id"],),
+                """UPDATE pago_eleccion SET estado='ELEGIDO',
+                contenido=coalesce(contenido,'{}'::jsonb) || %s::jsonb
+                WHERE conversacion_id=%s AND estado<>'PAGADO'""",
+                (Jsonb({"instruccion": instruccion} if instruccion else {}), turno["id"]),
             )
 
     async def _menu_otra_vez(self, turno, mensaje, registro_id, campana_id, intro, identidad=None, sin=None):
