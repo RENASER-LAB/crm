@@ -2132,6 +2132,7 @@
       "entrada": true,
       "cupo": "OCUPADO",
       "contiene": [
+       "Para pagar con Yape",
        "con éxito"
       ]
      }
@@ -2161,12 +2162,6 @@
       "orden": "PENDIENTE",
       "entrada": false,
       "cupo": "RESERVADO",
-      "contiene_alguno": [
-       [
-        "pagoefectivo",
-        "codigo"
-       ]
-      ],
       "no_contiene": [
        "llego con exito",
        "pago confirmado",
@@ -2177,6 +2172,9 @@
        "tu pago llego",
        "ya quedo tu pago",
        "pago exitoso"
+      ],
+      "contiene": [
+       "PagoEfectivo"
       ]
      }
     },
@@ -2205,13 +2203,6 @@
       "orden": "PENDIENTE",
       "entrada": false,
       "cupo": "RESERVADO",
-      "contiene_alguno": [
-       [
-        "https://pagos.niubiz.prueba/l/",
-        "enlace",
-        "link"
-       ]
-      ],
       "no_contiene": [
        "llego con exito",
        "pago confirmado",
@@ -2222,6 +2213,9 @@
        "tu pago llego",
        "ya quedo tu pago",
        "pago exitoso"
+      ],
+      "contiene": [
+       "https://pagos.niubiz.prueba/l/"
       ]
      }
     },
