@@ -507,7 +507,7 @@ class MetodosDePago:
         contenido = (fila or {}).get("contenido") or {}
         if fila is not None and fila["estado"] == "ELEGIDO" and contenido.get("instruccion"):
             return Propuesta(
-                respuesta=f"{cabeza}\n\nPara pagar:\n{contenido['instruccion']}"[:1024],
+                respuesta=f"{cabeza}\n\n{contenido['instruccion']}"[:1024],
                 motivo="pago_pendiente_consulta",
             )
         if fila is not None:
