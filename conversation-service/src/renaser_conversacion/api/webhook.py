@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.esquemas import Ingreso
 from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio
+from renaser_conversacion.portero.canales.historia import nombre_publico
 
 router = APIRouter()
 MAX_BODY = 1024 * 1024
@@ -26,6 +27,20 @@ def verificar(request: Request):
     return PlainTextResponse(query.get("hub.challenge", ""))
 
 
+def _nombres_de_perfil(value: dict) -> dict[str, str]:
+    """wa_id -> nombre de perfil de WhatsApp (`contacts[].profile.name`). Un `contacts` ausente o mal
+    formado da un mapa vacío: el nombre es un dato de más y nunca hace fallar el ingreso."""
+    nombres = {}
+    try:
+        for contacto in value.get("contacts") or []:
+            nombre = nombre_publico(contacto["profile"]["name"])
+            if nombre and isinstance(contacto["wa_id"], str):
+                nombres[contacto["wa_id"]] = nombre
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return nombres
+
+
 def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
     entradas, acuses, cuentas = [], [], []
     if data.get("object") != "whatsapp_business_account" or not isinstance(data.get("entry"), list):
@@ -37,6 +52,7 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
             value = change["value"]
             cuenta = value["metadata"]["phone_number_id"]
             cuentas.append(cuenta)
+            perfiles = _nombres_de_perfil(value)
             for message in value.get("messages", []):
                 tipo = message["type"]
                 texto = message.get("text", {}).get("body", "") if tipo == "text" else ""
@@ -55,6 +71,7 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
                         texto=texto,
                         timestamp=datetime.fromtimestamp(int(message["timestamp"]), UTC),
                         contenido=message,
+                        nombre_perfil=perfiles.get(message["from"]),
                     )
                 )
             for status in value.get("statuses", []):

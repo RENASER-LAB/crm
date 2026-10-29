@@ -21,6 +21,15 @@ def bloquear_sujeto(conn, ambito: str, interlocutor: str):
     )
 
 
+def guardar_nombre(conn, identidad_id, nombre: str) -> None:
+    """El nombre público de la persona, en su identidad (que se borra con ella). Ya viene limpio."""
+    conn.execute(
+        """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
+        revision=revision+1 WHERE id=%s AND coalesce(evidencia->>'nombre','')<>%s""",
+        (Jsonb({"nombre": nombre[:80]}), identidad_id, nombre[:80]),
+    )
+
+
 def eliminado_despues(conn, ambito: str, interlocutor: str, ocurrido) -> bool:
     """True si el sujeto se eliminó después de `ocurrido` (ver workers/retencion.py)."""
     sujeto = hashlib.sha256(f"{ambito}:{interlocutor}".encode()).hexdigest()
@@ -112,7 +121,8 @@ class Almacen:
                 ).fetchone()
             for entrada in entradas:
                 cuenta = cuentas[entrada.cuenta_externa]
-                huella = digest(entrada.model_dump(mode="json"))
+                # El nombre de perfil no entra en la huella: un reintento con otro nombre no es otro mensaje.
+                huella = digest(entrada.model_dump(mode="json", exclude={"nombre_perfil"}))
                 previo = conn.execute(
                     "SELECT payload_hash FROM inbox WHERE cuenta_id=%s AND provider_message_id=%s",
                     (cuenta["id"], entrada.provider_message_id),
@@ -138,6 +148,8 @@ class Almacen:
                         "SELECT * FROM identidad_canal WHERE cuenta_id=%s AND interlocutor=%s",
                         (cuenta["id"], entrada.remitente),
                     ).fetchone()
+                if entrada.nombre_perfil:
+                    guardar_nombre(conn, identidad["id"], entrada.nombre_perfil)
                 conn.execute(
                     """INSERT INTO conversacion(id,ambito,cuenta_id,identidad_id) VALUES(%s,%s,%s,%s)
                     ON CONFLICT(ambito,cuenta_id,identidad_id) DO NOTHING""",
