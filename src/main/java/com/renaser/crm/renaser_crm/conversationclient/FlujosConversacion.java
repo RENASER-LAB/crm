@@ -93,7 +93,7 @@ public class FlujosConversacion {
         // Un asistente que no existe y uno de otra persona responden igual: no se revela cuál es.
         else if (a == null || !telefono.equals(a.getTelefonoNormalizado())) razon = "asistente_ajeno";
         else if (a.getEstado().esTerminal()) razon = "asistente_terminal";
-        else if (!p.eventos().contains(a.getEventoId())) razon = "evento_no_autorizado";
+        else if (!p.alcanza(a.getEventoId())) razon = "evento_no_autorizado";
         if (razon == null) {
             // Fuera de toda transacción: el listener corre ahora, en la suya (ver la clase).
             eventos.publishEvent(new FlowRespondido(asistenteId, nombre, datos));

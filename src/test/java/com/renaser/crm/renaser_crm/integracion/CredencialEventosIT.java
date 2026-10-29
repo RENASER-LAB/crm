@@ -7,7 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.conversationclient.JsonContrato;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,13 +36,16 @@ class CredencialEventosIT extends PruebaDeIntegracion {
     static final UUID CUENTA = UUID.fromString("0199aabc-0000-7000-8000-000000000201");
     static final UUID EVENTO_DE_LA_LISTA = UUID.fromString("0199aabc-0000-7000-8000-000000000202");
     static final UUID CONVERSACION = UUID.fromString("0199aabc-0000-7000-8000-000000000203");
-    static final String SCOPES = "[\"crm:operations\",\"crm:operations:read\",\"crm:knowledge:read\"]";
+    static final String SCOPES = "[\"crm:operations\",\"crm:operations:read\",\"crm:knowledge:read\",\"crm:capture\"]";
 
     @Autowired ObjectMapper json;
+    @Autowired JsonContrato contrato;
 
     @DynamicPropertySource
     static void configurar(DynamicPropertyRegistry r) {
         r.add("renaser.conversacion.integracion.habilitada", () -> "true");
+        // Las atribuciones (c:…) solo se resuelven con el bot de campañas encendido, como en producción.
+        r.add("renaser.campanas.bot", () -> "true");
         r.add("renaser.conversacion.integracion.credenciales", () -> """
                 [{"token_sha256":"%s","ambito":"renaser-prueba-todos","cuentas":["%s"],"eventos":"*","scopes":%s},
                  {"token_sha256":"%s","ambito":"renaser-prueba-lista","cuentas":["%s"],"eventos":["%s"],"scopes":%s}]
@@ -112,6 +117,46 @@ class CredencialEventosIT extends PruebaDeIntegracion {
         // Reconocer un evento que no estaba en la caché la renueva: el feed ya lo publica.
         assertThat(entidadesDelFeed(TODOS)).contains("evento:" + nuevo.getId());
         assertThat(entidadesDelFeed(LISTA)).doesNotContain("evento:" + nuevo.getId());
+    }
+
+    /** El {@code (c:…)} de una campaña activa del evento, informado por el bot como sobre v1. */
+    ObjectNode atribucion(String telefono, String codigo) {
+        UUID id = Uuid7.nuevo();
+        ObjectNode d = json.createObjectNode();
+        d.putObject("subject_ref").put("account_id", CUENTA.toString()).put("interlocutor", telefono)
+                .put("conversation_id", CONVERSACION.toString()).put("message_id", Uuid7.nuevo().toString())
+                .put("provider_message_id", "wamid.ficticio." + Uuid7.nuevo()).put("occurred_at", Instant.now().toString())
+                .put("evidence_hash", "a".repeat(64));
+        d.put("atribucion_id", id.toString()).put("codigo", codigo).put("canal", "WHATSAPP");
+        ObjectNode n = json.createObjectNode();
+        n.put("schema_version", 1).put("event_id", Uuid7.nuevo().toString()).put("type", "atribucion.campana")
+                .put("origin", "conversation-service").put("occurred_at", Instant.now().toString())
+                .put("ambito", "renaser-prueba-todos").put("entity_type", "atribucion").put("entity_id", id.toString())
+                .put("entity_version", 1).put("correlation_id", Uuid7.nuevo().toString());
+        n.set("payload", d);
+        n.put("payload_hash", contrato.hashExacto(d));
+        return n;
+    }
+
+    @Test
+    void conAsteriscoElEnlaceDeUnEventoRecienCreadoSeAtribuyeSinEsperarLaCache() throws Exception {
+        // La caché de eventos ya se leyó antes de que existiera el evento (antes: RECHAZADO evento_no_autorizado
+        // durante 30 s y nunca se reintentaba).
+        assertThat(entidadesDelFeed(TODOS)).isNotNull();
+        Evento nuevo = eventoNuevo("credencial-atribucion");
+        Timestamp ahora = Timestamp.from(Instant.now());
+        jdbc.sql("""
+                insert into crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado, ruta_activa, creado_por, creado_en, actualizado_en)
+                values (?, ?, ?, 'Campaña ficticia', '5h8j2kwe', 'ACTIVA', false, 'prueba', ?, ?)
+                """).params(Uuid7.nuevo(), nuevo.getId(), crearDiaFuturo(nuevo).getId(), ahora, ahora).update();
+        ObjectNode n = atribucion("51999990203", "5h8j2kwe");
+        JsonNode r = json.readTree(mvc.perform(post(BASE + "/atribuciones").header("Authorization", "Bearer " + TODOS)
+                        .header("Idempotency-Key", n.path("event_id").asString())
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(n)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(r.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(jdbc.sql("select estado from crm.conversacion_atribucion where evento_id = ?").param(nuevo.getId())
+                .query(String.class).single()).isEqualTo("APLICADO");
     }
 
     @Test

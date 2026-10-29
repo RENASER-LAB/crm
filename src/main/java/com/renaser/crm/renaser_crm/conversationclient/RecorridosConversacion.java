@@ -85,7 +85,7 @@ public class RecorridosConversacion {
                 .optional().orElse(null);
         String razon = null;
         if (eventoDeLaCampana == null) razon = "campana_desconocida";
-        else if (!p.eventos().contains(eventoDeLaCampana)) razon = "evento_no_autorizado";
+        else if (!p.alcanza(eventoDeLaCampana)) razon = "evento_no_autorizado";
         if (razon != null) {
             r.put("estado", "RECHAZADO").put("reason", razon);
         } else {
@@ -137,7 +137,7 @@ public class RecorridosConversacion {
                 select r.entidad_version, c.evento_id from crm.recorrido_persona r join crm.campana c on c.id = r.campana_id
                 where r.ultimo_evento_id = ?
                 """).param(evento).query((rs, i) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class)}).optional()
-                .filter(f -> p.eventos().contains((UUID) f[1]))
+                .filter(f -> p.alcanza((UUID) f[1]))
                 .map(f -> (JsonNode) c.json.createObjectNode().put("event_id", evento.toString()).put("revision", (Long) f[0])
                         .put("estado", "APLICADO"))
                 .orElseThrow(() -> new ErrorIntegracion(404, "recorrido_no_visible"));

@@ -27,7 +27,7 @@ public class IntegracionCredenciales {
     static final Duration VIGENCIA_EVENTOS = Duration.ofSeconds(30);
 
     /**
-     * Lo que puede una credencial. {@link #eventos()} admite {@code contains(null)} (devuelve false): un ítem
+     * Lo que puede una credencial. {@link #alcanza(UUID)} admite {@code null} (devuelve false): un ítem
      * sin evento, como una FAQ, no rompe los filtros.
      */
     public record Permiso(String ambito, Set<UUID> cuentas, Set<UUID> eventosExplicitos, Set<String> scopes, String huella,
@@ -36,10 +36,19 @@ public class IntegracionCredenciales {
             if (!cuentas.contains(id)) throw new ErrorIntegracion(403, "cuenta_no_autorizada");
         }
         public void evento(UUID id) {
-            boolean visible = catalogo == null ? id != null && eventosExplicitos.contains(id) : catalogo.existe(id);
-            if (!visible) throw new ErrorIntegracion(403, "evento_no_autorizado");
+            if (!alcanza(id)) throw new ErrorIntegracion(403, "evento_no_autorizado");
         }
-        /** Los eventos que alcanza: la lista de la configuración o, con {@code "*"}, los de {@code crm.evento}. */
+        /**
+         * Si la credencial alcanza ese evento. Con {@code "*"} un evento recién creado cuenta al instante (se busca en
+         * la base si no está en la caché); preguntar a {@link #eventos()} lo daría por ajeno durante 30 s.
+         */
+        public boolean alcanza(UUID id) {
+            return catalogo == null ? id != null && eventosExplicitos.contains(id) : catalogo.existe(id);
+        }
+        /**
+         * Los eventos que alcanza: la lista de la configuración o, con {@code "*"}, los de {@code crm.evento} según la
+         * caché de 30 s. Para recorrerlos; para decidir si alcanza uno, {@link #alcanza(UUID)}.
+         */
         public Set<UUID> eventos() {
             return catalogo == null ? eventosExplicitos : catalogo.todos();
         }

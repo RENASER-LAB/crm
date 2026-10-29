@@ -121,9 +121,7 @@ test('el equipo exporta a Excel a quienes le escribieron al bot, de todos los ch
     const vacio = await eventoConCampana(crm, nombreVacio);
 
     await test.step('tres personas le escriben al bot con su nombre de perfil', async () => {
-      // Con credencial de eventos «*» el CRM relee los eventos cada 30 s al atribuir (IntegracionCredenciales): un código
-      // de un evento recién creado se rechaza (evento_no_autorizado) y esa atribución no se reintenta. Se espera a que venza.
-      await new Promise((r) => setTimeout(r, 35_000));
+      // Sin esperas: el CRM reconoce al instante el código de un evento recién creado (Permiso.alcanza mira la base).
       await escribirAlBot(bot, ana, 'Ana 🌸 Perfil', `Hola, quiero información (c:${evento.codigo})`);
       await escribirAlBot(bot, beto, 'Beto Perfil');
       await escribirAlBot(bot, formula, '=SUMA(1;2)');

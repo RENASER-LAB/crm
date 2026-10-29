@@ -93,7 +93,7 @@ public class AtribucionesConversacion {
             o = porCodigo(telefono, codigo).orElse(null);
             if (o == null) {
                 rechazo(r, "codigo_desconocido");
-            } else if (!p.eventos().contains(o.eventoId())) {
+            } else if (!p.alcanza(o.eventoId())) {
                 // Campaña de un evento fuera del alcance de esta credencial: no se anota nada.
                 rechazo(r, "evento_no_autorizado");
                 o = null;
