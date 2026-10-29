@@ -117,6 +117,9 @@ public interface BandejaConversacion {
     /** {@code GET /v1/calendario/decisiones}: lo reprogramado o suprimido de una conversación, con su motivo. */
     Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor);
 
+    /** {@code GET /v1/contactos}: una página (hasta 1000) de quienes le escribieron al bot por WhatsApp (spec 024). */
+    Respuesta contactos(String cursor);
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -281,6 +284,15 @@ public interface BandejaConversacion {
             return llamar("GET", "/v1/calendario/decisiones", q, null, null);
         }
 
+        @Override
+        public Respuesta contactos(String cursor) {
+            var q = new LinkedHashMap<String, String>();
+            q.put("account_id", cuenta().toString());
+            q.put("limit", "1000");
+            if (cursor != null) q.put("cursor", cursor);
+            return llamar("GET", "/v1/contactos", q, null, null);
+        }
+
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {
             StringJoiner qs = new StringJoiner("&", "?", "").setEmptyValue("");
             query.forEach((k, v) -> qs.add(k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8)));
@@ -394,5 +406,6 @@ public interface BandejaConversacion {
         @Override public Respuesta calendario(UUID cuenta) { throw no(); }
         @Override public Respuesta cambiarCalendario(UUID cuenta, JsonNode cambio, String clave) { throw no(); }
         @Override public Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor) { throw no(); }
+        @Override public Respuesta contactos(String cursor) { throw no(); }
     }
 }

@@ -1486,6 +1486,29 @@ paths:
         '200': { description: 'Metricas del bot, tal cual', content: { application/json: { schema: { type: object } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/contactos/excel:
+    get:
+      summary: Excel (Número, Nombre) de quienes le escribieron al bot por WhatsApp; todos o los de un evento (spec 024)
+      description: >
+        No es un proxy: el CRM pide al bot GET /v1/contactos (todas las páginas). Con eventoId se queda con los teléfonos
+        inscritos en el evento, atribuidos a una campaña del evento (APLICADO) o con recorrido de una campaña del evento.
+        Nombre: inscripción → nombre_chat → nombre_perfil → vacío. Deja una fila en auditoria (EXPORTAR_CONTACTOS_BOT, sin
+        datos personales). Solo lectura: repetir no cambia nada ni envía nada.
+      parameters:
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Archivo .xlsx con una hoja «Contactos», encabezados Número y Nombre, todas las celdas como texto
+          headers:
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="contactos-bot-arquitectura-de-la-libertad-2026-10-29.xlsx"' }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '204': { description: Nadie le escribió al bot en ese alcance; no hay archivo }
+        '404': { description: 'evento_no_encontrado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
   # ---- Lo que el bot sabe en general: FAQ en Ajustes (specs/011-consola-unica-facil, research R5) ----
   # El CRM las publica por su feed de siempre (/api/integraciones/conversacion/v1/publicaciones) como type FAQ,
   # entity_id faq:<id>. Detrás de basic_auth.
