@@ -1,0 +1,136 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { GUARDAR_ARCHIVO } from '../campanas/flyer/descarga';
+import { ExportarContactos, ordenarPorFecha } from './exportar-contactos';
+
+const EXCEL = '/api/bandeja/contactos/excel';
+const evento = (id: string, nombre: string, primerDia: string | null) => ({
+  id,
+  slug: id,
+  nombre,
+  sede: null,
+  publicado: true,
+  primerDia,
+  ultimoDia: primerDia,
+  dias: 1,
+  registrados: 0,
+  confirmados: 0,
+});
+
+describe('ExportarContactos · panel «Exportar a Excel» (spec 024)', () => {
+  let f: ComponentFixture<ExportarContactos>;
+  let http: HttpTestingController;
+  let guardados: string[];
+  const el = () => f.nativeElement as HTMLElement;
+  const paso = async () => {
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+  };
+  const boton = () => el().querySelector<HTMLButtonElement>('button')!;
+  const select = () => el().querySelector<HTMLSelectElement>('select')!;
+
+  beforeEach(async () => {
+    guardados = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: GUARDAR_ARCHIVO, useValue: (_: Blob, nombre: string) => guardados.push(nombre) },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    f = TestBed.createComponent(ExportarContactos);
+    f.detectChanges();
+    await paso();
+    http
+      .expectOne('/api/admin/eventos')
+      .flush([
+        evento('e1', 'Viejo', '2026-09-01'),
+        evento('e2', 'Sin fecha', null),
+        evento('e3', 'Nuevo', '2026-11-05'),
+      ]);
+    await paso();
+  });
+
+  it('lista «Todos los chats» y luego los eventos del más reciente al más antiguo', () => {
+    expect([...select().options].map((o) => o.textContent?.trim())).toEqual([
+      'Todos los chats',
+      'Nuevo',
+      'Viejo',
+      'Sin fecha',
+    ]);
+    expect(el().querySelector('label')?.textContent).toContain('Qué chats exportar');
+    expect(ordenarPorFecha([]).length).toBe(0);
+  });
+
+  it('descarga global: pide sin evento, muestra «Descargando…» y guarda con el nombre del servidor', async () => {
+    boton().click();
+    await paso();
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toContain('Descargando…');
+    const req = http.expectOne((r) => r.url === EXCEL);
+    expect(req.request.params.has('eventoId')).toBe(false);
+    req.flush(new Blob(['x']), {
+      headers: {
+        'Content-Disposition': 'attachment; filename="contactos-bot-todos-2026-10-29.xlsx"',
+      },
+    });
+    await paso();
+    expect(guardados).toEqual(['contactos-bot-todos-2026-10-29.xlsx']);
+    expect(boton().disabled).toBe(false);
+    expect(boton().textContent).toContain('Descargar');
+  });
+
+  it('con un evento elegido manda su id', async () => {
+    select().value = 'e3';
+    select().dispatchEvent(new Event('change'));
+    boton().click();
+    await paso();
+    const req = http.expectOne((r) => r.url === EXCEL);
+    expect(req.request.params.get('eventoId')).toBe('e3');
+    req.flush(new Blob(['x']), {
+      headers: { 'Content-Disposition': 'attachment; filename="a.xlsx"' },
+    });
+    await paso();
+  });
+
+  it('204 de un evento: avisa que nadie le ha escrito y no descarga', async () => {
+    select().value = 'e1';
+    select().dispatchEvent(new Event('change'));
+    boton().click();
+    await paso();
+    http.expectOne((r) => r.url === EXCEL).flush(null, { status: 204, statusText: 'No Content' });
+    await paso();
+    expect(el().querySelector('[aria-live="polite"]')?.textContent).toContain(
+      'Nadie de este evento le ha escrito al bot todavía',
+    );
+    expect(guardados).toEqual([]);
+  });
+
+  it('204 global: el aviso no habla de evento', async () => {
+    boton().click();
+    await paso();
+    http.expectOne((r) => r.url === EXCEL).flush(null, { status: 204, statusText: 'No Content' });
+    await paso();
+    expect(el().querySelector('[aria-live="polite"]')?.textContent?.trim()).toBe(
+      'Nadie le ha escrito al bot todavía',
+    );
+  });
+
+  it('si el bot no responde (503) avisa y no descarga nada', async () => {
+    boton().click();
+    await paso();
+    http
+      .expectOne((r) => r.url === EXCEL)
+      .flush(new Blob(['{}']), { status: 503, statusText: 'Service Unavailable' });
+    await paso();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'No se pudo armar la lista, intenta en un momento',
+    );
+    expect(guardados).toEqual([]);
+    expect(boton().disabled).toBe(false);
+  });
+});

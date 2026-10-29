@@ -6,6 +6,7 @@ import { IdPestana, pestanaDesdeQuery } from '../../core/conversaciones/filtros'
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
 import { calcularAvisos } from './avisos';
 import { BandejaConversaciones } from './bandeja';
+import { ExportarContactos } from './exportar-contactos';
 import { HistorialConversaciones } from './historial';
 
 type Lector = { get(nombre: string): string | null };
@@ -26,14 +27,20 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-conversation-list',
-  imports: [Pestanas, BandejaConversaciones, HistorialConversaciones],
+  imports: [Pestanas, BandejaConversaciones, HistorialConversaciones, ExportarContactos],
   template: `
     <header class="cabecera">
       <h1>Conversaciones</h1>
       @if (franja(); as f) {
         <p class="franja" [class.urgente]="f.urgente" role="status">{{ f.texto }}</p>
       }
+      <button type="button" class="exportar" [attr.aria-expanded]="exportando()" aria-controls="panel-exportar"
+              (click)="exportando.set(!exportando())">Exportar a Excel</button>
     </header>
+
+    @if (exportando()) {
+      <app-exportar-contactos id="panel-exportar" />
+    }
 
     @if (resolviendo()) {
       <p class="cv-nota" aria-live="polite">Abriendo la conversación…</p>
@@ -59,6 +66,7 @@ type Lector = { get(nombre: string): string | null };
       font-size: var(--fs-sm);
       font-weight: 550;
     }
+    .exportar { margin-left: auto; font-weight: 550; font-size: var(--fs-sm); }
     .franja.urgente { background: var(--mal-fondo); color: var(--mal-texto); }
   `,
 })
@@ -74,6 +82,7 @@ export class ConversationList {
 
   protected readonly pestana = signal<string | undefined>(this.pestanaInicial);
   protected readonly resolviendo = signal(false);
+  protected readonly exportando = signal(false);
   protected readonly ahora = signal(Date.now());
 
   protected readonly opciones = computed<OpcionPestana[]>(() => [

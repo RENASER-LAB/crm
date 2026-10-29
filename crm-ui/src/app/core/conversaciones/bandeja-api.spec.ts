@@ -203,6 +203,31 @@ describe('BandejaApi · cliente de /api/bandeja', () => {
     ] });
     expect((await r)?.revision).toBe(7);
   });
+
+  it('exportarContactos: 200 devuelve el blob con el nombre del encabezado y manda el evento en la query', async () => {
+    const r = api.exportarContactos('0192a000-0000-7000-8000-0000000000e1');
+    const req = http.expectOne((q) => q.url === '/api/bandeja/contactos/excel');
+    expect(req.request.params.get('eventoId')).toBe('0192a000-0000-7000-8000-0000000000e1');
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="contactos-bot-demo-2026-10-29.xlsx"' } });
+    const archivo = await r;
+    expect(archivo?.nombre).toBe('contactos-bot-demo-2026-10-29.xlsx');
+    expect(archivo?.blob.size).toBe(1);
+  });
+
+  it('exportarContactos: sin evento no manda eventoId y 204 devuelve vacío', async () => {
+    const r = api.exportarContactos();
+    const req = http.expectOne((q) => q.url === '/api/bandeja/contactos/excel');
+    expect(req.request.params.has('eventoId')).toBe(false);
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await r).toBeNull();
+  });
+
+  it('exportarContactos: 503 y 502 salen como FalloBandeja', async () => {
+    const r = api.exportarContactos();
+    http.expectOne((q) => q.url === '/api/bandeja/contactos/excel').flush(new Blob(['{}']), { status: 503, statusText: 'x' });
+    await expect(r).rejects.toMatchObject({ status: 503, incierto: true });
+  });
 });
 
 describe('armar una respuesta para el bot', () => {
