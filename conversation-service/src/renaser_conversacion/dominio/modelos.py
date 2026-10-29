@@ -118,3 +118,4 @@ class Entrada(BaseModel):
     texto: str = Field(default="", max_length=4096)
     timestamp: datetime
     contenido: dict[str, Any]
+    nombre_perfil: str | None = Field(default=None, max_length=80)  # perfil de WhatsApp (spec 024)

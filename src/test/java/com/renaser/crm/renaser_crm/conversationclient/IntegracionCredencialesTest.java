@@ -60,6 +60,9 @@ class IntegracionCredencialesTest {
         p.evento(EVENTO);
         UUID otro = UUID.randomUUID();
         evento(otro);
+        assertThat(p.alcanza(EVENTO)).isTrue();
+        assertThat(p.alcanza(otro)).isFalse();
+        assertThat(p.alcanza(null)).isFalse();
         assertThatThrownBy(() -> p.evento(otro)).isInstanceOf(ErrorIntegracion.class).hasMessage("evento_no_autorizado");
         assertThatThrownBy(() -> p.evento(null)).isInstanceOf(ErrorIntegracion.class);
     }
@@ -87,12 +90,16 @@ class IntegracionCredencialesTest {
         assertThat(p.eventos()).isEmpty();
         UUID nuevo = UUID.randomUUID();
         evento(nuevo);
+        // alcanza() mira la base si no está en la caché; eventos() todavía no lo trae.
+        assertThat(p.alcanza(nuevo)).isTrue();
         p.evento(nuevo);
         // Y renueva la caché: la lista completa ya lo trae, sin esperar los 30 s.
         assertThat(p.eventos()).containsExactly(nuevo);
         assertThatThrownBy(() -> p.evento(UUID.randomUUID())).isInstanceOf(ErrorIntegracion.class)
                 .hasMessage("evento_no_autorizado");
         assertThatThrownBy(() -> p.evento(null)).isInstanceOf(ErrorIntegracion.class);
+        assertThat(p.alcanza(UUID.randomUUID())).isFalse();
+        assertThat(p.alcanza(null)).isFalse();
     }
 
     @Test

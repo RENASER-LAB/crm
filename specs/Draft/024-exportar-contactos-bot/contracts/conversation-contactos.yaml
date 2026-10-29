@@ -1,0 +1,41 @@
+# Propuesto (spec 024), sin implementar. Al implementarse se copia a contracts/openapi-conversation.yaml.
+openapi: 3.1.0
+info: { title: Bot de conversación, contactos de WhatsApp (spec 024), version: 0.1.0-propuesto }
+paths:
+  /v1/contactos:
+    get:
+      summary: Personas que le escribieron al bot por WhatsApp, una fila por número
+      description: >
+        Solo cuentas de WhatsApp del operador (scope chat:read), en el mismo ámbito que account_id. Excluye SIEMPRE las
+        conversaciones de postulantes (sin la excepción de la Bandeja). Cuenta quien tiene al menos un mensaje ENTRANTE,
+        vivo o IMPORTADO. Orden: ultima_vez descendente y, ante empate, telefono. Solo lectura: no cambia nada.
+      operationId: contactos_v1_contactos_get
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 1000, default: 1000 } }
+        - { name: cursor, in: query, required: false, schema: { type: [string, 'null'], maxLength: 2048 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaContactos' }
+        '401': { description: credencial inválida }
+        '403': { description: 'sin_autorizacion: el operador no tiene chat:read o la cuenta no es suya' }
+        '422': { description: 'cursor_invalido' }
+components:
+  schemas:
+    PaginaContactos:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ContactoBot' } }
+        next_cursor: { type: [string, 'null'], description: null en la última página }
+    ContactoBot:
+      type: object
+      required: [telefono, ultima_vez]
+      properties:
+        telefono: { type: string, pattern: '^\+[0-9]{5,20}$', example: '+51987654321' }
+        nombre_perfil: { type: [string, 'null'], maxLength: 80, description: Nombre de perfil de WhatsApp (el último que llegó) }
+        nombre_chat: { type: [string, 'null'], maxLength: 120, description: Nombre que la persona dio en el chat (observación más reciente) }
+        ultima_vez: { type: string, format: date-time, description: Último mensaje ENTRANTE de ese número }

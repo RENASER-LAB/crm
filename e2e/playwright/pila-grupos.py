@@ -113,7 +113,9 @@ def main() -> None:
          "--renaser.pagos.secreto-simulador-e2e=secreto-de-ensayo-e2e",
          "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
          f"--renaser.conversacion.envios.base-url=http://127.0.0.1:{P_BOT}",
-         f"--renaser.conversacion.envios.token={token_consola}"],
+         f"--renaser.conversacion.envios.token={token_consola}",
+         # Propiedades extra del CRM que pide una prueba (p. ej. E2E_CRM_EXTRA="--renaser.campanas.bot=true").
+         *os.environ.get("E2E_CRM_EXTRA", "").split()],
         stdout=abrir("crm"), stderr=subprocess.STDOUT, cwd=RAIZ,
     ))  # fmt: skip
     env = {**os.environ, "CONVERSATION_DATABASE_URL": BOT_DB, "CONVERSATION_DATABASE_SCHEMA": esquema,

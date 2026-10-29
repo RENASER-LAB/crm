@@ -120,6 +120,19 @@ public final class BandejaFalsa implements BandejaConversacion {
         return ok(r.putNull("next_cursor"));
     }
 
+    /** Una fila por número con mensajes entrantes, de la más reciente a la más antigua; en una sola página. */
+    @Override
+    public synchronized Respuesta contactos(String cursor) {
+        Map<String, Instant> ultima = new HashMap<>();
+        conversaciones.values().forEach(c -> ultima.merge("+" + c.interlocutor, c.ultimaEntrada, (a, b) -> a.isAfter(b) ? a : b));
+        List<JsonNode> items = new ArrayList<>();
+        ultima.entrySet().stream()
+                .sorted(Map.Entry.<String, Instant>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .forEach(e -> items.add(json.createObjectNode().put("telefono", e.getKey()).putNull("nombre_perfil")
+                        .putNull("nombre_chat").put("ultima_vez", e.getValue().toString())));
+        return ok(pagina(items, null));
+    }
+
     @Override
     public synchronized Respuesta conversaciones(UUID cuentaPedida, Map<String, String> f) {
         if (!cuenta.equals(cuentaPedida)) return error(403, "fuera_de_ambito", "Permiso o cuenta no autorizados");

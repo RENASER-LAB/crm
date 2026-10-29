@@ -170,7 +170,7 @@ public class PublicacionesConversacion {
 
     /** Lo de un evento, si la credencial lo ve; lo general (las preguntas frecuentes), siempre. */
     private static boolean visible(IntegracionCredenciales.Permiso p, UUID eventoId) {
-        return SIN_EVENTO.equals(eventoId) || p.eventos().contains(eventoId);
+        return SIN_EVENTO.equals(eventoId) || p.alcanza(eventoId);
     }
 
     /**

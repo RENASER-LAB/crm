@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Api } from '../api/api';
 import { apiBandejaConversacionesGet } from '../api/fn/operations/api-bandeja-conversaciones-get';
@@ -15,6 +15,8 @@ import type { EstadoBandeja } from '../api/models/estado-bandeja';
 import type { PaginaBandeja } from '../api/models/pagina-bandeja';
 import type { PendientesBandeja } from '../api/models/pendientes-bandeja';
 import { nuevoId } from '../../shared/id';
+import { nombreDeDescarga } from '../../shared/descarga';
+import { firstValueFrom } from 'rxjs';
 
 /**
  * Cliente de la bandeja del bot nuevo dentro de la consola (spec 011, research R2).
@@ -135,6 +137,12 @@ export interface IntentoAtencion {
   readonly conversacionId: string;
   readonly clave: string;
   readonly cuerpo: { readonly expected_revision: number; readonly action: AccionAtencion };
+}
+
+/** El Excel de contactos ya recibido: el blob y el nombre que mandó el CRM. */
+export interface ArchivoExportado {
+  blob: Blob;
+  nombre: string;
 }
 
 /** Cuántas conversaciones trae cada página de la lista. */
@@ -258,6 +266,7 @@ export function prepararEnvio(
 @Injectable({ providedIn: 'root' })
 export class BandejaApi {
   private readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   /** Turno de la última consulta de cada tipo: la que llega con un turno viejo se descarta. */
   private readonly turnos = new Map<string, number>();
 
@@ -370,6 +379,26 @@ export class BandejaApi {
       }),
     );
     return r as ResultadoEnvio;
+  }
+
+  /**
+   * El Excel de los números que le escribieron al bot (spec 024): de todos los chats o de un evento.
+   * `null` si no hay nadie (204): no se descarga un archivo vacío. No usa el cliente generado
+   * porque es una descarga binaria con nombre en la cabecera.
+   */
+  async exportarContactos(eventoId?: string | null): Promise<ArchivoExportado | null> {
+    const r = await this.llamar(() =>
+      firstValueFrom(
+        this.http.get('/api/bandeja/contactos/excel', {
+          responseType: 'blob',
+          observe: 'response',
+          ...(eventoId ? { params: { eventoId } } : {}),
+        }),
+      ),
+    );
+    if (r.status === 204 || !r.body) return null;
+    const nombre = nombreDeDescarga(r.headers.get('Content-Disposition')) ?? 'contactos-bot.xlsx';
+    return { blob: r.body, nombre };
   }
 
   private async llamar<T>(peticion: () => Promise<T>): Promise<T> {

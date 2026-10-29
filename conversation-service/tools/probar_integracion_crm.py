@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import io
 import json
 import os
 import secrets
@@ -11,8 +12,10 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from xml.etree import ElementTree
 
 import httpx
 import psycopg
@@ -38,6 +41,7 @@ from renaser_conversacion.dominio.operaciones import (
     texto_sin_aforo_de,
 )
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.consola import aprovisionar
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.infraestructura.migraciones import aplicar
@@ -619,21 +623,15 @@ async def probar_campana(base, cuenta, evento, dias, codigo):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
-def firmar_y_enviar(api, settings, cuenta_externa, mensaje):
-    """Webhook de Meta firmado con el secreto de ensayo, con un solo mensaje."""
+def firmar_y_enviar(api, settings, cuenta_externa, mensaje, perfil=None):
+    """Webhook de Meta firmado con el secreto de ensayo, con un mensaje y, si se pide, el nombre de perfil."""
+    valor = {"metadata": {"phone_number_id": cuenta_externa}, "messages": [mensaje]}
+    if perfil is not None:
+        valor["contacts"] = [{"profile": {"name": perfil}, "wa_id": mensaje["from"]}]
     raw = json.dumps(
         {
             "object": "whatsapp_business_account",
-            "entry": [
-                {
-                    "changes": [
-                        {
-                            "field": "messages",
-                            "value": {"metadata": {"phone_number_id": cuenta_externa}, "messages": [mensaje]},
-                        }
-                    ]
-                }
-            ],
+            "entry": [{"changes": [{"field": "messages", "value": valor}]}],
         }
     ).encode()
     firma = (
@@ -3171,6 +3169,361 @@ async def probar_bienvenida(salida):
             con.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
 
 
+def medir_carga(store, exportar, cantidad):
+    """Siembra `cantidad` personas más en el bot (por el ingreso real, en lotes) y mide el Excel global."""
+    inicio = time.monotonic()
+    for desde in range(0, cantidad, 500):
+        store.ingresar(
+            [
+                Entrada(
+                    cuenta_externa="8801",
+                    provider_message_id=f"carga-{n}",
+                    remitente=f"5198{n:07d}",
+                    tipo="text",
+                    texto="hola",
+                    timestamp=ahora().replace(microsecond=0),
+                    contenido={"text": {"body": "hola"}},
+                    nombre_perfil=f"Persona {n}",
+                )
+                for n in range(desde, min(desde + 500, cantidad))
+            ]
+        )
+    sembrado = time.monotonic() - inicio
+    medidas = []
+    for _ in range(3):
+        inicio = time.monotonic()
+        respuesta = exportar()
+        medidas.append(time.monotonic() - inicio)
+        assert respuesta.status_code == 200, respuesta.status_code
+        filas = leer_xlsx(respuesta.content)
+        assert len(filas) - 1 == cantidad + 5, len(filas)  # las 5 personas del caso anterior
+    assert max(medidas) < 10, medidas
+    return {
+        "caso": f"carga: {cantidad} personas más, Excel global en menos de 10 s",
+        "estado": "APROBADO",
+        "segundos_del_endpoint": [round(m, 2) for m in medidas],
+        "filas": cantidad + 5,
+        "segundos_de_siembra": round(sembrado, 1),
+    }
+
+
+AMBITO_EXPORTAR = "renaser-exportar-ficticio"
+TOKEN_EXPORTAR = "credencial-ficticia-exportar-http"
+TOKEN_CONSOLA_EXPORTAR = "consola-ficticia-exportar-http"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def leer_xlsx(contenido):
+    """Filas (listas de texto) de la primera hoja de un .xlsx, con solo la stdlib: zip + XML."""
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(io.BytesIO(contenido)) as z:
+        compartidas = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ElementTree.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+                compartidas.append("".join(t.text or "" for t in si.iter("{" + ns["m"] + "}t")))
+        hoja = ElementTree.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    filas = []
+    for fila in hoja.iter("{" + ns["m"] + "}row"):
+        celdas = {}
+        for c in fila.findall("m:c", ns):
+            columna = "".join(ch for ch in c.get("r") if ch.isalpha())
+            if c.get("t") == "s":
+                celdas[columna] = compartidas[int(c.find("m:v", ns).text)]
+            elif c.get("t") == "inlineStr":
+                celdas[columna] = "".join(t.text or "" for t in c.iter("{" + ns["m"] + "}t"))
+            else:
+                v = c.find("m:v", ns)
+                celdas[columna] = v.text if v is not None else ""
+        filas.append([celdas.get("A", ""), celdas.get("B", "")])
+    return filas
+
+
+async def probar_exportar_contactos(salida, carga=0):
+    """Exportar a Excel a quienes le escribieron al bot (spec 024), por HTTP real de punta a punta.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso) y un CRM real (el JAR) que le pregunta por
+    `GET /v1/contactos`. Se siembra por webhooks firmados con el nombre de perfil de WhatsApp y se pide
+    `GET /api/bandeja/contactos/excel` global y por evento, abriendo el .xlsx con la stdlib.
+
+    Límites: el recorrido de campaña se siembra en `crm.recorrido_persona` (el bot de ensayo no tiene
+    recorridos publicados) y la atribución por código sí es la real; Instagram y el postulante se siembran
+    para comprobar que NO aparecen. Con `carga` > 0 mide, además, el endpoint con esa cantidad de personas.
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}00{n}" for n in range(1, 7)}
+    cuenta1, cuenta2 = nuevo_id(), nuevo_id()
+    evento_pago, dia_pago = nuevo_id(), nuevo_id()
+    evento_gratis, dia_gratis = nuevo_id(), nuevo_id()
+    camp_pago, camp_gratis = nuevo_id(), nuevo_id()
+    cod_pago, cod_gratis = (
+        "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for _ in range(2)
+    )
+    evento_vacio = nuevo_id()
+    puerto_bot, puerto = puerto_libre(), puerto_libre()
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_exportar_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_EXPORTAR),
+        crm_cuentas=frozenset({cuenta1, cuenta2}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_EXPORTAR),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+    try:
+        with store.conexion() as con:
+            for cuenta, externa in ((cuenta1, "8801"), (cuenta2, "8802")):
+                con.execute(
+                    "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,%s,'NUEVO')",
+                    (cuenta, AMBITO_EXPORTAR, externa),
+                )
+                con.execute(
+                    "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) "
+                    "VALUES(%s,'00:00','23:59')",
+                    (cuenta,),
+                )
+        sys.path.insert(0, str(ROOT / "conversation-service/tests"))
+        from redes_util import IG, cabeceras, cuenta_instagram, mensaje, token_servicio
+
+        ig = cuenta_instagram(store, ambito=AMBITO_EXPORTAR)
+        servidor = uvicorn.Server(
+            uvicorn.Config(crear_app(settings, store), host="127.0.0.1", port=puerto_bot, log_level="warning")
+        )
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_EXPORTAR.encode()).hexdigest(),
+                "ambito": AMBITO_EXPORTAR,
+                "cuentas": [str(cuenta1), str(cuenta2)],
+                "eventos": [str(evento_pago), str(evento_gratis)],
+                "scopes": [
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        extra = [
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_EXPORTAR}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, extra=extra)
+        with (salida / "java-exportar.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de la exportación terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de la exportación no inició"
+            with psycopg.connect(DB) as con:
+                for evento, dia, nombre, camp, codigo, pago in (
+                    (evento_pago, dia_pago, "Evento de pago exportar", camp_pago, cod_pago, True),
+                    (evento_gratis, dia_gratis, "Evento gratuito exportar", camp_gratis, cod_gratis, False),
+                ):
+                    crear_evento(con, evento, dia, nombre)
+                    # De pago (con enlace externo, como la de probar) o gratuita (sin columnas de pago).
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, enlace_pago)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','https://pago.example/ficticio')" if pago else ")"),
+                        (camp, evento, dia, "Campaña " + nombre, codigo),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)", (camp, dia)
+                    )
+                crear_evento(con, evento_vacio, nuevo_id(), "Evento sin nadie exportar")
+
+            canal = MetaFake()
+            envios = Despachador(store, canal)
+            api = httpx.Client(base_url=base_bot, timeout=30)
+
+            def decir(numero, texto, perfil=None, cuenta_externa="8801"):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    cuenta_externa,
+                    {
+                        "id": "wamid.exportar." + str(nuevo_id()),
+                        "from": numero,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                    perfil,
+                )
+
+            async with ClienteCRM.configurado(settings) as crm:
+                turnos = Turnos(store, Coordinador(settings), HerramientasNegocio(store, crm))
+                atribuciones = Atribuciones(store, crm)
+
+                async def correr():
+                    for _ in range(30):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                # 3: Rosa llega por la campaña gratuita y dice su nombre en el chat; perfil distinto.
+                decir(tel[3], f"Me llamo Rosa (c:{cod_gratis})", "Perfil de Rosa")
+                await correr()
+                # 1: se inscribe en el evento de pago con otro nombre que el de su perfil.
+                decir(tel[1], "Hola", "Mary 🌸")
+                await inscribir(crm, cuenta1, evento_pago, dia_pago, tel[1], "María Pérez")
+                # 2: llega con el código de la campaña de pago y no se inscribe.
+                decir(tel[2], f"Hola (c:{cod_pago})", "Juan")
+                # 4: escribe por los dos números de RENASER y no deja ningún nombre.
+                decir(tel[4], "Hola", None, "8801")
+                decir(tel[4], "Otra vez", None, "8802")
+                # 5: postulante (no debe aparecer); 6: perfil que empieza como fórmula.
+                decir(tel[5], "Hola", "Postulante Pedro")
+                decir(tel[6], "Hola", "=SUMA(1;2)")
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE conversacion SET postulante=true, revision=revision+1 WHERE identidad_id="
+                        "(SELECT id FROM identidad_canal WHERE interlocutor=%s)",
+                        (tel[5],),
+                    )
+                # Instagram: no es un número de WhatsApp, no debe aparecer.
+                evento_ig = mensaje(f"instagram:{IG}:exp1", "hola")
+                enviado = api.post(
+                    "/v1/redes/eventos",
+                    json=evento_ig,
+                    headers=cabeceras(token_servicio(store, ig), evento_ig["evento_id"]),
+                )
+                assert enviado.status_code == 200, enviado.text
+                await correr()
+            # El recorrido abierto de la campaña gratuita de Rosa (el bot de ensayo no publica recorridos).
+            with psycopg.connect(DB) as con:
+                con.execute(
+                    """INSERT INTO crm.recorrido_persona (recorrido_id, campana_id, conversacion_id,
+                    telefono_normalizado, version, paso, estado_canonico, abierto, actualizado_en,
+                    ultimo_evento_id)
+                    VALUES (%s,%s,%s,%s,1,'inicio','ABIERTO',true,now(),%s)""",
+                    (nuevo_id(), camp_gratis, nuevo_id(), "+" + tel[3], nuevo_id()),
+                )
+
+            def exportar(evento=None):
+                params = {"eventoId": str(evento)} if evento else {}
+                return httpx.get(base + "/api/bandeja/contactos/excel", params=params, timeout=120)
+
+            def filas_de(respuesta):
+                assert respuesta.status_code == 200, (respuesta.status_code, respuesta.text[:300])
+                assert respuesta.headers["content-type"].startswith(XLSX)
+                disposicion = respuesta.headers["content-disposition"]
+                assert "contactos-bot-" in disposicion and ".xlsx" in disposicion, disposicion
+                filas = leer_xlsx(respuesta.content)
+                assert filas[0] == ["Número", "Nombre"], filas[0]
+                return {numero: nombre for numero, nombre in filas[1:]}, disposicion
+
+            global_, disposicion = filas_de(exportar())
+            assert global_ == {
+                "+" + tel[1]: "María Pérez",
+                "+" + tel[2]: "Juan",
+                "+" + tel[3]: "Rosa",
+                "+" + tel[4]: "",
+                "+" + tel[6]: "'=SUMA(1;2)",
+            }, global_
+            assert "todos" in disposicion and "+" + tel[5] not in global_
+            resultados.append(
+                {
+                    "caso": "exportar global: 5 números (inscrita, atribuida, Rosa, dos cuentas, fórmula); "
+                    "sin postulante ni Instagram; el nombre de la fórmula sale con apóstrofo",
+                    "estado": "APROBADO",
+                }
+            )
+            pago, disposicion = filas_de(exportar(evento_pago))
+            assert pago == {"+" + tel[1]: "María Pérez", "+" + tel[2]: "Juan"}, pago
+            assert "evento-de-pago-exportar" in disposicion
+            resultados.append(
+                {
+                    "caso": "exportar el evento de pago: la inscrita y la atribuida por código",
+                    "estado": "APROBADO",
+                }
+            )
+            gratis, _ = filas_de(exportar(evento_gratis))
+            assert gratis == {"+" + tel[3]: "Rosa"}, gratis
+            resultados.append(
+                {
+                    "caso": "exportar el evento gratuito: Rosa, con el nombre que dio en el chat",
+                    "estado": "APROBADO",
+                }
+            )
+            assert exportar(evento_vacio).status_code == 204
+            assert exportar(nuevo_id()).status_code == 404
+            resultados.append(
+                {"caso": "evento sin nadie: 204; evento inexistente: 404", "estado": "APROBADO"}
+            )
+            # Una fila de auditoría por descarga (200), con alcance y cantidad, sin teléfonos ni nombres.
+            with psycopg.connect(DB) as con:
+                auditadas = [
+                    f[0]
+                    for f in con.execute(
+                        "SELECT detalle FROM crm.auditoria WHERE accion='EXPORTAR_CONTACTOS_BOT' "
+                        "AND (entidad_id IS NULL OR entidad_id=ANY(%s)) ORDER BY ocurrido_en",
+                        ([evento_pago, evento_gratis],),
+                    ).fetchall()
+                ]
+            assert [json.loads(d)["filas"] for d in auditadas][-3:] == [5, 2, 1], auditadas
+            assert not any(t in "".join(auditadas) for t in tel.values()) and "María" not in "".join(
+                auditadas
+            )
+            resultados.append(
+                {
+                    "caso": "cada descarga deja su fila de auditoría, sin datos personales",
+                    "estado": "APROBADO",
+                }
+            )
+
+            if carga:
+                resultados.append(medir_carga(store, exportar, carga))
+            api.close()
+            return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def main():
     if not JAR.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
@@ -3202,6 +3555,11 @@ def main():
     solo_un_dia = (nuevo_id(), "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)), 4)
     salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
     salida.mkdir(parents=True)
+    if sys.argv[1:2] == ["exportar-contactos"]:
+        # Solo la exportación (spec 024); opcional: cantidad de personas para medir la carga (5000 en T023).
+        carga = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+        print(json.dumps(asyncio.run(probar_exportar_contactos(salida, carga)), ensure_ascii=False, indent=2))
+        return
     if sys.argv[1:] == ["bienvenida"]:
         # Solo la bienvenida (spec 019): útil al iterar; la corrida completa las trae todas.
         print(json.dumps(asyncio.run(probar_bienvenida(salida)), ensure_ascii=False, indent=2))
@@ -3454,6 +3812,7 @@ def main():
             )
             resultados.extend(asyncio.run(probar_cupos(base, cuenta, escenarios)))
             resultados.extend(asyncio.run(probar_bienvenida(salida)))
+            resultados.extend(asyncio.run(probar_exportar_contactos(salida)))
             resultados.extend(
                 asyncio.run(
                     probar_metodos_de_pago(

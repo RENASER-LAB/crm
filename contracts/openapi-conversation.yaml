@@ -823,6 +823,92 @@ paths:
                 $ref: '#/components/schemas/EstadoAtencion'
           description: Accepted
       x-implementation-status: implemented
+  /v1/contactos:
+    get:
+      summary: Contactos
+      description: 'Personas que le escribieron al bot por WhatsApp, una fila por
+        número. Solo cuentas de WhatsApp del
+
+        operador, sin postulantes; cuenta quien tiene al menos un mensaje ENTRANTE
+        (vivo o importado).'
+      operationId: contactos_v1_contactos_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 1
+          default: 1000
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaContactos'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/consola:
     get:
       summary: Consola
@@ -2889,6 +2975,38 @@ components:
       - account_id
       - nombre
       title: ConsolaDelEquipo
+    ContactoBot:
+      properties:
+        telefono:
+          type: string
+          pattern: ^\+[0-9]{5,20}$
+          title: Telefono
+          examples:
+          - '+51987654321'
+        nombre_perfil:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Nombre Perfil
+          description: Nombre de perfil de WhatsApp (el último que llegó)
+        nombre_chat:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Nombre Chat
+          description: Nombre que la persona dio en el chat (observación más reciente)
+        ultima_vez:
+          type: string
+          format: date-time
+          title: Ultima Vez
+          description: Último mensaje ENTRANTE de ese número
+      type: object
+      required:
+      - telefono
+      - ultima_vez
+      title: ContactoBot
     ContenidoImagen:
       properties:
         type:
@@ -3928,6 +4046,23 @@ components:
       - unknown_cost_executions
       - as_of
       title: Metricas
+    PaginaContactos:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ContactoBot'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+          description: null en la última página
+      type: object
+      required:
+      - items
+      title: PaginaContactos
     PaginaConversaciones:
       properties:
         items:

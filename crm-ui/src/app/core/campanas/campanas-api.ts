@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angul
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Alta, AltaCreada, Borrador, Pieza, Preparacion } from '../api/models';
+import { nombreDeDescarga } from '../../shared/descarga';
 
 export type { Alta, AltaCreada, Borrador, Pieza, Preparacion };
 
@@ -498,21 +499,7 @@ export class CampanasApi {
 
 // ------------------------------------------------------------------ utilidades puras
 
-/** `attachment; filename="riqueza-hero-negro-v2.html"` → `riqueza-hero-negro-v2.html`. Admite `filename*=UTF-8''…`. */
-export function nombreDeDescarga(cabecera: string | null): string | null {
-  if (!cabecera) return null;
-  const extendido = cabecera.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
-  if (extendido) {
-    try {
-      return decodeURIComponent(extendido[1].trim().replace(/^"|"$/g, ''));
-    } catch {
-      /* se intenta con el simple */
-    }
-  }
-  const simple = cabecera.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;]+)/);
-  const nombre = (simple?.[1] ?? simple?.[2])?.trim();
-  return nombre || null;
-}
+export { nombreDeDescarga };
 
 function motivosDe409(e: unknown): MotivoBloqueo[] | null {
   if (!(e instanceof HttpErrorResponse) || e.status !== 409) return null;

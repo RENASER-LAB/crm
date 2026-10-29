@@ -43,6 +43,13 @@
 			<artifactId>spring-modulith-starter-core</artifactId>
 		</dependency>
 
+		<!-- Excel de los números que le escribieron al bot (spec 024): escribe en streaming y pesa poco (~cientos de KB). -->
+		<dependency>
+			<groupId>org.dhatim</groupId>
+			<artifactId>fastexcel</artifactId>
+			<version>0.19.0</version>
+		</dependency>
+
 		<!-- migraciones: V1 hora 0, V2 P1, V3 P2.
 		     En Spring Boot 4 la autoconfiguración de Flyway vive en el starter;
 		     con flyway-core suelto las migraciones NO se ejecutan. -->

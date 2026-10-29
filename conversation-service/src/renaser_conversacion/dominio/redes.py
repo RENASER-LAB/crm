@@ -25,7 +25,7 @@ from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nu
 from renaser_conversacion.dominio.politica import es_baja
 from renaser_conversacion.dominio.vinculo_red import revocar_por_aviso, suprimida, telefono_vinculado
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
-from renaser_conversacion.infraestructura.postgres import bloquear_sujeto, eliminado_despues
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto, eliminado_despues, guardar_nombre
 
 VENTANA_PRIVADA = timedelta(days=7)
 MAX_TEXTO_RED = 1000  # tope de un mensaje directo de Instagram/Messenger
@@ -350,15 +350,6 @@ class IngresoRedes:
                 evento.ocurrio_en,
             ),
         )
-
-
-def guardar_nombre(conn, identidad_id, nombre: str) -> None:
-    """El nombre público de la persona, en su identidad (que se borra con ella). Ya viene limpio."""
-    conn.execute(
-        """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
-        revision=revision+1 WHERE id=%s AND coalesce(evidencia->>'nombre','')<>%s""",
-        (Jsonb({"nombre": nombre[:80]}), identidad_id, nombre[:80]),
-    )
 
 
 class ImportacionHistorial:

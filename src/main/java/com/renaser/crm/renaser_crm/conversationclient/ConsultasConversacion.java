@@ -50,7 +50,7 @@ public class ConsultasConversacion {
         String telefono = "+" + c.texto(s, "interlocutor", 20);
         coordinacion.bloquear(p.ambito());
         ObjectNode r = c.json.createObjectNode().put("estado", "NO_VINCULADA"); r.set("subject_ref", s);
-        if (asistentes.findByTelefonoNormalizado(telefono).stream().noneMatch(a -> p.eventos().contains(a.getEventoId()))) return r;
+        if (asistentes.findByTelefonoNormalizado(telefono).stream().noneMatch(a -> p.alcanza(a.getEventoId()))) return r;
         UUID contacto = contacto(p, telefono);
         UUID conversacion = c.id(s, "conversation_id", true);
         var vigente = jdbc.sql("""
@@ -120,7 +120,7 @@ public class ConsultasConversacion {
         String despues = cursor == null ? "" : decodificar(cursor, contexto, p.huella());
         var resultados = c.json.createArrayNode();
         List<Asistente> visibles = asistentes.findByTelefonoNormalizado(telefono).stream()
-                .filter(a -> p.eventos().contains(a.getEventoId()) && (evento == null || evento.equals(a.getEventoId())))
+                .filter(a -> p.alcanza(a.getEventoId()) && (evento == null || evento.equals(a.getEventoId())))
                 .sorted(Comparator.comparing(a -> a.getId().toString())).toList();
         var filas = new java.util.ArrayList<Fila>();
         Set<UUID> sinMensajes = asistencia ? Set.of()
