@@ -26,8 +26,9 @@ CREATE UNIQUE INDEX cuenta_canal_principal ON cuenta_canal(ambito, proveedor) WH
 CREATE INDEX cuenta_canal_waba ON cuenta_canal(waba_id) WHERE waba_id IS NOT NULL;
 
 -- La única cuenta de WhatsApp que ya atiende (fase NUEVO) queda como principal. Su `numero_visible` queda vacío
--- y lo completa la consola; mientras tanto los enlaces usan la configuración del CRM.
-UPDATE cuenta_canal SET principal = true, estado = 'ACTIVO'
+-- y lo completa la consola; mientras tanto los enlaces usan la configuración del CRM. Sube la revisión: el trigger
+-- `revision_creciente` (002) rechaza cualquier cambio de `cuenta_canal` que no la suba.
+UPDATE cuenta_canal SET principal = true, estado = 'ACTIVO', revision = revision + 1
 WHERE proveedor = 'whatsapp' AND fase = 'NUEVO'
 AND (SELECT count(*) FROM cuenta_canal x WHERE x.proveedor = 'whatsapp' AND x.fase = 'NUEVO') = 1;
 
