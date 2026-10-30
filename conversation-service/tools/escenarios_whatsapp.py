@@ -44,6 +44,14 @@ MAX_POR_DEFECTO = 50
 BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
 CRM_DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
 PNID, SECRETO, P_BOT, P_CRM = "100000000000077", "escenarios-firma", 18021, 18097
+# Varios números (spec 025): Renaser (el de siempre, principal) y «Kelin Merma», de propósito MARCA.
+PNID_KELIN = "100000000000078"
+NUMEROS = {"renaser": PNID, "kelin": PNID_KELIN}
+VISIBLE = {"renaser": "51928439930", "kelin": "51969485100"}
+GUIA_KELIN = (
+    "Kelin Merma acompaña a quienes quieren ordenar sus finanzas personales con calma: talleres, asesorías "
+    "y una comunidad."
+)
 VIEJO = ("No puedo confirmar esa información ahora", "Propuesta de prueba")
 SCOPES = [
     "crm:knowledge:read", "crm:capture", "crm:capture:read", "crm:identity", "crm:operations",
@@ -69,11 +77,11 @@ def mensaje(tel: str, texto: str) -> dict:
     return base | {"type": "text", "text": {"body": texto}}
 
 
-def enviar(tel: str, texto: str):
+def enviar(tel: str, texto: str, pnid: str = PNID):
     raw = json.dumps({"object": "whatsapp_business_account", "entry": [{"id": "W", "changes": [{
         "field": "messages", "value": {
             "messaging_product": "whatsapp",
-            "metadata": {"display_phone_number": "1", "phone_number_id": PNID},
+            "metadata": {"display_phone_number": "1", "phone_number_id": pnid},
             "contacts": [{"profile": {"name": "Persona ficticia"}, "wa_id": tel}],
             "messages": [mensaje(tel, texto)]}}]}]}).encode()  # fmt: skip
     firma = "sha256=" + hmac.new(SECRETO.encode(), raw, hashlib.sha256).hexdigest()
@@ -119,7 +127,7 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
         paso = {**paso, "mensaje": sustituir(paso["mensaje"], claves)}
         if paso.get("publicar_antes"):
             publicar_antes(store, paso["publicar_antes"], claves)
-        enviar(tel, paso["mensaje"])
+        enviar(tel, paso["mensaje"], NUMEROS[paso.get("numero", "renaser")])
         limite = time.time() + (8 if paso.get("sin_respuesta") else 40)
         nuevos = []
         while time.time() < limite:
@@ -324,6 +332,65 @@ def publicar_antes(store, pubs: list[dict], claves: dict[str, str]) -> None:
         insertar_version(store, cid, codigo, pub["version"], definicion)
 
 
+def preparar_numeros(store, cuenta_renaser) -> dict[str, str]:
+    """Dos números en el mismo ámbito y lo que el feed del CRM publicaría para ellos (spec 025).
+
+    Renaser queda principal; «Kelin Merma» es un número MARCA con su guía. El evento de Renaser es gratuito y
+    no lleva lista de números (es del principal); el de Kelin es de pago y lo atiende solo su número. Devuelve
+    {R.codigo, K.codigo, R.evento, K.evento} para los mensajes y las revisiones."""
+    from renaser_conversacion.dominio.modelos import nuevo_id
+
+    kelin = nuevo_id()
+    with store.conexion() as conn:
+        conn.execute(
+            """UPDATE cuenta_canal SET principal=true,nombre='Renaser',numero_visible=%s,revision=revision+1
+            WHERE id=%s""",
+            (VISIBLE["renaser"], cuenta_renaser),
+        )
+        conn.execute(
+            """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,nombre,numero_visible,proposito,guia,
+            estado) VALUES(%s,'renaser',%s,'NUEVO','Kelin Merma',%s,'MARCA',%s,'ACTIVO')""",
+            (kelin, PNID_KELIN, VISIBLE["kelin"], GUIA_KELIN),
+        )
+    claves = {}
+    ofertas = (
+        ("R", "Taller gratuito de Renaser", None, 0, []),
+        ("K", "Retiro de finanzas de Kelin", 90, 1, [{"cuenta_id": str(kelin), "numero": VISIBLE["kelin"],
+                                                      "nombre": "Kelin Merma"}]),
+    )  # fmt: skip
+    for clave, nombre, precio, desfase, numeros in ofertas:
+        evento_id, dia_id, campana_id = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        codigo = "".join(secrets.choice("abcdefghjkmnpqrstvwxyz23456789") for _ in range(8))
+        fecha = (datetime.now() + timedelta(days=10 + desfase)).date().isoformat()
+        lugar = {"sede": "Hotel Ficticio", "direccion": "Av. Ejército 101", "maps_url": None}
+        dia = {"dia_id": dia_id, "fecha": fecha, "inicio": "09:00:00", "fin": "13:00:00",
+               "inicio_utc": fecha + "T14:00:00Z", "lugar": lugar}  # fmt: skip
+        evento = {"evento_id": evento_id, "slug": "num" + codigo[:5], "nombre": nombre,
+                  "inscripcion_whatsapp": True, "cierre_registro_min": 15, "dias": [dia],
+                  "consentimiento": {"texto": "Autorizo el uso de mis datos para el evento.", "version": "1"},
+                  } | ({"numeros": numeros} if numeros else {})  # fmt: skip
+        campana = {"campana_id": campana_id, "evento_id": evento_id, "nombre": "Campaña " + nombre,
+                   "codigo": codigo, "ciudad": "Arequipa", "acceso": "PAGO" if precio else "GRATIS",
+                   "quien_dirige": "Ana Torres", "dias": [dia_id]}  # fmt: skip
+        if precio:
+            campana |= {"precio": precio, "moneda": "PEN", "enlace_pago": "https://pay.hotmart.com/esc"}
+        with store.conexion() as conn:
+            for fuente, entidad, tipo, hechos in (
+                ("crm:evento", f"evento:{evento_id}", "EVENTO", evento),
+                ("crm:campana", f"campana:{campana_id}", "CAMPANA", campana),
+            ):
+                contenido = {"type": tipo, "palabras": [], "respuesta": nombre, "facts": hechos}
+                conn.execute(
+                    """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,
+                    published_at,valid_until,approved_by) VALUES (%s,'renaser',%s,%s,1,%s::jsonb,now(),
+                    now()+interval '30 days','escenarios')""",
+                    (nuevo_id(), fuente, entidad, json.dumps(contenido)),
+                )
+        claves[clave + ".codigo"] = codigo
+        claves[clave + ".evento"] = evento_id
+    return claves
+
+
 def capacidades(store, real: bool = False) -> set[str]:
     """Qué puede hacer hoy el arnés: `recorridos` (019 aplicada).
 
@@ -332,6 +399,13 @@ def capacidades(store, real: bool = False) -> set[str]:
     final; esos hechos y el calendario se prueban con las pruebas de integración (pytest) y el quickstart.
     """
     hay = {"recorridos"} if tabla_existe(store, "recorrido_version") else set()
+    with store.conexion() as conn:
+        # La migración 028 (spec 025) trae las columnas de los números: sin ellas no hay varios números.
+        if conn.execute(
+            "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() "
+            "AND table_name='cuenta_canal' AND column_name='principal'"
+        ).fetchone():
+            hay.add("numeros")
     return hay | ({"modelo_real"} if real else set())  # lo que solo un modelo real sabe contestar
 
 
@@ -559,8 +633,14 @@ def main():
         )
         esperar(f"http://127.0.0.1:{P_BOT}/health/ready", 40)
         time.sleep(4)  # que el worker lea el feed del CRM
+        # Un archivo con "numeros": true corre con dos números (spec 025) y su catálogo publicado.
+        numeros = (
+            preparar_numeros(store, cuenta)
+            if json.loads((archivo if archivo.is_absolute() else RAIZ / archivo).read_text()).get("numeros")
+            else {}
+        )
         for i, escenario in enumerate(datos):
-            claves = {}
+            claves = dict(numeros)
             # Cada escenario parte con los grupos que dice (o con ninguno): no hereda los del anterior.
             if tabla_existe(store, "grupo_whatsapp_envio"):
                 claves.update(publicar_catalogo(store, escenario.get("siembra", {}).get("grupos")))
