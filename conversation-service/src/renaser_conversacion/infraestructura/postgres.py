@@ -74,7 +74,7 @@ class Almacen:
             return bool(
                 conn.execute(
                     "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='026_postulantes_hacia_eventos.sql') AS listo"
+                    "WHERE version='028_numeros_whatsapp.sql') AS listo"
                 ).fetchone()["listo"]
             )
 

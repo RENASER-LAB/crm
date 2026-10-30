@@ -24,6 +24,7 @@ SCOPES = frozenset(
         "followup:read",
         "followup:write",
         "metrics:read",
+        "numeros:admin",
     }
 )
 

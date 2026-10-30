@@ -29,7 +29,7 @@ logger = logging.getLogger("renaser.consola")
 LOGIN = "consola"
 NOMBRE = "Consola del equipo"
 SCOPES_OPERADOR = ("chat:read", "chat:assign", "chat:send", "followup:read", "followup:write")
-SCOPES_CREDENCIAL = (*SCOPES_OPERADOR, "metrics:read", "policy:write")
+SCOPES_CREDENCIAL = (*SCOPES_OPERADOR, "metrics:read", "policy:write", "numeros:admin")
 VIGENCIA = timedelta(days=365)
 RENOVAR_ANTES = timedelta(days=300)
 ACTOR = "sistema:consola"
@@ -61,6 +61,17 @@ def aprovisionar(almacen, settings) -> dict | None:
             return None  # la cuenta del número aún no existe (primer `sombra`): el próximo minuto
         ambito = filas[0]["ambito"]
         cuentas = [f["id"] for f in filas if f["ambito"] == ambito]
+        # Los demás números de WhatsApp del ámbito (spec 025) entran solos, detrás de los de CRM_CUENTAS:
+        # «la cuenta de la consola» sigue siendo la primera.
+        cuentas += [
+            r["id"]
+            for r in conn.execute(
+                """SELECT id FROM cuenta_canal WHERE ambito=%s AND proveedor='whatsapp'
+                ORDER BY principal DESC,created_at,id""",
+                (ambito,),
+            ).fetchall()
+            if r["id"] not in cuentas
+        ]
         # Las cuentas de redes (Instagram, Messenger) del mismo ámbito entran solas, DESPUÉS de las de
         # WhatsApp (la cuenta «de la consola» sigue siendo la primera): la Bandeja las ve y atiende.
         cuentas += [
