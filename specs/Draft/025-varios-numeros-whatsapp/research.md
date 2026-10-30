@@ -181,3 +181,88 @@ Fuente: [Onboard WhatsApp Business app users](https://developers.facebook.com/do
 
 **La alternativa sin coexistencia** es poner el número solo en la API (camino A o B). Kelin contestaría desde la
 Bandeja del CRM en el navegador de su celular, que ya se adapta a 390 × 844, pero perdería la app en ese número.
+
+## R8. Formato de los avisos y del registro integrado (coexistencia)
+
+Fuente: [Onboard WhatsApp Business app users](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/).
+
+**Eco del celular.** El dueño escribe desde su app y llega este aviso:
+- `field: "smb_message_echoes"`, con `value.metadata.phone_number_id`;
+- `value.message_echoes[]`, con `from` (el número del negocio), `to` (la persona), `id`, `timestamp`, `type` y `text`;
+- `entry[].id` es la cuenta de WhatsApp (WABA).
+
+**Ciclo de vida.** Llega como `field: "account_update"` con `value.event`:
+- `ACCOUNT_OFFBOARDED` y `ACCOUNT_RECONNECTED`: la cuenta de WhatsApp está en `entry[].id`.
+- `PARTNER_REMOVED`: la cuenta está en `value.waba_info.waba_id`, y el motivo en `disconnection_info.reason`, por
+  ejemplo `PRIMARY_INACTIVITY`.
+
+**Registro integrado.**
+- Para coexistencia se lanza con `extras.featureType = "whatsapp_business_app_onboarding"`. En la v5 viene encendido
+  por defecto.
+- La ventana devuelve el evento `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` con `data.waba_id`, y además un `code`.
+- El servidor cambia el `code` por el token del negocio: `GET /oauth/access_token?client_id&client_secret&code`.
+
+**Pasos después de conectar:**
+- **no** se llama `/register`, porque el número ya está registrado;
+- se suscribe la app a la cuenta: `POST /{waba_id}/subscribed_apps`, con el token del negocio;
+- se leen los números con `GET /{waba_id}/phone_numbers`, pidiendo además `is_on_biz_app` y `platform_type`.
+
+## R9. Dónde se guarda el token de cada número
+
+**Decisión:** en `cuenta_canal.token_cifrado` (bytea), cifrado con AES-GCM de `cryptography`, que ya es dependencia del
+bot.
+- La clave es `CONVERSATION_CLAVE_TOKENS`, 32 bytes en base64. El despliegue la genera si falta, como hace con
+  `META_WEBHOOK_VERIFY_TOKEN` en `deploy/desplegar.remoto.sh`.
+- Si se pierde la clave, hay que reconectar el número; el `.env` ya entra en el respaldo.
+- El número principal sigue con el token global (`WHATSAPP_TOKEN`) y su columna queda vacía.
+
+**Alternativas descartadas:**
+- **Una variable de entorno por número:** el registro integrado entrega el token en el momento y no hay quién lo copie a
+  mano.
+- **`pgcrypto` en Postgres:** la clave viajaría en cada consulta.
+
+## R10. Catálogo por número sin tocar el feed por ámbito
+
+**Decisión:** el CRM publica en cada EVENTO `facts.numeros = [{cuenta_id, numero, nombre}]`, en el orden elegido. El
+bot recorta lo que ve cada turno al cargar las publicaciones (`workers/cola.py`), con una función nueva
+`recortar_a_numero` en el estilo de `recortar_a_campana` de la spec 016.
+
+**Reglas:**
+- un EVENTO queda si su lista incluye la cuenta del turno, o si no tiene lista y la cuenta es la principal;
+- una CAMPAÑA y sus recorridos quedan si queda su evento;
+- lo que no tiene evento (las preguntas frecuentes generales) queda solo en el número principal, porque es de Renaser.
+
+**Redirección:** antes de recortar se arma el mapa `código de campaña → número que la atiende` con lo que se va a
+quitar. Así el bot puede redirigir (AC-04) sin volver a leer la tabla.
+
+**Por qué:**
+- cambiar los números de un evento cambia su contenido y crea una revisión nueva, que el bot ya sabe aplicar;
+- no hace falta separar el feed ni los cursores por cuenta.
+
+**Alternativa descartada:** filtrar en `PublicacionesConversacion.visible()` del CRM. Las publicaciones se guardan por
+ámbito, así que habría que crear retiradas por cuenta, y la redirección perdería los datos.
+
+## R11. El bot se aparta cuando escribe el dueño
+
+**Decisión:** columna nueva `conversacion.celular_hasta`.
+- Cada eco la fija en `now() + CONVERSATION_CELULAR_PAUSA_MIN`, con 720 por defecto.
+- La cola de turnos (`workers/cola.py:33`) salta las conversaciones con `celular_hasta > now()`.
+- «Devolver al bot» la limpia.
+- El eco se guarda como mensaje `SALIENTE`, `procedencia='VIVO'`, con `contenido.eco = true`.
+
+**Alternativa descartada:** usar `TOMADA`. Exige un operador responsable (`dominio/atencion.py`) y la devolución
+automática solo aplica a `PENDIENTE_HUMANO` sin operador. Inventar un operador «celular» ensuciaría permisos y
+auditoría.
+
+## R12. Envíos del CRM por número
+
+**Decisión:**
+- `asistente.cuenta_whatsapp_id` (V51) se llena desde el `subject_ref.account_id` de la operación `INSCRIBIR`.
+- `MessagingContext` (`shared.ports`) lleva esa cuenta.
+- `EnvioEjecutor` la pone en `PeticionEnvio`.
+- `RuteoDeEnvios` elige la fase por cuenta. Una cuenta que no está en `renaser.conversacion.envios.numeros` se trata
+  como `NUEVO`, porque los números nuevos solo existen en el bot y así hay un único despachador por número (principio V).
+- Sin cuenta, se usa el primer número del evento y, si no hay, el principal de hoy.
+
+`scheduling` y `attendee` no pueden importar `conversationclient` (Modulith), por eso la cuenta viaja por
+`shared.ports`.

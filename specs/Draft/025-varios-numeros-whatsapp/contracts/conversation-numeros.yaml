@@ -1,0 +1,116 @@
+openapi: 3.1.0
+info:
+  title: Servicio de conversación, números de WhatsApp (spec 025, propuesto)
+  version: 0.25.0
+  description: >
+    Propuesto: se copia a contracts/openapi-conversation.yaml al implementarlo. Los números y sus tokens son del bot. El
+    token nunca sale por estas rutas.
+paths:
+  /v1/numeros:
+    get:
+      summary: Números de WhatsApp de las cuentas del actor
+      security: [{bearer: [chat:read]}]
+      responses:
+        '200':
+          description: Lista
+          content: {application/json: {schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/Numero'}}}}}}
+  /v1/numeros/conectar:
+    post:
+      summary: Cambia el code del registro integrado por el token del negocio y da de alta el número
+      description: >
+        Idempotente por phone_number_id: si el número ya existe, actualiza el token y devuelve el mismo número. Suscribe
+        la app a la WABA (POST /{waba_id}/subscribed_apps). No llama /register (coexistencia).
+      security: [{bearer: [numeros:admin]}]
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, waba_id]
+              properties:
+                code: {type: string, minLength: 8, maxLength: 1024}
+                waba_id: {type: string, pattern: '^[0-9]{5,20}$'}
+                phone_number_id: {type: string, pattern: '^[0-9]{5,20}$', description: 'Opcional; si la WABA tiene varios números, cuál conectar.'}
+      responses:
+        '201': {description: Conectado, content: {application/json: {schema: {$ref: '#/components/schemas/Numero'}}}}
+        '409': {description: 'varios_numeros_en_la_cuenta (falta phone_number_id) o numero_de_otro_ambito'}
+        '422': {description: 'code_invalido | sin_numeros | meta_rechazo (con motivo legible)'}
+        '503': {description: meta_no_disponible}
+  /v1/numeros/{id}:
+    patch:
+      summary: Edita nombre, número visible, propósito, bienvenida, guía o pausa/reanuda
+      security: [{bearer: [numeros:admin]}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: If-Match, in: header, required: true, schema: {type: integer}, description: revision}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                nombre: {type: string, minLength: 1, maxLength: 60}
+                numero_visible: {type: string, pattern: '^[1-9][0-9]{7,14}$'}
+                proposito: {enum: [EVENTOS, MARCA]}
+                bienvenida: {type: [string, 'null'], maxLength: 600}
+                guia: {type: [string, 'null'], maxLength: 4000}
+                estado: {enum: [ACTIVO, PAUSADO], description: 'Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema.'}
+      responses:
+        '200': {description: Actualizado, content: {application/json: {schema: {$ref: '#/components/schemas/Numero'}}}}
+        '409': {description: revision_desactualizada}
+        '422': {description: 'marca_sin_guia | no_se_puede_activar (comprobar en rojo)'}
+  /v1/numeros/{id}/comprobar:
+    post:
+      summary: Revisa en Meta (solo lectura) si el número está bien conectado
+      security: [{bearer: [chat:read]}]
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200':
+          description: Resultado por punto
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [puntos, listo]
+                properties:
+                  listo: {type: boolean, description: 'token, app_suscrita y conectado en verde'}
+                  puntos:
+                    type: array
+                    items:
+                      type: object
+                      required: [clave, ok, detalle]
+                      properties:
+                        clave: {enum: [token, app_suscrita, conectado, coexistencia, calidad, plantillas, ultimo_aviso]}
+                        ok: {type: boolean}
+                        detalle: {type: string, maxLength: 300, description: 'Qué falta, en español; sin secretos.'}
+  /v1/contactos:
+    get:
+      summary: (spec 024) + parámetro solo_cuenta
+      parameters:
+        - {name: solo_cuenta, in: query, required: false, schema: {type: boolean, default: false}, description: 'true = solo el número de account_id, sin juntar las demás cuentas del ámbito.'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  schemas:
+    Numero:
+      type: object
+      required: [id, nombre, numero_visible, proposito, estado, principal, coexistencia, revision]
+      properties:
+        id: {type: string, format: uuid}
+        phone_number_id: {type: string}
+        nombre: {type: [string, 'null']}
+        numero_visible: {type: [string, 'null']}
+        proposito: {enum: [EVENTOS, MARCA]}
+        bienvenida: {type: [string, 'null']}
+        guia: {type: [string, 'null']}
+        estado: {enum: [POR_CONECTAR, ACTIVO, PAUSADO, DESCONECTADO]}
+        principal: {type: boolean}
+        coexistencia: {type: boolean}
+        ultimo_aviso: {type: [string, 'null'], format: date-time}
+        revision: {type: integer}
