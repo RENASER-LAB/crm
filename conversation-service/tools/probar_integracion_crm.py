@@ -1,6 +1,8 @@
+# ruff: noqa: E501
 """Contrato Python -> HTTP Java -> PostgreSQL ficticio del puerto 15435."""
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import io
@@ -15,6 +17,7 @@ import time
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 from xml.etree import ElementTree
 
 import httpx
@@ -48,6 +51,7 @@ from renaser_conversacion.infraestructura.migraciones import aplicar
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
 from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
+from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.turnos import Turnos
@@ -3524,6 +3528,789 @@ async def probar_exportar_contactos(salida, carga=0):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_NUMEROS = "renaser-numeros-ficticio"
+TOKEN_NUMEROS = "credencial-ficticia-numeros-http"
+TOKEN_CONSOLA_NUMEROS = "consola-ficticia-numeros-http"
+WABA_KELIN = "1895731004722615"
+PNID_RENASER, PNID_KELIN = "88110", "88120"
+VISIBLE_RENASER, VISIBLE_KELIN = "51928439930", "51969485100"
+GUIA_KELIN = (
+    "Kelin Merma acompaña a quienes quieren ordenar sus finanzas personales con calma: talleres, "
+    "asesorías y una comunidad."
+)
+
+
+class CanalQueAnota(MetaFake):
+    """El canal falso que anota por qué número y con qué token salió cada mensaje (spec 025)."""
+
+    def __init__(self):
+        super().__init__()
+        self.salidas = []
+
+    def enviar(self, envio):
+        provider = super().enviar(envio)
+        self.salidas.append(
+            {
+                "cuenta_externa": envio["cuenta_externa"],
+                "token": envio.get("token"),
+                "interlocutor": envio["interlocutor"],
+                "contenido": envio["contenido"],
+            }
+        )
+        return provider
+
+
+def texto_de(contenido):
+    """El texto legible de lo que salió: cuerpo de texto o interactivo, nombre de plantilla o pie de imagen."""
+    if contenido.get("type") == "template":
+        return "plantilla:" + contenido["name"]
+    return str(
+        contenido.get("body") or (contenido.get("text") or {}).get("body") or contenido.get("caption") or ""
+    )
+
+
+async def salir_del_crm(correr, registro, vueltas=40):
+    """Adelanta la agenda de esa inscripción y hace de worker del bot hasta que el CRM ya no tiene pendientes."""
+    for _ in range(vueltas):
+        with psycopg.connect(DB) as con:
+            con.execute(
+                "UPDATE crm.envio_programado SET send_at=now() WHERE asistente_id=%s AND estado='PENDIENTE'",
+                (registro,),
+            )
+            pendientes = con.execute(
+                "SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s AND estado='PENDIENTE'",
+                (registro,),
+            ).fetchone()[0]
+        await asyncio.sleep(1)
+        await correr()
+        if not pendientes:
+            return
+    raise AssertionError("la agenda del CRM no terminó de salir")
+
+
+def aviso_eco(cuenta_externa, para, texto):
+    """El `smb_message_echoes` que Meta manda cuando el dueño escribe desde la app WhatsApp Business."""
+    return {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "id": WABA_KELIN,
+                "changes": [
+                    {
+                        "field": "smb_message_echoes",
+                        "value": {
+                            "messaging_product": "whatsapp",
+                            "metadata": {
+                                "display_phone_number": VISIBLE_KELIN,
+                                "phone_number_id": cuenta_externa,
+                            },
+                            "message_echoes": [
+                                {
+                                    "from": VISIBLE_KELIN,
+                                    "to": para,
+                                    "id": "wamid.eco." + str(nuevo_id()),
+                                    "timestamp": str(int(ahora().timestamp())),
+                                    "type": "text",
+                                    "text": {"body": texto},
+                                }
+                            ],
+                        },
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def aviso_cuenta(evento):
+    """El `account_update` de Meta sobre la cuenta de WhatsApp de Kelin."""
+    return {
+        "object": "whatsapp_business_account",
+        "entry": [{"id": WABA_KELIN, "changes": [{"field": "account_update", "value": {"event": evento}}]}],
+    }
+
+
+async def probar_numeros(salida):
+    """Varios números de WhatsApp en un solo bot, con coexistencia (spec 025), por HTTP real de punta a punta.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso y registro de Meta falso) y un CRM real (el JAR) con
+    dos números en el mismo ámbito: Renaser (principal) y «Kelin Merma», que se conecta por
+    `POST /v1/numeros/conectar` como lo hace el registro integrado. El evento de Kelin es de pago y el de Renaser,
+    gratuito. Los eventos salen del feed real del CRM (con `facts.numeros`), los avisos de Meta son webhooks
+    firmados y lo que sale por cada número lo anota el canal.
+
+    Límites: sin Meta real no hay plantillas aprobadas por Meta (se aprueban en la base del bot) ni coexistencia
+    real; los ecos y las desconexiones son los avisos que documenta Meta. Con el modelo falso la guía de MARCA
+    se elige por palabras: lo que se asegura es la parte determinista (la guía aprobada, sin eventos).
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}0{n:02d}" for n in range(1, 13)}
+    renaser = nuevo_id()
+    evento_kelin, dia_kelin = nuevo_id(), nuevo_id()
+    evento_gratis, dia_gratis = nuevo_id(), nuevo_id()
+    evento_ambos, dia_ambos = nuevo_id(), nuevo_id()
+    camp_kelin, camp_gratis, camp_ambos = nuevo_id(), nuevo_id(), nuevo_id()
+    cod_kelin, cod_gratis, cod_ambos = (
+        "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for _ in range(3)
+    )
+    puerto_bot, puerto = puerto_libre(), puerto_libre()
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_numeros_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_NUMEROS),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_NUMEROS),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_NUMEROS, PNID_RENASER, VISIBLE_RENASER),
+            )
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (renaser,),
+            )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+        consola = {"Authorization": "Bearer " + TOKEN_CONSOLA_NUMEROS}
+
+        # --- Alta de Kelin como lo hace el registro integrado (AC-17): el registro de Meta es el falso.
+        app.state.registro.numeros[WABA_KELIN] = [
+            {
+                "id": PNID_KELIN,
+                "display_phone_number": "+51 969 485 100",
+                "verified_name": "Kelin Merma",
+                "is_on_biz_app": True,
+                "platform_type": "CLOUD_API",
+                "quality_rating": "GREEN",
+                "status": "CONNECTED",
+            }
+        ]
+        malo = api.post(
+            "/v1/numeros/conectar",
+            json={"code": "malo-code-vencido", "waba_id": WABA_KELIN, "phone_number_id": PNID_KELIN},
+            headers=consola | {"Idempotency-Key": "k-malo"},
+        )
+        assert malo.status_code == 422 and malo.json()["code"] == "code_invalido", malo.text
+        assert not store_numeros(store, PNID_KELIN), "un code inválido no debe crear nada"
+        alta = api.post(
+            "/v1/numeros/conectar",
+            json={"code": "code-valido-de-ensayo", "waba_id": WABA_KELIN, "phone_number_id": PNID_KELIN},
+            headers=consola | {"Idempotency-Key": "k-kelin"},
+        )
+        assert alta.status_code == 201, alta.text
+        kelin = alta.json()
+        assert kelin["estado"] == "POR_CONECTAR" and kelin["coexistencia"] is True, kelin
+        assert kelin["numero_visible"] == VISIBLE_KELIN and kelin["nombre"] == "Kelin Merma", kelin
+        assert "token" not in " ".join(kelin) and "token-de-ensayo" not in alta.text
+        kelin_id = UUID(kelin["id"])
+        assert app.state.registro.suscritas == [WABA_KELIN]
+        with store.conexion() as con:
+            cifrado = con.execute(
+                "SELECT token_cifrado FROM cuenta_canal WHERE id=%s", (kelin_id,)
+            ).fetchone()
+        assert cifrado["token_cifrado"] and b"token-de-ensayo" not in bytes(cifrado["token_cifrado"])
+        aprobado(
+            "AC-17 registro integrado: code inválido no crea nada; el válido da de alta el número, "
+            "cifra el token, suscribe la app y no lo devuelve"
+        )
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_NUMEROS.encode()).hexdigest(),
+                "ambito": AMBITO_NUMEROS,
+                "cuentas": [str(renaser), str(kelin_id)],
+                "eventos": [str(evento_kelin), str(evento_gratis), str(evento_ambos)],
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_RENASER, "account_id": str(renaser), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_RENASER}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_NUMEROS}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_NUMEROS}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-numeros.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de los números terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de los números no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            # --- Los eventos: el de Kelin, de pago; el de Renaser, gratuito; y uno gratuito en los dos números.
+            with psycopg.connect(DB) as con:
+                for evento, dia, nombre, camp, codigo, pago in (
+                    (evento_kelin, dia_kelin, "Retiro de finanzas de Kelin", camp_kelin, cod_kelin, True),
+                    (evento_gratis, dia_gratis, "Taller gratuito de Renaser", camp_gratis, cod_gratis, False),
+                    (evento_ambos, dia_ambos, "Encuentro de los dos", camp_ambos, cod_ambos, False),
+                ):
+                    crear_evento(con, evento, dia, nombre)
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, modo_cobro)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','CRM')" if pago else ")"),
+                        (camp, evento, dia, "Campaña " + nombre, codigo),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)", (camp, dia)
+                    )
+            listado = httpx.get(base + "/api/admin/numeros-whatsapp")
+            assert listado.status_code == 200, listado.text
+            assert {n["id"] for n in listado.json()} == {str(renaser), str(kelin_id)}, listado.text
+            assert "token" not in listado.text.lower().replace("tokens", "")
+            for evento, nombre, numeros in (
+                (evento_kelin, "Retiro de finanzas de Kelin", [kelin_id]),
+                (evento_ambos, "Encuentro de los dos", [kelin_id, renaser]),
+            ):
+                guardado = httpx.put(
+                    base + f"/api/admin/eventos/{evento}",
+                    json={"nombre": nombre, "numeros": [str(n) for n in numeros]},
+                )
+                assert guardado.status_code == 200, guardado.text
+            vacio = httpx.put(
+                base + f"/api/admin/eventos/{evento_kelin}", json={"nombre": "x", "numeros": []}
+            )
+            assert vacio.status_code == 400 and vacio.json()["code"] == "evento_sin_numeros", vacio.text
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto, cuenta_externa, perfil=None):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    cuenta_externa,
+                    {
+                        "id": "wamid.numeros." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                    perfil,
+                )
+
+            def boton(telefono, boton_id, cuenta_externa):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    cuenta_externa,
+                    {
+                        "id": "wamid.numeros." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "interactive",
+                        "interactive": {
+                            "type": "button_reply",
+                            "button_reply": {"id": boton_id, "title": "Botón"},
+                        },
+                    },
+                )
+
+            def aviso(datos, esperado=200):
+                """Un aviso de Meta firmado con el secreto de ensayo."""
+                crudo = json.dumps(datos).encode()
+                firma = hmac.new(settings.meta_app_secret.get_secret_value().encode(), crudo, hashlib.sha256)
+                respuesta = api.post(
+                    "/webhooks/whatsapp",
+                    content=crudo,
+                    headers={"X-Hub-Signature-256": "sha256=" + firma.hexdigest()},
+                )
+                assert respuesta.status_code == esperado, (respuesta.status_code, respuesta.text)
+                return respuesta
+
+            def respuestas(telefono, cuenta_externa=None, desde=0):
+                """Lo que salió para esa persona (por ese número) desde la marca `desde` de las salidas."""
+                return [
+                    s
+                    for s in canal.salidas[desde:]
+                    if s["interlocutor"] == telefono and cuenta_externa in (None, s["cuenta_externa"])
+                ]
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_NUMEROS), frozenset({renaser, kelin_id}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def publicar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def decir_y_correr(telefono, texto, cuenta_externa, perfil=None):
+                    decir(telefono, texto, cuenta_externa, perfil)
+                    await correr()
+
+                await publicar()
+                with store.conexion() as con:
+                    pub = con.execute(
+                        "SELECT contenido FROM publicacion WHERE entidad_externa=%s",
+                        (f"evento:{evento_kelin}",),
+                    ).fetchone()
+                assert pub, "el feed del CRM no publicó el evento de Kelin"
+                numeros_pub = pub["contenido"]["facts"]["numeros"]
+                assert [n["numero"] for n in numeros_pub] == [VISIBLE_KELIN], numeros_pub
+
+                # --- AC-14 / estado: mientras no esté ACTIVO el número guarda lo que llega pero no contesta.
+                decir(tel[12], "Hola", PNID_KELIN)
+                await correr()
+                assert not respuestas(tel[12]), "un número POR_CONECTAR no debe contestar"
+                revision = api.post(f"/v1/numeros/{kelin_id}/comprobar", headers=consola)
+                assert revision.status_code == 200 and revision.json()["listo"] is True, revision.text
+                claves = {p["clave"]: p["ok"] for p in revision.json()["puntos"]}
+                assert (
+                    claves["token"]
+                    and claves["app_suscrita"]
+                    and claves["conectado"]
+                    and claves["ultimo_aviso"]
+                )
+                assert not claves["plantillas"], "aún no hay plantillas aprobadas en la cuenta de Kelin"
+                estado_kelin = api.get("/v1/numeros", headers=consola).json()["items"]
+                assert {n["nombre"]: n["estado"] for n in estado_kelin} == {
+                    "Renaser": "ACTIVO",
+                    "Kelin Merma": "ACTIVO",
+                }
+                aprobado(
+                    "AC-14 comprobar: POR_CONECTAR no contesta; con token, app y conexión en verde pasa a ACTIVO; "
+                    "sin plantillas el punto sale en rojo"
+                )
+
+                # Las plantillas que Meta aprobaría: las cuatro en la cuenta de Renaser; en la de Kelin, todas menos
+                # `ubicacion_evento` (AC-06).
+                variables = {
+                    "entrada_dia": 3,
+                    "recordatorio_evento": 4,
+                    "ubicacion_evento": 2,
+                    "encuesta_post_evento": 2,
+                }
+                with store.conexion() as con:
+                    for cuenta_p, nombres_p in (
+                        (renaser, list(variables)),
+                        (kelin_id, [n for n in variables if n != "ubicacion_evento"]),
+                    ):
+                        for nombre_p in nombres_p:
+                            con.execute(
+                                """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                                variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','TRAMITE',%s,
+                                'ensayo',now()+interval '30 days')""",
+                                (
+                                    nuevo_id(),
+                                    AMBITO_NUMEROS,
+                                    cuenta_p,
+                                    nombre_p,
+                                    [str(i) for i in range(1, variables[nombre_p] + 1)],
+                                ),
+                            )
+
+                # --- AC-01: cada menú lista solo su evento.
+                for persona, cuenta_externa, si, no in (
+                    (tel[1], PNID_KELIN, "Retiro de finanzas de Kelin", "Taller gratuito de Renaser"),
+                    (tel[2], PNID_RENASER, "Taller gratuito de Renaser", "Retiro de finanzas de Kelin"),
+                ):
+                    decir(persona, "Hola", cuenta_externa)
+                    boton(persona, "menu:eventos", cuenta_externa)
+                    await correr()
+                    lista = " ".join(texto_de(s["contenido"]) for s in respuestas(persona, cuenta_externa))
+                    assert si in lista and no not in lista, lista
+                    assert "Encuentro de los dos" in lista, "el evento en los dos números sale en ambos"
+                    assert {s["cuenta_externa"] for s in respuestas(persona)} == {cuenta_externa}
+                aprobado(
+                    "AC-01 «hola» a cada número: el menú de Kelin lista su evento de pago y el de Renaser, el "
+                    "gratuito; ninguno nombra el del otro; el compartido sale en los dos"
+                )
+
+                # --- AC-04: el código de una campaña de Renaser en el número de Kelin redirige, sin datos.
+                antes = len(canal.salidas)
+                decir(tel[3], f"Hola, quiero ir al taller (c:{cod_gratis})", PNID_KELIN)
+                await correr()
+                cuerpo = " ".join(texto_de(s["contenido"]) for s in respuestas(tel[3], desde=antes))
+                assert f"https://wa.me/{VISIBLE_RENASER}?text=" in cuerpo and cod_gratis in cuerpo, cuerpo
+                for dato in ("Taller gratuito", "gratis", "S/", "fecha", "Arequipa"):
+                    assert dato.lower() not in cuerpo.lower().replace("renaser", ""), (dato, cuerpo)
+                assert {s["cuenta_externa"] for s in respuestas(tel[3], desde=antes)} == {PNID_KELIN}
+                aprobado(
+                    "AC-04 el código de Renaser en el número de Kelin: solo el enlace wa.me al número de Renaser "
+                    "con el código, sin un dato del evento"
+                )
+
+                # --- AC-03: el código de Kelin en su número, inscripción, pago y pase desde su número.
+                antes = len(canal.salidas)
+                decir(tel[4], f"Hola, quiero ir al retiro (c:{cod_kelin})", PNID_KELIN, "Ana de Kelin")
+                await correr()
+                ofrecido = " ".join(texto_de(s["contenido"]) for s in respuestas(tel[4], desde=antes))
+                assert ofrecido and "wa.me" not in ofrecido, ofrecido
+                with store.conexion() as con:
+                    atribucion = con.execute(
+                        """SELECT a.codigo FROM atribucion_campana a JOIN conversacion c ON c.id=a.conversacion_id
+                        JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                        (tel[4],),
+                    ).fetchall()
+                assert [a["codigo"] for a in atribucion] == [cod_kelin], atribucion
+                resultados.append(
+                    {
+                        "caso": "AC-03 (parte 1) el código de Kelin en su número: atribución y oferta de su evento",
+                        "estado": "APROBADO",
+                        "respuesta": ofrecido[:200],
+                    }
+                )
+
+                # --- AC-03 (parte 2): inscripción y pago por el número de Kelin; el pase sale de su cuenta.
+                identidad, registro, inscripcion = await inscribir_completo(
+                    crm, kelin_id, evento_kelin, dia_kelin, tel[4], "Ana de Kelin"
+                )
+                assert inscripcion.reason == "pago_pendiente" and inscripcion.instruccion_pago, inscripcion
+                with psycopg.connect(DB) as con:
+                    cuenta_guardada = con.execute(
+                        "SELECT cuenta_whatsapp_id FROM crm.asistente WHERE id=%s", (registro,)
+                    ).fetchone()[0]
+                assert cuenta_guardada == kelin_id, cuenta_guardada
+                codigo_pago = inscripcion.instruccion_pago.codigo
+                pago = httpx.post(base + f"/api/admin/simulador-pagos/{codigo_pago}/pagar")
+                assert pago.text == "PROCESADO", pago.text
+                await salir_del_crm(correr, registro)
+                de_kelin = respuestas(tel[4], desde=antes)
+                plantillas_de_kelin = {
+                    texto_de(s["contenido"]): s for s in de_kelin if s["contenido"].get("type") == "template"
+                }
+                pase = plantillas_de_kelin.get("plantilla:entrada_dia")
+                assert pase and pase["cuenta_externa"] == PNID_KELIN and pase["token"], de_kelin
+                assert pase["contenido"]["header_image"] and pase["contenido"]["quick_replies"], pase
+                assert not [s for s in respuestas(tel[4]) if s["cuenta_externa"] == PNID_RENASER]
+                aprobado(
+                    "AC-03 inscripción y pago por el número de Kelin: el pase (plantilla con QR) sale por su "
+                    "cuenta y con su token, y nada sale por el número de Renaser"
+                )
+
+                # --- AC-05: cada recordatorio sale por la cuenta de su inscripción.
+                assert {"plantilla:recordatorio_evento", "plantilla:encuesta_post_evento"} <= set(
+                    plantillas_de_kelin
+                )
+                assert {s["cuenta_externa"] for s in plantillas_de_kelin.values()} == {PNID_KELIN}
+                await decir_y_correr(tel[5], f"Hola (c:{cod_gratis})", PNID_RENASER)
+                registro_r = await inscribir_y_confirmar(
+                    crm, renaser, evento_gratis, dia_gratis, tel[5], "Rosa de Renaser", True
+                )
+                await salir_del_crm(correr, registro_r)
+                de_renaser = [s for s in respuestas(tel[5]) if s["contenido"].get("type") == "template"]
+                nombres = {texto_de(s["contenido"]) for s in de_renaser}
+                assert {
+                    "plantilla:recordatorio_evento",
+                    "plantilla:ubicacion_evento",
+                } <= nombres, (nombres, agenda_de(registro_r))
+                assert {(s["cuenta_externa"], s["token"]) for s in de_renaser} == {(PNID_RENASER, None)}, (
+                    de_renaser
+                )
+                aprobado(
+                    "AC-05 los recordatorios del evento gratuito de Renaser salen por el principal (con el "
+                    "token global) y los de Kelin por la cuenta de Kelin",
+                    renaser=sorted(nombres),
+                    kelin=sorted(plantillas_de_kelin),
+                )
+
+                # --- AC-06: la plantilla que solo existe en la cuenta de Renaser no sale por el número de Kelin.
+                assert "plantilla:ubicacion_evento" not in plantillas_de_kelin, (
+                    "salió una plantilla que Kelin no tiene"
+                )
+                with store.conexion() as con:
+                    rechazo = con.execute(
+                        """SELECT e.estado, e.motivo FROM envio e JOIN conversacion c ON c.id=e.conversacion_id
+                        JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s
+                        AND e.contenido->>'name'='ubicacion_evento'""",
+                        (tel[4],),
+                    ).fetchall()
+                with psycopg.connect(DB) as con:
+                    en_crm = con.execute(
+                        "SELECT estado, motivo FROM crm.envio_programado WHERE asistente_id=%s AND plantilla='ubicacion_evento'",
+                        (registro,),
+                    ).fetchall()
+                assert en_crm and en_crm[0][0] != "ENVIADO" and en_crm[0][1], en_crm
+                assert all(r["estado"] == "RECHAZADO" for r in rechazo), rechazo
+                aprobado(
+                    "AC-06 la plantilla que Kelin no tiene no sale por ningún número: el CRM la deja con su "
+                    "motivo",
+                    crm=[list(f) for f in en_crm],
+                    bot=[dict(r) for r in rechazo],
+                )
+
+                # --- AC-13: un evento en los dos números: inscripción por uno, «Reenviar mi QR» por el otro.
+                registro_d = await inscribir_y_confirmar(
+                    crm, kelin_id, evento_ambos, dia_ambos, tel[6], "Dani Doble", True
+                )
+                antes_d = len(canal.salidas)
+                boton(tel[6], f"qr:{registro_d}:{dia_ambos}", PNID_RENASER)
+                await correr()
+                por_renaser = respuestas(tel[6], PNID_RENASER, desde=antes_d)
+                assert any(s["contenido"].get("type") == "image" for s in por_renaser), por_renaser
+                with psycopg.connect(DB) as con:
+                    inscripciones = con.execute(
+                        "SELECT count(*) FROM crm.asistente WHERE evento_id=%s AND telefono_normalizado=%s",
+                        (evento_ambos, "+" + tel[6]),
+                    ).fetchone()[0]
+                    cuenta_d = con.execute(
+                        "SELECT cuenta_whatsapp_id FROM crm.asistente WHERE id=%s", (registro_d,)
+                    ).fetchone()[0]
+                assert inscripciones == 1 and entradas_de(registro_d) == 1 and cuenta_d == kelin_id
+                await salir_del_crm(correr, registro_d)
+                recordatorios = [s for s in respuestas(tel[6]) if s["contenido"].get("type") == "template"]
+                assert recordatorios and {s["cuenta_externa"] for s in recordatorios} == {PNID_KELIN}, (
+                    recordatorios
+                )
+                aprobado(
+                    "AC-13 evento en los dos números: una sola inscripción y un solo pase; por el otro número "
+                    "el botón del QR devuelve el mismo pase; los recordatorios solo salen por donde se inscribió"
+                )
+
+                # --- AC-02: Kelin con propósito MARCA responde con su guía, sin eventos ni precios de Renaser.
+                lista = httpx.get(base + "/api/admin/numeros-whatsapp").json()
+                ficha = next(n for n in lista if n["id"] == str(kelin_id))
+                sin_guia = httpx.patch(
+                    base + f"/api/admin/numeros-whatsapp/{kelin_id}",
+                    json={"proposito": "MARCA"},
+                    headers={"If-Match": str(ficha["revision"])},
+                )
+                assert sin_guia.status_code == 422 and sin_guia.json()["code"] == "marca_sin_guia", (
+                    sin_guia.text
+                )
+                con_guia = httpx.patch(
+                    base + f"/api/admin/numeros-whatsapp/{kelin_id}",
+                    json={"proposito": "MARCA", "guia": GUIA_KELIN},
+                    headers={"If-Match": str(ficha["revision"])},
+                )
+                assert con_guia.status_code == 200 and con_guia.json()["proposito"] == "MARCA", con_guia.text
+                antes_m = len(canal.salidas)
+                await decir_y_correr(tel[7], "Hola", PNID_KELIN)
+                await decir_y_correr(tel[7], "Quiero información general sobre quiénes son", PNID_KELIN)
+                textos_m = [texto_de(s["contenido"]) for s in respuestas(tel[7], desde=antes_m)]
+                assert "Cuéntame qué necesitas" in textos_m[0], textos_m
+                assert GUIA_KELIN in textos_m[-1], textos_m
+                await decir_y_correr(tel[7], "¿Cuánto cuesta el taller de Renaser?", PNID_KELIN)
+                ultimo_m = texto_de(respuestas(tel[7], desde=antes_m)[-1]["contenido"])
+                for dato in ("Taller gratuito", "S/", "Retiro de finanzas", "wa.me"):
+                    assert dato not in ultimo_m, (dato, ultimo_m)
+                aprobado(
+                    "AC-02 número MARCA: sin guía no se puede activar; con ella saluda y responde la guía, y "
+                    "una pregunta por Renaser no nombra eventos ni precios (la elección de la guía con el "
+                    "modelo real se mide en evals/escenarios-numeros.json)",
+                    ultimo=ultimo_m[:120],
+                )
+
+                # --- AC-15: el dueño escribe desde su celular: el eco se marca, el bot calla y «Devolver» lo reactiva.
+                await decir_y_correr(tel[8], "Hola", PNID_KELIN)
+                aviso(aviso_eco(PNID_KELIN, tel[8], "Hola, soy Kelin, te atiendo yo por aquí"))
+                chats = httpx.get(base + "/api/bandeja/conversaciones", params={"search": tel[8], "limit": 5})
+                assert chats.status_code == 200, chats.text
+                chat = chats.json()["items"][0]
+                chat_id = chat["conversation_id"]
+                mensajes = httpx.get(base + f"/api/bandeja/conversaciones/{chat_id}/mensajes").json()
+                ecos = [m for m in mensajes["items"] if m.get("eco")]
+                assert ecos and "te atiendo yo" in json.dumps(ecos[0]["content"], ensure_ascii=False), (
+                    mensajes
+                )
+                antes_e = len(canal.salidas)
+                await decir_y_correr(tel[8], "¿Me ayudas con una duda?", PNID_KELIN)
+                assert not respuestas(tel[8], desde=antes_e), "el bot contestó con el dueño en el chat"
+                with store.conexion() as con:
+                    pausa = con.execute(
+                        """SELECT celular_hasta FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE i.interlocutor=%s""",
+                        (tel[8],),
+                    ).fetchone()["celular_hasta"]
+                assert pausa - ahora() > timedelta(hours=11), pausa
+                chat = httpx.get(
+                    base + "/api/bandeja/conversaciones", params={"search": tel[8], "limit": 5}
+                ).json()["items"][0]
+                devuelto = httpx.post(
+                    base + f"/api/bandeja/conversaciones/{chat_id}/atencion",
+                    json={"expected_revision": chat["revision"], "action": "DEVOLVER"},
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                )
+                assert devuelto.status_code == 200, devuelto.text
+                await decir_y_correr(tel[8], "Hola otra vez", PNID_KELIN)
+                assert respuestas(tel[8], desde=antes_e), "tras «Devolver al bot» el bot debe contestar"
+                aprobado(
+                    "AC-15 eco firmado de Kelin: aparece en la Bandeja como eco, el bot calla 12 h y «Devolver "
+                    "al bot» lo reactiva"
+                )
+
+                # --- AC-16: Meta desconecta y reconecta la cuenta de WhatsApp de Kelin.
+                def estado_de_kelin():
+                    return next(
+                        n["estado"]
+                        for n in api.get("/v1/numeros", headers=consola).json()["items"]
+                        if n["id"] == str(kelin_id)
+                    )
+
+                aviso(aviso_cuenta("ACCOUNT_OFFBOARDED"))
+                assert estado_de_kelin() == "DESCONECTADO"
+                en_crm_n = next(
+                    n
+                    for n in httpx.get(base + "/api/admin/numeros-whatsapp").json()
+                    if n["id"] == str(kelin_id)
+                )
+                assert en_crm_n["estado"] == "DESCONECTADO", en_crm_n
+                antes_o = len(canal.salidas)
+                await decir_y_correr(tel[9], "Hola", PNID_KELIN)
+                assert not respuestas(tel[9], desde=antes_o), "un número desconectado no contesta"
+                aviso(aviso_cuenta("ACCOUNT_RECONNECTED"))
+                assert estado_de_kelin() == "ACTIVO"
+                await decir_y_correr(tel[9], "Hola de nuevo", PNID_KELIN)
+                assert respuestas(tel[9], desde=antes_o), "reconectado, el número vuelve a contestar"
+                aprobado(
+                    "AC-16 account_update OFFBOARDED deja el número DESCONECTADO (sin contestar, visible en el "
+                    "CRM) y RECONNECTED lo vuelve a ACTIVO"
+                )
+
+                # --- AC-07: firma inválida o número sin alta: se rechaza y no se guarda nada.
+                def mensajes_guardados():
+                    with store.conexion() as con:
+                        return con.execute("SELECT count(*) AS n FROM mensaje").fetchone()["n"]
+
+                guardados = mensajes_guardados()
+                cuerpo = json.dumps(
+                    {
+                        "object": "whatsapp_business_account",
+                        "entry": [
+                            {
+                                "changes": [
+                                    {
+                                        "field": "messages",
+                                        "value": {
+                                            "metadata": {"phone_number_id": PNID_KELIN},
+                                            "messages": [
+                                                {
+                                                    "id": "wamid.firma-mala",
+                                                    "from": tel[10],
+                                                    "timestamp": "1",
+                                                    "type": "text",
+                                                    "text": {"body": "hola"},
+                                                }
+                                            ],
+                                        },
+                                    }
+                                ]
+                            }
+                        ],
+                    }
+                ).encode()
+                mala = api.post(
+                    "/webhooks/whatsapp",
+                    content=cuerpo,
+                    headers={"X-Hub-Signature-256": "sha256=" + "0" * 64},
+                )
+                assert mala.status_code == 401, mala.text
+                sin_firma = api.post("/webhooks/whatsapp", content=cuerpo)
+                assert sin_firma.status_code == 401, sin_firma.text
+                ajeno = json.loads(cuerpo)
+                ajeno["entry"][0]["changes"][0]["value"]["metadata"]["phone_number_id"] = "99999"
+                respuesta_ajena = aviso(ajeno, esperado=403)
+                assert respuesta_ajena.status_code == 403
+                assert mensajes_guardados() == guardados, "se guardó algo de un aviso rechazado"
+                aprobado(
+                    "AC-07 firma inválida o ausente: 401; número sin alta con firma válida: 403; no se guardó nada"
+                )
+
+                api.close()
+                return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+def store_numeros(store, phone_number_id):
+    """Las cuentas del bot con ese número de Meta (para comprobar que algo no se creó)."""
+    with store.conexion() as con:
+        return con.execute(
+            "SELECT id FROM cuenta_canal WHERE cuenta_externa=%s", (phone_number_id,)
+        ).fetchall()
+
+
 def main():
     if not JAR.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
@@ -3559,6 +4346,10 @@ def main():
         # Solo la exportación (spec 024); opcional: cantidad de personas para medir la carga (5000 en T023).
         carga = int(sys.argv[2]) if len(sys.argv) > 2 else 0
         print(json.dumps(asyncio.run(probar_exportar_contactos(salida, carga)), ensure_ascii=False, indent=2))
+        return
+    if sys.argv[1:] == ["numeros"]:
+        # Solo los varios números de WhatsApp (spec 025).
+        print(json.dumps(asyncio.run(probar_numeros(salida)), ensure_ascii=False, indent=2))
         return
     if sys.argv[1:] == ["bienvenida"]:
         # Solo la bienvenida (spec 019): útil al iterar; la corrida completa las trae todas.
