@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.campanas.aplicacion;
 
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.CampanasProperties;
+import com.renaser.crm.renaser_crm.campanas.NumeroDelEvento;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException.Motivo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
@@ -66,10 +67,12 @@ public class Preparacion {
     private final BorradoresIA borradores;
     private final CampanasProperties propiedades;
     private final JdbcClient jdbc;
+    private final NumeroDelEvento numeros;
 
     public Preparacion(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                        EventosDeCampanas eventos, FlyerRepository flyers, VersionFlyerRepository versionesFlyer,
-                       BorradoresIA borradores, CampanasProperties propiedades, JdbcClient jdbc) {
+                       BorradoresIA borradores, CampanasProperties propiedades, JdbcClient jdbc, NumeroDelEvento numeros) {
+        this.numeros = numeros;
         this.campanas = campanas;
         this.variantes = variantes;
         this.situaciones = situaciones;
@@ -112,7 +115,7 @@ public class Preparacion {
                     "Esta campaña todavía no tiene landing: crea una o sube una hecha afuera.", Accion.SUBIR, null, null));
         }
         piezas.add(flyer(campanaId, delFlyer));
-        piezas.add(enlace());
+        piezas.add(enlace(c.getEventoId()));
         piezas.add(grupo(campanaId));
         piezas.add(evento(c, evento));
         piezas.add(bot(evento));
@@ -194,8 +197,9 @@ public class Preparacion {
                 Accion.ARREGLAR, borrador, null);
     }
 
-    private Pieza enlace() {
-        String numero = propiedades.whatsapp() == null ? null : propiedades.whatsapp().numero();
+    private Pieza enlace(UUID eventoId) {
+        // El primer número del evento (spec 025) y, si no eligió ninguno, el de siempre.
+        String numero = numeros.de(eventoId);
         if (numero == null || numero.isBlank()) {
             return new Pieza("enlace", "Enlace de WhatsApp y QR", Estado.PENDIENTE, "Falta el número de WhatsApp del "
                     + "bot en la configuración del CRM: pídeselo al equipo técnico.", null, null, null);

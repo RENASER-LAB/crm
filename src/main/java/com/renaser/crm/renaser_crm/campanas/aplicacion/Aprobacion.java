@@ -208,7 +208,7 @@ public class Aprobacion {
         String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
         String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
                 Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
-                p.variante().getCodigo(), p.version().getNumero(), registro.config()));
+                p.variante().getCodigo(), p.version().getNumero(), registro.config(p.campana().getEventoId())));
         auditoria.registrar(ACTOR, Acciones.VARIANTE_HTML_DESCARGADO, "VARIANTE", varianteId, null,
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"
