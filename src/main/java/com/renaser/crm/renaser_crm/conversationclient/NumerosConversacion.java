@@ -97,7 +97,8 @@ public class NumerosConversacion implements NumerosWhatsApp {
             UUID id = UUID.fromString(n.path("id").asString());
             lista.put(id, new Numero(id, texto(n.path("nombre")), texto(n.path("numero_visible"))));
         }
-        cache = new Cache(lista, reloj.instant().plus(VIGENCIA));
+        // Una lista vacía no se recuerda: sin números el bot aún no está listo y el primero que llegue se ve al instante.
+        if (!lista.isEmpty()) cache = new Cache(lista, reloj.instant().plus(VIGENCIA));
         return lista;
     }
 

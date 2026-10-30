@@ -1367,7 +1367,7 @@ paths:
         - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo], default: excluir } }
         - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
         - { name: red, in: query, required: false, description: 'Filtro de red en el servidor; sin él, todos los canales', schema: { type: string, enum: [TODAS, WHATSAPP, INSTAGRAM, FACEBOOK, MESSENGER, TIKTOK] } }
-        - { name: cuenta, in: query, required: false, description: 'Filtro de cuenta en el servidor: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Exige red=INSTAGRAM o FACEBOOK; si no, 422 cuenta_sin_red', schema: { type: string, format: uuid } }
+        - { name: cuenta, in: query, required: false, description: 'Filtro de cuenta en el servidor. Con red=INSTAGRAM o FACEBOOK: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Sin red o con red=WHATSAPP (spec 025): solo las del número de WhatsApp con ese id (GET /api/admin/numeros-whatsapp); ausente = todos los números. Con otra red (TikTok), 422 cuenta_sin_red', schema: { type: string, format: uuid } }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
@@ -1496,6 +1496,7 @@ paths:
         datos personales). Solo lectura: repetir no cambia nada ni envía nada.
       parameters:
         - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: cuentaId, in: query, required: false, description: 'Spec 025: solo quienes le escribieron a ese número de WhatsApp (el bot recibe account_id=<cuentaId>&solo_cuenta=true). Se combina con eventoId. Ausente = todos los números, como antes. La auditoría agrega cuenta_id', schema: { type: string, format: uuid } }
       responses:
         '200':
           description: Archivo .xlsx con una hoja «Contactos», encabezados Número y Nombre, todas las celdas como texto
@@ -1506,9 +1507,114 @@ paths:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
         '204': { description: Nadie le escribió al bot en ese alcance; no hay archivo }
-        '404': { description: 'evento_no_encontrado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } } }
+        '404': { description: 'evento_no_encontrado o numero_no_encontrado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  # ---- Varios números de WhatsApp en un solo bot (specs/025-varios-numeros-whatsapp) ----
+  # La consola habla solo con el CRM y el CRM con el bot (/v1/numeros*) con la credencial de la consola. Los números y sus
+  # tokens son del bot: el token nunca sale por estas rutas, ni a la respuesta, ni al log, ni a la auditoría.
+  /api/admin/numeros-whatsapp:
+    get:
+      summary: Lista los números (del bot) para Ajustes y para las casillas del evento
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/NumeroWhatsApp' } } } } }
+        '502': { description: bandeja_credencial }
+        '503': { description: bot_no_disponible }
+  /api/admin/numeros-whatsapp/registro-integrado:
+    get:
+      summary: Datos públicos para abrir la ventana del registro integrado de Meta (sin secretos)
+      responses:
+        '200':
+          description: Configuración
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [habilitado]
+                properties:
+                  habilitado: { type: boolean, description: 'false si falta app_id o config_id (renaser.meta.registro.*); la consola muestra qué falta. En dev es true' }
+                  appId: { type: string }
+                  configId: { type: string }
+                  graphVersion: { type: string, example: v23.0 }
+                  falso: { type: boolean, description: 'true en el perfil dev: la consola no carga el SDK y usa un code falso' }
+  /api/admin/numeros-whatsapp/conectar:
+    post:
+      summary: Pasa el code del registro integrado al bot, que lo cambia por el token y da de alta el número (auditado NUMERO_WHATSAPP_CONECTADO)
+      description: El code solo viaja hacia el bot; no se registra en el log ni en la auditoría. Idempotente por Idempotency-Key.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, wabaId]
+              properties:
+                code: { type: string }
+                wabaId: { type: string }
+                phoneNumberId: { type: string, description: 'Opcional; si la WABA tiene varios números, cuál conectar' }
+      responses:
+        '201': { description: Conectado, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
+        '400': { description: clave_requerida }
+        '409': { description: 'varios_numeros_en_la_cuenta | numero_de_otro_ambito' }
+        '422': { description: 'code_invalido | sin_numeros | meta_rechazo' }
+        '502': { description: bandeja_credencial }
+        '503': { description: 'bot_no_disponible | meta_no_disponible' }
+  /api/admin/numeros-whatsapp/{id}:
+    patch:
+      summary: Edita el número o lo pausa y reanuda (auditado NUMERO_WHATSAPP_ACTUALIZADO)
+      description: Solo pasan nombre, numeroVisible, proposito, bienvenida, guia y estado (ACTIVO o PAUSADO); lo demás lo fija el sistema.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: If-Match, in: header, required: true, description: 'La revisión que se estaba viendo', schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: { type: string, minLength: 1, maxLength: 60 }
+                numeroVisible: { type: string, pattern: '^[1-9][0-9]{7,14}$' }
+                proposito: { type: string, enum: [EVENTOS, MARCA] }
+                bienvenida: { type: string, nullable: true, maxLength: 600 }
+                guia: { type: string, nullable: true, maxLength: 4000 }
+                estado: { type: string, enum: [ACTIVO, PAUSADO] }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
+        '400': { description: if_match_invalido }
+        '409': { description: revision_desactualizada }
+        '422': { description: 'marca_sin_guia | no_se_puede_activar | sin_cambios' }
+        '502': { description: bandeja_credencial }
+        '503': { description: bot_no_disponible }
+  /api/admin/numeros-whatsapp/{id}/comprobar:
+    post:
+      summary: Comprobar conexión (solo lectura en Meta)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Cada punto en verde o rojo con el paso que falta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listo, puntos]
+                properties:
+                  listo: { type: boolean, description: 'token, app_suscrita y conectado en verde' }
+                  puntos:
+                    type: array
+                    items:
+                      type: object
+                      required: [clave, ok, detalle]
+                      properties:
+                        clave: { type: string, enum: [token, app_suscrita, conectado, coexistencia, calidad, plantillas, ultimo_aviso] }
+                        ok: { type: boolean }
+                        detalle: { type: string, description: 'Qué falta, en español; sin secretos' }
+        '404': { description: numero_no_disponible }
+        '502': { description: bandeja_credencial }
+        '503': { description: 'bot_no_disponible | meta_no_disponible' }
   # ---- Lo que el bot sabe en general: FAQ en Ajustes (specs/011-consola-unica-facil, research R5) ----
   # El CRM las publica por su feed de siempre (/api/integraciones/conversacion/v1/publicaciones) como type FAQ,
   # entity_id faq:<id>. Detrás de basic_auth.
@@ -2068,10 +2174,41 @@ components:
         mapsUrl: { type: string, nullable: true }
         lat: { type: number, nullable: true, description: 'si hay mapsUrl, salen de él' }
         lng: { type: number, nullable: true }
+    NumeroWhatsApp:
+      type: object
+      description: Un número de WhatsApp del bot (spec 025). Nunca lleva token.
+      required: [id, proposito, estado, principal, coexistencia, revision]
+      properties:
+        id: { type: string, format: uuid, description: 'La cuenta del bot (la que va en cuentaId de la Bandeja y del Excel)' }
+        nombre: { type: string, nullable: true }
+        numeroVisible: { type: string, nullable: true, description: 'Dígitos con código de país, sin +' }
+        proposito: { type: string, enum: [EVENTOS, MARCA] }
+        bienvenida: { type: string, nullable: true }
+        guia: { type: string, nullable: true }
+        estado: { type: string, enum: [POR_CONECTAR, ACTIVO, PAUSADO, DESCONECTADO] }
+        principal: { type: boolean }
+        coexistencia: { type: boolean }
+        ultimoAviso: { type: string, format: date-time, nullable: true }
+        revision: { type: integer }
+    EventoNumero:
+      type: object
+      required: [cuentaId, nombre, numeroVisible]
+      properties:
+        cuentaId: { type: string, format: uuid }
+        nombre: { type: string, description: 'Copia del nombre al elegirlo' }
+        numeroVisible: { type: string, description: 'Copia del número al elegirlo: de ahí salen los enlaces' }
     EventoGuardar:
       type: object
       required: [nombre]
       properties:
+        numeros:
+          type: array
+          items: { type: string, format: uuid }
+          description: >
+            Spec 025: los números de WhatsApp que atienden el evento (ids de GET /api/admin/numeros-whatsapp), en orden; el
+            primero es el de los enlaces y el de las inscripciones por la landing. Ausente = sin cambios (un evento sin
+            números es del principal). Vacío = 400 evento_sin_numeros. Un id que el bot no conoce = 422 numero_desconocido.
+            Auditado EVENTO_NUMEROS_CAMBIADOS. 503 bot_no_disponible si el bot no contesta.
         slug: { type: string, nullable: true, description: 'Solo al crear. Ausente: sale del nombre, único (-2, -3…)' }
         nombre: { type: string }
         descripcion: { type: string, nullable: true }
@@ -2137,6 +2274,7 @@ components:
     EventoDetalle:
       type: object
       properties:
+        numeros: { type: array, items: { $ref: '#/components/schemas/EventoNumero' }, description: 'Spec 025, en orden; vacío = el evento es del principal' }
         id: { type: string, format: uuid }
         slug: { type: string }
         nombre: { type: string }
@@ -3543,6 +3681,10 @@ components:
         quienDirige: { type: string, minLength: 2, maxLength: 120 }
         quienDirigeRol: { type: string, nullable: true, maxLength: 80 }
         slug: { type: string, nullable: true, description: 'Opcional; por defecto sale del nombre' }
+        numeros:
+          type: array
+          items: { type: string, format: uuid }
+          description: 'Spec 025: igual que numeros de EventoGuardar. Ausente = el principal (evento nuevo) o sin cambios (evento existente). Un error rechaza el alta entera'
     Alta:
       type: object
       required: [campana]
@@ -3607,6 +3749,8 @@ components:
       description: ResumenConversacion del bot + contacto del CRM (si el teléfono coincide) + quién la atiende
       required: [conversation_id, interlocutor, state, revision]
       properties:
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 025: la cuenta del bot a la que le escribieron (account_id)' }
+        numeroVisible: { type: string, nullable: true, description: 'Spec 025: el número de WhatsApp de esa cuenta, si es uno de GET /api/admin/numeros-whatsapp' }
         conversation_id: { type: string, format: uuid }
         interlocutor: { type: string, description: 'Teléfono, como lo da el bot (solo dígitos)' }
         state: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] }

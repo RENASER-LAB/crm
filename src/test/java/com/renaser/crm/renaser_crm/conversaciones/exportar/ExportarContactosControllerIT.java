@@ -47,6 +47,8 @@ class ExportarContactosControllerIT extends PruebaDeIntegracion {
     /** Respuesta del bot por cursor ("" = primera página). */
     static final Map<String, Fija> PAGINAS = new ConcurrentHashMap<>();
     static final List<Map<String, String>> PEDIDAS = new CopyOnWriteArrayList<>();
+    /** Los números de WhatsApp del bot (spec 025); vacío por defecto, como un bot sin números todavía. */
+    static volatile Fija NUMEROS = new Fija(200, "{\"items\":[]}");
     static final HttpServer BOT = iniciar();
 
     static HttpServer iniciar() {
@@ -64,6 +66,8 @@ class ExportarContactosControllerIT extends PruebaDeIntegracion {
                 Fija f;
                 if (e.getRequestURI().getPath().equals("/v1/consola")) {
                     f = new Fija(200, "{\"operador_id\":\"%s\",\"account_id\":\"%s\"}".formatted(CONSOLA, CUENTA));
+                } else if (e.getRequestURI().getPath().equals("/v1/numeros")) {
+                    f = NUMEROS;
                 } else {
                     PEDIDAS.add(query);
                     f = PAGINAS.getOrDefault(query.getOrDefault("cursor", ""), new Fija(200, "{\"items\":[],\"next_cursor\":null}"));
@@ -93,6 +97,7 @@ class ExportarContactosControllerIT extends PruebaDeIntegracion {
     void limpiar() {
         PAGINAS.clear();
         PEDIDAS.clear();
+        NUMEROS = new Fija(200, "{\"items\":[]}");
     }
 
     @AfterEach
@@ -157,6 +162,34 @@ class ExportarContactosControllerIT extends PruebaDeIntegracion {
 
     String hoy() {
         return LocalDate.now(reloj.withZone(ZoneId.of("America/Lima"))).toString();
+    }
+
+    @Test
+    void porNumeroPideAlBotSoloEsaCuentaYLoDiceEnLaAuditoriaYElNombreDelArchivo() throws Exception {
+        UUID kelin = UUID.fromString("0199aabc-0000-7000-8000-0000000000e9");
+        NUMEROS = new Fija(200, """
+                {"items":[{"id":"%s","nombre":"Kelin Merma","numero_visible":"51969485100","estado":"ACTIVO","principal":false}]}
+                """.formatted(kelin));
+        bot(contacto("+51955555555", "Escribió a Kelin", null));
+
+        var r = mvc.perform(get("/api/bandeja/contactos/excel").param("cuentaId", kelin.toString()));
+        byte[] b = xlsx(r);
+        r.andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.startsWith(
+                "attachment; filename=\"contactos-bot-todos-kelin-merma-" + hoy() + ".xlsx\"")));
+        assertThat(filas(b)).containsExactly(List.of("+51955555555", "Escribió a Kelin"));
+        assertThat(PEDIDAS.getFirst()).containsEntry("account_id", kelin.toString()).containsEntry("solo_cuenta", "true");
+        String detalle = jdbc.sql("select detalle from crm.auditoria where accion = 'EXPORTAR_CONTACTOS_BOT'")
+                .query(String.class).single();
+        assertThat(detalle).isEqualTo("{\"alcance\":\"todos\",\"filas\":1,\"cuenta_id\":\"" + kelin + "\"}");
+
+        // Un número que el bot no tiene: 404 y no se le piden contactos.
+        PEDIDAS.clear();
+        mvc.perform(get("/api/bandeja/contactos/excel").param("cuentaId", UUID.randomUUID().toString()))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("numero_no_encontrado"));
+        assertThat(PEDIDAS).isEmpty();
+        // Sin cuentaId no viaja solo_cuenta: es el global de siempre.
+        mvc.perform(get("/api/bandeja/contactos/excel")).andExpect(status().isOk());
+        assertThat(PEDIDAS.getFirst()).doesNotContainKey("solo_cuenta");
     }
 
     @Test

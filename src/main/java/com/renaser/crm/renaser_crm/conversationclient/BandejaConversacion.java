@@ -390,6 +390,11 @@ public interface BandejaConversacion {
 
     /** Las mismas reglas para el cliente real y para el falso: qué es credencial, qué es caída, qué es dominio. */
     static Respuesta clasificar(Respuesta r) {
+        // Meta no contestó al bot al conectar o comprobar un número (spec 025): es un error de dominio con su código, no
+        // una caída del bot.
+        if (r.status() == 503 && "meta_no_disponible".equals(r.codigo())) {
+            return r;
+        }
         if (r.status() >= 500 || (r.status() >= 300 && r.status() < 400)) {
             throw new NoDisponible("el bot respondió " + r.status());
         }

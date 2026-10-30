@@ -188,6 +188,11 @@ renaser:
     # Version de Graph API en UN solo sitio.
     graph-version: ${META_GRAPH_VERSION:v23.0}
     base-url: ${META_GRAPH_BASE_URL:https://graph.facebook.com}
+    # Registro integrado de Meta para conectar otro número de WhatsApp con coexistencia (specs/025). Solo datos públicos
+    # para abrir la ventana desde la consola; sin config-id la consola avisa qué falta. Nunca va aquí un secreto.
+    registro:
+      app-id: ${RENASER_META_REGISTRO_APP_ID:${META_APP_ID:}}
+      config-id: ${RENASER_META_REGISTRO_CONFIG_ID:}
     connect-timeout-ms: 3000
     read-timeout-ms: 10000
     max-payload-bytes: 1048576
