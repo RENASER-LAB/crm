@@ -119,10 +119,10 @@
 
 ## Fase 10: E2E y cierre
 
-- [ ] T034 `probar_integracion_crm.py numeros`: la tabla de la sección 1 de `quickstart.md`, con el evento de pago de
+- [x] T034 `probar_integracion_crm.py numeros`: la tabla de la sección 1 de `quickstart.md`, con el evento de pago de
   Kelin y el gratuito de Renaser.
-- [ ] T035 Playwright `tests/numeros-whatsapp.spec.ts`, a 1280 × 800 y 390 × 844.
-- [ ] T036 Evals de DeepSeek para `MARCA` y la redirección.
+- [x] T035 Playwright `tests/numeros-whatsapp.spec.ts`, a 1280 × 800 y 390 × 844.
+- [x] T036 Evals de DeepSeek para `MARCA` y la redirección.
 - [ ] T037 Suites completas: `uv run pytest`, `./mvnw verify` (H2) y `ng test`, con Ruff y lint en verde.
 - [x] T038 `deploy/desplegar.remoto.sh` genera `CONVERSATION_CLAVE_TOKENS` si falta y pasa `CONVERSATION_META_APP_ID` y
   `RENASER_META_REGISTRO_CONFIG_ID`. `.env.ejemplo` documenta las variables.
