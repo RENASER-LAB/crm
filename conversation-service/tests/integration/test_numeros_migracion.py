@@ -1,7 +1,7 @@
 """Migración 028 (spec 025): el relleno del principal corre sobre una base que ya tiene su número atendiendo.
 
-Las pruebas aplican las migraciones sobre una base vacía, así que el UPDATE del relleno no toca ninguna fila; aquí
-se vuelve a correr con la cuenta NUEVO de producción ya creada, que es como corre al desplegar."""
+Las pruebas aplican las migraciones sobre una base vacía, así que el UPDATE del relleno no toca ninguna fila;
+aquí se vuelve a correr con la cuenta NUEVO de producción ya creada, que es como corre al desplegar."""
 
 import re
 from pathlib import Path
