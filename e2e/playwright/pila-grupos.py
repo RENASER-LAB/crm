@@ -11,6 +11,7 @@ Escribe en --salida las variables que usa grupos.spec.ts (E2E_BASE_URL, E2E_API_
 """
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -124,6 +125,8 @@ def main() -> None:
            "CONVERSATION_CRM_BASE_URL": f"http://127.0.0.1:{P_CRM}", "CONVERSATION_CRM_PERMITIR_HTTP_LOCAL": "true",
            "CONVERSATION_CRM_TOKEN": token_crm, "CONVERSATION_CRM_CUENTAS": json.dumps([str(cuenta)]),
            "CONVERSATION_CONSOLA_TOKEN": token_consola,
+           # Varios números (spec 025): la clave que cifra el token de cada número que se conecta.
+           "CONVERSATION_CLAVE_TOKENS": base64.b64encode(os.urandom(32)).decode(),
            "CONVERSATION_GRUPO_WHATSAPP_URL": "https://chat.whatsapp.com/PruebaLocal1234567890",
            "PYDANTIC_AI_NO_BANNER": "1"}  # fmt: skip
     py = str(CS / ".venv/bin/python")
@@ -134,7 +137,9 @@ def main() -> None:
     store.abrir()
     with store.conexion() as conn:
         conn.execute(
-            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,'renaser',%s,'NUEVO')", (cuenta, PNID)
+            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible) "
+            "VALUES(%s,'renaser',%s,'NUEVO',true,'Renaser','51928439930')",
+            (cuenta, PNID),
         )
     Presupuestos(store).configurar(
         "renaser", "modelo", ahora() - timedelta(minutes=1), ahora() + timedelta(days=1), Decimal("3"), "e2e"
