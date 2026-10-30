@@ -153,6 +153,13 @@ tabla en Ajustes, un filtro y una etiqueta en Conversaciones, y una opción más
   comportamiento del número de Renaser no cambia (todas las pruebas actuales siguen en verde).
 - **AC-12:** Dado el equipo en Ajustes → Números de WhatsApp, a 1280 × 800 y a 390 × 844, entonces ve cada número con
   su nombre, propósito y estado, y nunca ve un token ni una firma.
+- **AC-13:** Dado un evento presencial marcado en los dos números, cuando una persona se inscribe por uno y luego
+  escribe al otro, entonces:
+  - sigue siendo una sola inscripción con un solo pase (QR); ya existe la regla `uq_asistente_telefono_evento`, un
+    celular por evento;
+  - por el otro número puede pedir «Reenviar mi QR» y recibe el mismo pase;
+  - los recordatorios le llegan solo por el número donde se inscribió;
+  - en la puerta, el QR vale igual llegue por el número que llegue.
 
 ## Casos límite y errores
 
@@ -231,4 +238,5 @@ tabla en Ajustes, un filtro y una etiqueta en Conversaciones, y una opción más
    avanzado o el portafolio de Renaser está verificado.
 2. **El 969 485 100 hoy:** ¿se usa en la app WhatsApp Business de un celular, o ya está en la nube de Meta? El script
    lo muestra en `plataforma`.
-3. **Evento de Kelin en el número de Renaser:** ¿solo en el de Kelin (lo propuesto) o también en el de Renaser?
+3. **Evento de Kelin en el número de Renaser:** ¿solo en el de Kelin o en los dos? Las dos formas funcionan porque
+   cada evento elige sus números (AC-13), y no pasa nada si se cambia después.
