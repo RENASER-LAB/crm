@@ -151,6 +151,8 @@ services:
 
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
+      # Registro integrado de Meta (spec 025): la configuración de Facebook Login for Business con coexistencia.
+      RENASER_META_REGISTRO_CONFIG_ID: ${RENASER_META_REGISTRO_CONFIG_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
@@ -288,6 +290,10 @@ services:
       # Clave con la que se cifra el código de Yape mientras espera su turno (specs/023). En producción es OBLIGATORIA: sin ella el bot
       # no arranca. `openssl rand -base64 32`. El respaldo derivado de META_APP_SECRET solo vale en desarrollo.
       CONVERSATION_PAGOS_YAPE_CLAVE: ${CONVERSATION_PAGOS_YAPE_CLAVE:-}
+      # Varios números (spec 025): la app con la que se cambia el code del registro integrado (client_id; el secreto
+      # es META_APP_SECRET) y la clave que cifra el token de cada número conectado. La genera el despliegue.
+      CONVERSATION_META_APP_ID: ${META_APP_ID:-}
+      CONVERSATION_CLAVE_TOKENS: ${CONVERSATION_CLAVE_TOKENS:-}
       CONVERSATION_META_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
       CONVERSATION_META_API_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # `real` = DeepSeek (deepseek-flash) con tope mensual; `disabled` = el texto

@@ -82,6 +82,9 @@ secretos_crm() {
   # Cifra el código de aprobación de Yape mientras espera su turno (specs/022-023). El bot en producción no arranca
   # sin ella. Si ya existe NO se toca: un código en espera cifrado con la anterior no se podría leer.
   env_falta CONVERSATION_PAGOS_YAPE_CLAVE && env_set CONVERSATION_PAGOS_YAPE_CLAVE "$(openssl rand -base64 32)"
+  # Cifra el token de Meta de cada número conectado con el registro integrado (spec 025). Si ya existe NO se toca:
+  # con otra clave los tokens guardados no se pueden leer y hay que volver a conectar cada número.
+  env_falta CONVERSATION_CLAVE_TOKENS && env_set CONVERSATION_CLAVE_TOKENS "$(openssl rand -base64 32)"
   return 0
 }
 
