@@ -6,11 +6,12 @@ import { CalendarioContactoTarjeta } from './calendario-contacto';
 import { CobrosAjustes } from './cobros-ajustes';
 import { FaqBot } from './faq-bot';
 import { GruposWhatsapp } from './grupos-whatsapp';
+import { NumerosWhatsapp } from './numeros-whatsapp';
 import { RedesLimites } from './redes-limites';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [AparienciaAjustes, CalendarioContactoTarjeta, CobrosAjustes, FaqBot, GruposWhatsapp, RedesLimites],
+  imports: [AparienciaAjustes, CalendarioContactoTarjeta, CobrosAjustes, FaqBot, GruposWhatsapp, NumerosWhatsapp, RedesLimites],
   template: `
     <header class="page-head"><h1>Ajustes</h1></header>
 
@@ -18,6 +19,11 @@ import { RedesLimites } from './redes-limites';
     <section aria-labelledby="t-faq">
       <h2 id="t-faq">Lo que el bot sabe en general</h2>
       <app-faq-bot />
+    </section>
+
+    <section aria-labelledby="t-numeros">
+      <h2 id="t-numeros">Números de WhatsApp</h2>
+      <app-numeros-whatsapp />
     </section>
 
     <section aria-labelledby="t-grupos">
