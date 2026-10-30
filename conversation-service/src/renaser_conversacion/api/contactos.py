@@ -36,10 +36,14 @@ async def contactos(
     account_id: IdNuevo,
     limit: Annotated[int, Query(ge=1, le=1000)] = 1000,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    solo_cuenta: Annotated[
+        bool,
+        Query(description="true = solo el número de `account_id`, sin juntar las demás cuentas (spec 025)."),
+    ] = False,
 ):
     """Personas que le escribieron al bot por WhatsApp, una fila por número. Solo cuentas de WhatsApp del
     operador, sin postulantes; cuenta quien tiene al menos un mensaje ENTRANTE (vivo o importado)."""
     actor = await principal(request)
     return await run_in_threadpool(
-        Contactos(request.app.state.almacen).listar, actor, account_id, limit, cursor
+        Contactos(request.app.state.almacen).listar, actor, account_id, limit, cursor, solo_cuenta
     )

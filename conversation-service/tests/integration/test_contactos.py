@@ -179,3 +179,24 @@ def test_sin_scope_403_y_cursor_invalido_422(cuenta, cliente):
     with TestClient(cliente.app) as otro:
         assert otro.post("/v1/sesion", json={"login": "sin-lectura", "password": CLAVE}).status_code == 200
         assert otro.get("/v1/contactos", params={"account_id": str(cuenta["id"])}).status_code == 403
+
+
+def test_solo_cuenta_no_junta_las_demas_cuentas_del_ambito(almacen, cuenta, cuenta2, cliente):
+    """Spec 025: con `solo_cuenta=true` salen solo quienes le escribieron a ese número."""
+    almacen.ingresar([entrante("s1", "51987654321", None, "111", hace=30)])
+    almacen.ingresar([entrante("s2", "51900000002", None, "222", hace=5)])
+    almacen.ingresar([entrante("s3", "51987654321", None, "222", hace=1)])
+    todos = listar(cliente, cuenta)
+    assert [i["telefono"] for i in todos["items"]] == ["+51987654321", "+51900000002"]
+    solo_111 = listar(cliente, cuenta, solo_cuenta="true")
+    assert [i["telefono"] for i in solo_111["items"]] == ["+51987654321"]
+    solo_222 = listar(cliente, cuenta2, solo_cuenta="true")
+    assert [i["telefono"] for i in solo_222["items"]] == ["+51987654321", "+51900000002"]
+    # El cursor de una consulta no sirve en la otra.
+    pagina = listar(cliente, cuenta2, solo_cuenta="true", limit=1)
+    assert pagina["next_cursor"]
+    r = cliente.get(
+        "/v1/contactos",
+        params={"account_id": str(cuenta2["id"]), "limit": 1, "cursor": pagina["next_cursor"]},
+    )
+    assert r.status_code == 422
