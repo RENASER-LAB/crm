@@ -75,8 +75,23 @@ La investigación y las alternativas están en [research.md](research.md):
 7. **Consola:**
    - la Bandeja filtra por número y muestra el número de cada chat;
    - la exportación a Excel (spec 024) se puede hacer por número.
-8. **Guía de conexión de un número.** Un script de solo lectura (`deploy/revisar-numeros-meta.sh`) y los pasos en Meta
-   para los caminos A y B.
+8. **Ver si un número está conectado en Meta, sin entrar a Meta.** En Ajustes → Números de WhatsApp, el botón
+   «Comprobar conexión» revisa en Meta, solo leyendo:
+   - que nuestro token alcanza el número;
+   - que nuestra app está suscrita a sus avisos;
+   - que el número está en la nube (`CLOUD_API`) y conectado;
+   - su calidad;
+   - si están aprobadas las plantillas de pase, recordatorio y pago;
+   - la hora del último aviso que llegó de ese número.
+
+   Cada punto sale en verde o rojo, con lo que hay que hacer para arreglarlo. Antes de que exista ese botón, la misma
+   revisión se hace con `deploy/revisar-numeros-meta.sh`. La guía incluye los pasos en Meta para los caminos A y B.
+9. **Avisos de Meta (webhook) sin configuración por número.**
+   - Todos los números usan la misma URL de aviso que ya existe. El bot reconoce el número por el `phone_number_id` que
+     trae cada aviso.
+   - **Camino A:** se suscribe una vez la app «Renaser Lab CRM» a la cuenta de WhatsApp de Kelin
+     (`POST /{waba}/subscribed_apps`). Lo hace «Comprobar conexión» con un botón «Suscribir», previa confirmación.
+   - **Camino B:** en la app del portafolio de Kelin se pone la misma URL y se carga su firma en el servidor.
 
 **Queda fuera:**
 - el registro integrado de Meta, para que cada profesional conecte su número solo (posible spec futura si llegan más
@@ -160,6 +175,10 @@ tabla en Ajustes, un filtro y una etiqueta en Conversaciones, y una opción más
   - por el otro número puede pedir «Reenviar mi QR» y recibe el mismo pase;
   - los recordatorios le llegan solo por el número donde se inscribió;
   - en la puerta, el QR vale igual llegue por el número que llegue.
+- **AC-14:** Dado un número dado de alta, cuando el equipo pulsa «Comprobar conexión», entonces ve cada punto de la
+  revisión (token, app suscrita, en la nube, calidad, plantillas, último aviso) en verde o rojo, con el paso que falta.
+  - Si falla el token, la app suscrita o «en la nube», el número no pasa a `ACTIVO` y no contesta.
+  - Si solo faltan plantillas, contesta los chats, pero el pase y los recordatorios quedan pendientes (AC-06).
 
 ## Casos límite y errores
 
