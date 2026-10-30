@@ -193,6 +193,16 @@ def tabla_existe(store, nombre: str) -> bool:
         return conn.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (nombre,)).fetchone()["ok"]
 
 
+def columna_existe(store, tabla_y_columna: str) -> bool:
+    """`tabla.columna` en el esquema actual (por ejemplo, `cuenta_canal.principal`)."""
+    with store.conexion() as conn:
+        return conn.execute(
+            """SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema()
+            AND table_name || '.' || column_name = %s) AS ok""",
+            (tabla_y_columna,),
+        ).fetchone()["ok"]
+
+
 _PUBLICADO: list[dict] = []  # lo publicado de las campañas sembradas del escenario en curso (para el juez)
 _DEFINICIONES: dict[str, tuple[str, dict]] = {}  # id de campaña -> (código, definición)
 
@@ -399,13 +409,9 @@ def capacidades(store, real: bool = False) -> set[str]:
     final; esos hechos y el calendario se prueban con las pruebas de integración (pytest) y el quickstart.
     """
     hay = {"recorridos"} if tabla_existe(store, "recorrido_version") else set()
-    with store.conexion() as conn:
-        # La migración 028 (spec 025) trae las columnas de los números: sin ellas no hay varios números.
-        if conn.execute(
-            "SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() "
-            "AND table_name='cuenta_canal' AND column_name='principal'"
-        ).fetchone():
-            hay.add("numeros")
+    # La migración 028 (spec 025) trae las columnas de los números: sin ellas no hay varios números.
+    if columna_existe(store, "cuenta_canal.principal"):
+        hay.add("numeros")
     return hay | ({"modelo_real"} if real else set())  # lo que solo un modelo real sabe contestar
 
 
