@@ -3,7 +3,7 @@ import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente'
 import { AccionAtencion, BandejaApi, IntentoAtencion, falloDe, prepararAtencion } from '../../core/conversaciones/bandeja-api';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { esDeRed } from '../redes/automatizaciones/conversacion-red';
-import { textoDeFallo, ventanaAbierta } from './presentacion';
+import { atendidaDesdeCelular, textoDeFallo, ventanaAbierta } from './presentacion';
 
 /** El verbo en curso, para el botón pulsado (R13: el botón cambia al instante). */
 const EN_CURSO: Record<AccionAtencion, string> = {
@@ -54,10 +54,12 @@ const HECHO: Record<AccionAtencion, string> = {
               {{ boton('TOMAR', 'Tomar') }}
             </button>
           }
-          @if (esNuestra()) {
+          @if (esNuestra() || desdeCelular()) {
             <button type="button" (click)="ejecutar('DEVOLVER')" [disabled]="bloqueada()">
               {{ boton('DEVOLVER', 'Devolver al bot') }}
             </button>
+          }
+          @if (esNuestra()) {
             <button type="button" (click)="confirmando.set(true)" [disabled]="bloqueada()">Resolver</button>
           }
         }
@@ -94,6 +96,12 @@ export class AtencionConversacion {
   protected readonly esNuestra = computed(() => {
     const c = this.abierta.conversacion();
     return !!c && c.responsable === 'CONSOLA' && (c.state === 'TOMADA' || c.state === 'PENDIENTE_HUMANO');
+  });
+
+  /** «Atendida desde el celular» (spec 025): el bot espera; «Devolver al bot» lo hace contestar de nuevo. */
+  protected readonly desdeCelular = computed(() => {
+    const c = this.abierta.conversacion();
+    return !!c && c.responsable !== 'OTRA_PERSONA' && atendidaDesdeCelular(c, Date.now());
   });
 
   protected boton(accion: AccionAtencion, texto: string): string {

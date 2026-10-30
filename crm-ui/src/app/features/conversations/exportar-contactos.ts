@@ -1,5 +1,6 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { BandejaApi } from '../../core/conversaciones/bandeja-api';
+import { Numero, NumerosApi, etiquetaNumero } from '../../core/numeros/numeros-api';
 import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
 import { GUARDAR_ARCHIVO } from '../campanas/flyer/descarga';
 
@@ -35,6 +36,21 @@ export function ordenarPorFecha(eventos: EventoAdminResumen[]): EventoAdminResum
           }
         </select>
       </label>
+      @if (numeros().length > 1) {
+        <label class="exp-campo">
+          <span>De qué número</span>
+          <select
+            [value]="cuentaId()"
+            (change)="elegirNumero($any($event.target).value)"
+            [disabled]="descargando()"
+          >
+            <option value="">Todos los números</option>
+            @for (n of numeros(); track n.id) {
+              <option [value]="n.id">{{ etiqueta(n) }}</option>
+            }
+          </select>
+        </label>
+      }
       <button
         type="button"
         class="primary exp-boton"
@@ -106,6 +122,7 @@ export class ExportarContactos {
   private readonly bandeja = inject(BandejaApi);
   private readonly gestion = inject(GestionEventos);
   private readonly guardar = inject(GUARDAR_ARCHIVO);
+  private readonly numerosApi = inject(NumerosApi);
 
   /** Si la lista de eventos no carga, igual se puede exportar «Todos los chats». */
   private readonly lista = resource({
@@ -113,6 +130,12 @@ export class ExportarContactos {
   });
   protected readonly eventos = computed(() => ordenarPorFecha(this.lista.value() ?? []));
 
+  /** Los números de WhatsApp (spec 025): la opción «De qué número» sale solo si hay más de uno. */
+  private readonly listaNumeros = resource({
+    loader: () => this.numerosApi.listar().catch(() => [] as Numero[]),
+  });
+  protected readonly numeros = computed(() => this.listaNumeros.value() ?? []);
+  protected readonly cuentaId = signal('');
   protected readonly eventoId = signal('');
   protected readonly descargando = signal(false);
   protected readonly aviso = signal<{ tipo: 'info' | 'error'; texto: string } | null>(null);
@@ -122,19 +145,33 @@ export class ExportarContactos {
     this.aviso.set(null);
   }
 
+  protected elegirNumero(id: string): void {
+    this.cuentaId.set(id);
+    this.aviso.set(null);
+  }
+
+  protected etiqueta(n: Numero): string {
+    return etiquetaNumero(n);
+  }
+
   protected async descargar(): Promise<void> {
     if (this.descargando()) return;
     const evento = this.eventoId();
+    const cuenta = this.cuentaId();
     this.descargando.set(true);
     this.aviso.set(null);
     try {
-      const archivo = await this.bandeja.exportarContactos(evento || undefined);
+      const archivo = await this.bandeja.exportarContactos(evento || undefined, cuenta || undefined);
       if (!archivo) {
         this.aviso.set({
           tipo: 'info',
-          texto: evento
-            ? 'Nadie de este evento le ha escrito al bot todavía'
-            : 'Nadie le ha escrito al bot todavía',
+          texto: cuenta
+            ? evento
+              ? 'Nadie de este evento le ha escrito a este número todavía'
+              : 'Nadie le ha escrito a este número todavía'
+            : evento
+              ? 'Nadie de este evento le ha escrito al bot todavía'
+              : 'Nadie le ha escrito al bot todavía',
         });
       } else {
         this.guardar(archivo.blob, archivo.nombre);

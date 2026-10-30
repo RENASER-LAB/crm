@@ -111,6 +111,8 @@ export class ConversacionAbierta {
       window_until: estado.window_until ?? actual.window_until ?? null,
       pending: estado.state === 'PENDIENTE_HUMANO',
       responsable: estado.state === 'AUTOMATICA' ? null : 'CONSOLA',
+      // «Devolver al bot» deja de esperar al celular (spec 025).
+      ...(estado.state === 'AUTOMATICA' ? { celular_hasta: null } : {}),
     });
     this.atencion.set(estado.state === 'TOMADA' ? estado : null);
     this.cambios.update((n) => n + 1);

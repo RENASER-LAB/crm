@@ -35,7 +35,17 @@ import { firstValueFrom } from 'rxjs';
  *   llano y la sesión del panel sigue abierta.
  */
 
-export type ConversacionBandejaApi = ConversacionBandeja;
+/**
+ * Lo que el CRM agrega a cada conversación con varios números de WhatsApp (spec 025): a qué número llegó
+ * (`cuentaId`, `numeroVisible`) y, si el dueño del número le escribió desde su celular, hasta cuándo el bot
+ * no contesta (`celular_hasta`). Todo opcional: un CRM sin la spec no lo manda.
+ */
+export interface DatosDeNumero {
+  cuentaId?: string | null;
+  numeroVisible?: string | null;
+  celular_hasta?: string | null;
+}
+export type ConversacionBandejaApi = ConversacionBandeja & DatosDeNumero;
 export type EstadoConversacion = ConversacionBandeja['state'];
 export type AccionAtencion = 'TOMAR' | 'DEVOLVER' | 'CERRAR';
 
@@ -51,6 +61,8 @@ export interface MensajeBandeja {
   execution?: string | null;
   /** Lo que dijo WhatsApp después: sent, delivered, read, failed. */
   delivery?: string | null;
+  /** Lo escribió el dueño del número desde su celular (eco), no el bot ni la consola. */
+  eco?: boolean;
 }
 
 export interface PaginaMensajes {
@@ -130,6 +142,8 @@ export interface ConsultaBandeja {
   red?: string;
   /** Filtro de cuenta, en el servidor: el `id` de una cuenta de `cuentasDeRedes()`; solo con Instagram o Facebook. */
   cuenta?: string;
+  /** Filtro por número de WhatsApp: el `id` de un número de `/api/admin/numeros-whatsapp`. Viaja como `cuenta`. */
+  numero?: string;
 }
 
 /** Una toma, devolución o cierre ya armado: reintentarlo es mandar este mismo objeto. */
@@ -294,7 +308,7 @@ export class BandejaApi {
       ...(consulta.postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
       ...(consulta.search?.trim() ? { search: consulta.search.trim() } : {}),
       ...(consulta.red ? { red: consulta.red.toUpperCase() as 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK' } : {}),
-      ...(consulta.cuenta ? { cuenta: consulta.cuenta } : {}),
+      ...(consulta.cuenta || consulta.numero ? { cuenta: (consulta.cuenta || consulta.numero) as string } : {}),
       ...(cursor ? { cursor } : {}),
       limit: TAMANO_PAGINA,
     };
@@ -382,17 +396,18 @@ export class BandejaApi {
   }
 
   /**
-   * El Excel de los números que le escribieron al bot (spec 024): de todos los chats o de un evento.
+   * El Excel de los números que le escribieron al bot (spec 024): de todos los chats o de un evento, y (spec 025)
+   * solo de un número de WhatsApp (`cuentaId`).
    * `null` si no hay nadie (204): no se descarga un archivo vacío. No usa el cliente generado
    * porque es una descarga binaria con nombre en la cabecera.
    */
-  async exportarContactos(eventoId?: string | null): Promise<ArchivoExportado | null> {
+  async exportarContactos(eventoId?: string | null, cuentaId?: string | null): Promise<ArchivoExportado | null> {
     const r = await this.llamar(() =>
       firstValueFrom(
         this.http.get('/api/bandeja/contactos/excel', {
           responseType: 'blob',
           observe: 'response',
-          ...(eventoId ? { params: { eventoId } } : {}),
+          ...(eventoId || cuentaId ? { params: { ...(eventoId ? { eventoId } : {}), ...(cuentaId ? { cuentaId } : {}) } } : {}),
         }),
       ),
     );
