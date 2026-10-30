@@ -122,3 +122,62 @@ El resultado confirma en qué paso del camino A o B estamos.
 
 La segunda versión del script también lista las cuentas que otros portafolios comparten con Renaser Lab y el estado
 de verificación del portafolio. Sin eso, una cuenta que Kelin ya hubiera compartido no se habría visto.
+
+## R7. Coexistencia: Kelin sigue usando su celular con el mismo número
+
+Pregunta de Ricardo (30/10): ¿Kelin podrá seguir usando su WhatsApp normal en el celular, sin miedo a un baneo, mientras
+el bot atiende por la API?
+
+**Sí. Meta lo permite oficialmente con la «coexistencia»: la app WhatsApp Business y la API en el mismo número.**
+Fuente: [Onboard WhatsApp Business app users](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/).
+
+**Cómo funciona:**
+- Lo que Kelin escribe desde su celular nos llega como aviso `smb_message_echoes`.
+- Lo que escribe el bot aparece en su celular.
+- Se pueden traer hasta 6 meses de chats anteriores (aviso `history`), si ella lo acepta. Hay 24 h para hacerlo después
+  de conectar.
+
+**Requisitos:**
+- **El número debe estar en la app WhatsApp Business**, versión 2.24.17 o posterior; no en el WhatsApp personal. Si
+  hoy está en el personal, primero se pasa a la app Business en el mismo celular.
+- **Solo se conecta mediante el registro integrado de un proveedor de tecnología o socio de soluciones.** Meta dice:
+  «You must already be a Solution Partner or Tech Provider».
+  - Los caminos A (compartir la cuenta) y B (app en el portafolio de Kelin) **no** dan coexistencia: con ellos el
+    número queda solo en la API y deja de funcionar en la app.
+  - Para coexistencia, Renaser Lab tiene que ser **proveedor de tecnología**: negocio verificado, revisión de la app con
+    acceso avanzado y el botón de registro integrado (v4) en la consola.
+  - Usar un proveedor externo de WhatsApp contradice la constitución, que pide «Cloud API por HTTP directo, sin SDK de
+    terceros».
+
+**Límites en el celular de Kelin, según Meta:**
+- Los grupos no se sincronizan con nosotros, aunque en su celular siguen igual.
+- En chats 1 a 1 se desactivan los mensajes temporales, los de «ver una vez» y la ubicación en tiempo real.
+- Las listas de difusión quedan solo de lectura.
+- WhatsApp Web y Escritorio se desvinculan al conectar y se pueden volver a vincular.
+- El tope es de 20 mensajes por segundo; para nosotros sobra.
+- Lo que Kelin manda desde la app es gratis y no abre la ventana de 24 h de la API.
+- **Si su celular está inactivo unos 14 días, Meta desconecta la coexistencia** (`PRIMARY_INACTIVITY`). No es un baneo,
+  pero hay que reconectar.
+- Meta avisa de una desconexión con `account_offboarded` (y `account_reconnected` al volver).
+
+**Riesgo de baneo:**
+- Usar la API oficial, con o sin coexistencia, no causa baneos.
+- Lo que banea es la automatización no oficial (bots sobre WhatsApp Web, como Baileys o whatsapp-web.js) y el spam:
+  bloqueos y reportes, o escribir a gente que no dio su permiso.
+- Nuestro bot solo responde a quien escribe primero, y envía plantillas solo a inscritos que dieron su consentimiento
+  (principio I).
+- La desconexión «por cumplimiento» (`ACCOUNT_DISCONNECTED`) existe, pero sale de violar políticas, no de usar la
+  coexistencia.
+
+**Lo que cambia en el diseño si se elige coexistencia:**
+1. **Kelin y el bot no contestan a la vez.** Cuando llega un `smb_message_echoes` en un chat, el bot se aparta: la
+   conversación pasa a `TOMADA` por una persona, con el mecanismo de atención humana que ya existe, hasta que el chat
+   quede inactivo o la devuelvan.
+2. **En la Bandeja se ven los mensajes de su celular**, marcados como «desde el celular».
+3. **`account_offboarded` pausa el número** y avisa en «Comprobar conexión».
+4. **El alta del número es un botón «Conectar número»** con el registro integrado de Meta, en lugar del paso manual de
+   los caminos A y B.
+5. **El historial de 6 meses es opcional.** Ya existe la importación de historial (migración `023_historial_importado`).
+
+**La alternativa sin coexistencia** es poner el número solo en la API (camino A o B). Kelin contestaría desde la
+Bandeja del CRM en el navegador de su celular, que ya se adapta a 390 × 844, pero perdería la app en ese número.
