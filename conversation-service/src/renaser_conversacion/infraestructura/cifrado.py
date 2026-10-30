@@ -46,11 +46,16 @@ def descifrar(clave_b64: str, cifrado: bytes) -> str:
         raise ErrorCifrado("token no descifrable con la clave configurada") from exc
 
 
-def token_de_cuenta(cuenta: dict, settings) -> str | None:
-    """El token con el que se habla con Meta por esta cuenta: el propio (descifrado) si lo tiene y, si no, el
-    global del bot (`meta_token`). `None` si no hay ninguno. Lanza ErrorCifrado si el propio no se puede leer:
-    nunca se cae en silencio al global, que sería el de OTRO portafolio."""
+def token_propio(cuenta: dict, settings) -> str | None:
+    """El token guardado (descifrado) de la cuenta, o None si usa el global. Lanza ErrorCifrado si no se puede
+    leer: nunca se cae en silencio al global, que sería el de OTRO portafolio."""
     cifrado = cuenta.get("token_cifrado")
-    if cifrado:
-        return descifrar(settings.clave_tokens.get_secret_value(), cifrado)
-    return settings.meta_token.get_secret_value() or None
+    if not cifrado:
+        return None
+    return descifrar(settings.clave_tokens.get_secret_value(), cifrado)
+
+
+def token_de_cuenta(cuenta: dict, settings) -> str | None:
+    """El token con el que se habla con Meta por esta cuenta: el propio y, si no lo tiene, el global del bot
+    (`meta_token`). `None` si no hay ninguno."""
+    return token_propio(cuenta, settings) or settings.meta_token.get_secret_value() or None

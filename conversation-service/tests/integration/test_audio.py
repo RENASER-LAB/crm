@@ -585,3 +585,23 @@ async def test_adaptador_stt_real_pide_espanol_y_confianza_con_cliente_falso(tmp
     assert llamadas[0]["file"][0] == "nota.ogg"
     assert confianza_segmentos([]) is None
     assert confianza_segmentos([{"avg_logprob": -0.1}]) is None
+
+
+@pytest.mark.asyncio
+async def test_adaptador_meta_descarga_con_el_token_del_numero_o_el_global():
+    autorizaciones = []
+
+    def manejador(request: httpx.Request):
+        autorizaciones.append(request.headers["authorization"])
+        if request.url.host == "graph.facebook.com":
+            return httpx.Response(
+                200, json={"url": "https://lookaside.fbsbx.com/a", "mime_type": "audio/ogg", "file_size": 3}
+            )
+        return httpx.Response(200, content=b"ogg")
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(manejador))
+    canal = CanalMediosMeta("token-global", "v21.0", http)
+    await canal.descargar("111", "7", MAX_BYTES)
+    await canal.descargar("222", "8", MAX_BYTES, "token-de-kelin")
+    assert autorizaciones == ["Bearer token-global"] * 2 + ["Bearer token-de-kelin"] * 2
+    await http.aclose()

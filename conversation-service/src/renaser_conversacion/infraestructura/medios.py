@@ -25,6 +25,7 @@ import httpx
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta
 from renaser_conversacion.dominio.presupuesto import Consumo, costo_audio, vigencia_reserva
+from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 logger = logging.getLogger("renaser.medios")
@@ -222,7 +223,9 @@ def validar_media_id(media_id: str):
 
 
 class CanalMedios(Protocol):
-    async def descargar(self, cuenta_externa: str, media_id: str, max_bytes: int) -> MedioDescargado: ...
+    async def descargar(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioDescargado: ...
 
 
 class CanalMediosFake:
@@ -233,7 +236,9 @@ class CanalMediosFake:
         self.fallos = fallos or {}
         self.llamadas: list[tuple[str, str]] = []
 
-    async def descargar(self, cuenta_externa: str, media_id: str, max_bytes: int) -> MedioDescargado:
+    async def descargar(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioDescargado:
         validar_media_id(media_id)
         self.llamadas.append((cuenta_externa, media_id))
         if media_id in self.fallos:
@@ -258,9 +263,12 @@ class CanalMediosMeta:
             raise ErrorDominio("canal_no_configurado", "Descarga de medios Meta no configurada", 503)
         self.token, self.version, self.http = token, version, http
 
-    async def descargar(self, cuenta_externa: str, media_id: str, max_bytes: int) -> MedioDescargado:
+    async def descargar(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioDescargado:
         validar_media_id(media_id)
-        auth = {"Authorization": f"Bearer {self.token}"}
+        # El token propio del número (spec 025); sin él, el global del bot.
+        auth = {"Authorization": f"Bearer {token or self.token}"}
         respuesta = await self.http.get(
             f"https://graph.facebook.com/{self.version}/{media_id}",
             params={"phone_number_id": cuenta_externa},
@@ -402,7 +410,7 @@ class ProcesadorMedios:
                 (token, self.settings.lease_seconds, medio["id"]),
             ).fetchone()
             contexto = conn.execute(
-                """SELECT c.cuenta_id,a.cuenta_externa,i.interlocutor,
+                """SELECT c.cuenta_id,a.cuenta_externa,a.token_cifrado,i.interlocutor,
                 EXISTS(SELECT 1 FROM supresion s WHERE s.ambito=c.ambito
                        AND s.interlocutor=i.interlocutor) AS suprimido
                 FROM conversacion c JOIN cuenta_canal a ON a.id=c.cuenta_id
@@ -427,6 +435,13 @@ class ProcesadorMedios:
             self.privado.eliminar(resultado["clave_privada"])
         return True
 
+    def _token(self, medio: dict) -> str | None:
+        """El token propio del número (spec 025), descifrado; None usa el global del canal."""
+        try:
+            return token_propio(medio, self.settings)
+        except ErrorCifrado:
+            raise MedioNoDisponible("token_no_descifrable") from None
+
     async def _procesar(self, medio: dict) -> dict:
         if medio["suprimido"]:
             return {"estado": "DERIVADO", "motivo": "baja"}
@@ -445,7 +460,9 @@ class ProcesadorMedios:
             return {"estado": "RECHAZADO", "motivo": error.motivo}
         try:
             async with asyncio.timeout(self.descarga_timeout_s):
-                descargado = await self.canal.descargar(medio["cuenta_externa"], medio["media_id"], MAX_BYTES)
+                descargado = await self.canal.descargar(
+                    medio["cuenta_externa"], medio["media_id"], MAX_BYTES, self._token(medio)
+                )
         except MedioExcedido:
             return {"estado": "RECHAZADO", "motivo": "audio_excede_10_mib"}
         except MedioNoDisponible as error:

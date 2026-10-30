@@ -31,7 +31,7 @@ class Cola:
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
-                AND NOT a.bot_pausado AND (c.lease_until IS NULL OR c.lease_until<now())
+                AND NOT a.bot_pausado AND a.estado='ACTIVO' AND (c.lease_until IS NULL OR c.lease_until<now())
                 AND NOT EXISTS(SELECT 1 FROM supresion s
                                WHERE s.ambito=c.ambito AND s.interlocutor=i.interlocutor)
                 AND NOT EXISTS(SELECT 1 FROM supresion s WHERE s.ambito=c.ambito
