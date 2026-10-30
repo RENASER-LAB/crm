@@ -859,6 +859,17 @@ paths:
             maxLength: 2048
           - type: 'null'
           title: Cursor
+      - name: solo_cuenta
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: true = solo el número de `account_id`, sin juntar las demás
+            cuentas (spec 025).
+          default: false
+          title: Solo Cuenta
+        description: true = solo el número de `account_id`, sin juntar las demás cuentas
+          (spec 025).
       responses:
         '200':
           description: Successful Response

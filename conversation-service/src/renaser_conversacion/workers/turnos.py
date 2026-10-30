@@ -7,6 +7,8 @@ from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
+from renaser_conversacion.dominio.numero_catalogo import redirigir
 from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, sin_afirmar_pago
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
@@ -69,6 +71,12 @@ class Turnos:
         if not numero or not token:
             return None
         return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
+
+    @staticmethod
+    def _es_marca(turno: dict) -> bool:
+        """Un número de WhatsApp con propósito MARCA, escrito sin código de campaña. Quien trae un código o
+        tiene un recorrido abierto sigue el camino de siempre: los recorridos corrieron antes de este paso."""
+        return turno.get("cuenta_proposito") == "MARCA" and not turno.get("codigos")
 
     @staticmethod
     def _boton_de_recorrido(turno: dict) -> bool:
@@ -175,6 +183,11 @@ class Turnos:
         if not propuesta and not red:
             propuesta = await self.pagos.atender(turno)
             modelo = MetodosDePago.MODELO if propuesta else modelo
+        if not propuesta and not red:
+            # Varios números (spec 025): quien escribe con el código de una campaña que este número no atiende
+            # recibe el enlace al número que sí, y ningún dato del evento. Antes de captación y recorridos.
+            propuesta = redirigir(turno)
+            modelo = MODELO_REDIRECCION if propuesta else modelo
         if not propuesta and red and proposito_del_turno(turno):
             # La cuenta responde solo con su guía: nada de eventos, menú, captación ni IA libre.
             propuesta, modelo = await self.guias.atender(turno), Guias.MODELO
@@ -203,6 +216,11 @@ class Turnos:
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
+        if not propuesta and not red and self._es_marca(turno):
+            # Número de marca (spec 025): sin código ni recorrido abierto, solo responde con su guía (la
+            # elige la IA entre opciones cerradas; no redacta) y, si no sabe, deriva a una persona.
+            guia = {"tipo": "GENERICO", "guia": turno.get("cuenta_guia") or "", "preguntas": []}
+            propuesta, modelo = await self.guias.atender(turno, guia), Guias.MODELO
         if not propuesta:
             # Mudanza, «quiero unirme al grupo», «reenvíame el enlace» y la bienvenida de una campaña
             # con grupo.

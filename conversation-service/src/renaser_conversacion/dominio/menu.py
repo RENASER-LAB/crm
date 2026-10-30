@@ -112,8 +112,15 @@ def _con_menu(cuerpo: str, motivo: str, datos: list[DatoCaptado] | tuple = ()) -
     )
 
 
-def bienvenida() -> PropuestaInteractiva:
-    return _con_menu(BIENVENIDA, "menu_bienvenida")
+def bienvenida_propia(turno: dict | None) -> str | None:
+    """La bienvenida que el dueño del número escribió en la consola (spec 025), con la marca del menú al
+    final; None si no escribió ninguna y se usa la de siempre."""
+    texto = ((turno or {}).get("cuenta_bienvenida") or "").strip()
+    return f"{texto}\n\n{MARCA}" if texto else None
+
+
+def bienvenida(turno: dict | None = None) -> PropuestaInteractiva:
+    return _con_menu(bienvenida_propia(turno) or BIENVENIDA, "menu_bienvenida")
 
 
 def no_lo_se(motivo: str = "") -> PropuestaInteractiva:
@@ -196,7 +203,7 @@ def atender(turno: dict, con_inscripcion: bool) -> Propuesta | None:
         return _inscribir(turno, con_inscripcion, "menu_sin_inscripcion")
     entrada = turno["entradas"][-1]
     if entrada.get("tipo") == "text" and es_saludo(entrada.get("texto") or ""):
-        return bienvenida()
+        return bienvenida(turno)
     return None
 
 
@@ -207,7 +214,8 @@ def por_accion(propuesta: Propuesta, turno: dict, con_inscripcion: bool) -> Prop
     nombre = next((captacion._de_cortesia(d.valor) for d in datos if d.campo == "nombre"), "")
     motivo = f"accion_{accion.lower()}"
     if accion == "SALUDO":
-        cuerpo = SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA
+        propia = bienvenida_propia(turno)
+        cuerpo = propia or (SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA)
         return _con_menu(cuerpo, motivo, datos)
     if accion == "EVENTOS":
         return _eventos_o_captacion(turno, motivo, datos)
@@ -221,7 +229,7 @@ def por_accion(propuesta: Propuesta, turno: dict, con_inscripcion: bool) -> Prop
         return Propuesta(respuesta=RECLAMO, derivar=True, datos=datos, motivo=motivo)
     if accion == "CORTESIA":
         hubo_antes = any(m["direccion"] == "SALIENTE" for m in turno["historial"])
-        return _con_menu(CORTESIA if hubo_antes else BIENVENIDA, motivo, datos)
+        return _con_menu(CORTESIA if hubo_antes else (bienvenida_propia(turno) or BIENVENIDA), motivo, datos)
     if accion == "BAJA":
         return Propuesta(respuesta=BAJA, datos=datos, motivo=motivo)
     if accion == "OTRO" and datos:
