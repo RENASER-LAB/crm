@@ -91,7 +91,7 @@ public class EnvioBienvenida {
                 ? PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), paso.get().texto(), OrigenEnvio.AGENDA)
                 : PeticionEnvio.medio(contexto.asistenteId(), contexto.telefonoE164(), medio, paso.get().texto(),
                         OrigenEnvio.AGENDA))
-                .conClave(EnvioEjecutor.clave(fila, ""), fila.getMomentoLogico());
+                .conClave(EnvioEjecutor.clave(fila, ""), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp());
         ResultadoEnvio resultado = mensajeria.enviar(libre);
         log.info("bienvenida.libre asistenteId={} paso={} tipo={} estado={} motivo={}", contexto.asistenteId(),
                 posicion.getAsInt(), paso.get().tipo(), resultado.estado(), resultado.motivo());
@@ -127,7 +127,7 @@ public class EnvioBienvenida {
                         params, OrigenEnvio.AGENDA)
                 : PeticionEnvio.plantillaConMedio(contexto.asistenteId(), contexto.telefonoE164(),
                         paso.plantillaRespaldo(), params, medio, OrigenEnvio.AGENDA))
-                .conClave(EnvioEjecutor.clave(fila, ":respaldo"), fila.getMomentoLogico());
+                .conClave(EnvioEjecutor.clave(fila, ":respaldo"), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp());
         ResultadoEnvio resultado = mensajeria.enviar(plantilla);
         log.info("bienvenida.respaldo asistenteId={} paso={} plantilla={} estado={} motivo={}", contexto.asistenteId(),
                 paso.posicion(), paso.plantillaRespaldo(), resultado.estado(), resultado.motivo());

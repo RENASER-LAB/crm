@@ -176,7 +176,7 @@ public class OperacionesConversacion {
         JsonNode op = n.path("operation"), s = n.path("subject_ref");
         String telefono = "+" + c.texto(s, "interlocutor", 20);
         if (supresiones.existsByTelefonoNormalizado(telefono)) { rechazo(r, "RECHAZADA", "sujeto_suprimido"); return; }
-        if (op.path("type").asString().equals("INSCRIBIR")) { inscribir(p, op, telefono, r); return; }
+        if (op.path("type").asString().equals("INSCRIBIR")) { inscribir(p, op, telefono, c.id(s, "account_id", true), r); return; }
         String vinculado = consultas.exigirVinculo(p, c.id(s, "account_id", true), c.id(s, "conversation_id", true),
                 c.id(n, "vinculo_id", true), "OPERACION");
         if (!telefono.equals(vinculado)) throw new ErrorIntegracion(403, "sujeto_no_autorizado");
@@ -250,7 +250,7 @@ public class OperacionesConversacion {
         aplicado(r, a);
     }
 
-    private void inscribir(IntegracionCredenciales.Permiso p, JsonNode op, String telefono, ObjectNode r) {
+    private void inscribir(IntegracionCredenciales.Permiso p, JsonNode op, String telefono, UUID cuentaWhatsapp, ObjectNode r) {
         UUID eventoId = c.id(op, "evento_id", false); p.evento(eventoId);
         Evento e = eventos.findById(eventoId).orElse(null);
         if (e == null || !e.isPublicado() || !e.isInscripcionWhatsapp()) { rechazo(r, "RECHAZADA", "evento_no_habilitado"); return; }
@@ -269,6 +269,11 @@ public class OperacionesConversacion {
                 ids.stream().map(id -> dias.findById(id).orElseThrow().getFecha()).toList(), datos, null, null,
                 null, null, campana, null);
         var alta = intake.registrar(solicitud);
+        entidades.flush(); // la fila de la persona tiene que estar en la base para escribirle la cuenta con SQL
+        // Por qué número de WhatsApp se inscribió (spec 025, R12): de ahí saldrán su pase y sus recordatorios. Una
+        // inscripción repetida, o la de quien ya tenía número, no lo cambia.
+        jdbc.sql("update crm.asistente set cuenta_whatsapp_id = ? where id = ? and cuenta_whatsapp_id is null")
+                .params(cuentaWhatsapp, alta.asistenteId()).update();
         boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
         // Evento gratuito con cupos (specs/023): la inscripción ocupa el cupo al instante; lleno, queda en espera.
         boolean sinAforo = false;

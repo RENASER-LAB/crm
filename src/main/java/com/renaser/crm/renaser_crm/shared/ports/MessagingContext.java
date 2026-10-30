@@ -20,7 +20,18 @@ public record MessagingContext(
         Evento evento,
         List<Dia> dias,
         Inscripcion inscripcion,
-        boolean mensajesAceptados) {
+        boolean mensajesAceptados,
+        UUID cuentaWhatsapp) {
+
+    /**
+     * Sin cuenta: la forma de antes de la spec 025. {@code cuentaWhatsapp} es la cuenta del bot (el número de WhatsApp)
+     * por la que se inscribió la persona o, si no, la del primer número de su evento; {@code null} = el principal de
+     * siempre.
+     */
+    public MessagingContext(UUID asistenteId, String nombre, String telefonoE164, Evento evento, List<Dia> dias,
+                            Inscripcion inscripcion, boolean mensajesAceptados) {
+        this(asistenteId, nombre, telefonoE164, evento, dias, inscripcion, mensajesAceptados, null);
+    }
 
     /**
      * Con consentimiento: la forma de siempre. {@code mensajesAceptados} falso es quien se inscribió «sin recibir

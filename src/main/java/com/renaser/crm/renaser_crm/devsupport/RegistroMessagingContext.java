@@ -67,6 +67,15 @@ public class RegistroMessagingContext implements MessagingContextSource {
     }
 
     @Override
+    public Optional<UUID> cuentaWhatsapp(UUID asistenteId) {
+        MessagingContext enMemoria = porAsistente.get(asistenteId);
+        if (enMemoria != null) {
+            return Optional.ofNullable(enMemoria.cuentaWhatsapp());
+        }
+        return respaldo == null ? Optional.empty() : respaldo.cuentaWhatsapp(asistenteId);
+    }
+
+    @Override
     public Optional<MessagingContext> porTelefono(String telefonoE164) {
         return Optional.ofNullable(porTelefono.get(telefonoE164)).map(porAsistente::get);
     }

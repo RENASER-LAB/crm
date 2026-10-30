@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,12 +39,14 @@ public class DominioMessagingContextSource implements MessagingContextSource {
     private final ConsentimientoVigente consentimientos;
     private final TelefonoNormalizador normalizador;
     private final Clock reloj;
+    private final JdbcClient jdbc;
 
     public DominioMessagingContextSource(AsistenteRepository asistentes, EventoRepository eventos,
                                          DiaEventoRepository dias,
                                          InscripcionDiaRepository inscripciones,
                                          ConsentimientoVigente consentimientos,
-                                         TelefonoNormalizador normalizador, Clock reloj) {
+                                         TelefonoNormalizador normalizador, Clock reloj, JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.asistentes = asistentes;
         this.eventos = eventos;
         this.dias = dias;
@@ -136,8 +139,24 @@ public class DominioMessagingContextSource implements MessagingContextSource {
                     todos,
                     new MessagingContext.Inscripcion(asistente.getEstado(), inscritos, confirmados),
                     // Quien se inscribió «sin recibir mensajes» (specs/021) no tiene consentimiento aceptado.
-                    consentimientos.tiene(asistente.getId()));
+                    consentimientos.tiene(asistente.getId()),
+                    cuentaWhatsapp(asistente.getId()).orElse(null));
         });
+    }
+
+    /**
+     * Por qué número salen sus mensajes (spec 025, R12): el de su inscripción por el chat y, si no, el primero del
+     * evento (el de las inscripciones por la landing). Sin ninguno de los dos, vacío: es el principal de siempre.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UUID> cuentaWhatsapp(UUID asistenteId) {
+        return jdbc.sql("""
+                select coalesce(a.cuenta_whatsapp_id,
+                                (select n.cuenta_id from crm.evento_numero n where n.evento_id = a.evento_id and n.orden = 0))
+                from crm.asistente a where a.id = :id
+                """).param("id", asistenteId).query((rs, i) -> rs.getObject(1, UUID.class)).optional()
+                .filter(java.util.Objects::nonNull);
     }
 
     /** La sede «del evento» cuando no hay un día concreto: la suya o la del próximo día con lugar propio. */

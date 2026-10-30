@@ -50,6 +50,13 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
     private final ObjectMapper objectMapper;
     /** Dueño del número por fase de migración (T045). Sin implementación: LEGADO. */
     private final java.util.function.Supplier<RutaDeSalida> rutas;
+    /** Para saber por qué número salen los mensajes de una persona (spec 025). Opcional: sin él, el principal. */
+    private com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource contextos;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setContextos(com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource contextos) {
+        this.contextos = contextos;
+    }
 
     public MensajeriaSalienteImpl(PolicyGate policyGate,
                                   org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
@@ -103,7 +110,11 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         }
 
         RutaDeSalida ruta = rutas.get();
-        RutaDeSalida.Fase fase = ruta == null ? RutaDeSalida.Fase.LEGADO : ruta.fase();
+        if (ruta != null && peticion.cuenta() == null && peticion.asistenteId() != null && contextos != null) {
+            // Salir por el número de la persona (spec 025, R12) también desde quien no lo sabe: pagos, avisos, consola.
+            peticion = peticion.conCuenta(contextos.cuentaWhatsapp(peticion.asistenteId()).orElse(null));
+        }
+        RutaDeSalida.Fase fase = ruta == null ? RutaDeSalida.Fase.LEGADO : ruta.fase(peticion.cuenta());
         if (fase == RutaDeSalida.Fase.NUEVO) {
             // El número ya es del servicio nuevo: Java no llama a Meta, ni siquiera para el pin.
             return delegar(peticion, conversacion.getId(), ruta);

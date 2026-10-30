@@ -174,7 +174,8 @@ public class EnvioEjecutor {
         PeticionEnvio peticion;
         try {
             // Clave lógica estable: misma fila, misma solicitud aunque se reintente o se reinicie.
-            peticion = construir(fila, contexto.get(), config).conClave(clave(fila, ""), fila.getMomentoLogico());
+            peticion = construir(fila, contexto.get(), config).conClave(clave(fila, ""), fila.getMomentoLogico())
+                    .conCuenta(contexto.get().cuentaWhatsapp());
         } catch (DatosInsuficientes e) {
             return faltaDatoDeP2(fila, e.getMessage());
         }
@@ -185,7 +186,7 @@ public class EnvioEjecutor {
         if (libre.isPresent()) {
             ResultadoEnvio deTexto = mensajeria.enviar(PeticionEnvio.texto(contexto.get().asistenteId(),
                     contexto.get().telefonoE164(), libre.get().texto(), OrigenEnvio.AGENDA)
-                    .conClave(clave(fila, ":libre"), fila.getMomentoLogico()));
+                    .conClave(clave(fila, ":libre"), fila.getMomentoLogico()).conCuenta(contexto.get().cuentaWhatsapp()));
             log.info("schedule.libre asistenteId={} plantilla={} ia={} estado={} motivo={}",
                     fila.getAsistenteId(), fila.getPlantilla(), libre.get().deIa(), deTexto.estado(),
                     deTexto.motivo());
@@ -394,7 +395,7 @@ public class EnvioEjecutor {
                     : PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), texto.toString(),
                             OrigenEnvio.A_PEDIDO);
             ResultadoEnvio resultado = mensajeria.enviar(
-                    peticion.conClave(clave(fila, ":ubicacion-qr"), fila.getMomentoLogico()));
+                    peticion.conClave(clave(fila, ":ubicacion-qr"), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp()));
             log.info("schedule.ubicacion_tras_qr asistenteId={} estado={} motivo={}",
                     contexto.asistenteId(), resultado.estado(), resultado.motivo());
         } catch (RuntimeException e) {
