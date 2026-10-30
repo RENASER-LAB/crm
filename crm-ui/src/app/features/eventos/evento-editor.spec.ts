@@ -270,6 +270,99 @@ describe('EventoEditor · crear', () => {
   });
 });
 
+describe('EventoEditor · números que lo atienden (spec 025)', () => {
+  const CON_NUMEROS: EventoDetalle = {
+    ...DETALLE,
+    numeros: [
+      { cuentaId: 'k1', nombre: 'Kelin Merma', numeroVisible: '51969485100' },
+      { cuentaId: 'r1', nombre: 'Renaser', numeroVisible: '51900000001' },
+    ],
+  };
+  class Editor extends EventoEditor {
+    public get numerosActuales() {
+      return this.borrador().numeros;
+    }
+    public marcar(ids: string[]): void {
+      this.cambiarNumeros(ids);
+    }
+    public get pendiente(): boolean {
+      return this.hayCambios();
+    }
+    public pulsarGuardar(): Promise<void> {
+      return this.guardar();
+    }
+    public hay(n: number): void {
+      this.hayNumeros.set(n);
+    }
+    public get erroresActuales() {
+      return this.errores();
+    }
+  }
+  let http: HttpTestingController;
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'e1' }) } } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+  async function cargado(): Promise<Editor> {
+    const editor = TestBed.runInInjectionContext(() => new Editor());
+    http.expectOne('/api/admin/eventos/e1').flush(CON_NUMEROS);
+    http.expectOne('/api/admin/plantillas').flush([]);
+    await new Promise((listo) => setTimeout(listo, 0));
+    return editor;
+  }
+
+  it('muestra los números que ya tiene el evento, en orden, y Guardar sigue apagado', async () => {
+    const editor = await cargado();
+    expect(editor.numerosActuales).toEqual(['k1', 'r1']);
+    expect(editor.pendiente).toBe(false);
+  });
+
+  it('sin tocar los números el PUT no los manda (ausente = sin cambios); si se cambian, van en orden', async () => {
+    const editor = await cargado();
+    editor.marcar(['k1', 'r1']);
+    expect(editor.pendiente).toBe(false);
+    editor.marcar(['r1']);
+    expect(editor.pendiente).toBe(true);
+    const p = editor.pulsarGuardar();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.numeros).toEqual(['r1']);
+    req.flush({ ...CON_NUMEROS, numeros: [CON_NUMEROS.numeros![1]] });
+    await p;
+    expect(editor.pendiente).toBe(false);
+  });
+
+  it('con números para elegir, dejar el evento sin ninguno no se guarda', async () => {
+    const editor = await cargado();
+    editor.hay(2);
+    editor.marcar([]);
+    await editor.pulsarGuardar();
+    http.expectNone({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(editor.erroresActuales).toEqual(['Elige al menos un número de WhatsApp que atienda el evento.']);
+    expect(validarBorrador({ ...({} as Borrador), nombre: 'x', slug: '', lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
+      mensajeria: MENSAJERIA_POR_DEFECTO, numeros: [] } as Borrador, false, true)).toContain('Elige al menos un número de WhatsApp que atienda el evento.');
+  });
+
+  it('si la lista no cargó (bot caído) o el CRM aún no manda numeros, se guarda lo demás sin tocarlos', async () => {
+    const editor = TestBed.runInInjectionContext(() => new Editor());
+    http.expectOne('/api/admin/eventos/e1').flush(DETALLE); // sin `numeros`
+    http.expectOne('/api/admin/plantillas').flush([]);
+    await new Promise((listo) => setTimeout(listo, 0));
+    expect(editor.numerosActuales).toEqual([]);
+    const p = editor.pulsarGuardar();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect('numeros' in req.request.body).toBe(false);
+    req.flush(DETALLE);
+    await p;
+  });
+});
+
 describe('EventoEditor · plantillas', () => {
   it('solo viajan si alguna cambió', () => {
     const p = DETALLE.plantillas;

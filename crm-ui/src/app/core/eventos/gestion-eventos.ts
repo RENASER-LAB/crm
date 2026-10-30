@@ -120,6 +120,15 @@ export interface EventoDetalle {
   quienDirige?: string | null;
   /** Su rol. `null` = se muestra «Facilitador». */
   quienDirigeRol?: string | null;
+  /** Los números de WhatsApp que lo atienden, en orden (spec 025). Ausente en un CRM sin la spec. */
+  numeros?: NumeroDeEvento[];
+}
+
+/** Un número que atiende un evento (`EventoDetalle.numeros`). */
+export interface NumeroDeEvento {
+  cuentaId: string;
+  nombre: string | null;
+  numeroVisible: string | null;
 }
 
 /** El rol que se muestra cuando no se dijo otro. */
@@ -143,6 +152,11 @@ export interface EventoActualizar {
   quienDirige?: string | null;
   /** Ausente: como estaba; `null` = «Facilitador». */
   quienDirigeRol?: string | null;
+  /**
+   * Los `cuentaId` de los números que lo atienden, en orden. Ausente: sin cambios; vacío: el CRM lo rechaza
+   * (`evento_sin_numeros`).
+   */
+  numeros?: string[];
 }
 
 /**

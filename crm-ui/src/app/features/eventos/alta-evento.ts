@@ -3,6 +3,7 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GruposApi } from '../../core/grupos/grupos-api';
 import { SelectorGrupo } from '../campanas/selector-grupo';
+import { SelectorNumeros } from './selector-numeros';
 import {
   Alta,
   Campana,
@@ -50,6 +51,8 @@ export interface EventoNuevo {
   programa: string;
   /** Vacío = sale del nombre. */
   direccionRegistro: string;
+  /** Los `cuentaId` de los números de WhatsApp que lo atienden (spec 025). Un borrador viejo no lo trae. */
+  numeros?: string[];
 }
 
 export interface BorradorAlta {
@@ -72,7 +75,7 @@ export interface ErroresEvento {
 const CLAVE_BORRADOR = 'renaser.alta-evento.borrador';
 
 export function eventoVacio(): EventoNuevo {
-  return { nombre: '', quienDirige: '', quienDirigeRol: '', programa: '', direccionRegistro: '' };
+  return { nombre: '', quienDirige: '', quienDirigeRol: '', programa: '', direccionRegistro: '', numeros: [] };
 }
 
 export function borradorNuevo(): BorradorAlta {
@@ -125,6 +128,7 @@ export function cuerpoAlta(b: BorradorAlta): Alta {
         quienDirige: b.evento.quienDirige.trim(),
         quienDirigeRol: nulo(b.evento.quienDirigeRol),
         slug: nulo(b.evento.direccionRegistro),
+        ...(b.evento.numeros?.length ? { numeros: b.evento.numeros } : {}),
       };
   return {
     eventoId: b.eventoId,
@@ -176,7 +180,7 @@ export function borrarBorrador(): void {
 
 @Component({
   selector: 'app-alta-evento',
-  imports: [RouterLink, CampanaForm, SelectorGrupo],
+  imports: [RouterLink, CampanaForm, SelectorGrupo, SelectorNumeros],
   template: `
     <header class="barra">
       <a class="volver" [routerLink]="volverA()" aria-label="Volver">‹</a>
@@ -239,6 +243,9 @@ export function borrarBorrador(): void {
             <small class="muted">En pocas líneas. La IA lo usa para escribir la landing y el flyer.</small>
             @if (ver() && ee().programa) { <small class="error-campo">{{ ee().programa }}</small> }
           </label>
+          <app-selector-numeros [seleccion]="b().evento.numeros ?? []" (seleccionChange)="cambiarNumeros($event)"
+                                [predeterminar]="true" (disponibles)="hayNumeros.set($event)" />
+          @if (ver() && numerosFaltan()) { <small class="error-campo">Elige al menos un número de WhatsApp que atienda el evento.</small> }
           <ul class="filas">
             <li class="fila-valor">
               <span class="que">Rol de quien dirige</span>
@@ -399,6 +406,8 @@ export class AltaEvento {
   private readonly form = viewChild<CampanaForm>('form');
 
   protected readonly rolPorDefecto = ROL_POR_DEFECTO;
+  /** Cuántos números de WhatsApp hay para elegir: sin ninguno cargado no se exige elegir. */
+  protected readonly hayNumeros = signal(0);
   protected readonly b = signal<BorradorAlta>(borradorNuevo());
   /** La campaña de partida del formulario: cambia al restaurar el borrador o al copiar de otra. */
   protected readonly inicialCampana = signal<FormularioCampana>(formularioVacio());
@@ -422,6 +431,10 @@ export class AltaEvento {
 
   protected readonly sugerida = computed(() => slugDesde(this.b().evento.nombre));
   protected readonly direccion = computed(() => this.b().evento.direccionRegistro.trim() || this.sugerida());
+  /** Un evento nuevo necesita al menos un número (si hay de dónde elegir). */
+  protected readonly numerosFaltan = computed(
+    () => !this.existente() && this.hayNumeros() > 0 && !(this.b().evento.numeros ?? []).length,
+  );
   protected readonly ver = computed(() => this.mostrar() || Object.keys(this.erroresServidorEvento()).length > 0);
   protected readonly ee = computed<ErroresEvento>(() => {
     const propios = erroresEvento(this.b().evento, this.existente());
@@ -484,6 +497,10 @@ export class AltaEvento {
     if (this.erroresServidorEvento()[campo as keyof ErroresEvento]) {
       this.erroresServidorEvento.update((e) => ({ ...e, [campo]: undefined }));
     }
+  }
+
+  protected cambiarNumeros(numeros: string[]): void {
+    this.actualizar((b) => ({ ...b, evento: { ...b.evento, numeros } }));
   }
 
   protected cambiarCampana(f: FormularioCampana): void {
@@ -585,7 +602,7 @@ export class AltaEvento {
     this.mostrar.set(true);
     const formOk = this.form()?.validar() ?? true;
     const ev = this.ee();
-    const eventoOk = Object.values(ev).every((v) => !v);
+    const eventoOk = Object.values(ev).every((v) => !v) && !this.numerosFaltan();
     if (!formOk || !eventoOk) {
       this.aviso.set({ texto: 'Revisa los campos marcados en rojo.', malo: true });
       return;
