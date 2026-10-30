@@ -4186,6 +4186,10 @@ components:
           - type: string
           - type: 'null'
           title: Delivery
+        eco:
+          type: boolean
+          title: Eco
+          default: false
       additionalProperties: false
       type: object
       required:
@@ -5107,6 +5111,12 @@ components:
           type: boolean
           title: Importada
           default: false
+        celular_hasta:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Celular Hasta
       additionalProperties: false
       type: object
       required:

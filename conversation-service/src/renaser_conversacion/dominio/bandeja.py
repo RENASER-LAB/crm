@@ -208,6 +208,9 @@ class Bandeja:
                     cuenta_usuario=usuarios.get(c["cuenta_id"]),
                     nombre=c["nombre"],
                     importada=c["importada"],
+                    celular_hasta=c["celular_hasta"]
+                    if c["celular_hasta"] and c["celular_hasta"] > ahora()
+                    else None,
                 )
                 for c in rows[:limit]
             ]
@@ -248,6 +251,7 @@ class Bandeja:
                     source=m["origen"] or "WHATSAPP",
                     execution=m["estado"],
                     delivery=m["delivery"],
+                    eco=bool((m["contenido"] or {}).get("eco")),
                 )
                 for m in reversed(rows[:limit])
             ]

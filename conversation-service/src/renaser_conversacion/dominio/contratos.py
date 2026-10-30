@@ -740,6 +740,8 @@ class ResumenConversacion(Contrato):
     nombre: Annotated[str, Field(max_length=80)] | None = None
     # Traída de Meta y sin tráfico en vivo: el bot no la atiende. La consola la muestra como «Importada».
     importada: bool = False
+    # Coexistencia (spec 025): el dueño escribió desde su celular y el bot calla en este chat hasta esta hora.
+    celular_hasta: FechaUTC | None = None
 
 
 class MensajeListado(Contrato):
@@ -751,6 +753,8 @@ class MensajeListado(Contrato):
     source: Texto
     execution: str | None = None
     delivery: str | None = None
+    # Spec 025: lo escribió el dueño desde la app WhatsApp Business de su celular, no el bot ni la consola.
+    eco: bool = False
 
 
 Conteo = Annotated[int, Field(ge=0)]
