@@ -75,6 +75,8 @@ public abstract class PruebaDeIntegracion {
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
+            // Varios números de WhatsApp (V51): cuelgan del evento.
+            "evento_numero",
             "bot_menu", "bot_estado", "evento", "supresion_global",
             // Grupos de WhatsApp (V39): campana y evento los apuntan; van después de ellos.
             "grupo_whatsapp",

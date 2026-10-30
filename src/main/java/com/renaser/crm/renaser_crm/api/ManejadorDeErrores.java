@@ -4,6 +4,7 @@ import com.renaser.crm.renaser_crm.api.dto.ErrorCodeResponse;
 import com.renaser.crm.renaser_crm.intake.IntakeRechazadoException;
 import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
+import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
 import java.util.List;
@@ -65,6 +66,14 @@ public class ManejadorDeErrores {
     @ExceptionHandler(DatoNoProcesableException.class)
     public ProblemDetail noProcesable(DatoNoProcesableException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    }
+
+    /** {@code {code, message}} con el estado que pidió quien rechazó (números de WhatsApp: 400, 409, 422, 503). */
+    @ExceptionHandler(RechazoConCodigoException.class)
+    public ResponseEntity<java.util.Map<String, String>> conCodigo(RechazoConCodigoException e) {
+        log.info("Rechazo {}: {}", e.getCodigo(), e.getMessage());
+        return ResponseEntity.status(e.getEstado())
+                .body(java.util.Map.of("code", e.getCodigo(), "message", e.getMessage()));
     }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)

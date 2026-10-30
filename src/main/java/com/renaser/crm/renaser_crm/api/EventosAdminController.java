@@ -7,6 +7,7 @@ import com.renaser.crm.renaser_crm.api.dto.EventoGuardar;
 import com.renaser.crm.renaser_crm.api.dto.TableroEvento;
 import com.renaser.crm.renaser_crm.attendee.EventoInfo;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -44,10 +45,12 @@ public class EventosAdminController {
 
     private final GestionEventos gestion;
     private final EventosAdminConsulta consultas;
+    private final NumerosDeEvento numeros;
 
-    public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas) {
+    public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas, NumerosDeEvento numeros) {
         this.gestion = gestion;
         this.consultas = consultas;
+        this.numeros = numeros;
     }
 
     @GetMapping
@@ -70,15 +73,20 @@ public class EventosAdminController {
     public EventoDetalle crear(@Valid @RequestBody EventoGuardar peticion) {
         List<GestionEventos.Dia> dias = peticion.dias() == null ? List.of()
                 : peticion.dias().stream().map(EventosAdminController::dia).toList();
+        // Los números se comprueban antes de crear: un id equivocado no deja un evento a medias.
+        var elegidos = peticion.numeros() == null ? null : numeros.resolver(peticion.numeros());
         UUID id = gestion.crear(peticion.slug(), datos(peticion, false), dias).getId();
         quienDirige(id, peticion);
+        if (elegidos != null) numeros.guardar(id, elegidos);
         return consultas.detalle(id);
     }
 
     @PutMapping("/{id}")
     public EventoDetalle actualizar(@PathVariable UUID id, @Valid @RequestBody EventoGuardar peticion) {
+        var elegidos = peticion.numeros() == null ? null : numeros.resolver(peticion.numeros());
         gestion.actualizar(id, datos(peticion, consultas.detalle(id).publicado()));
         quienDirige(id, peticion);
+        if (elegidos != null) numeros.guardar(id, elegidos);
         return consultas.detalle(id);
     }
 

@@ -289,7 +289,24 @@ public class PublicacionesConversacion {
         ArrayNode datos = hechos.putArray("info");
         info.findByEventoIdOrderByOrdenAsc(e.getId())
                 .forEach(i -> datos.addObject().put("tipo", i.getTipo().name()).put("texto", i.getTexto()));
+        numeros(hechos, e.getId());
         return contenido;
+    }
+
+    /**
+     * Los números de WhatsApp que atienden el evento (spec 025, R10), en el orden elegido; el bot recorta lo que ve cada
+     * turno con ellos. Un evento sin números es del principal y no lleva la clave, así que lo que ya estaba publicado
+     * no cambia de contenido (ni de revisión). Elegir otros números sí cambia el contenido: nace una revisión nueva.
+     */
+    private void numeros(ObjectNode hechos, UUID eventoId) {
+        List<ObjectNode> filas = jdbc.sql("""
+                select cuenta_id, numero_visible, nombre from crm.evento_numero where evento_id = ? order by orden
+                """).params(eventoId).query((rs, i) -> c.json.createObjectNode()
+                        .put("cuenta_id", rs.getObject("cuenta_id", UUID.class).toString())
+                        .put("numero", rs.getString("numero_visible")).put("nombre", rs.getString("nombre"))).list();
+        if (filas.isEmpty()) return;
+        ArrayNode lista = hechos.putArray("numeros");
+        filas.forEach(lista::add);
     }
 
     /**

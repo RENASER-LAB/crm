@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.attendee.ConfiguracionDeEventos;
 import com.renaser.crm.renaser_crm.attendee.CoordenadasDeMaps;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
@@ -69,7 +70,18 @@ public class AltaCampana {
         }
     }
 
-    public record EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug) {
+    /**
+     * @param numeros los números de WhatsApp que atienden el evento, el primero es el de los enlaces (spec 025);
+     *                ausente deja los que había (o, en un evento nuevo, el principal)
+     */
+    public record EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                             List<UUID> numeros) {
+
+        /** Sin números: la forma de antes de la spec 025. */
+        public EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug) {
+            this(nombre, programa, quienDirige, quienDirigeRol, slug, null);
+        }
     }
 
     public record DiaAlta(LocalDate fecha, @JsonFormat(pattern = "HH:mm") LocalTime inicio,
@@ -94,6 +106,7 @@ public class AltaCampana {
     }
 
     private final GestionEventos gestionEventos;
+    private final NumerosDeEvento numerosDeEvento;
     private final GestionCampanas gestionCampanas;
     private final GestionVariantes gestionVariantes;
     private final EventosDeCampanas eventos;
@@ -106,11 +119,12 @@ public class AltaCampana {
     private final Clock reloj;
     private final ZoneId zona;
 
-    public AltaCampana(GestionEventos gestionEventos, GestionCampanas gestionCampanas, GestionVariantes gestionVariantes,
+    public AltaCampana(GestionEventos gestionEventos, NumerosDeEvento numerosDeEvento, GestionCampanas gestionCampanas, GestionVariantes gestionVariantes,
                        EventosDeCampanas eventos, CampanaRepository campanas, BorradoresIA borradores,
                        AuditoriaService auditoria, JdbcClient jdbc, ObjectMapper json,
                        PlatformTransactionManager transacciones, Clock reloj, ZoneId zona) {
         this.gestionEventos = gestionEventos;
+        this.numerosDeEvento = numerosDeEvento;
         this.gestionCampanas = gestionCampanas;
         this.gestionVariantes = gestionVariantes;
         this.eventos = eventos;
@@ -158,7 +172,13 @@ public class AltaCampana {
 
     private AltaCreada crearEnTransaccion(UUID clave, String huella, Alta alta) {
         Plan plan = validar(alta);
+        // Los números se comprueban antes de crear nada: un id equivocado no deja un evento a medias.
+        List<NumerosDeEvento.Elegido> numeros = alta.evento() == null || alta.evento().numeros() == null ? null
+                : numerosDeEvento.resolver(alta.evento().numeros());
         Evento evento = plan.existente() != null ? plan.existente() : eventoNuevo(alta.evento());
+        if (numeros != null) {
+            numerosDeEvento.guardar(evento.getId(), numeros);
+        }
         if (plan.existente() != null && evento.getQuienDirige() == null && alta.evento() != null
                 && vacioANulo(alta.evento().quienDirige()) != null) {
             // Un evento de antes sin quién dirige: se escribe una vez y queda para todas sus campañas.

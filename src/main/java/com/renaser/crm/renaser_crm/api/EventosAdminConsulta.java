@@ -12,6 +12,7 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoInfoRepository;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.Telefonos;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
@@ -51,11 +52,13 @@ public class EventosAdminConsulta {
     private final ConfiguracionDeEventos configuracion;
     private final GestionEventos gestion;
     private final TableroLector lector;
+    private final NumerosDeEvento numeros;
 
     public EventosAdminConsulta(EventoRepository eventos, DiaEventoRepository dias,
                                 AsistenteRepository asistentes, EventoInfoRepository infos,
                                 ConfiguracionDeEventos configuracion, GestionEventos gestion,
-                                TableroLector lector) {
+                                TableroLector lector, NumerosDeEvento numeros) {
+        this.numeros = numeros;
         this.eventos = eventos;
         this.dias = dias;
         this.asistentes = asistentes;
@@ -101,7 +104,9 @@ public class EventosAdminConsulta {
                         config.plantillas().recordatorio(), config.plantillas().ubicacion(),
                         config.plantillas().qr(), config.plantillas().encuesta()),
                 "/pase?evento=" + evento.getSlug(), evento.isInscripcionWhatsapp(), evento.getQuienDirige(),
-                evento.getQuienDirigeRol());
+                evento.getQuienDirigeRol(),
+                numeros.de(eventoId).stream()
+                        .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList());
     }
 
     @Transactional(readOnly = true)

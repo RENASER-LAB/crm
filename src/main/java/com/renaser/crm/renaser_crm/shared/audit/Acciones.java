@@ -174,6 +174,14 @@ public final class Acciones {
     public static final String RED_CONTACTO_UNIDO = "RED_CONTACTO_UNIDO";
     public static final String RED_CONTACTO_UNION_DESHECHA = "RED_CONTACTO_UNION_DESHECHA";
 
+    // Varios números de WhatsApp (specs/025-varios-numeros-whatsapp). Ninguna lleva tokens.
+    /** Se conectó un número con el registro integrado de Meta; el detalle lleva cuenta_id y numero_visible. */
+    public static final String NUMERO_WHATSAPP_CONECTADO = "NUMERO_WHATSAPP_CONECTADO";
+    /** Se editó o se pausó un número; el detalle lleva cuenta_id, los campos cambiados y el estado. */
+    public static final String NUMERO_WHATSAPP_ACTUALIZADO = "NUMERO_WHATSAPP_ACTUALIZADO";
+    /** Se cambiaron los números que atienden un evento; el detalle lleva evento_id, antes y despues. */
+    public static final String EVENTO_NUMEROS_CAMBIADOS = "EVENTO_NUMEROS_CAMBIADOS";
+
     private Acciones() {
     }
 }
