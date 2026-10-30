@@ -188,6 +188,13 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(enviado.path("content").path("body").asString()).isEqualTo("Hola");
         assertThat(ultima().clave()).isEqualTo("clave-envio");
 
+        // Spec 025: sin la conversación en memoria (tras un reinicio), sale por la cuenta del sujeto que dio el bot.
+        mvc.perform(post("/api/bandeja/conversaciones/" + CONV + "/mensajes").header("Idempotency-Key", "clave-envio-2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subject_ref\":{\"account_id\":\"" + OTRO + "\"},\"content\":{\"type\":\"text\",\"body\":\"Hola\"}}"))
+                .andExpect(status().isAccepted());
+        assertThat(json.readTree(ultima().cuerpo()).path("account_id").asString()).isEqualTo(OTRO.toString());
+
         mvc.perform(get("/api/bandeja/conversaciones").param("search", "+51 999-000 101").param("postulantes", "solo")
                         .param("cursor", "abc").param("pending", "true"))
                 .andExpect(status().isOk());

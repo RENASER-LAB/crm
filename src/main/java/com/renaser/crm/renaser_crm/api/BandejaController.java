@@ -314,10 +314,23 @@ public class BandejaController {
             @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
         if (!cuerpo.isObject()) return rechazo(422, "peticion_invalida", "Revisa los datos de la respuesta.");
         ObjectNode solicitud = ((ObjectNode) cuerpo).deepCopy();
-        // Una conversación de una red se contesta desde SU cuenta (la del bot), no desde la de WhatsApp.
-        solicitud.put("account_id", cuentaDeLaConversacion.getOrDefault(id, bot.cuenta()).toString());
+        // Una conversación se contesta desde SU cuenta (una red o otro número de WhatsApp, spec 025). Si el CRM no la
+        // tiene en memoria (por ejemplo, tras un reinicio), usa la del sujeto que el bot le dio a la consola al tomarla;
+        // el bot igual rechaza (403) una cuenta que no sea la de la conversación, así que nunca sale por otro número.
+        UUID cuenta = cuentaDeLaConversacion.get(id);
+        if (cuenta == null) cuenta = cuentaDelSujeto(cuerpo).orElse(bot.cuenta());
+        solicitud.put("account_id", cuenta.toString());
         solicitud.put("origin", "MANUAL");
         return pasar(bot.enviar(id, solicitud, clave));
+    }
+
+    private static Optional<UUID> cuentaDelSujeto(JsonNode cuerpo) {
+        try {
+            String texto = cuerpo.path("subject_ref").path("account_id").asString("");
+            return texto.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(texto));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     /** Tomar, devolver al bot o resolver, siempre en nombre de la consola. */
