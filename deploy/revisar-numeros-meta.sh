@@ -47,8 +47,20 @@ for g in d.get("granular_scopes", []):
     print(f"   permiso {g.get('scope')}: {', '.join(ids) if ids else 'todas las del dueño'}")
     if g.get("scope") in ("whatsapp_business_management", "whatsapp_business_messaging"):
         cuentas.update(ids)
-if not cuentas and os.environ.get("WABA"):
+if os.environ.get("WABA"):
     cuentas.add(os.environ["WABA"])
+    # Un token sin lista de cuentas alcanza las del portafolio: las propias y las que otros (Kelin) le comparten.
+    dueno = graph(os.environ["WABA"], fields="owner_business_info").get("owner_business_info") or {}
+    if dueno.get("id"):
+        b = graph(dueno["id"], fields="name,verification_status")
+        print(f"== portafolio {dueno['id']} «{b.get('name', dueno.get('name'))}»: "
+              f"verificación={b.get('verification_status', b.get('_error', '?'))}")
+        for borde, que in (("owned_whatsapp_business_accounts", "propias"),
+                           ("client_whatsapp_business_accounts", "compartidas por otros portafolios")):
+            lista = graph(f"{dueno['id']}/{borde}", fields="id,name")
+            ids = [c["id"] for c in lista.get("data", [])]
+            print(f"   cuentas de WhatsApp {que}: {', '.join(ids) or '(ninguna)'} {lista.get('_error', '')}")
+            cuentas.update(ids)
 encontrado = False
 for waba in sorted(cuentas):
     info = graph(waba, fields="id,name,owner_business_info")

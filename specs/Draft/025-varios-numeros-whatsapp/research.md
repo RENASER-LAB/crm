@@ -110,3 +110,15 @@ admite los dos porque las credenciales por número son opcionales (FR-004). Ni C
 - su `platform_type`, que dice si ya usa la nube o sigue en la app del celular.
 
 El resultado confirma en qué paso del camino A o B estamos.
+
+**Primera corrida (30/10/2026):**
+- **Lo que atiende hoy el bot:** un solo número, el +51 928 439 930 (`phone_number_id` 1366089443247760, nombre «Renaser
+  Lab», calidad GREEN, `CLOUD_API`).
+- **Su cuenta de WhatsApp:** 1895731004722615, «Renaser Alto Rendimiento», del portafolio Renaser Lab. La única app
+  suscrita a sus avisos es «Renaser Lab CRM» (1455496459751864).
+- **El token:** de usuario del sistema, sin vencimiento. Sus permisos de WhatsApp no traen una lista de cuentas, así que
+  vale para todas las del portafolio.
+- **Resultado:** el 969 485 100 **no** aparece.
+
+La segunda versión del script también lista las cuentas que otros portafolios comparten con Renaser Lab y el estado
+de verificación del portafolio. Sin eso, una cuenta que Kelin ya hubiera compartido no se habría visto.
