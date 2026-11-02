@@ -65,6 +65,9 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
         ("observacion", "DELETE FROM observacion WHERE conversacion_id=ANY(%(ids)s)"),
         ("atribucion_campana", "DELETE FROM atribucion_campana WHERE conversacion_id=ANY(%(ids)s)"),
         ("flujo_respuesta", "DELETE FROM flujo_respuesta WHERE conversacion_id=ANY(%(ids)s)"),
+        # Spec 026: los ofrecimientos de la landing referencian la conversación y sus mensajes.
+        ("interes_respuesta", "DELETE FROM interes_respuesta WHERE conversacion_id=ANY(%(ids)s)"),
+        ("oferta_interes", "DELETE FROM oferta_interes WHERE conversacion_id=ANY(%(ids)s)"),
         (
             "trabajo_integracion",
             "DELETE FROM trabajo_integracion WHERE payload->'subject_ref'->>'conversation_id'=ANY(%(txt)s)",

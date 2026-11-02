@@ -20,7 +20,12 @@ from renaser_conversacion.infraestructura.meta import canal_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
-from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos, RecorridosCambio
+from renaser_conversacion.workers.atribuciones import (
+    Atribuciones,
+    Flujos,
+    InteresRespuestas,
+    RecorridosCambio,
+)
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.pagos import Pagos
@@ -46,7 +51,14 @@ async def main():
     conocimiento = ConocimientoCRM(almacen, crm, settings.crm_cuentas) if crm else None
     # Hechos del canal que aplica el CRM: enlace (c:…) de campaña y respuestas de Flows.
     entregas = (
-        [Atribuciones(almacen, crm), Flujos(almacen, crm), RecorridosCambio(almacen, crm)] if crm else []
+        [
+            Atribuciones(almacen, crm),
+            Flujos(almacen, crm),
+            InteresRespuestas(almacen, crm),
+            RecorridosCambio(almacen, crm),
+        ]
+        if crm
+        else []
     )
     # Postulantes de EX (spec 007): con el modo apagado no se arranca nada nuevo.
     ex = cliente_ex(settings, almacen)

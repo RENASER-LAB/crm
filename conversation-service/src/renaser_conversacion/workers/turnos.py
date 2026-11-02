@@ -6,6 +6,7 @@ from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
+from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
 from renaser_conversacion.dominio.numero_catalogo import redirigir
@@ -57,6 +58,8 @@ class Turnos:
         # Elegir cómo pagar (spec 022): los botones «pago:…» y los datos de Yape, antes de todo lo demás y
         # sin IA.
         self.pagos = MetodosDePago(almacen, herramientas)
+        # Respuesta a un ofrecimiento de la landing (spec 026): «Sí», «Ahora no» o la fila de la lista.
+        self.interes = RespuestaInteres(almacen)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -176,6 +179,9 @@ class Turnos:
             if captura is not None:
                 propuesta, modelo, consumo = captura, MetodosDePago.MODELO, SIN_PROVEEDOR
         efectos = config_version = None
+        if not propuesta and not red:
+            propuesta = await asyncio.to_thread(self.interes.atender, turno)
+            modelo = RespuestaInteres.MODELO if propuesta else modelo
         if not propuesta:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
@@ -254,6 +260,8 @@ class Turnos:
                 propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:
             modelo = self.coordinador.nombre
+            if not red:
+                contexto["eventos_ofrecidos"] = await asyncio.to_thread(self.interes.ofrecidos, turno)
             medir = getattr(self.coordinador, "responder_medido", None)
             if medir:
                 referencia = (
@@ -280,6 +288,7 @@ class Turnos:
             propuesta = menu.no_lo_se(propuesta.motivo)
         # Spec 022: solo el código, con el hecho del CRM, puede decir que el pago ya llegó; la IA nunca.
         propuesta = sin_afirmar_pago(propuesta)
+        propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
         await asyncio.to_thread(

@@ -7,6 +7,8 @@ from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio.campanas import registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
+from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
+from renaser_conversacion.dominio.interes_ingreso import registrar_respuesta as registrar_interes
 from renaser_conversacion.dominio.modelos import (
     CicloCuenta,
     Eco,
@@ -81,8 +83,7 @@ class Almacen:
         with self.conexion() as conn:
             return bool(
                 conn.execute(
-                    "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='028_numeros_whatsapp.sql') AS listo"
+                    "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='029_interes.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -211,10 +212,16 @@ class Almacen:
                     "occurred_at": entrada.timestamp,
                     "payload_hash": huella,
                 }
+                # Spec 026: el toque de «Sí» o «Ahora no» de un ofrecimiento de la landing. Con un solo evento
+                # (o la fila elegida) es el enlace de su campaña, como si hubiera escrito `(c:<código>)`.
+                interes = leer_interes(conn, cuenta, guardado)
+                elegido = interes.evento["campana_codigo"] if interes and interes.evento else None
                 # Enlace (c:…) de una campaña: se conserva y se informa al CRM (PAR-06).
-                registrar_atribucion(conn, self, cuenta, convo, guardado)
+                registrar_atribucion(conn, self, cuenta, convo, guardado, codigo_dado=elegido)
                 # Respuesta de un WhatsApp Flow (encuesta, días): la aplica el CRM (PAR-04).
                 registrar_flujo(conn, self, cuenta, convo, guardado)
+                if interes:
+                    registrar_interes(conn, self, cuenta, convo, guardado, interes)
                 if convo["atencion"] == "CERRADA":
                     operador = conn.execute(
                         """SELECT id FROM operador WHERE id=%s AND activo AND ambito=%s

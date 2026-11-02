@@ -11,10 +11,11 @@ import asyncio
 
 from pydantic import ValidationError
 
-from renaser_conversacion.dominio import campanas, flujos, recorridos
+from renaser_conversacion.dominio import campanas, flujos, interes, recorridos
 from renaser_conversacion.dominio.contratos import (
     AtribucionCRM,
     FlujoCRM,
+    InteresRespuestaCRM,
     RecorridoCRM,
     ResultadoAplicacion,
     SobreIntegracion,
@@ -36,6 +37,9 @@ class EntregaCRM:
     ORIGEN = "conversation-service"
     TIPO = ENTIDAD = CAMPO = TABLA = ""
     MODELO = None
+    # Qué columna ubica la fila de respaldo: casi siempre es la entidad del sobre; las respuestas de interés
+    # tienen por entidad la oferta del CRM, así que se ubican por el id del evento.
+    POR_EVENTO = False
 
     def __init__(self, almacen, crm=None):
         self.almacen, self.crm = almacen, crm
@@ -72,6 +76,7 @@ class EntregaCRM:
         ):
             raise ErrorDominio("evento_no_acreditado", "Origen o hash del evento inválidos", 422)
         s = payload.subject_ref
+        donde = "x.event_id" if self.POR_EVENTO else "x.id"
         with self.almacen.conexion() as conn:
             row = conn.execute(
                 f"""SELECT x.*,m.cuenta_id,m.conversacion_id AS mensaje_conversacion,m.direccion,
@@ -79,8 +84,8 @@ class EntregaCRM:
                 m.payload_hash,i.interlocutor
                 FROM {self.TABLA} x JOIN mensaje m ON m.id=x.mensaje_id
                 JOIN conversacion c ON c.id=x.conversacion_id
-                JOIN identidad_canal i ON i.id=c.identidad_id WHERE x.id=%s""",  # noqa: S608
-                (sobre.entity_id,),
+                JOIN identidad_canal i ON i.id=c.identidad_id WHERE {donde}=%s""",  # noqa: S608
+                (sobre.event_id if self.POR_EVENTO else sobre.entity_id,),
             ).fetchone()
         if not row or (
             row["ambito"] != sobre.ambito
@@ -138,6 +143,21 @@ class Atribuciones(EntregaCRM):
             row["mensaje_tipo"] == "text"
             and row["codigo"] == payload.codigo
             and campanas.codigo_en(row["texto"]) == payload.codigo
+        )
+
+
+class InteresRespuestas(EntregaCRM):
+    """«Sí» y «Ahora no» a un ofrecimiento de la landing (spec 026) llegan al CRM en orden por oferta."""
+
+    TIPO, ENTIDAD, CAMPO, TABLA = interes.TIPO, interes.ENTIDAD, "interes_mensaje_id", "interes_respuesta"
+    MODELO = InteresRespuestaCRM
+    POR_EVENTO = True
+
+    def _respalda(self, row, payload):
+        return (
+            row["interes_mensaje_id"] == payload.interes_mensaje_id
+            and row["respuesta"] == payload.respuesta
+            and row["evento_id"] == payload.evento_id
         )
 
 

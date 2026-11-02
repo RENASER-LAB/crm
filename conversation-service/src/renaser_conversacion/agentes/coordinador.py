@@ -240,7 +240,11 @@ def para_el_modelo(contexto: dict) -> dict:
         if (p.get("contenido") or {}).get("type") not in SOLO_DEL_CODIGO
         and (p.get("contenido") or {}).get("publico") != "POSTULANTES"
     ]
-    return {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}
+    modelo = {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}
+    if contexto.get("eventos_ofrecidos"):
+        # Spec 026: lo que se le ofreció por WhatsApp a quien dejó sus datos en la landing.
+        modelo["eventos_ofrecidos"] = contexto["eventos_ofrecidos"]
+    return modelo
 
 
 # IA de postulantes (spec 014). Se registra en ejecucion_ia.config_version; cambiarla exige evaluación.
