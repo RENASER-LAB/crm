@@ -163,11 +163,11 @@ public interface InteresConversacion extends InteresAlBot {
                 BandejaConversacion bandeja,
                 @Value("${renaser.conversacion.envios.base-url:}") String baseUrl,
                 @Value("${renaser.conversacion.envios.token:}") String token,
-                @Value("${renaser.conversacion.envios.timeout-ms:2000}") long timeoutMs,
-                @Value("${renaser.conversacion.envios.permitir-http-local:false}") boolean permitirHttpLocal) {
+                @Value("${renaser.conversacion.envios.timeout-ms:2000}") long timeoutMs) {
             boolean conexion = baseUrl != null && !baseUrl.isBlank() && token != null && !token.isBlank();
             if (conexion) {
-                return new Http(new ConversationClient(baseUrl, token, Duration.ofMillis(timeoutMs), permitirHttpLocal,
+                // Igual que la bandeja: HTTPS, o HTTP solo hacia loopback (ConversationClient rechaza cualquier otro).
+                return new Http(new ConversationClient(baseUrl, token, Duration.ofMillis(timeoutMs), true,
                         json, reloj), json, bandeja::cuenta);
             }
             return entorno.matchesProfiles("dev") ? new Falsa() : new Apagada();
