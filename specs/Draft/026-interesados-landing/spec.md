@@ -23,6 +23,14 @@ El bot le escribe **una sola vez**, llamándola por su nombre:
 
 Si responde, el bot sigue la inscripción por chat, como hoy: días, pago y pase.
 
+**El mensaje no es de un evento en particular.** Hay muchos eventos (de pago o gratuitos, de Renaser, de Kelin y de
+otros), y todos usan la **misma plantilla**: `{{1}}` es el nombre que la persona escribió y `{{2}}` es el nombre del
+evento de esa landing, que se llenan solos.
+- «Hola Luis 👋 ¿Te interesa *Arquitectura de la libertad*? …»
+- «Hola Rosa 👋 ¿Te interesa *el evento de Kelin*? …»
+
+Sale por el número que atiende ese evento (spec 025).
+
 Lo pidió Ricardo el 02/11/2026. Es la opción «landing que guarda mientras escribes» que él vio en otra publicidad, hecha
 con permiso. Solo se toca el seguimiento: no entran los formularios instantáneos de Meta ni cambios a la landing fuera
 del guion de registro.
