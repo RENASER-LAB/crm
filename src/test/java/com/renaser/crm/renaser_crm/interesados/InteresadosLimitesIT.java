@@ -12,14 +12,17 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.ObjectMapper;
 
-/** AC-15: muchas peticiones desde una IP, o para un mismo celular, en poco tiempo devuelven 429. */
-@TestPropertySource(properties = {"renaser.interesados.limite-ip=5", "renaser.interesados.limite-celular=3"})
+/**
+ * AC-15: muchas peticiones desde una IP, o para un mismo celular, en poco tiempo devuelven 429. Usa los límites por
+ * defecto y el contexto común: un contexto propio (otra configuración) compartía la base H2 en memoria con uno ya
+ * cerrado en la suite completa y fallaba al validar las restricciones.
+ */
 class InteresadosLimitesIT extends PruebaDeIntegracion {
 
     @Autowired ObjectMapper json;
+    @Autowired com.renaser.crm.renaser_crm.interesados.aplicacion.InteresadosProperties propiedades;
 
     private org.springframework.test.web.servlet.ResultActions pedir(String ip, String telefono) throws Exception {
         Map<String, Object> cuerpo = Map.of("eventoSlug", "taller-l", "nombre", "Ana Pérez", "telefono", telefono,
@@ -33,7 +36,7 @@ class InteresadosLimitesIT extends PruebaDeIntegracion {
     void elMismoCelularSePasaDelLimiteYOtroCelularDeLaMismaIpSigueEntrando() throws Exception {
         var e = crearEvento("taller-l", 15, 6);
         crearDia(e, LocalDate.now(zona).plusDays(4), LocalTime.of(18, 0), LocalTime.of(21, 0));
-        for (int i = 0; i < 3; i++) pedir("198.51.100.1", "+51999000444").andExpect(status().isAccepted());
+        for (int i = 0; i < propiedades.limiteCelular(); i++) pedir("198.51.100.1", "+51999000444").andExpect(status().isAccepted());
         pedir("198.51.100.1", "+51999000444").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("demasiadas_peticiones"));
         pedir("198.51.100.1", "+51999000555").andExpect(status().isAccepted());
@@ -43,9 +46,9 @@ class InteresadosLimitesIT extends PruebaDeIntegracion {
     void laMismaIpSePasaDelLimiteAunqueCambieDeCelular() throws Exception {
         var e = crearEvento("taller-l", 15, 6);
         crearDia(e, LocalDate.now(zona).plusDays(4), LocalTime.of(18, 0), LocalTime.of(21, 0));
-        for (int i = 0; i < 5; i++) pedir("198.51.100.2", "+5199900070" + i).andExpect(status().isAccepted());
-        pedir("198.51.100.2", "+51999000709").andExpect(status().isTooManyRequests())
+        for (int i = 0; i < propiedades.limiteIp(); i++) pedir("198.51.100.2", String.format("+519990%05d", i)).andExpect(status().isAccepted());
+        pedir("198.51.100.2", "+51999099999").andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("demasiadas_peticiones"));
-        pedir("198.51.100.3", "+51999000709").andExpect(status().isAccepted());
+        pedir("198.51.100.3", "+51999099999").andExpect(status().isAccepted());
     }
 }
