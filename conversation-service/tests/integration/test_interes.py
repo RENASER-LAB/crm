@@ -95,6 +95,12 @@ def pedido(cuenta, eventos, interlocutor=TELEFONO, nombre="Ana"):
             "variables": variables,
         },
         "texto_normal": f"Hola {nombre} 👋 ¿Te interesa {nombres}? ¿Te ayudo a inscribirte?",
+        "consentimiento": {
+            "version": "2026-11-v1",
+            "texto": "Autorizo a RENASER a escribirme por WhatsApp y correo sobre estas sesiones…",
+            "aceptado_en": "2026-11-02T15:00:00Z",
+            "origen": "LANDING",
+        },
     }
 
 
@@ -170,6 +176,10 @@ def test_un_evento_de_pago_sin_conversacion_sale_como_plantilla_comercial_con_su
     with almacen.conexion() as conn:
         oferta = conn.execute("SELECT * FROM oferta_interes").fetchone()
         decision = conn.execute("SELECT clase,decision FROM calendario_decision").fetchone()
+        evidencia = conn.execute("SELECT evidencia FROM autorizacion_envio").fetchone()["evidencia"]
+    # La autorización cita la casilla que aceptó en la landing (constitución I), no una acreditación genérica.
+    assert (evidencia["version"], evidencia["origen"]) == ("2026-11-v1", "LANDING")
+    assert evidencia["texto"] == cuerpo["consentimiento"]["texto"]
     assert contenido["quick_replies"] == [f"INTERES_SI:{oferta['id']}", f"INTERES_NO:{oferta['id']}"]
     assert (oferta["resultado"], oferta["estado"], str(oferta["envio_id"])) == (
         "PLANTILLA",

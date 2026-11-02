@@ -401,6 +401,16 @@ class PlantillaInteres(Contrato):
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
 
 
+class ConsentimientoInteres(Contrato):
+    """La casilla que marcó la persona en la landing (constitución I): el CRM la guarda y la manda tal
+    cual, para que la autorización del bot cite el texto y la versión que aceptó."""
+
+    version: str = Field(min_length=1, max_length=40)
+    texto: str = Field(min_length=1, max_length=600)
+    aceptado_en: FechaUTC
+    origen: Literal["LANDING"]
+
+
 class SolicitudInteres(Contrato):
     """Lo que el CRM le pide al bot ofrecer a quien dejó sus datos en la landing y no se registró (spec
     026)."""
@@ -412,6 +422,7 @@ class SolicitudInteres(Contrato):
     eventos: list[EventoInteres] = Field(min_length=1, max_length=50)
     plantilla: PlantillaInteres
     texto_normal: str = Field(min_length=1, max_length=1024)
+    consentimiento: ConsentimientoInteres
 
 
 class ResultadoInteres(Contrato):

@@ -3382,6 +3382,38 @@ components:
       - code
       - waba_id
       title: Conexion
+    ConsentimientoInteres:
+      properties:
+        version:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Version
+        texto:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Texto
+        aceptado_en:
+          type: string
+          format: date-time
+          title: Aceptado En
+        origen:
+          type: string
+          const: LANDING
+          title: Origen
+      additionalProperties: false
+      type: object
+      required:
+      - version
+      - texto
+      - aceptado_en
+      - origen
+      title: ConsentimientoInteres
+      description: 'La casilla que marcó la persona en la landing (constitución I):
+        el CRM la guarda y la manda tal
+
+        cual, para que la autorización del bot cite el texto y la versión que aceptó.'
     ConsolaDelEquipo:
       properties:
         operador_id:
@@ -5685,6 +5717,8 @@ components:
           maxLength: 1024
           minLength: 1
           title: Texto Normal
+        consentimiento:
+          $ref: '#/components/schemas/ConsentimientoInteres'
       additionalProperties: false
       type: object
       required:
@@ -5695,6 +5729,7 @@ components:
       - eventos
       - plantilla
       - texto_normal
+      - consentimiento
       title: SolicitudInteres
       description: 'Lo que el CRM le pide al bot ofrecer a quien dejó sus datos en
         la landing y no se registró (spec

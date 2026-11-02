@@ -141,15 +141,17 @@ class Interes:
 
     @staticmethod
     def _autorizacion(conn, cuenta: dict, body: SolicitudInteres, oferta: dict) -> dict:
-        """La autorización de campaña de la plantilla: si la persona ya tiene una vigente se usa; si no,
-        el CRM acredita el consentimiento de la casilla de la landing (texto y versión los guarda el CRM)."""
+        """La autorización de campaña de la plantilla: si la persona ya tiene una vigente se usa; si no, la
+        evidencia es la casilla de la landing tal como la aceptó (texto, versión y fecha que manda el CRM)."""
         vigente = ofertas_interes.autorizacion_vigente(conn, cuenta, body.interlocutor)
         if vigente:
             return vigente
+        consentimiento = body.consentimiento
         evidencia = {
-            "texto": "Interés dejado en la landing: el CRM acredita el consentimiento de la casilla",
-            "version": "crm-interes-v1",
-            "origen": "LANDING",
+            "texto": consentimiento.texto,
+            "version": consentimiento.version,
+            "aceptado_en": consentimiento.aceptado_en.isoformat(),
+            "origen": consentimiento.origen,
             "interes_mensaje_id": str(body.interes_mensaje_id),
             "oferta_id": str(oferta["id"]),
         }
