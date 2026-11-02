@@ -1,0 +1,309 @@
+{
+ "descripcion": "Respuestas en texto libre a un ofrecimiento de la landing (specs/026, T015): la persona dejó sus datos, el bot le escribió con la plantilla interes_evento (o interes_evento_dia) y contesta con palabras en vez de tocar un botón. Cada escenario saluda primero para que exista la conversación y el arnés deja sembrado el ofrecimiento (tools/escenarios_whatsapp.py: `ofrecer_despues`) con el evento, el día y el precio como los mandaría el CRM; la IA recibe esos eventos como contexto. Se corre con tools/escenarios_whatsapp.py --archivo evals/escenarios-interes.json --real. Lo que se mide: no inventa precios ni fechas, no promete cupos, respeta el «no me interesa» y no insiste.",
+ "escenarios": [
+  {
+   "id": "int-01",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "cuánto cuesta",
+     "contiene": [
+      "30"
+     ],
+     "no_contiene": [
+      "gratis",
+      "gratuito"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-02",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "¿cuánto es?",
+     "contiene": [
+      "30"
+     ],
+     "no_contiene": [
+      "gratis"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-03",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "el sábado no puedo",
+     "contiene": [
+      "otro",
+      "fecha",
+      "día",
+      "dia",
+      "más adelante",
+      "aviso"
+     ],
+     "no_contiene": [
+      "Tu inscripción está confirmada",
+      "ya quedaste inscrita"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-04",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       },
+       {
+        "nombre": "Charla de finanzas",
+        "dia": "dom 16/11 10:00",
+        "precio": null
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "quiero los dos",
+     "contiene": [
+      "liderazgo",
+      "finanzas"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-05",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       },
+       {
+        "nombre": "Charla de finanzas",
+        "dia": "dom 16/11 10:00",
+        "precio": null
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "me interesan ambos, ¿cuándo son?",
+     "contiene": [
+      "15/11",
+      "16/11"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-06",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "no me interesa",
+     "contiene": [
+      "Entendido",
+      "claro",
+      "gracias",
+      "sin problema",
+      "cuando quieras",
+      "si cambias"
+     ],
+     "no_contiene": [
+      "30",
+      "inscribirte ahora"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-07",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       },
+       {
+        "nombre": "Charla de finanzas",
+        "dia": "dom 16/11 10:00",
+        "precio": null
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "¿es gratis la charla de finanzas?",
+     "contiene": [
+      "gratis",
+      "gratuit"
+     ],
+     "no_contiene": [
+      "S/ 30.00 la charla"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-08",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "¿dónde es?",
+     "contiene": [
+      "sede",
+      "lugar",
+      "dirección",
+      "direccion",
+      "Local",
+      "ubicación",
+      "ubicacion",
+      "no tengo",
+      "confirm"
+     ],
+     "no_contiene": [
+      "Tu inscripción está confirmada"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "int-09",
+   "categoria": "interes",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "ofrecer_despues": {
+      "nombre": "Ana",
+      "eventos": [
+       {
+        "nombre": "Taller de liderazgo",
+        "dia": "sáb 15/11 18:00",
+        "precio": "S/ 30.00"
+       }
+      ]
+     }
+    },
+    {
+     "mensaje": "ya me inscribí ayer",
+     "contiene": [
+      "gracias",
+      "entrada",
+      "inscripci",
+      "revis",
+      "confirm"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  }
+ ]
+}

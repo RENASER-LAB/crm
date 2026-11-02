@@ -118,6 +118,34 @@ def sustituir(texto: str, claves: dict[str, str]) -> str:
     return texto
 
 
+def sembrar_interes(store, tel: str, oferta: dict, pnid: str = PNID) -> None:
+    """Deja en el bot el ofrecimiento de la landing que el CRM habría pedido (spec 026).
+
+    La persona ya tiene conversación: la plantilla salió y aún no contesta, así que su texto libre llega con
+    esos eventos de contexto. Los eventos son los de `oferta["eventos"]`; el id del CRM es de mentira.
+    """
+    with store.conexion() as conn:
+        cuenta = conn.execute(
+            "SELECT id, ambito FROM cuenta_canal WHERE cuenta_externa=%s", (pnid,)
+        ).fetchone()
+        convo = conn.execute(
+            """SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.cuenta_id=%s AND i.interlocutor=%s""",
+            (cuenta["id"], tel),
+        ).fetchone()
+        eventos = [
+            {"evento_id": str(uuid.uuid4()), "campana_codigo": "", "etapa": "DATOS", **e}
+            for e in oferta["eventos"]
+        ]
+        conn.execute(
+            """INSERT INTO oferta_interes(id,ambito,cuenta_id,conversacion_id,interlocutor,interes_mensaje_id,
+            payload_hash,nombre,eventos,resultado,estado)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,'PLANTILLA','ENVIADA')""",
+            (uuid.uuid4(), cuenta["ambito"], cuenta["id"], convo["id"], tel, uuid.uuid4(), "escenario",
+             oferta.get("nombre", "Ana"), json.dumps(eventos)),
+        )  # fmt: skip
+
+
 def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = None) -> dict:
     tel = f"519{numero:08d}"
     pasos, fallas = [], []
@@ -137,6 +165,8 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
                 time.sleep(0.6)  # por si el turno deja más de un mensaje
                 nuevos = salientes(store, tel)[antes:]
                 break
+        if paso.get("ofrecer_despues"):
+            sembrar_interes(store, tel, paso["ofrecer_despues"])
         textos = [n["texto"] or "" for n in nuevos]
         botones = [
             b.get("title")
