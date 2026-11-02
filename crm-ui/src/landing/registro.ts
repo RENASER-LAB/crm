@@ -13,7 +13,6 @@
 
 import { codificarPase } from '../app/core/qr/pase';
 import { svgDe } from '../app/core/qr/qr-svg';
-import { entornoDelNavegador, SeguimientoDeInteres } from './interes';
 
 /** Una sesión del `<select>`: a qué día y a qué evento del CRM inscribe. */
 export interface Sesion {
@@ -126,7 +125,6 @@ export function iniciarRegistro(config: ConfigRegistro): void {
   const aviso = montarAviso(formulario);
   if (vistaPrevia) mostrar(aviso, AVISO_VISTA_PREVIA, false);
   let enviando = false;
-  const interes = vistaPrevia ? null : seguirInteres(config, { nombre, apellido, telefono, sesion, casilla });
 
   const enviar = async (evento: Event): Promise<void> => {
     evento.preventDefault();
@@ -155,7 +153,6 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     telefono.value = datos.telefono;
 
     enviando = true;
-    interes?.detener();
     const botones = bloquearBotones(formulario, true);
     mostrar(aviso, 'Registrando…', false);
 
@@ -166,43 +163,10 @@ export function iniciarRegistro(config: ConfigRegistro): void {
       mostrar(aviso, textoDeError(error), true);
       botones();
       enviando = false;
-      interes?.reanudar();
     }
   };
 
   callarAlGuionDeDiseno(formulario, botonEnvio, (evento) => void enviar(evento));
-}
-
-/**
- * Engancha el interés mientras se escribe (`interes.ts`, specs/026): avisa al CRM lo que la persona lleva, sin esperar a
- * «Registrarme». Los cambios de sesión se escuchan en `document` porque pueden ser un `<select>` o radios.
- */
-function seguirInteres(
-  config: ConfigRegistro,
-  campos: {
-    nombre: HTMLInputElement;
-    apellido: HTMLInputElement | null;
-    telefono: HTMLInputElement;
-    sesion: () => string;
-    casilla: HTMLInputElement;
-  },
-): SeguimientoDeInteres {
-  const seguimiento = new SeguimientoDeInteres(
-    config,
-    () => ({
-      nombre: [campos.nombre.value, campos.apellido?.value ?? ''].join(' ').replace(/\s+/g, ' ').trim(),
-      telefono: normalizarTelefono(campos.telefono.value, config.prefijoPais),
-      sesion: campos.sesion(),
-      casillaMarcada: campos.casilla.checked,
-    }),
-    telefonoValido,
-    entornoDelNavegador(),
-  );
-  const mirar = (): void => seguimiento.alCambiar();
-  for (const campo of [campos.nombre, campos.apellido, campos.telefono]) campo?.addEventListener('input', mirar);
-  campos.casilla.addEventListener('change', mirar);
-  document.addEventListener('change', mirar);
-  return seguimiento;
 }
 
 /** Un selector que no encuentra nada (o que no es válido) cuenta como campo ausente. */

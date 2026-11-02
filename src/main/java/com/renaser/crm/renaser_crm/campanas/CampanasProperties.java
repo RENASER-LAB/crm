@@ -1,6 +1,5 @@
 package com.renaser.crm.renaser_crm.campanas;
 
-import com.renaser.crm.renaser_crm.shared.ConsentimientoLanding;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -223,9 +222,13 @@ public record CampanasProperties(
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
         flyers = flyers == null ? new Flyers(null, null, null, null, null) : flyers;
-        // El texto que acepta quien marca la casilla de la landing (specs/026); el del chat es intake.ConsentimientoWhatsApp.
+        // El mismo texto que acepta quien se inscribe en la landing y el que el feed publica al bot
+        // de conversación (intake.ConsentimientoWhatsApp).
         consentimiento = consentimiento == null
-                ? new Consentimiento(ConsentimientoLanding.VERSION, ConsentimientoLanding.TEXTO)
+                ? new Consentimiento("2026-09-v1",
+                        "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y "
+                                + "la información de esta sesión. Puedo pedir la baja en cualquier momento "
+                                + "respondiendo BAJA.")
                 : consentimiento;
     }
 
