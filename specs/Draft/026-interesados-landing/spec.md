@@ -95,6 +95,20 @@ El guion de la landing informa la etapa de cada evento. El CRM guarda la más av
 9. **Nunca dos veces el mismo evento.** Un evento ofrecido no se vuelve a ofrecer, aunque la persona llene otra vez la
    landing. Ella sí puede pedirlo cuando quiera escribiendo al bot.
 
+## Eventos de pago y gratuitos
+
+Todo lo anterior vale igual para los dos tipos. Solo cambia cómo termina la inscripción cuando la persona responde «Sí»:
+
+| | Evento gratuito | Evento de pago |
+|---|---|---|
+| En la lista de eventos (regla 7) | Muestra «Gratis» | Muestra el precio, por ejemplo «S/ 30.00» |
+| Al elegirlo | Elige el día (si no lo eligió ya en la landing) y recibe su pase al instante | Elige el día y cómo pagar (Yape, transferencia o pasarela). Se le reserva el cupo (spec 023) y recibe su pase al pagar |
+| Sin cupos | Pasa a la lista de espera (spec 023) | Igual que el gratuito |
+| Se registró y no pagó | Aplica la etapa `REGISTRADO`: esta spec no le escribe y la reserva y su aviso son de la spec 023 | No aplica |
+
+Un mensaje con varios eventos puede mezclar eventos de pago y gratuitos del mismo número. La lista muestra el precio o
+«Gratis» de cada uno.
+
 ## Alcance
 
 **Incluye:**
