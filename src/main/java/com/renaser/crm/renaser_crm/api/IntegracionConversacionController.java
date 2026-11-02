@@ -20,15 +20,16 @@ public class IntegracionConversacionController {
     private final FlujosConversacion flujos;
     private final RecorridosConversacion recorridos;
     private final CobrosConversacion cobros;
+    private final InteresRespuestasConversacion interes;
     public IntegracionConversacionController(IntegracionCredenciales credenciales, JsonContrato json,
             OperacionesConversacion operaciones, ConsultasConversacion consultas, ObservacionesConversacion observaciones,
             PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas,
             AtribucionesConversacion atribuciones, FlujosConversacion flujos, RecorridosConversacion recorridos,
-            CobrosConversacion cobros) {
+            CobrosConversacion cobros, InteresRespuestasConversacion interes) {
         this.credenciales = credenciales; this.json = json; this.operaciones = operaciones; this.consultas = consultas;
         this.observaciones = observaciones; this.publicaciones = publicaciones; this.proyecciones = proyecciones;
         this.entradas = entradas; this.atribuciones = atribuciones; this.flujos = flujos; this.recorridos = recorridos;
-        this.cobros = cobros;
+        this.cobros = cobros; this.interes = interes;
     }
     /** Entradas QR (PNG en base64) de una operación aplicada; nunca se cachean. */
     @GetMapping("/operaciones/{operation_id}/entradas")
@@ -102,6 +103,18 @@ public class IntegracionConversacionController {
     public JsonNode atribucion(@RequestHeader(value = "Authorization", required = false) String token,
             @PathVariable UUID event_id, @RequestParam UUID account_id) {
         return atribuciones.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
+    }
+    /** La persona contestó «Sí» o «Ahora no» al mensaje de interés de la landing (specs/026); mismos scopes que las capturas. */
+    @PostMapping("/interes-respuestas")
+    public JsonNode interesRespuesta(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestHeader("Idempotency-Key") String clave, @RequestBody byte[] cuerpo) {
+        var p = credenciales.autenticar(token, "crm:capture");
+        return interes.registrar(p, json.leer(cuerpo), clave);
+    }
+    @GetMapping("/interes-respuestas/{event_id}")
+    public JsonNode interesRespuesta(@RequestHeader(value = "Authorization", required = false) String token,
+            @PathVariable UUID event_id, @RequestParam UUID account_id) {
+        return interes.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
     }
     /** Respuesta de un WhatsApp Flow (encuesta, días) recibida por el servicio (PAR-04). */
     @PostMapping("/flujos")
