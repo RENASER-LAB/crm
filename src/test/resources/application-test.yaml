@@ -37,6 +37,9 @@ renaser:
     # La revisión corre en el hilo de la subida: los tests leen su resultado sin esperar.
     revision-async: false
   zona-horaria: America/Lima
+  interesados:
+    # El programador no corre solo en las pruebas: se llama a mano con el reloj que toque (specs/026).
+    intervalo-ms: 3600000
   vault:
     path: ./vault
   ticket:

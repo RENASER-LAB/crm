@@ -40,6 +40,8 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Interesados de la landing (V52): apuntan a evento y a su mensaje.
+            "interes_respuesta_evento", "interesado_landing", "interes_mensaje",
             // Bienvenida (V46): el paso apunta a su bienvenida.
             "bienvenida_paso", "bienvenida",
             // Núcleo de pagos (V45): el aviso apunta a la orden; la orden, a asistente, campaña, evento y cuenta.
