@@ -14,6 +14,7 @@ from renaser_conversacion.api import (
     conversaciones,
     ex,
     integracion,
+    interes,
     metricas,
     numeros,
     plantillas,
@@ -108,6 +109,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(numeros.router)
     app.include_router(consola.router)
     app.include_router(integracion.router)
+    app.include_router(interes.router)
     app.include_router(publicaciones.router)
     app.include_router(seguimientos.router)
     app.include_router(metricas.router)

@@ -1544,6 +1544,74 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
       x-implementation-status: implemented
+  /v1/interes:
+    post:
+      summary: Ofrecer Interes
+      description: 'El CRM pide ofrecer los eventos que una persona dejó a medias.
+        El bot decide: plantilla comercial
+
+        (con el calendario de contacto y sus topes), mensaje normal dentro de la ventana
+        de 24 h, o nada.
+
+        `Idempotency-Key` es el `interes_mensaje_id`; repetir la petición devuelve
+        lo ya decidido.'
+      operationId: ofrecer_interes_v1_interes_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudInteres'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoInteres'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/publicaciones:
     post:
       summary: Publicar
@@ -3916,6 +3984,50 @@ components:
       required:
       - eventoId
       title: EventoAceptado
+    EventoInteres:
+      properties:
+        evento_id:
+          type: string
+          format: uuid
+          title: Evento Id
+        campana_codigo:
+          type: string
+          pattern: ^[0-9a-hjkmnp-tv-z]{8}$
+          title: Campana Codigo
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nombre
+        dia:
+          anyOf:
+          - type: string
+            maxLength: 60
+            minLength: 1
+          - type: 'null'
+          title: Dia
+        precio:
+          anyOf:
+          - type: string
+            maxLength: 30
+            minLength: 1
+          - type: 'null'
+          title: Precio
+          description: null si es gratuito
+        etapa:
+          type: string
+          enum:
+          - DATOS
+          - DIA
+          title: Etapa
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - campana_codigo
+      - nombre
+      - etapa
+      title: EventoInteres
     Fila:
       properties:
         id:
@@ -4691,6 +4803,28 @@ components:
       title: PlantillaDisponible
       description: Plantilla aprobada de servicio con la que la consola responde fuera
         de la ventana (spec 011).
+    PlantillaInteres:
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z0-9_]{1,512}$
+          title: Name
+        language:
+          type: string
+          pattern: ^[a-z]{2,3}(?:_[A-Z]{2})?$
+          title: Language
+        variables:
+          additionalProperties:
+            type: string
+          type: object
+          maxProperties: 30
+          title: Variables
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - language
+      title: PlantillaInteres
     PreguntaRed:
       properties:
         pregunta:
@@ -5040,6 +5174,40 @@ components:
       - omitidas_con_trafico
       - descartados
       title: ResultadoHistorial
+    ResultadoInteres:
+      properties:
+        resultado:
+          type: string
+          enum:
+          - PLANTILLA
+          - MENSAJE
+          - OMITIDO_YA_CONVERSA
+          - SUPRIMIDO
+          - RECHAZADO
+          title: Resultado
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+        envio_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          - type: 'null'
+          title: Envio Id
+        retry_after:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Retry After
+      additionalProperties: false
+      type: object
+      required:
+      - resultado
+      title: ResultadoInteres
     ResumenConversacion:
       properties:
         conversation_id:
@@ -5482,6 +5650,56 @@ components:
       - conversation_id
       - expected_revision
       title: SolicitudEnvio
+    SolicitudInteres:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nombre
+        interes_mensaje_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Interes Mensaje Id
+        eventos:
+          items:
+            $ref: '#/components/schemas/EventoInteres'
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Eventos
+        plantilla:
+          $ref: '#/components/schemas/PlantillaInteres'
+        texto_normal:
+          type: string
+          maxLength: 1024
+          minLength: 1
+          title: Texto Normal
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - interlocutor
+      - nombre
+      - interes_mensaje_id
+      - eventos
+      - plantilla
+      - texto_normal
+      title: SolicitudInteres
+      description: 'Lo que el CRM le pide al bot ofrecer a quien dejó sus datos en
+        la landing y no se registró (spec
+
+        026).'
     SujetoCanal:
       properties:
         account_id:
