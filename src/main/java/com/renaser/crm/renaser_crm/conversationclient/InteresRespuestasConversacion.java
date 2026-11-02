@@ -44,7 +44,8 @@ public class InteresRespuestasConversacion {
         UUID mensaje = c.id(d, "interes_mensaje_id", true);
         if (!mensaje.equals(c.id(n, "entity_id", true))) throw new ErrorIntegracion(422, "entidad_incoherente");
         Respuesta respuesta = respuestaDe(c.texto(d, "respuesta", 2));
-        if (d.has("evento_id")) p.evento(c.id(d, "evento_id", true));
+        // El bot serializa «sin evento» como evento_id: null (el contrato lo declara opcional): null es ausente.
+        if (d.hasNonNull("evento_id")) p.evento(c.id(d, "evento_id", true));
 
         coordinacion.bloquear(p.ambito());
         String hash = c.hash(n);

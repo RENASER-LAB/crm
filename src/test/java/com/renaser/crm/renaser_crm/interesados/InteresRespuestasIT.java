@@ -116,6 +116,17 @@ class InteresRespuestasIT extends PruebaDeIntegracion {
     }
 
     @Test
+    void elEventoIdNuloQueMandaElBotSeTomaComoAusente() throws Exception {
+        UUID mensaje = mensajeOfrecido(evento());
+        ObjectNode n = sobre(mensaje, "NO", "51999000111");
+        ((ObjectNode) n.get("payload")).putNull("evento_id");
+        n.put("payload_hash", contrato.hashExacto(n.get("payload")));
+        JsonNode r = json.readTree(enviar(n).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(r.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(estadoDelInteresado()).isEqualTo("DESCARTADO");
+    }
+
+    @Test
     void siDejaElInteresadoOfrecido() throws Exception {
         UUID mensaje = mensajeOfrecido(evento());
         JsonNode r = json.readTree(enviar(sobre(mensaje, "SI", "51999000111")).andExpect(status().isOk()).andReturn()
