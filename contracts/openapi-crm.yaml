@@ -14,6 +14,50 @@ paths:
         '200': { description: Ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
         '400': { description: Validación }
         '422': { description: SIN_CONSENTIMIENTO | SUPRIMIDO | REGISTRO_CERRADO, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /api/interesados:
+    put:
+      summary: Lo que la persona lleva en la landing, sin esperar a «Registrarme» (specs/026-interesados-landing)
+      description: >
+        Público, como /api/intake. Guarda (o actualiza) un interesado por celular y evento con la etapa más avanzada
+        (DATOS o DIA, que nunca baja) y el consentimiento 2026-11-v1, con la IP de la petición. El bot le escribe una sola
+        vez, pasado el plazo desde su última actividad, si no se registra. La IP se toma de X-Forwarded-For
+        (Caddy) o, sin proxy, de la conexión.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InteresadoRequest' }
+      responses:
+        '202': { description: Guardado, content: { application/json: { schema: { $ref: '#/components/schemas/InteresadoRespuesta' } } } }
+        '400': { description: Validación }
+        '422': { description: consentimiento_requerido | telefono_invalido | evento_no_encontrado | dia_requerido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+        '429': { description: demasiadas_peticiones (límite por IP o por celular), content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /api/interesados/{clave}:
+    delete:
+      summary: La persona desmarcó la casilla; retira todo lo de esa visita que aún no se ofreció
+      parameters: [{ name: clave, in: path, required: true, schema: { type: string, maxLength: 64 } }]
+      responses:
+        '204': { description: Retirado (también si la clave no existe) }
+        '429': { description: demasiadas_peticiones, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /api/integraciones/conversacion/v1/interes-respuestas:
+    post:
+      summary: La persona contestó al mensaje de interés (SI o NO), informado por el bot
+      description: >
+        Sobre v1 de la cola de integración, igual que las atribuciones. x-required-scope crm:capture. type
+        interes.respuesta, entity_type interes_mensaje, entity_id = interes_mensaje_id. NO descarta todos los
+        interesados de ese mensaje; SI los deja OFRECIDO (la inscripción llega como siempre y los pasa a INSCRITO).
+        Idempotente por event_id.
+      parameters: [{ name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SobreInteresRespuesta' }
+      responses:
+        '200': { description: 'APLICADO o IGNORADO (mensaje desconocido, de otro celular o sin interesados ofrecidos)', content: { application/json: { schema: { $ref: '#/components/schemas/ResultadoInteresRespuesta' } } } }
+        '403': { description: cuenta_no_autorizada | evento_no_autorizado | ambito_no_autorizado }
+        '409': { description: idempotencia_conflicto }
+        '422': { description: contrato_invalido | sobre_no_admitido | payload_hash_invalido }
   /l/{codigo}/:
     parameters: [{ name: codigo, in: path, required: true, schema: { type: string, pattern: '^[0-9a-hjkmnp-tv-z]{8}$' } }]
     get:
@@ -1982,6 +2026,65 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    InteresadoRequest:
+      type: object
+      required: [eventoSlug, nombre, telefono, etapa, consentimiento]
+      properties:
+        eventoSlug: { type: string }
+        nombre: { type: string, maxLength: 120 }
+        telefono: { type: string }
+        etapa: { type: string, enum: [DATOS, DIA] }
+        dia: { type: string, format: date, description: Obligatorio con etapa DIA }
+        consentimiento:
+          type: object
+          required: [aceptado, textoVersion, textoAceptado]
+          properties:
+            aceptado: { type: boolean, enum: [true] }
+            textoVersion: { type: string, enum: ['2026-11-v1'] }
+            textoAceptado: { type: string }
+        origen:
+          type: object
+          properties:
+            utm_source: { type: string }
+            utm_campaign: { type: string }
+            utm_content: { type: string }
+            ctwa_clid: { type: string }
+            campana: { type: string, description: Código de la campaña o variante de la landing }
+        clave: { type: string, maxLength: 64, description: La que devolvió el PUT anterior de esta visita }
+    InteresadoRespuesta:
+      type: object
+      required: [clave]
+      properties:
+        clave: { type: string }
+    SobreInteresRespuesta:
+      type: object
+      required: [schema_version, event_id, type, origin, occurred_at, ambito, entity_type, entity_id, entity_version, correlation_id, payload, payload_hash]
+      properties:
+        schema_version: { type: integer, enum: [1] }
+        event_id: { type: string, format: uuid }
+        type: { type: string, enum: [interes.respuesta] }
+        origin: { type: string, enum: [conversation-service] }
+        occurred_at: { type: string, format: date-time }
+        ambito: { type: string }
+        entity_type: { type: string, enum: [interes_mensaje] }
+        entity_id: { type: string, format: uuid, description: El interes_mensaje_id }
+        entity_version: { type: integer }
+        correlation_id: { type: string, format: uuid }
+        payload:
+          type: object
+          required: [subject_ref, interes_mensaje_id, respuesta]
+          properties:
+            subject_ref: { type: object, description: 'account_id, interlocutor, conversation_id, message_id, provider_message_id, occurred_at y evidence_hash, como en las atribuciones' }
+            interes_mensaje_id: { type: string, format: uuid }
+            respuesta: { type: string, enum: [SI, NO] }
+            evento_id: { type: string, format: uuid }
+        payload_hash: { type: string, description: SHA-256 del payload canónico }
+    ResultadoInteresRespuesta:
+      type: object
+      required: [event_id, estado]
+      properties:
+        event_id: { type: string, format: uuid }
+        estado: { type: string, enum: [APLICADO, IGNORADO] }
     EtapaRecibida:
       type: object
       required: [v, visita, evento, nombre, orden, disparador]
