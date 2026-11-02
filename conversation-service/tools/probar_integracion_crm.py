@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 from xml.etree import ElementTree
+from zoneinfo import ZoneInfo
 
 import httpx
 import psycopg
@@ -50,7 +51,7 @@ from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.infraestructura.migraciones import aplicar
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
-from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
+from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos, InteresRespuestas
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.pagos import Pagos
@@ -4303,6 +4304,927 @@ async def probar_numeros(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_INTERES = "renaser-interesados-ficticio"
+TOKEN_INTERES = "credencial-ficticia-interesados-http"
+TOKEN_CONSOLA_INTERES = "consola-ficticia-interesados-http"
+PNID_INT_RENASER, PNID_INT_KELIN = "88210", "88220"
+TEXTO_LANDING = (
+    "Autorizo a RENASER a escribirme por WhatsApp y correo sobre estas sesiones: mi entrada, los "
+    "recordatorios y ayuda para completar mi inscripción. Puedo pedir la baja en cualquier momento "
+    "respondiendo BAJA."
+)
+
+
+async def probar_interesados(salida):
+    """Quien dejó sus datos en la landing y no se registró (spec 026), de punta a punta y por HTTP real.
+
+    La landing no se toca: se simula llamando a `PUT/DELETE /api/interesados` del CRM (el JAR) como lo hará su
+    equipo. El bot es real (la API de FastAPI en un hilo, canal falso y registro de Meta falso) y el CRM le pide
+    los mensajes por `POST /v1/interes`. Dos números, «Renaser» (principal) y «Kelin Merma»; cuatro eventos:
+    uno de pago y dos gratuitos de Renaser, y uno de pago de Kelin. Los toques de botón son webhooks firmados.
+
+    Límites: el plazo mínimo del CRM es de 10 minutos, así que «el plazo acelerado» se logra atrasando la
+    `ultima_actividad` del interesado en la base (el programador corre cada segundo); las plantillas se aprueban
+    en la base del bot porque no hay Meta real; la inscripción y el pago posteriores al «Sí» se hacen por la API de
+    operaciones, como en el modo `numeros` (el recorrido por chat tiene sus propias pruebas).
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}0{n:02d}" for n in range(0, 18)}
+    renaser = nuevo_id()
+    nombres = {
+        "pago": "Taller de pago de Renaser",
+        "uno": "Taller gratuito uno",
+        "dos": "Taller gratuito dos",
+        "kelin": "Retiro de finanzas de Kelin",
+    }
+    ev = {k: nuevo_id() for k in nombres}
+    dia = {k: nuevo_id() for k in nombres}
+    camp = {k: nuevo_id() for k in nombres}
+    cod = {k: "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for k in nombres}
+    slug = {k: "bienvenida-" + str(ev[k]) for k in nombres}
+    fecha_dia = (datetime.now() + timedelta(days=3)).date()
+    puerto_bot, puerto = puerto_libre(), puerto_libre()
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_interes_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_INTERES),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_INTERES),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_INTERES, PNID_INT_RENASER, VISIBLE_RENASER),
+            )
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (renaser,),
+            )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+        consola = {"Authorization": "Bearer " + TOKEN_CONSOLA_INTERES}
+
+        app.state.registro.numeros[WABA_KELIN] = [
+            {
+                "id": PNID_INT_KELIN,
+                "display_phone_number": "+51 969 485 100",
+                "verified_name": "Kelin Merma",
+                "is_on_biz_app": True,
+                "platform_type": "CLOUD_API",
+                "quality_rating": "GREEN",
+                "status": "CONNECTED",
+            }
+        ]
+        alta = api.post(
+            "/v1/numeros/conectar",
+            json={"code": "code-valido-de-ensayo", "waba_id": WABA_KELIN, "phone_number_id": PNID_INT_KELIN},
+            headers=consola | {"Idempotency-Key": "k-kelin-interes"},
+        )
+        assert alta.status_code == 201, alta.text
+        kelin_id = UUID(alta.json()["id"])
+        with store.conexion() as con:
+            con.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                (kelin_id,),
+            )
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_INTERES.encode()).hexdigest(),
+                "ambito": AMBITO_INTERES,
+                "cuentas": [str(renaser), str(kelin_id)],
+                "eventos": [str(e) for e in ev.values()],
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_INT_RENASER, "account_id": str(renaser), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_INT_RENASER}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_INTERES}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_INTERES}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            # El programador de interesados corre cada segundo; los límites son bajos para probar el 429.
+            "--renaser.interesados.intervalo-ms=1000",
+            "--renaser.interesados.plazo=10m",
+            "--renaser.interesados.limite-ip=15",
+            "--renaser.interesados.limite-celular=5",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-interesados.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de los interesados terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de los interesados no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            with psycopg.connect(DB) as con:
+                for k in nombres:
+                    pago = k in ("pago", "kelin")
+                    crear_evento(con, ev[k], dia[k], nombres[k])
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, modo_cobro)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','CRM')" if pago else ")"),
+                        (camp[k], ev[k], dia[k], "Campaña " + nombres[k], cod[k]),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                        (camp[k], dia[k]),
+                    )
+            guardado = httpx.put(
+                base + f"/api/admin/eventos/{ev['kelin']}",
+                json={"nombre": nombres["kelin"], "numeros": [str(kelin_id)]},
+            )
+            assert guardado.status_code == 200, guardado.text
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def firmado(telefono, cuenta_externa, mensaje, perfil=None):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    cuenta_externa,
+                    {
+                        "id": "wamid.interes." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        **mensaje,
+                    },
+                    perfil,
+                )
+
+            def decir(telefono, texto, cuenta_externa):
+                firmado(telefono, cuenta_externa, {"type": "text", "text": {"body": texto}})
+
+            def tocar_plantilla(telefono, payload, texto, cuenta_externa):
+                """El toque de un botón de respuesta rápida de una plantilla (`type: button`)."""
+                firmado(
+                    telefono,
+                    cuenta_externa,
+                    {"type": "button", "button": {"payload": payload, "text": texto}},
+                )
+
+            def tocar_lista(telefono, fila, cuenta_externa):
+                firmado(
+                    telefono,
+                    cuenta_externa,
+                    {
+                        "type": "interactive",
+                        "interactive": {
+                            "type": "list_reply",
+                            "list_reply": {"id": fila["id"], "title": fila["title"]},
+                        },
+                    },
+                )
+
+            def tocar_boton(telefono, boton_id, texto, cuenta_externa):
+                firmado(
+                    telefono,
+                    cuenta_externa,
+                    {
+                        "type": "interactive",
+                        "interactive": {
+                            "type": "button_reply",
+                            "button_reply": {"id": boton_id, "title": texto},
+                        },
+                    },
+                )
+
+            def respuestas(telefono, cuenta_externa=None, desde=0):
+                return [
+                    s
+                    for s in canal.salidas[desde:]
+                    if s["interlocutor"] == telefono and cuenta_externa in (None, s["cuenta_externa"])
+                ]
+
+            def ofrecimientos(telefono, desde=0, cuenta_externa=None):
+                """Plantillas de interés (`interes_evento*`) o mensajes con los botones `INTERES_SI` a esa persona."""
+                salida_ = []
+                for s in respuestas(telefono, cuenta_externa, desde):
+                    c = s["contenido"]
+                    botones = [b["id"] for b in c.get("buttons") or []] + list(c.get("quick_replies") or [])
+                    if c.get("type") == "template" and c["name"].startswith("interes_evento"):
+                        salida_.append(s)
+                    elif any(b.startswith("INTERES_SI:") for b in botones):
+                        salida_.append(s)
+                return salida_
+
+            def payload_de(s, prefijo):
+                c = s["contenido"]
+                ids = list(c.get("quick_replies") or []) + [b["id"] for b in c.get("buttons") or []]
+                return next(i for i in ids if i.startswith(prefijo))
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def interesado(telefono, evento):
+                filas = en_crm(
+                    """SELECT estado, etapa, motivo, consentimiento_version, consentimiento_ip, origen, dia
+                    FROM crm.interesado_landing WHERE telefono_normalizado=%s AND evento_id=%s""",
+                    "+" + telefono,
+                    ev[evento],
+                )
+                return (
+                    dict(
+                        zip(
+                            ("estado", "etapa", "motivo", "version", "ip", "origen", "dia"),
+                            filas[0],
+                            strict=True,
+                        )
+                    )
+                    if filas
+                    else None
+                )
+
+            def mensajes_crm(telefono):
+                filas = en_crm(
+                    """SELECT estado, resultado, motivo, plantilla, respuesta, id FROM crm.interes_mensaje
+                    WHERE telefono_normalizado=%s ORDER BY creado_en""",
+                    "+" + telefono,
+                )
+                return [
+                    dict(
+                        zip(("estado", "resultado", "motivo", "plantilla", "respuesta", "id"), f, strict=True)
+                    )
+                    for f in filas
+                ]
+
+            def ip_de(telefono):
+                return "198.51.100." + str(int(telefono[-2:]) + 1)
+
+            def poner(
+                telefono,
+                evento,
+                nombre,
+                etapa,
+                con_dia=None,
+                clave=None,
+                aceptado=True,
+                version="2026-11-v1",
+                numero=None,
+            ):
+                """La llamada que hará el equipo de la landing."""
+                cuerpo = {
+                    "eventoSlug": slug[evento],
+                    "nombre": nombre,
+                    "telefono": numero or "+" + telefono,
+                    "etapa": etapa,
+                    "consentimiento": {
+                        "aceptado": aceptado,
+                        "textoVersion": version,
+                        "textoAceptado": TEXTO_LANDING,
+                    },
+                    "origen": {
+                        "utm_source": "meta",
+                        "utm_campaign": "ensayo-interes",
+                        "campana": cod[evento],
+                    },
+                }
+                if con_dia:
+                    cuerpo["dia"] = con_dia.isoformat()
+                if clave:
+                    cuerpo["clave"] = clave
+                return httpx.put(
+                    base + "/api/interesados", json=cuerpo, headers={"X-Forwarded-For": ip_de(telefono)}
+                )
+
+            def atrasar(telefono, minutos=11):
+                """Acelera el plazo: la última actividad de la persona (en todas sus filas) pasa a hace `minutos`."""
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        """UPDATE crm.interesado_landing SET ultima_actividad = now() - make_interval(mins => %s)
+                        WHERE telefono_normalizado=%s""",
+                        (minutos, "+" + telefono),
+                    )
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_INTERES), frozenset({renaser, kelin_id}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                respuestas_interes = InteresRespuestas(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await respuestas_interes.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def hasta(condicion, vueltas=30):
+                    """Hace de worker del bot cada segundo hasta que se cumple la condición."""
+                    for _ in range(vueltas):
+                        await asyncio.sleep(1)
+                        await correr()
+                        if condicion():
+                            return True
+                    return False
+
+                async def quieto(segundos=6):
+                    """Deja correr al programador y al bot un rato (para comprobar que NO pasa nada)."""
+                    for _ in range(segundos):
+                        await asyncio.sleep(1)
+                        await correr()
+
+                async def decir_y_correr(telefono, texto, cuenta_externa):
+                    decir(telefono, texto, cuenta_externa)
+                    await correr()
+
+                async def tocar_y_correr(telefono, accion):
+                    accion()
+                    await correr()
+
+                await conocimiento.una_vez()
+                # El número de Kelin recibe un primer aviso y se comprueba: queda ACTIVO.
+                decir(tel[17], "Hola", PNID_INT_KELIN)
+                await correr()
+                revision = api.post(f"/v1/numeros/{kelin_id}/comprobar", headers=consola)
+                assert revision.status_code == 200 and revision.json()["listo"] is True, revision.text
+
+                variables_aprobadas = {
+                    "entrada_dia": 3,
+                    "recordatorio_evento": 4,
+                    "ubicacion_evento": 2,
+                    "encuesta_post_evento": 2,
+                }
+
+                def aprobar(cuenta_p, nombre_p, cantidad, finalidad):
+                    with store.conexion() as con:
+                        con.execute(
+                            """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                            variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA',%s,%s,
+                            'ensayo',now()+interval '30 days')""",
+                            (
+                                nuevo_id(),
+                                AMBITO_INTERES,
+                                cuenta_p,
+                                nombre_p,
+                                finalidad,
+                                [str(i) for i in range(1, cantidad + 1)],
+                            ),
+                        )
+
+                for cuenta_p in (renaser, kelin_id):
+                    for nombre_p, cantidad in variables_aprobadas.items():
+                        aprobar(cuenta_p, nombre_p, cantidad, "TRAMITE")
+                # Las dos de interés: en la cuenta de Renaser desde el inicio; en la de Kelin, más adelante (AC-14).
+                aprobar(renaser, "interes_evento", 2, "CAMPANA")
+                aprobar(renaser, "interes_evento_dia", 3, "CAMPANA")
+
+                # --- AC-14 (primero, mientras Kelin no tiene las plantillas): no sale por otro número y queda el motivo.
+                f = poner(tel[13], "kelin", "Karla", "DATOS")
+                assert f.status_code == 202, f.text
+                atrasar(tel[13])
+                assert await hasta(
+                    lambda: mensajes_crm(tel[13]) and mensajes_crm(tel[13])[0]["estado"] != "PENDIENTE"
+                )
+                m = mensajes_crm(tel[13])[0]
+                assert m["estado"] == "RECHAZADO" and "Falta la plantilla en la cuenta de Kelin Merma" in (
+                    m["motivo"] or ""
+                ), m
+                assert not respuestas(tel[13]), "no debe salir nada, ni por el otro número"
+                assert "Falta la plantilla" in (interesado(tel[13], "kelin")["motivo"] or ""), interesado(
+                    tel[13], "kelin"
+                )
+                aprobado(
+                    "AC-14 (plantilla) el evento de Kelin sin la plantilla en la cuenta de Kelin: no sale por el "
+                    "número de Renaser ni por ninguno y queda el motivo en el mensaje y en el interesado",
+                    motivo=m["motivo"],
+                )
+                aprobar(kelin_id, "interes_evento", 2, "CAMPANA")
+                aprobar(kelin_id, "interes_evento_dia", 3, "CAMPANA")
+
+                # --- AC-14 (horario): fuera del horario de contacto se reprograma y sale al volver.
+                hora = (datetime.now(ZoneInfo("America/Lima")).hour + 6) % 24
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE calendario_contacto SET hora_inicio=%s,hora_fin=%s WHERE cuenta_id=%s",
+                        (f"{hora:02d}:00", f"{hora:02d}:30", renaser),
+                    )
+                assert poner(tel[14], "uno", "Hilda", "DATOS").status_code == 202
+                atrasar(tel[14])
+                assert await hasta(
+                    lambda: (
+                        mensajes_crm(tel[14])
+                        and (mensajes_crm(tel[14])[0]["motivo"] or "").startswith("calendario_")
+                    )
+                )
+                m = mensajes_crm(tel[14])[0]
+                assert m["estado"] == "PENDIENTE" and not ofrecimientos(tel[14]), (m, respuestas(tel[14]))
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE calendario_contacto SET hora_inicio='00:00',hora_fin='23:59' WHERE cuenta_id=%s",
+                        (renaser,),
+                    )
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.interes_mensaje SET proximo_intento_en=now() WHERE telefono_normalizado=%s",
+                        ("+" + tel[14],),
+                    )
+                assert await hasta(lambda: len(ofrecimientos(tel[14])) == 1), mensajes_crm(tel[14])
+                assert mensajes_crm(tel[14])[0]["estado"] == "ENVIADO"
+                aprobado(
+                    "AC-14 (horario) fuera del horario de contacto el mensaje queda PENDIENTE con el motivo "
+                    "calendario_*; al volver el horario sale, una sola vez",
+                    motivo=m["motivo"],
+                )
+
+                # --- AC-01 / AC-02 / T014: la landing por HTTP (DATOS, DIA, sin casilla, retiro).
+                t0 = tel[0]
+                r1 = poner(t0, "uno", "Luz Landing", "DATOS")
+                assert r1.status_code == 202 and r1.json()["clave"], r1.text
+                clave0 = r1.json()["clave"]
+                i = interesado(t0, "uno")
+                assert (i["estado"], i["etapa"], i["version"], i["origen"]) == (
+                    "ESPERANDO",
+                    "DATOS",
+                    "2026-11-v1",
+                    "LANDING",
+                ), i
+                assert i["ip"] == ip_de(t0), i
+                r2 = poner(t0, "uno", "Luz Landing", "DIA", fecha_dia, clave0)
+                assert r2.status_code == 202 and r2.json()["clave"] == clave0, r2.text
+                i = interesado(t0, "uno")
+                assert (i["etapa"], str(i["dia"])) == ("DIA", str(fecha_dia)), i
+                assert poner(t0, "uno", "Luz Landing", "DATOS", clave=clave0).status_code == 202
+                assert interesado(t0, "uno")["etapa"] == "DIA", "la etapa nunca baja"
+                assert (
+                    (
+                        en_crm(
+                            "SELECT count(*) FROM crm.interesado_landing WHERE telefono_normalizado=%s",
+                            "+" + t0,
+                        )[0][0]
+                    )
+                    == 1
+                )
+                aprobado(
+                    "AC-01 PUT con nombre, celular y casilla: DATOS con consentimiento 2026-11-v1, origen LANDING y "
+                    "la IP de la petición; con el día pasa a DIA y la etapa nunca baja; una sola fila por celular y evento"
+                )
+                antes_filas = en_crm("SELECT count(*) FROM crm.interesado_landing")[0][0]
+                sin_casilla = poner(tel[1], "uno", "Sin Casilla", "DATOS", aceptado=False)
+                version_vieja = poner(tel[1], "uno", "Versión Vieja", "DATOS", version="2026-09-v1")
+                celular_malo = poner(tel[1], "uno", "Celular Malo", "DATOS", numero="12345")
+                sin_dia = poner(tel[1], "uno", "Sin Día", "DIA")
+                assert (
+                    sin_casilla.status_code == 422
+                    and sin_casilla.json()["code"] == "consentimiento_requerido"
+                ), sin_casilla.text
+                assert (
+                    version_vieja.status_code == 422
+                    and version_vieja.json()["code"] == "consentimiento_requerido"
+                )
+                assert (
+                    celular_malo.status_code == 422 and celular_malo.json()["code"] == "telefono_invalido"
+                ), celular_malo.text
+                assert sin_dia.status_code == 422, sin_dia.text
+                assert en_crm("SELECT count(*) FROM crm.interesado_landing")[0][0] == antes_filas, (
+                    "se guardó algo rechazado"
+                )
+                borrado = httpx.delete(
+                    base + f"/api/interesados/{clave0}", headers={"X-Forwarded-For": ip_de(t0)}
+                )
+                assert borrado.status_code == 204, borrado.text
+                assert interesado(t0, "uno")["estado"] == "RETIRADO"
+                aprobado(
+                    "AC-02 sin casilla, con una versión vieja del texto, con celular inválido o DIA sin día: 422 y no "
+                    "se guarda nada; DELETE con la clave retira todo lo suyo (RETIRADO)"
+                )
+
+                # --- AC-03: un evento de pago en DATOS: plantilla con su nombre, «Sí», inscripción, pago y pase.
+                t = tel[1]
+                assert poner(t, "pago", "Ana", "DATOS").status_code == 202
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) == 1), mensajes_crm(t)
+                oferta = ofrecimientos(t)[0]
+                c = oferta["contenido"]
+                assert oferta["cuenta_externa"] == PNID_INT_RENASER and c["type"] == "template", oferta
+                assert c["name"] == "interes_evento" and c["variables"]["1"] == "Ana", c
+                assert c["variables"]["2"] == nombres["pago"], c
+                assert (
+                    mensajes_crm(t)[0]["estado"] == "ENVIADO"
+                    and interesado(t, "pago")["estado"] == "OFRECIDO"
+                )
+                antes = len(canal.salidas)
+                tocar_plantilla(t, payload_de(oferta, "INTERES_SI:"), "Sí, inscribirme", PNID_INT_RENASER)
+                await correr()
+                saludo = texto_de(respuestas(t, desde=antes)[-1]["contenido"])
+                assert saludo.startswith("¡Genial, Ana!"), saludo
+                with store.conexion() as con:
+                    atribucion = con.execute(
+                        """SELECT a.codigo FROM atribucion_campana a JOIN conversacion c ON c.id=a.conversacion_id
+                        JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                        (t,),
+                    ).fetchall()
+                assert [a["codigo"] for a in atribucion] == [cod["pago"]], atribucion
+                assert await hasta(lambda: mensajes_crm(t)[0]["respuesta"] == "SI"), mensajes_crm(t)
+                identidad, registro, inscripcion = await inscribir_completo(
+                    crm, renaser, ev["pago"], dia["pago"], t, "Ana"
+                )
+                assert inscripcion.reason == "pago_pendiente" and inscripcion.instruccion_pago, inscripcion
+                pago_http = httpx.post(
+                    base + f"/api/admin/simulador-pagos/{inscripcion.instruccion_pago.codigo}/pagar"
+                )
+                assert pago_http.text == "PROCESADO", pago_http.text
+                await salir_del_crm(correr, registro)
+                pases = [s for s in respuestas(t) if texto_de(s["contenido"]) == "plantilla:entrada_dia"]
+                assert pases and pases[0]["cuenta_externa"] == PNID_INT_RENASER, respuestas(t)
+                assert interesado(t, "pago")["estado"] == "INSCRITO", interesado(t, "pago")
+                aprobado(
+                    "AC-03 evento de pago en DATOS, 11 min de plazo: llega interes_evento con el nombre y el evento por "
+                    "el número del evento; «Sí, inscribirme» saluda por el nombre y atribuye la campaña; el CRM recibe "
+                    "el SI; al inscribirse y pagar llega el pase y el interesado pasa a INSCRITO"
+                )
+
+                # --- AC-04: un evento gratuito en DIA: plantilla con el día; «Sí, terminar»; pase sin pago.
+                t = tel[2]
+                assert poner(t, "uno", "Beto", "DIA", fecha_dia).status_code == 202
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) == 1), mensajes_crm(t)
+                oferta = ofrecimientos(t)[0]
+                c = oferta["contenido"]
+                assert c["name"] == "interes_evento_dia" and c["variables"]["1"] == "Beto", c
+                assert c["variables"]["2"] == nombres["uno"] and "/" in c["variables"]["3"], c
+                assert payload_de(oferta, "INTERES_SI:")
+                antes = len(canal.salidas)
+                tocar_plantilla(t, payload_de(oferta, "INTERES_SI:"), "Sí, terminar", PNID_INT_RENASER)
+                await correr()
+                assert texto_de(respuestas(t, desde=antes)[-1]["contenido"]).startswith("¡Genial, Beto!")
+                registro = await inscribir_y_confirmar(crm, renaser, ev["uno"], dia["uno"], t, "Beto", True)
+                await salir_del_crm(correr, registro)
+                assert any(texto_de(s["contenido"]) == "plantilla:entrada_dia" for s in respuestas(t)), (
+                    respuestas(t)
+                )
+                assert entradas_de(registro) == 1
+                assert interesado(t, "uno")["estado"] == "INSCRITO"
+                aprobado(
+                    "AC-04 evento gratuito en DIA: llega interes_evento_dia con el evento y el día; «Sí, terminar» "
+                    "empieza su inscripción; se inscribe sin pagar y recibe su pase"
+                )
+
+                # --- AC-05 / AC-13: dos eventos del mismo número: un solo mensaje «A o B»; lista con precio y «Gratis».
+                t = tel[3]
+                assert poner(t, "pago", "Carla", "DATOS").status_code == 202
+                assert poner(t, "uno", "Carla", "DIA", fecha_dia).status_code == 202
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) >= 1), mensajes_crm(t)
+                await quieto(4)
+                assert len(ofrecimientos(t)) == 1, "debe llegar un solo mensaje por los dos eventos"
+                oferta = ofrecimientos(t)[0]
+                c = oferta["contenido"]
+                assert c["name"] == "interes_evento", c
+                assert (
+                    nombres["pago"] in c["variables"]["2"]
+                    and nombres["uno"] in c["variables"]["2"]
+                    and " o " in c["variables"]["2"]
+                ), c
+                assert len(mensajes_crm(t)) == 1
+                antes = len(canal.salidas)
+                tocar_plantilla(t, payload_de(oferta, "INTERES_SI:"), "Sí, inscribirme", PNID_INT_RENASER)
+                await correr()
+                lista = respuestas(t, desde=antes)[-1]["contenido"]
+                filas = lista["rows"]
+                descripciones = " | ".join(x["description"] for x in filas)
+                assert "S/ 30.00" in descripciones and "Gratis" in descripciones, filas
+                elegida = next(x for x in filas if x["title"].startswith("Taller gratuito uno"))
+                antes = len(canal.salidas)
+                tocar_lista(t, elegida, PNID_INT_RENASER)
+                await correr()
+                assert texto_de(respuestas(t, desde=antes)[-1]["contenido"]).startswith("¡Genial, Carla!")
+                with store.conexion() as con:
+                    codigos = [
+                        a["codigo"]
+                        for a in con.execute(
+                            """SELECT a.codigo FROM atribucion_campana a JOIN conversacion c ON c.id=a.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                            (t,),
+                        ).fetchall()
+                    ]
+                assert codigos == [cod["uno"]], codigos
+                aprobado(
+                    "AC-05 un evento de pago y uno gratuito del mismo número: un solo mensaje «A o B»; «Sí» muestra "
+                    "la lista con «S/ 30.00» y «Gratis»; al elegir uno empieza ese recorrido"
+                )
+                # AC-13: el otro evento quedó ofrecido y no se repite aunque llene otra vez la landing.
+                assert await hasta(lambda: all(m["respuesta"] == "SI" for m in mensajes_crm(t))), (
+                    mensajes_crm(t)
+                )
+                assert interesado(t, "pago")["estado"] == "OFRECIDO"
+                assert poner(t, "pago", "Carla", "DATOS").status_code == 202
+                atrasar(t)
+                await quieto(5)
+                assert len(ofrecimientos(t)) == 1 and len(mensajes_crm(t)) == 1, (
+                    "no se ofrece dos veces el mismo evento"
+                )
+                # Un evento nuevo dentro de las 24 h espera al siguiente día y sale cuando pasa el tope.
+                assert poner(t, "dos", "Carla", "DATOS").status_code == 202
+                atrasar(t)
+                await quieto(5)
+                assert len(ofrecimientos(t)) == 1 and interesado(t, "dos")["estado"] == "ESPERANDO", (
+                    "un segundo mensaje al mismo número dentro de las 24 h"
+                )
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.interes_mensaje SET creado_en = now() - interval '25 hours' WHERE telefono_normalizado=%s",
+                        ("+" + t,),
+                    )
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) == 2), mensajes_crm(t)
+                # Ella ya había tocado los botones hoy: la ventana está abierta, así que va como mensaje normal.
+                segundo = ofrecimientos(t)[1]["contenido"]
+                texto_segundo = segundo.get("body") or " ".join(segundo["variables"].values())
+                assert nombres["dos"] in texto_segundo and nombres["pago"] not in texto_segundo, segundo
+                aprobado(
+                    "AC-13 nunca dos veces el mismo evento (volver a llenar la landing no lo repite) y a lo sumo un "
+                    "mensaje por número cada 24 h: lo nuevo espera, y sale juntado cuando pasa el día"
+                )
+
+                # --- AC-06: eventos de dos números: un mensaje por número, cada uno con solo su evento.
+                t = tel[4]
+                assert poner(t, "dos", "Dora", "DATOS").status_code == 202
+                assert poner(t, "kelin", "Dora", "DATOS").status_code == 202
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) >= 2), mensajes_crm(t)
+                await quieto(3)
+                salidos = ofrecimientos(t)
+                assert len(salidos) == 2, salidos
+                por_numero = {s["cuenta_externa"]: s["contenido"]["variables"]["2"] for s in salidos}
+                assert por_numero == {PNID_INT_RENASER: nombres["dos"], PNID_INT_KELIN: nombres["kelin"]}, (
+                    por_numero
+                )
+                kelin_s = next(s for s in salidos if s["cuenta_externa"] == PNID_INT_KELIN)
+                assert kelin_s["token"], "el mensaje de Kelin sale con el token de su cuenta"
+                assert len(mensajes_crm(t)) == 2
+                aprobado(
+                    "AC-06 un evento del número de Renaser y otro del de Kelin: un mensaje por número, cada uno con "
+                    "solo su evento y el de Kelin con el token de su cuenta",
+                    por_numero=por_numero,
+                )
+
+                # --- AC-07: inscrita en A y a medias en B (mismo número): solo nombra B.
+                t = tel[5]
+                assert poner(t, "uno", "Elsa", "DATOS").status_code == 202
+                assert poner(t, "dos", "Elsa", "DATOS").status_code == 202
+                await inscribir_y_confirmar(crm, renaser, ev["uno"], dia["uno"], t, "Elsa", True)
+                assert interesado(t, "uno")["estado"] == "INSCRITO"
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) >= 1), mensajes_crm(t)
+                c = ofrecimientos(t)[0]["contenido"]
+                assert c["variables"]["2"] == nombres["dos"] and nombres["uno"] not in c["variables"]["2"], c
+                aprobado("AC-07 inscrita en A y a medias en B (mismo número): el mensaje solo nombra B")
+
+                # --- AC-08: se registra antes del plazo: no se le envía nada por ese evento.
+                t = tel[6]
+                assert poner(t, "uno", "Fabio", "DATOS").status_code == 202
+                await inscribir_y_confirmar(crm, renaser, ev["uno"], dia["uno"], t, "Fabio", True)
+                atrasar(t)
+                await quieto(6)
+                assert not ofrecimientos(t) and not mensajes_crm(t), mensajes_crm(t)
+                assert interesado(t, "uno")["estado"] == "INSCRITO"
+                aprobado("AC-08 se registra antes del plazo: no sale ningún mensaje y no se pide nada al bot")
+
+                # --- AC-09: la actividad reinicia el plazo y todo se decide junto al final.
+                t = tel[7]
+                assert poner(t, "uno", "Gina", "DATOS").status_code == 202
+                atrasar(t, 8)
+                await quieto(4)
+                assert not mensajes_crm(t), "a los 8 minutos todavía se espera"
+                assert poner(t, "dos", "Gina", "DATOS").status_code == 202
+                await quieto(4)
+                assert not mensajes_crm(t), "la actividad nueva reinicia el plazo de todo lo suyo"
+                atrasar(t, 11)
+                assert await hasta(lambda: len(ofrecimientos(t)) >= 1), mensajes_crm(t)
+                await quieto(3)
+                assert len(ofrecimientos(t)) == 1
+                v = ofrecimientos(t)[0]["contenido"]["variables"]["2"]
+                assert nombres["uno"] in v and nombres["dos"] in v, v
+                aprobado(
+                    "AC-09 sigue llenando formularios: a los 8 minutos no sale nada; el formulario nuevo reinicia el "
+                    "plazo; al final sale un solo mensaje con los dos eventos"
+                )
+
+                # --- AC-10: con BAJA no se envía nada.
+                t = tel[8]
+                assert poner(t, "uno", "Hugo", "DATOS").status_code == 202
+                await decir_y_correr(t, "BAJA", PNID_INT_RENASER)
+                antes = len(canal.salidas)
+                atrasar(t)
+                await quieto(6)
+                assert not ofrecimientos(t) and not [
+                    s for s in respuestas(t, desde=antes) if s["contenido"].get("type") == "template"
+                ], respuestas(t)
+                assert interesado(t, "uno")["estado"] == "SUPRIMIDO", (interesado(t, "uno"), mensajes_crm(t))
+                aprobado("AC-10 con BAJA no se envía nada y el interesado queda SUPRIMIDO")
+
+                # --- AC-12: «Ahora no» responde corto, el CRM descarta y no vuelve a escribir.
+                t = tel[9]
+                assert poner(t, "uno", "Irma", "DATOS").status_code == 202
+                assert poner(t, "pago", "Irma", "DATOS").status_code == 202
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t)) == 1), mensajes_crm(t)
+                oferta = ofrecimientos(t)[0]
+                antes = len(canal.salidas)
+                tocar_plantilla(t, payload_de(oferta, "INTERES_NO:"), "Ahora no", PNID_INT_RENASER)
+                await correr()
+                corto = texto_de(respuestas(t, desde=antes)[-1]["contenido"])
+                assert corto == "Entendido, Irma. Si cambias de idea, escríbenos por aquí. 🙌", corto
+                assert await hasta(
+                    lambda: (
+                        interesado(t, "uno")["estado"] == "DESCARTADO"
+                        and interesado(t, "pago")["estado"] == "DESCARTADO"
+                    )
+                ), (interesado(t, "uno"), interesado(t, "pago"))
+                assert mensajes_crm(t)[0]["respuesta"] == "NO"
+                assert poner(t, "uno", "Irma", "DATOS").status_code == 202
+                assert poner(t, "pago", "Irma", "DATOS").status_code == 202
+                atrasar(t)
+                await quieto(5)
+                assert len(ofrecimientos(t)) == 1 and len(mensajes_crm(t)) == 1
+                aprobado(
+                    "AC-12 «Ahora no»: respuesta corta exacta, el CRM marca los dos eventos DESCARTADO y, aunque vuelva a "
+                    "llenar la landing, no recibe nada más"
+                )
+
+                # --- AC-11: ya conversa con ese número en las últimas 24 h.
+                t = tel[10]
+                await decir_y_correr(t, "Hola", PNID_INT_RENASER)
+                assert poner(t, "uno", "Julia", "DATOS").status_code == 202
+                antes = len(canal.salidas)
+                atrasar(t)
+                assert await hasta(lambda: len(ofrecimientos(t, antes)) == 1), mensajes_crm(t)
+                s = ofrecimientos(t, antes)[0]
+                assert s["contenido"]["type"] == "interactive" and "¿Te interesa" in s["contenido"]["body"], s
+                assert not [x for x in respuestas(t, desde=antes) if x["contenido"].get("type") == "template"]
+                assert mensajes_crm(t)[0]["resultado"] == "MENSAJE"
+                aprobado(
+                    "AC-11 (ventana abierta) le escribió al bot y este la atiende sin recorrido: el ofrecimiento "
+                    "sale como mensaje interactivo normal, sin plantilla"
+                )
+                t = tel[12]
+                await decir_y_correr(t, "Hola", PNID_INT_RENASER)
+                with store.conexion() as con:
+                    con.execute(
+                        """UPDATE conversacion SET atencion='TOMADA',revision=revision+1 WHERE identidad_id IN
+                        (SELECT id FROM identidad_canal WHERE interlocutor=%s)""",
+                        (t,),
+                    )
+                assert poner(t, "dos", "Laura", "DATOS").status_code == 202
+                antes = len(canal.salidas)
+                atrasar(t)
+                assert await hasta(lambda: mensajes_crm(t) and mensajes_crm(t)[0]["estado"] != "PENDIENTE")
+                assert mensajes_crm(t)[0]["resultado"] == "OMITIDO_YA_CONVERSA" and not ofrecimientos(
+                    t, antes
+                )
+                aprobado(
+                    "AC-11 (ocupada) con una persona del equipo atendiendo no recibe nada: el bot contesta "
+                    "OMITIDO_YA_CONVERSA y el CRM no la vuelve a molestar. El caso del recorrido abierto NO se prueba "
+                    "aquí (las campañas del CRM de ensayo no traen recorrido propio): lo cubre test_interes.py del bot"
+                )
+
+                # --- AC-15: 429 por IP y por celular.
+                ip = "203.0.113.200"
+                codigos_ip = [
+                    httpx.put(
+                        base + "/api/interesados",
+                        json={
+                            "eventoSlug": slug["uno"],
+                            "nombre": "Abusivo",
+                            "telefono": "123",
+                            "etapa": "DATOS",
+                            "consentimiento": {
+                                "aceptado": True,
+                                "textoVersion": "2026-11-v1",
+                                "textoAceptado": TEXTO_LANDING,
+                            },
+                        },
+                        headers={"X-Forwarded-For": ip},
+                    ).status_code
+                    for _ in range(18)
+                ]
+                assert 429 in codigos_ip and codigos_ip[0] == 422 and codigos_ip.index(429) == 15, codigos_ip
+                otra_ip = poner(tel[16], "uno", "Otra IP", "DATOS", numero="+51987654321")
+                assert otra_ip.status_code == 202, "el límite es por IP: otra IP no se ve afectada"
+                codigos_cel = [
+                    httpx.put(
+                        base + "/api/interesados",
+                        json={
+                            "eventoSlug": slug["uno"],
+                            "nombre": "Insistente",
+                            "telefono": "+" + tel[15],
+                            "etapa": "DATOS",
+                            "consentimiento": {
+                                "aceptado": True,
+                                "textoVersion": "2026-11-v1",
+                                "textoAceptado": TEXTO_LANDING,
+                            },
+                        },
+                        headers={"X-Forwarded-For": f"203.0.113.{100 + n}"},
+                    ).status_code
+                    for n in range(8)
+                ]
+                assert codigos_cel[:5] == [202] * 5 and set(codigos_cel[5:]) == {429}, codigos_cel
+                aprobado(
+                    "AC-15 desde una IP, la petición 16 en un minuto devuelve 429 (y otra IP sigue bien); para un mismo "
+                    "celular, la 6.ª desde IP distintas devuelve 429",
+                    por_ip=codigos_ip,
+                    por_celular=codigos_cel,
+                )
+
+                # La auditoría no lleva el celular en claro.
+                auditoria = en_crm(
+                    "SELECT count(*) FROM crm.auditoria WHERE accion LIKE 'INTERESADO_%%' AND (detalle LIKE %s OR clave LIKE %s)",
+                    f"%{tel[1]}%",
+                    f"%{tel[1]}%",
+                )
+                assert auditoria[0][0] == 0, "el celular aparece en claro en la auditoría"
+                api.close()
+                return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def store_numeros(store, phone_number_id):
     """Las cuentas del bot con ese número de Meta (para comprobar que algo no se creó)."""
     with store.conexion() as con:
@@ -4350,6 +5272,10 @@ def main():
     if sys.argv[1:] == ["numeros"]:
         # Solo los varios números de WhatsApp (spec 025).
         print(json.dumps(asyncio.run(probar_numeros(salida)), ensure_ascii=False, indent=2))
+        return
+    if sys.argv[1:] == ["interesados"]:
+        # Solo los interesados de la landing (spec 026).
+        print(json.dumps(asyncio.run(probar_interesados(salida)), ensure_ascii=False, indent=2))
         return
     if sys.argv[1:] == ["bienvenida"]:
         # Solo la bienvenida (spec 019): útil al iterar; la corrida completa las trae todas.

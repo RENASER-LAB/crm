@@ -75,9 +75,9 @@
 
 ## Fase 6: cierre
 
-- [ ] T013 E2E HTTP (`probar_integracion_crm.py interesados`): AC-03 a AC-13, con evento de pago, gratuito, dos del
+- [x] T013 E2E HTTP (`probar_integracion_crm.py interesados`): AC-03 a AC-13, con evento de pago, gratuito, dos del
   mismo número y dos de números distintos.
-- [ ] T014 Pruebas HTTP del endpoint como lo llamará la landing (`DATOS`, `DIA`, sin casilla, retiro). Sin Playwright de
+- [x] T014 Pruebas HTTP del endpoint como lo llamará la landing (`DATOS`, `DIA`, sin casilla, retiro). Sin Playwright de
   landing.
-- [ ] T015 Evals de DeepSeek (`evals/escenarios-interes.json`).
+- [x] T015 Evals de DeepSeek (`evals/escenarios-interes.json`).
 - [ ] T016 Suites completas: `./mvnw verify` (H2), `uv run pytest`, `ng test` y Ruff.
