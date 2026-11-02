@@ -105,6 +105,9 @@ class InteresRespuestasIT extends PruebaDeIntegracion {
         ObjectNode n = sobre(mensaje, "NO", "51999000111");
         JsonNode r = json.readTree(enviar(n).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(r.path("estado").asString()).isEqualTo("APLICADO");
+        // Lo que el bot exige de la respuesta (ResultadoAplicacion): event_id, estado y revisión >= 1.
+        assertThat(r.path("event_id").asString()).isEqualTo(n.path("event_id").asString());
+        assertThat(r.path("revision").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(estadoDelInteresado()).isEqualTo("DESCARTADO");
         // Idempotente por event_id.
         JsonNode otra = json.readTree(enviar(n).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -126,10 +129,12 @@ class InteresRespuestasIT extends PruebaDeIntegracion {
         UUID mensaje = mensajeOfrecido(evento());
         JsonNode otro = json.readTree(enviar(sobre(mensaje, "NO", "51999000999")).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
-        assertThat(otro.path("estado").asString()).isEqualTo("IGNORADO");
+        assertThat(otro.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(otro.path("reason").asString()).isEqualTo("ignorado");
         JsonNode desconocido = json.readTree(enviar(sobre(Uuid7.nuevo(), "NO", "51999000111")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
-        assertThat(desconocido.path("estado").asString()).isEqualTo("IGNORADO");
+        assertThat(desconocido.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(desconocido.path("reason").asString()).isEqualTo("ignorado");
         assertThat(estadoDelInteresado()).isEqualTo("OFRECIDO");
     }
 
@@ -141,7 +146,8 @@ class InteresRespuestasIT extends PruebaDeIntegracion {
         // Un SI de versión anterior llega tarde: no cambia nada.
         JsonNode vieja = json.readTree(enviar(sobre(mensaje, "SI", "51999000111", 1)).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
-        assertThat(vieja.path("estado").asString()).isEqualTo("IGNORADO");
+        assertThat(vieja.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(vieja.path("reason").asString()).isEqualTo("ignorado");
         assertThat(estadoDelInteresado()).isEqualTo("DESCARTADO");
         // Un SI posterior (versión 3) reabre lo que el NO descartó.
         enviar(sobre(mensaje, "SI", "51999000111", 3)).andExpect(status().isOk());

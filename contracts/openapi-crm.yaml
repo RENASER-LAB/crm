@@ -54,7 +54,7 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/SobreInteresRespuesta' }
       responses:
-        '200': { description: 'APLICADO o IGNORADO (mensaje desconocido, de otro celular o sin interesados ofrecidos)', content: { application/json: { schema: { $ref: '#/components/schemas/ResultadoInteresRespuesta' } } } }
+        '200': { description: 'APLICADO; con reason ignorado si no cambió nada (mensaje desconocido, de otro celular o de una versión vieja)', content: { application/json: { schema: { $ref: '#/components/schemas/ResultadoInteresRespuesta' } } } }
         '403': { description: cuenta_no_autorizada | evento_no_autorizado | ambito_no_autorizado }
         '409': { description: idempotencia_conflicto }
         '422': { description: contrato_invalido | sobre_no_admitido | payload_hash_invalido }
@@ -2081,10 +2081,12 @@ components:
         payload_hash: { type: string, description: SHA-256 del payload canónico }
     ResultadoInteresRespuesta:
       type: object
-      required: [event_id, estado]
+      required: [event_id, estado, revision]
       properties:
         event_id: { type: string, format: uuid }
-        estado: { type: string, enum: [APLICADO, IGNORADO] }
+        estado: { type: string, enum: [APLICADO], description: 'Siempre APLICADO: es el contrato de las observaciones que el bot valida' }
+        revision: { type: integer, minimum: 1, description: 'La entity_version del aviso' }
+        reason: { type: string, enum: [ignorado], description: 'Presente si el aviso no cambió nada (mensaje desconocido, de otro celular o de una versión vieja)' }
     EtapaRecibida:
       type: object
       required: [v, visita, evento, nombre, orden, disparador]

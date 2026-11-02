@@ -59,7 +59,12 @@ public class InteresRespuestasConversacion {
 
         Resultado resultado = respuestas.responder(mensaje, c.telefono(s, "interlocutor"), respuesta, p::alcanza,
                 c.revision(n, "entity_version"));
-        ObjectNode r = c.json.createObjectNode().put("event_id", evento.toString()).put("estado", resultado.name());
+        // El bot valida esta respuesta con el contrato de las observaciones (APLICADO|RECHAZADO|CONFLICTO|INTERVENCION y
+        // una revisión): un aviso que no cambió nada (mensaje desconocido, de otro celular o de una versión vieja) también
+        // es «aplicado», con la razón «ignorado», para que el bot lo dé por entregado y no lo reintente.
+        ObjectNode r = c.json.createObjectNode().put("event_id", evento.toString()).put("estado", "APLICADO")
+                .put("revision", c.revision(n, "entity_version"));
+        if (resultado == Resultado.IGNORADO) r.put("reason", "ignorado");
         jdbc.sql("""
                 insert into crm.interes_respuesta_evento (ambito, event_id, account_id, request_hash, interes_mensaje_id,
                 respuesta, estado, resultado_json, creado_en) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
