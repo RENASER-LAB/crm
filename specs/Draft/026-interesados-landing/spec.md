@@ -112,12 +112,13 @@ Un mensaje con varios eventos puede mezclar eventos de pago y gratuitos del mism
 ## Alcance
 
 **Incluye:**
-1. **El guion de la landing guarda mientras se escribe.**
-   - Con nombre, celular válido y casilla marcada, informa al CRM el evento y la etapa (`DATOS` o `DIA`), sin esperar a
-     «Registrarme», 1,5 s después de que la persona deja de escribir.
-   - Si desmarca la casilla, retira todo lo suyo de esa landing.
-   - Si el pixel está en la página, le avisa el evento `Lead`.
-2. **El consentimiento nuevo y versionado** de la casilla de la landing (`2026-11-v1`):
+1. **La landing no se toca en esta spec** (02/11/2026, Ricardo: «solo nos toca el chatbot»).
+   - Dejamos listo y documentado el endpoint del CRM `PUT` y `DELETE /api/interesados` (contrato en `plan.md` y
+     `contracts/openapi-crm.yaml`). El equipo de la landing lo llama cuando la persona tiene nombre, celular válido y
+     la casilla marcada, con la etapa `DATOS` o `DIA`, sin esperar a «Registrarme».
+   - El aviso al pixel también lo pone ese equipo.
+2. **El consentimiento nuevo y versionado** que el endpoint exige (`2026-11-v1`). El equipo de la landing muestra este
+   texto en su casilla:
 
    > Autorizo a RENASER a escribirme por WhatsApp y correo sobre estas sesiones: mi entrada, los recordatorios y ayuda
    > para completar mi inscripción. Puedo pedir la baja en cualquier momento respondiendo BAJA.
@@ -140,7 +141,8 @@ Un mensaje con varios eventos puede mezclar eventos de pago y gratuitos del mism
 - una pantalla de interesados en la consola;
 - un segundo mensaje por el mismo evento;
 - el seguimiento del pago pendiente, que ya hace la spec 023;
-- cambios al HTML de las landings;
+- cualquier cambio en la landing: su HTML, su guion de registro y el pixel. Los hace el equipo de la landing con el
+  contrato del endpoint;
 - postulantes.
 
 ## Criterios de aceptación
@@ -204,11 +206,11 @@ Ambas quedan en la auditoría.
 **E2E HTTP bot ↔ CRM**, con el plazo acelerado: AC-03 a AC-13, con un evento de pago, uno gratuito, dos eventos del
 mismo número y dos de números distintos.
 
-**Playwright** sobre una landing de prueba con dos días:
+**La parte de la landing se prueba por HTTP**, llamando al endpoint como lo hará el equipo de la landing:
 - datos sin día → `DATOS`;
 - elegir día → `DIA`;
-- sin casilla → nada;
-- desmarcar → retirado.
+- sin casilla → 422;
+- retirar → `RETIRADO`.
 
 **Evals de DeepSeek:** respuestas libres a la plantilla, como «cuánto cuesta», «el sábado no puedo», «quiero los dos»,
 «no me interesa».

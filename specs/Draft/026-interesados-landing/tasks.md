@@ -68,22 +68,16 @@
 - [ ] T011 Recibe `interes.respuesta`: `NO` marca `DESCARTADO` y `SI` deja `OFRECIDO`. Con IT, y el contrato se copia a
   `contracts/openapi-crm.yaml`.
 
-## Fase 5: guion de la landing (AC-01, AC-02)
+## Fase 5: guion de la landing (fuera de alcance)
 
-- [ ] T012 `registro.ts`:
-  - con nombre, celular válido y casilla, después de 1,5 s, `PUT /api/interesados` con la etapa (`DIA` si eligió
-    sesión);
-  - guarda la `clave` en `sessionStorage`;
-  - al desmarcar, `DELETE`;
-  - si existe `window.fbq`, `fbq('track','Lead')` una sola vez;
-  - un error de red no rompe el formulario ni el registro.
-
-  Con pruebas en `ng test`.
+- [-] T012 **No se hace.** La landing no se toca (Ricardo, 02/11). La llama su equipo con el contrato de
+  `PUT/DELETE /api/interesados`.
 
 ## Fase 6: cierre
 
 - [ ] T013 E2E HTTP (`probar_integracion_crm.py interesados`): AC-03 a AC-13, con evento de pago, gratuito, dos del
   mismo número y dos de números distintos.
-- [ ] T014 Playwright `tests/interesados.spec.ts`, sobre una landing de prueba con dos días.
+- [ ] T014 Pruebas HTTP del endpoint como lo llamará la landing (`DATOS`, `DIA`, sin casilla, retiro). Sin Playwright de
+  landing.
 - [ ] T015 Evals de DeepSeek (`evals/escenarios-interes.json`).
 - [ ] T016 Suites completas: `./mvnw verify` (H2), `uv run pytest`, `ng test` y Ruff.
