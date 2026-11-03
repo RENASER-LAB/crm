@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estados y errores de la medición</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f6fb;color:#0f172a;font-family:'Geist',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:#0f172a}a:hover{color:#475569}
+select,button{font:inherit;color:inherit}
+button:disabled{opacity:.45;cursor:default}
+code{font-family:'Geist Mono',ui-monospace,monospace;font-size:14px;letter-spacing:-0.01em}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; padding: 32px; background: #f4f6fb; font-family: 'Geist', system-ui, sans-serif; color: #0f172a">
+  <div style="max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px">
+    <div>
+      <h1 style="margin: 0; font-size: 24px; font-weight: 620; letter-spacing: -0.025em">Estados y errores</h1>
+      <p style="margin: 0; color: #475569; max-width: 760px">Cómo se ve cada caso en la página de la landing y en «Recorrido en la landing y resultados». Cada aviso dice qué pasó y qué hacer.</p>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px">
+
+      <section aria-labelledby="e1" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e1" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Meta sin conectar</p>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc">
+          <p style="margin: 0; font-weight: 550">Meta: sin datos</p>
+          <button type="button" disabled style="min-height: 40px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550">Actualizar ahora</button>
+        </div>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">Falta conectar la cuenta de Meta del CRM. Pide al equipo técnico que agregue la clave de Meta. Mientras tanto, las etapas se siguen midiendo en el CRM.</p>
+      </section>
+
+      <section aria-labelledby="e2" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e2" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Sin acceso al Pixel</p>
+        <p style="margin: 0; font-weight: 550">Meta: sin datos de este Pixel</p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">La cuenta de Meta del CRM no tiene acceso al Pixel de Alto Rendimiento. En Meta, asígnalo a «Renaser Lab Backend»: Configuración del negocio › Orígenes de datos › Píxeles.</p>
+      </section>
+
+      <section aria-labelledby="e3" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e3" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Meta no respondió</p>
+        <p style="margin: 0; font-weight: 550">Meta actualizado a las 14:30</p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fbe1de; color: #9b2d21">Meta no respondió. Se reintenta en la próxima lectura, a las 15:30. Mientras tanto ves los datos de las 14:30.</p>
+      </section>
+
+      <section aria-labelledby="e4" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e4" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Actualizando</p>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc">
+          <p style="margin: 0; font-weight: 550">Leyendo los datos de Meta…</p>
+          <button type="button" disabled style="min-height: 40px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550">Actualizando…</button>
+        </div>
+        <p style="margin: 0; font-size: 14px; color: #475569">Después, el botón espera 60 segundos antes de dejar actualizar otra vez.</p>
+      </section>
+
+      <section aria-labelledby="e5" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e5" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Meta no informó una etapa</p>
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px">
+          <span style="font-size: 14px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">Tocó WhatsApp</span>
+          <span style="font-variant-numeric: tabular-nums"><strong>61</strong> en el CRM · <strong>—</strong> en Meta</span>
+        </div>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #f4f4f5">Meta no informó esta etapa. Si sigue así, revisa en Meta, con «Probar eventos», que el Pixel la esté recibiendo.</p>
+      </section>
+
+      <section aria-labelledby="e6" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e6" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Resultados · Todavía sin visitas</p>
+        <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Recorrido en la landing</h3>
+        <p style="margin: 0; font-size: 14px; color: #475569">Todavía no hay visitas medidas. Si la landing está en Systeme.io, revisa que la página final esté pegada completa: a veces recorta parte del código. La primera visita lo confirma.</p>
+      </section>
+
+      <section aria-labelledby="e7" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e7" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing · Otro Pixel en la página publicada</p>
+        <p style="margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">Pixel activo en la página: Alquimia y Experience <span style="display: inline-flex; padding: 1.6px 9.6px; border-radius: 999px; font-size: 14px; font-weight: 650; background: #fef3c7; color: #92400e">No coincide</span></p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">La página publicada usa el Pixel de Alquimia y Experience (1556298582507183), no el de Alto Rendimiento. Revisa el código de seguimiento de esa página en Systeme.io.</p>
+      </section>
+
+      <section aria-labelledby="e8" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e8" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing · La página no trae Pixel</p>
+        <label style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 14px; color: #475569">Esta página no tiene Pixel. Elige uno para que el CRM lo agregue:</span>
+          <select style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff">
+            <option>Pixel de Alto Rendimiento · 778440021931735</option>
+            <option>Pixel de Alquimia y Experience · 1556298582507183</option>
+            <option>Escribir el número de otro Pixel</option>
+          </select>
+        </label>
+        <p style="margin: 0; font-size: 14px; color: #475569">Con un Pixel agregado por el CRM, también se envían a Meta la visita y la inscripción.</p>
+      </section>
+
+      <section aria-labelledby="e9" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e9" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing · Etapa que no se puede medir</p>
+        <div style="padding: 12px; border: 1px solid #e3a59c; border-radius: 10px; display: flex; flex-direction: column; gap: 8px">
+          <p style="margin: 0; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="display: inline-grid; place-items: center; width: 25.6px; height: 25.6px; border-radius: 50%; background: #f4f4f5; color: #475569; font-weight: 700; font-size: 14px">6</span><strong>Tocó pagar</strong></p>
+          <p style="margin: 0; font-size: 14px; color: #475569">Cuándo cuenta: al tocar pagar</p>
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fbe1de; color: #9b2d21">Esta página no tiene enlace de pago: elige otro momento.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="e10" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e10" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing del generador · Medición</p>
+        <p style="margin: 0"><strong>Pixel de Alto Rendimiento</strong> <code style="color: #475569">778440021931735</code></p>
+        <p style="margin: 0; font-size: 14px; color: #475569">Prefijo <code style="color: #0f172a">Crea_Reino</code> · 6 etapas: Entró, Vio ponentes, Vio precios, Empezó formulario, Se registró, Tocó pagar.</p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #f4f4f5">Estas etapas se cambian en el generador de landings. <a href="#">Abrir el generador</a></p>
+      </section>
+
+      <section aria-labelledby="e11" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e11" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing del generador · Modo de prueba</p>
+        <p style="margin: 0; font-weight: 550">Meta: sin datos</p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">Esta landing no envía datos a Meta: se publicó en modo de prueba. Vuelve a publicarla desde el generador con el Pixel real.</p>
+      </section>
+
+      <section aria-labelledby="e12" style="flex: 1 1 360px; min-width: 0; background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+        <p id="e12" style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Landing del generador · Publicada antes</p>
+        <p style="margin: 0; font-weight: 550">Meta: todavía no se compara</p>
+        <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #f4f4f5">Esta versión se publicó antes de que el CRM guardara su Pixel. Vuelve a publicarla desde el generador para compararla con Meta.</p>
+      </section>
+
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.campanas.montaje;
 
+import com.renaser.crm.renaser_crm.campanas.medicion.DetectorMedicion;
 import com.renaser.crm.renaser_crm.campanas.revision.FormularioDetectado;
 import com.renaser.crm.renaser_crm.campanas.revision.LectorLanding;
 import java.util.LinkedHashMap;
@@ -57,9 +58,26 @@ public class MontadorLanding {
     /**
      * @param sesiones etiqueta del selector → sesión, en el orden del HTML. Sin selector, una sola
      *                 entrada con el día de la campaña (registro.js la usa cuando no hay {@code <select>})
+     * @param medicion la landing tiene medición configurada (specs/025); {@code null} = sin medición
      */
     public record Entrada(String html, Modo modo, Map<String, Sesion> sesiones, String codigo, int version,
-                          Config config) {
+                          Config config, Medicion medicion) {
+
+        public Entrada(String html, Modo modo, Map<String, Sesion> sesiones, String codigo, int version,
+                       Config config) {
+            this(html, modo, sesiones, codigo, version, config, null);
+        }
+    }
+
+    /**
+     * La medición en Meta y en el CRM (specs/025): el montaje marca las secciones ({@code data-seccion}) y los
+     * enlaces de WhatsApp, pago y registro ({@code data-rn-clic}) y añade <b>un solo</b>
+     * {@code <script src="<CRM>/l/<código>/medicion.js?v=<n>" async>}. Las etapas, el prefijo y el Pixel no van en
+     * el HTML: el guion los lee del CRM en cada visita, así que cambiarlos no pide volver a pegar la página.
+     *
+     * @param enlacePago el enlace de pago de la campaña: sus enlaces cuentan como «tocó pagar», igual que los de Hotmart
+     */
+    public record Medicion(String enlacePago) {
     }
 
     static final String VIEWPORT = "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
@@ -87,7 +105,19 @@ public class MontadorLanding {
 
     public String montar(Entrada entrada) {
         String html = conViewport(encauzar(entrada.html()));
-        return inyectar(html, bloque(entrada));
+        if (entrada.medicion() == null) {
+            return inyectar(html, bloque(entrada));
+        }
+        return inyectar(DetectorMedicion.marcar(html, entrada.medicion().enlacePago()),
+                guionDeMedicion(entrada) + bloque(entrada));
+    }
+
+    /** {@code <script src="https://crm…/l/<código>/medicion.js?v=<n>" async>}; en la vista previa, sin medir. */
+    static String guionDeMedicion(Entrada entrada) {
+        String base = entrada.config().apiBase() == null ? "" : entrada.config().apiBase().replaceAll("/+$", "");
+        String src = base + "/l/" + entrada.codigo() + "/medicion.js?v=" + entrada.version()
+                + (entrada.modo() == Modo.VISTA_PREVIA ? "&amp;rn_vista=1" : "");
+        return "<script src=\"" + src.replace("\"", "&quot;") + "\" async></script>\n";
     }
 
     // ------------------------------------------------------------------ encauzar
@@ -102,7 +132,7 @@ public class MontadorLanding {
      *   <li>la nota «En Systeme.io, configura…» es una instrucción interna que queda a la vista.</li>
      * </ul>
      */
-    static String encauzar(String html) {
+    public static String encauzar(String html) {
         Matcher seccion = SECCION.matcher(html);
         String destino = seccion.find() ? "#" + seccion.group(1) : "#registro";
 

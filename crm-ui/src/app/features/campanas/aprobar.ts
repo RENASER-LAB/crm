@@ -150,6 +150,19 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
               }
               <dt>Atribución</dt>
               <dd>código <code>{{ v.codigo }}</code> · versión {{ v.versionAprobada }} · más las UTM del anuncio</dd>
+              @if (v.medicion; as m) {
+                <!-- specs/025: la página final lleva el guion de medición; las etapas se leen del CRM en cada visita. -->
+                <dt>Medición <span class="nuevo">Nuevo</span></dt>
+                <dd>
+                  @if (aprobadaEsSitio()) {
+                    El generador de landings mide esta página: sus etapas llegan a Meta y al CRM.
+                  } @else if (m.configurada) {
+                    La página final lleva el código de medición. Las etapas y el Pixel se leen del CRM en cada visita.
+                  } @else {
+                    Sin medición todavía: configúrala en «Medición en Meta y en el CRM» y vuelve a descargar la página final.
+                  }
+                </dd>
+              }
             </dl>
           </div>
         }
@@ -167,6 +180,8 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
     .vinculo dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--e-2) var(--e-3); margin: 0; font-size: 0.875rem; }
     .vinculo dt { color: var(--texto-sec); font-weight: 600; }
     .vinculo dd { margin: 0; min-width: 0; }
+    .nuevo { margin-left: 0.3rem; padding: 0.05rem 0.5rem; border-radius: var(--r-full); font-size: 0.75rem; font-weight: 650;
+      background: color-mix(in srgb, var(--acento) 10%, transparent); color: var(--acento); }
     .vinculo dd.copiar { display: flex; gap: var(--e-2); }
     .vinculo dd.copiar input { flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: 0.875rem; }
     .destinos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }

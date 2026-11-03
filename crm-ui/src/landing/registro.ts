@@ -454,6 +454,13 @@ function exito(
     : panelSinEntrada(datos, config);
 
   formulario.replaceWith(panel);
+  // La medición (specs/025, /l/<código>/medicion.js) cuenta «Se registró» cuando el CRM confirma la inscripción.
+  // Sin datos de la persona: solo que pasó.
+  try {
+    window.dispatchEvent(new CustomEvent('renaser:registro', { detail: { campana: config.campana?.codigo ?? null } }));
+  } catch {
+    // Un navegador sin CustomEvent: la inscripción ya quedó hecha igual.
+  }
   // La barra fija de móvil llevaba al formulario, que acaba de desaparecer, y se
   // queda encima del QR justo cuando hay que capturarlo. Una vez registrado,
   // sobra.

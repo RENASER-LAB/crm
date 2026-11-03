@@ -210,6 +210,75 @@ export interface VarianteDetalle extends VarianteResumen {
   opciones: string[];
   mapeo: OpcionMapeo[];
   diasEvento: DiaEventoCampana[];
+  /** La sección «Medición en Meta y en el CRM» (specs/025). Ausente en un CRM anterior. */
+  medicion?: Medicion | null;
+}
+
+/** «Cuándo cuenta» una etapa: no disponible (con el motivo) si la página no lo puede cumplir. */
+export interface OpcionDisparador {
+  valor: string;
+  etiqueta: string;
+  disponible: boolean;
+  motivo?: string | null;
+}
+
+/** Una etapa con el nombre que tendrá en Meta y si ya tiene datos (para avisar al cambiarle el nombre). */
+export interface EtapaMedicion {
+  nombre: string;
+  disparador: string;
+  orden: number;
+  evento: string;
+  conDatos?: boolean;
+}
+
+/** Dónde está publicada la landing, según la última visita que llegó con «entró». */
+export interface PublicadaEn {
+  dominio: string;
+  ruta: string;
+  pixeles: string[];
+  ultimaVisita: string;
+}
+
+/** Lo que informó el generador al publicar (specs/025): no se edita en el CRM. */
+export interface MedicionGenerador {
+  pixelId?: string | null;
+  modo: 'real' | 'prueba';
+  prefijo?: string | null;
+  etapas: EtapaMedicion[];
+}
+
+/** La medición de una landing (specs/025). */
+export interface Medicion {
+  tipo: 'SUBIDA' | 'GENERADOR';
+  /** Subida: ya tiene medición guardada (si no, lo que se ve es lo propuesto). Generador: informó su Pixel al publicar. */
+  configurada: boolean;
+  pixelesDelHtml: string[];
+  eventosEstandar: string[];
+  pixelId?: string | null;
+  /** El Pixel viene en la página y queda fijo. */
+  pixelDelHtml: boolean;
+  pixelNombre?: string | null;
+  prefijo?: string | null;
+  etapas: EtapaMedicion[];
+  disparadores: OpcionDisparador[];
+  secciones: { id: string; titulo?: string | null }[];
+  enlaces?: { whatsapp: number; pago: number; registro: number } | null;
+  publicada?: PublicadaEn | null;
+  revision?: number | null;
+  version?: number | null;
+  generador?: MedicionGenerador | null;
+}
+
+export interface MedicionGuardar {
+  pixelId: string | null;
+  prefijo: string;
+  etapas: { nombre: string; disparador: string }[];
+}
+
+/** Los Pixel que ve la cuenta de Meta del CRM. `estado`: OK o el motivo (SIN_TOKEN, SIN_ACCESO, NO_RESPONDE). */
+export interface PixelesMeta {
+  estado: string;
+  pixeles: { id: string; nombre?: string | null }[];
 }
 
 export interface Aprobacion {
@@ -243,11 +312,54 @@ export interface EtapaContada {
   orden: number;
   disparador: string;
   personas: number;
+  /** Cuántas veces la registró Meta (specs/025). Ausente: Meta no la informó o no se compara. */
+  meta?: number | null;
+  /**
+   * Solo en el total de la campaña, si junta etapas del mismo nombre de varias landings: sus nombres en Meta
+   * (`evento` es el primero).
+   */
+  eventos?: string[] | null;
+  /** Solo en el total: ninguna landing de esta etapa tiene visitas en el CRM (solo la midió Meta); su 0 no es una caída. */
+  sinVisitas?: boolean | null;
+  /**
+   * Solo en el total (QA F-06): las visitas en el CRM de las landings de la fila que se comparan con Meta (Pixel leído,
+   * sin modo de prueba ni publicada antes de guardar su Pixel), la base de «Meta recibió N %». Ausente: ninguna se compara.
+   */
+  personasComparables?: number | null;
+  /**
+   * Solo en el total (QA F-05): la fila no se compara con la anterior (no la configuran las mismas landings con visitas o
+   * su orden se contradice entre landings). No muestra caída ni puede ser «Aquí se va más gente».
+   */
+  sinCaida?: boolean | null;
 }
 
 export interface TramoRecorrido {
   visitas: number;
   etapas: EtapaContada[];
+}
+
+/**
+ * Cómo se compara una landing con Meta (specs/025): OK, SIN_MEDICION, SIN_PIXEL, PRUEBA (del generador en modo de
+ * prueba), ANTES (del generador, publicada antes de guardar su Pixel) o el de la lectura de su Pixel
+ * (SIN_LEER, SIN_TOKEN, SIN_ACCESO, NO_RESPONDE).
+ */
+export interface MetaVariante {
+  tipo: 'SUBIDA' | 'GENERADOR';
+  estado: string;
+  pixelId?: string | null;
+  pixelNombre?: string | null;
+}
+
+/** La franja de Meta de la campaña: el estado (el peor de sus Pixel), cuándo se actualizó y desde cuándo hay datos. */
+export interface MetaCampana {
+  estado: string;
+  pixelNombre?: string | null;
+  actualizadoEn?: string | null;
+  intentadoEn?: string | null;
+  desde?: string | null;
+  proximaLectura?: string | null;
+  cadaMinutos: number;
+  pixeles: { id: string; nombre?: string | null; estado: string; actualizadoEn?: string | null; desde?: string | null }[];
 }
 
 export interface RecorridoCampana extends TramoRecorrido {
@@ -256,7 +368,10 @@ export interface RecorridoCampana extends TramoRecorrido {
     nombre: string;
     versionAprobada: number | null;
     porVersion: (TramoRecorrido & { version: number })[];
+    meta?: MetaVariante | null;
   })[];
+  /** Lo que registró Meta (specs/025). Ausente en un CRM anterior. */
+  meta?: MetaCampana | null;
 }
 
 /** Resultado de subir un HTML: versión nueva o «ese ya es el vigente». */
@@ -396,6 +511,21 @@ export class CampanasApi {
   }
 
   /** Hasta dónde llega la gente en las landings del generador de la campaña, antes de registrarse. */
+  /** «Actualizar ahora» (specs/025): lee de Meta los Pixel de la campaña y devuelve el recorrido con sus cifras. */
+  actualizarMeta(id: string): Promise<RecorridoCampana> {
+    return firstValueFrom(this.http.post<RecorridoCampana>(`/api/admin/campanas/${id}/meta/actualizar`, null));
+  }
+
+  /** Guarda la medición de una landing subida; 422 con cada campo en llano (CamposInvalidos). */
+  guardarMedicion(id: string, m: MedicionGuardar): Promise<VarianteDetalle> {
+    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/medicion`, m)));
+  }
+
+  /** Los Pixel que ve la cuenta de Meta del CRM, para el selector. */
+  pixelesMeta(): Promise<PixelesMeta> {
+    return firstValueFrom(this.http.get<PixelesMeta>('/api/admin/meta/pixeles'));
+  }
+
   recorrido(id: string): Promise<RecorridoCampana> {
     return firstValueFrom(this.http.get<RecorridoCampana>(`/api/admin/campanas/${id}/recorrido`));
   }

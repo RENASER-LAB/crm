@@ -32,6 +32,11 @@ public class LectorLanding {
         return DetectorCampos.detectar(Jsoup.parse(html));
     }
 
+    /** El formulario de un documento ya leído (la medición lo lee con las posiciones de cada etiqueta). */
+    public static FormularioDetectado formularioEn(Document doc) {
+        return DetectorCampos.detectar(doc);
+    }
+
     public LandingLeida leer(String html) {
         Document doc = Jsoup.parse(html);
         FormularioDetectado formulario = DetectorCampos.detectar(doc);

@@ -163,4 +163,30 @@ class MontadorLandingTest {
         assertThat(MontadorLanding.codigoSeguroEnScript(escaparHtml)).isEqualTo(escaparHtml);
         assertThat(MontadorLanding.codigoSeguroEnScript("var s='</SCRIPT>';")).isEqualTo("var s='<\\/SCRIPT>';");
     }
+
+    @Test
+    @DisplayName("con medicion (specs/025): un solo script de medicion, las marcas y el resto igual; reproducible")
+    void conMedicion() {
+        String html = Fixtures.landing("v8-hero.html");
+        MontadorLanding.Entrada entrada = new MontadorLanding.Entrada(html, Modo.FINAL, sesiones(), "7k2m9qxa", 2, CONFIG,
+                new MontadorLanding.Medicion("https://pay.hotmart.com/abc"));
+        String montado = montador.montar(entrada);
+
+        String guion = "<script src=\"https://crm.prueba/l/7k2m9qxa/medicion.js?v=2\" async></script>";
+        assertThat(montado.split(java.util.regex.Pattern.quote("medicion.js"), -1)).hasSize(2);
+        assertThat(montado).contains(guion, "data-seccion=\"sesiones\"", "data-seccion=\"postulacion\"",
+                "data-rn-clic=\"registro\"");
+        // Ni las etapas ni el prefijo van dentro del HTML: cambiarlas no cambia lo descargado.
+        assertThat(montado).doesNotContain("Etapa_", "trackCustom");
+        // Sin medición sale lo de siempre; quitando las marcas y el guion, es lo mismo byte a byte.
+        String sinMedicion = montar(html, Modo.FINAL);
+        assertThat(montado.replace(guion + "\n", "").replaceAll(" data-(seccion|rn-clic)=\"[^\"]*\"", ""))
+                .isEqualTo(sinMedicion);
+        assertThat(HuellaEvento.sha256(montador.montar(entrada).getBytes(StandardCharsets.UTF_8)))
+                .isEqualTo(HuellaEvento.sha256(montado.getBytes(StandardCharsets.UTF_8)));
+
+        String previa = montador.montar(new MontadorLanding.Entrada(html, Modo.VISTA_PREVIA, sesiones(), "7k2m9qxa", 2,
+                CONFIG, new MontadorLanding.Medicion(null)));
+        assertThat(previa).contains("medicion.js?v=2&amp;rn_vista=1");
+    }
 }

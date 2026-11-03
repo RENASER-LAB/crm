@@ -3,9 +3,13 @@ package com.renaser.crm.renaser_crm.campanas.montaje;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +25,9 @@ import org.springframework.stereotype.Component;
  * <p>Se lee una vez y se guarda: el jar no cambia mientras corre, y así el HTML final depende de
  * un solo valor fijo (reproducible byte a byte). Si falta, no se guarda el hueco: basta con volver
  * a desplegar con el guion para que aparezca sin reiniciar la caché.
+ *
+ * <p>En local ({@code renaser.campanas.guion-dir}, solo el perfil dev), si el jar se construyó sin la consola el guion
+ * se lee de esa carpeta ({@code crm-ui/public/landing}, la que deja {@code npm run landing:guion}).
  */
 @Component
 public class GuionRegistro {
@@ -34,14 +41,24 @@ public class GuionRegistro {
     }
 
     private volatile Guion cargado;
+    private final String carpeta;
+
+    public GuionRegistro() {
+        this("");
+    }
+
+    @Autowired
+    public GuionRegistro(@Value("${renaser.campanas.guion-dir:}") String carpeta) {
+        this.carpeta = carpeta == null ? "" : carpeta.strip();
+    }
 
     public Optional<Guion> guion() {
         Guion g = cargado;
         if (g != null) {
             return Optional.of(g);
         }
-        Optional<String> js = leer(JS);
-        Optional<String> css = leer(CSS);
+        Optional<String> js = leer(JS).or(() -> deCarpeta("registro.js"));
+        Optional<String> css = leer(CSS).or(() -> deCarpeta("registro.css"));
         if (js.isEmpty() || css.isEmpty()) {
             log.warn("Falta {} o {} en el classpath: ejecuta `npm --prefix crm-ui run landing:guion` antes del build",
                     JS, CSS);
@@ -49,6 +66,19 @@ public class GuionRegistro {
         }
         cargado = new Guion(js.get(), css.get());
         return Optional.of(cargado);
+    }
+
+    private Optional<String> deCarpeta(String archivo) {
+        if (carpeta.isEmpty()) {
+            return Optional.empty();
+        }
+        Path ruta = Path.of(carpeta, archivo);
+        try {
+            return Files.isRegularFile(ruta) ? Optional.of(Files.readString(ruta, StandardCharsets.UTF_8)) : Optional.empty();
+        } catch (IOException e) {
+            log.warn("No se pudo leer {}: {}", ruta, e.toString());
+            return Optional.empty();
+        }
     }
 
     private static Optional<String> leer(String ruta) {

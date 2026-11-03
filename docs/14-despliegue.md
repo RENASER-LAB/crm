@@ -99,6 +99,58 @@ en la página ya publicada:
 2. Que el `<select>` de sesión tenga los cuatro días.
 3. Un registro de prueba de principio a fin, con un correo real.
 4. Que ese registro salga en la consola y que su QR valide en el escáner.
+5. Si la landing es una variante con medición (abajo): que la variante diga «Publicada en …» después de
+   la primera visita.
+
+### Variante de campaña: medición en Meta y en el CRM (spec 025)
+
+Cuando la landing se sube como variante de una campaña del CRM, el CRM la mide en Meta y en el CRM
+con las mismas etapas, y se pega **una sola vez**:
+
+1. **Subir el HTML** en la página de la variante. El CRM detecta los Pixel que inicia, los eventos
+   estándar que ya envía (`PageView`, `Lead`…), sus secciones y los enlaces de WhatsApp, de pago y de
+   inscripción.
+2. **Configurar «Medición en Meta y en el CRM»** y pulsar «Guardar la medición»:
+   - el Pixel: si el HTML trae uno, queda fijo (para cambiarlo se cambia el diseño); si no, se elige
+     de la lista de la cuenta de Meta del CRM o se escribe su número;
+   - el prefijo de los eventos, único entre las landings que usan el mismo Pixel;
+   - hasta 7 etapas. Cada una va a Meta como `Etapa_<prefijo>_<Nombre>` (hasta 50 caracteres) y al
+     CRM con el mismo nombre.
+3. **Aprobar** la versión.
+4. **Descargar el HTML final** y pegarlo en el bloque «Código HTML» de Systeme.io. Lleva marcas en
+   las secciones y los enlaces y un solo `<script src="https://<dominio-del-crm>/l/<código>/medicion.js?v=<n>" async>`.
+   Las etapas no van dentro.
+
+Después:
+
+- **Los cambios en el CRM se aplican en la siguiente visita.** Etapas, prefijo o Pixel se leen del
+  CRM en cada visita (`medicion.js` se guarda en caché 60 s como máximo): no hay que volver a pegar
+  nada. Solo un diseño nuevo pide subir otra versión, aprobarla y pegarla otra vez.
+- Si el HTML final se descargó **antes** de guardar la medición, no lleva el guion: se guarda, se
+  descarga otra vez y se pega.
+- Si la página ya inicia su Pixel (en el HTML o en el código de cabecera de Systeme.io), el guion lo
+  usa y el CRM no envía eventos estándar: los del diseño quedan como estaban. Si el Pixel lo agrega
+  el CRM, envía `PageView` y, cuando el CRM confirma la inscripción, `Lead`, una vez cada uno.
+- `medicion.js` y las etapas (`POST /l/<código>/etapas`) no necesitan `CORS_ORIGENES`: son un
+  `<script>` y un `sendBeacon` fuera de `/api/`. El formulario sí, como arriba.
+- Comprobación: tras la primera visita, la variante dice «Publicada en <dominio y ruta>» y el Pixel
+  activo en la página real, y avisa si no es el configurado. Si después de visitarla sigue «Todavía
+  no hay visitas», Systeme.io recortó el código: revisar que el `<script src>` siga en la página. En Meta («Probar
+  eventos» o Meta Pixel Helper) aparecen las etapas `Etapa_<prefijo>_…`.
+
+**Para ver lo que registró Meta en producción** hacen falta dos cosas. Sin ellas, todo lo demás
+funciona y los resultados de la campaña muestran el motivo en llano:
+
+- `RENASER_META_ANUNCIOS_TOKEN` (§3), el token del usuario del sistema «Renaser Lab Backend» (app
+  «Renaser Command Center», con `ads_read`). Sin él, «Falta conectar la cuenta de Meta del CRM» y
+  el Pixel se escribe a mano en vez de elegirlo de la lista.
+- Los Pixel de las landings asignados a ese usuario del sistema (Configuración del negocio →
+  Orígenes de datos → Píxeles). Si falta uno, «La cuenta de Meta del CRM no tiene acceso al
+  Pixel …».
+
+El CRM lee Meta cada 30 minutos y con «Actualizar ahora». Los datos de Meta empiezan en la primera
+lectura menos 7 días y casi siempre son algo menores que los del CRM: bloqueadores de anuncios,
+iPhone y la demora con la que Meta procesa los datos.
 
 ## 3. Variables de entorno
 
@@ -125,6 +177,20 @@ MAIL_PASSWORD=<contraseña de aplicación, no la normal>
 > **Gmail:** hace falta verificación en 2 pasos y una *contraseña de aplicación*; la contraseña
 > normal la rechaza el servidor. El límite ronda los 500 destinatarios diarios, así que para un
 > aforo grande conviene un proveedor transaccional.
+
+Las de Meta para medir las landings (spec 025, §2.bis). Son opcionales: sin el token, el CRM
+arranca y todo funciona salvo lo que registró Meta y la lista de Pixel del selector.
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `RENASER_META_ANUNCIOS_TOKEN` | vacío | Token del usuario del sistema «Renaser Lab Backend» con `ads_read`. Solo en el servidor: nunca llega al navegador ni sale en una respuesta |
+| `RENASER_META_ANUNCIOS_CUENTAS` | vacío = las que ve el token | Cuentas publicitarias (`act_…`, separadas por comas) de donde sale la lista de Pixel |
+| `RENASER_META_ANUNCIOS_CRON` | `0 */30 * * * *` | Cuándo lee Meta el trabajo programado; `-` lo apaga y queda solo «Actualizar ahora». Aunque se cambie, la consola sigue diciendo «Se lee sola cada 30 minutos» y anuncia la próxima lectura en la media hora siguiente |
+| `RENASER_META_ANUNCIOS_GRAPH_VERSION` | la de `RENASER_REDES_META_GRAPH_VERSION` (`v26.0`) | Versión de la Graph API |
+| `RENASER_META_ANUNCIOS_BASE_URL` | `https://graph.facebook.com` | Solo para pruebas |
+
+Si el CRM corre en más de una instancia, la lectura programada la hace una sola (ShedLock, tabla
+`crm.shedlock`).
 
 ### La zona horaria del contenedor decide cuándo caducan los QR
 

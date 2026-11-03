@@ -292,6 +292,24 @@ describe('formulario detectado por el CRM', () => {
     expect(cuerpo.origen.campana).toBe('q1zyfqm2');
   });
 
+  it('cuando el CRM confirma la inscripción avisa a la medición (specs/025), sin datos de la persona', async () => {
+    vi.stubGlobal('fetch', responder());
+    const avisos: unknown[] = [];
+    const oyente = (e: Event) => avisos.push((e as CustomEvent).detail);
+    window.addEventListener('renaser:registro', oyente);
+    try {
+      pintar();
+      iniciarRegistro(config);
+      document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+      (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+      document.getElementById('fin')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(avisos).toEqual([{ campana: 'q1zyfqm2' }]);
+    } finally {
+      window.removeEventListener('renaser:registro', oyente);
+    }
+  });
+
   it('después de registrar ofrece abrir el chat del bot con el mensaje ya escrito', async () => {
     vi.stubGlobal('fetch', responder());
     pintar();

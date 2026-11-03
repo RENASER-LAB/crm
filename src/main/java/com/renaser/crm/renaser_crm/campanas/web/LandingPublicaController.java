@@ -16,9 +16,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
+import com.renaser.crm.renaser_crm.campanas.medicion.GuionMedicion;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Sitios;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
@@ -40,7 +43,11 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code /l/<código>/v<n>/…} → los archivos de esa versión. Las no aprobadas también se sirven (vista
  *       previa del equipo, con {@code ?rn_vista=1} no registra) pero con {@code noindex}.</li>
  *   <li>{@code POST /l/<código>/etapas} → una etapa del recorrido ({@link RecorridoLanding}). La landing la manda
- *       con {@code navigator.sendBeacon}, que va como {@code text/plain}: por eso el cuerpo se lee como texto.</li>
+ *       con {@code navigator.sendBeacon}, que va como {@code text/plain}: por eso el cuerpo se lee como texto. Desde
+ *       la spec 025 también la manda una landing subida y publicada fuera del CRM, con las etapas del CRM.</li>
+ *   <li>{@code GET /l/<código>/medicion.js?v=<n>} → el guion de medición de una landing subida (specs/025): su
+ *       configuración vigente (Pixel, prefijo, etapas), cacheada como mucho 60 s. Es un {@code <script>}: sin CORS.
+ *       Sin medición, o archivada, un guion vacío que no hace nada.</li>
  * </ul>
  *
  * <p>Público y sin depender de {@code renaser.gestion-eventos}: una landing publicada no se puede caer porque se
@@ -65,16 +72,38 @@ public class LandingPublicaController {
     private final VersionRepository versiones;
     private final AlmacenLandings almacen;
     private final RecorridoLanding recorrido;
+    private final MedicionVariantes medicion;
+    private final GuionMedicion guion;
     /** Los archivos más pedidos, en memoria: el almacén (S3) es lento para cada imagen. Son inmutables. */
     private final Map<String, byte[]> cache = new LinkedHashMap<>(256, 0.75f, true);
     private long enCache;
 
     public LandingPublicaController(VarianteRepository variantes, VersionRepository versiones, AlmacenLandings almacen,
-                                    RecorridoLanding recorrido) {
+                                    RecorridoLanding recorrido, MedicionVariantes medicion, GuionMedicion guion) {
         this.variantes = variantes;
         this.versiones = versiones;
         this.almacen = almacen;
         this.recorrido = recorrido;
+        this.medicion = medicion;
+        this.guion = guion;
+    }
+
+    /**
+     * El guion de medición con la configuración vigente (specs/025). Siempre 200 y JavaScript: una landing pegada en
+     * Systeme.io no puede romperse porque se archivó o no tiene medición; en ese caso el guion no hace nada.
+     */
+    @GetMapping(value = "/l/{codigo}/medicion.js")
+    public ResponseEntity<String> medicion(@PathVariable String codigo,
+                                           @RequestParam(value = "v", required = false) String v) {
+        int numero = v != null && v.matches("\\d{1,6}") ? Integer.parseInt(v) : 0;
+        String js = codigo == null || !CODIGO.matcher(codigo).matches() || numero < 1 ? GuionMedicion.VACIO
+                : guion.guion(medicion.paraGuion(codigo, numero));
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "javascript", StandardCharsets.UTF_8))
+                .header("X-Content-Type-Options", "nosniff")
+                // Lo que se cambia en el CRM se aplica en la próxima visita: como mucho un minuto en caché.
+                .header(HttpHeaders.CACHE_CONTROL, "public, max-age=60")
+                .body(js);
     }
 
     /** 204 guardada o repetida, 400 si viene mal, 404 si la landing o su versión no existen. */

@@ -2,7 +2,8 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { appDePrueba, datosEvento, multipart, repoTemporal } from './ayuda.ts';
-import { ErrorCrm, datosDesdeCrm, ponenteDesdeCrm, sesionesDesdeCrm, type ClienteCrm } from '../src/crm.ts';
+import { ErrorCrm, clienteCrm, datosDesdeCrm, medicionParaCrm, ponenteDesdeCrm, sesionesDesdeCrm, type ClienteCrm, type MedicionCrm } from '../src/crm.ts';
+import { Evento, Marca } from '@rn/contratos';
 import { rutasDesde } from '../src/rutas.ts';
 
 const EVENTO = {
@@ -15,7 +16,7 @@ const VARIANTE = { ...CAMPANA.variantes[0], campanaId: 'ca-1', saludoWa: 'Hola, 
 
 /** Un CRM de mentira: guarda lo que se le sube y puede rechazar la primera subida con 409. */
 function crmFalso(op: { conflicto?: boolean } = {}) {
-  const subidas: { varianteId: string; numero: number; bytes: number }[] = [];
+  const subidas: { varianteId: string; numero: number; bytes: number; medicion?: MedicionCrm | null }[] = [];
   let conflicto = !!op.conflicto;
   const cliente = {
     base: 'http://crm.local',
@@ -28,9 +29,9 @@ function crmFalso(op: { conflicto?: boolean } = {}) {
       throw new ErrorCrm(404, `No existe ${ruta}`);
     },
     async post() { return { id: 'nueva', nombre: 'Generador', codigo: 'z9y8x7w6' }; },
-    async subirSitio(varianteId: string, numero: number, zip: Buffer) {
+    async subirSitio(varianteId: string, numero: number, zip: Buffer, medicion?: MedicionCrm | null) {
       if (conflicto) { conflicto = false; VARIANTE.versionVigente = (VARIANTE.versionVigente ?? 0) + 1; throw new ErrorCrm(409, 'Otra subida se adelantó'); }
-      subidas.push({ varianteId, numero, bytes: zip.length });
+      subidas.push({ varianteId, numero, bytes: zip.length, medicion });
       VARIANTE.versionVigente = numero;
       return { ...VARIANTE, etiqueta: `v${numero} en revisión` };
     },
@@ -88,7 +89,12 @@ describe('CRM', () => {
     const pub = await app.inject({ method: 'POST', url: `/api/eventos/${evento}/crm/publicar` });
     expect(pub.statusCode, pub.body).toBe(200);
     // El CRM rechazó la v1 porque otra se adelantó: se volvió a compilar como v2.
-    expect(subidas).toEqual([{ varianteId: VARIANTE.id, numero: 2, bytes: 13 }]);
+    expect(subidas.map(({ medicion, ...x }) => x)).toEqual([{ varianteId: VARIANTE.id, numero: 2, bytes: 13 }]);
+    // Con la versión va su medición (specs/025 del CRM): el Pixel de la marca, compilado con el real, y sus etapas.
+    const medicion = subidas[0].medicion!;
+    expect(medicion).toMatchObject({ pixelId: '1556298582507183', modo: 'real', prefijo: brief.seguimiento.prefijo_eventos });
+    expect(medicion.etapas[0]).toEqual({ nombre: 'Entró', disparador: 'entro', orden: 1, evento: `Etapa_${brief.seguimiento.prefijo_eventos}_Entro` });
+    expect(medicion.etapas.map(e => e.orden)).toEqual(medicion.etapas.map((_, i) => i + 1));
     const paraCrm = exportados.filter(x => x.base);
     expect(paraCrm.map(x => x.base)).toEqual(['/l/a1b2c3d4/v1/', '/l/a1b2c3d4/v2/']);
     expect(paraCrm[0]).toMatchObject({ pixel: 'real', crmUrl: 'https://crm.renaser.test' });
@@ -193,6 +199,43 @@ describe('CRM', () => {
       expect(malo.statusCode).toBe(400);
       expect(malo.json().detalles.join()).toContain('La campaña no tiene fechas');
       await con.app.close();
+    });
+  });
+
+  describe('la medición que se manda al CRM al publicar (specs/025 del CRM)', () => {
+    const marca = async () => Marca.parse(JSON.parse(await fs.readFile(path.join(await repoTemporal(), 'marca', 'marca.json'), 'utf8')));
+    const evento = (seguimiento: Record<string, unknown>) => Evento.parse({
+      evento: 'crea-tu-reino', campana: 'Crea tu Reino', seo: { titulo: 'Crea tu Reino', descripcion: 'Crea tu Reino · Arequipa' },
+      sesiones: [{ id: 'arequipa', ciudad: 'Arequipa', lugar: 'Hotel', direccion: '', fecha: '2099-11-14', hora_inicio: '18:00', hora_fin: '21:00' }],
+      acceso: { tipo: 'pagado', cupos: null }, ponentes: ['kelin'], registro: { modo: 'corto' },
+      planes: [{ id: 'general', nombre: 'General', precio: 100, link_pago: 'https://pay.hotmart.com/X' }], seguimiento,
+    });
+
+    it('con el Pixel real 778440021931735 y el prefijo Crea_Reino, sus etapas con el nombre que reciben Meta y el CRM', async () => {
+      const m = medicionParaCrm(evento({ pixel_id: '778440021931735', prefijo_eventos: 'Crea_Reino' }), await marca(), 'real');
+      expect(m.pixelId).toBe('778440021931735');
+      expect(m.modo).toBe('real');
+      expect(m.prefijo).toBe('Crea_Reino');
+      expect(m.etapas.map(e => e.evento)).toEqual(['Etapa_Crea_Reino_Entro', 'Etapa_Crea_Reino_Vio_Ponentes', 'Etapa_Crea_Reino_Vio_Precios',
+        'Etapa_Crea_Reino_Empezo_Formulario', 'Etapa_Crea_Reino_Se_Registro', 'Etapa_Crea_Reino_Toco_Pagar']);
+    });
+
+    it('compilada con el Pixel de prueba, o sin Pixel, va como «prueba»', async () => {
+      expect(medicionParaCrm(evento({ pixel_id: '778440021931735' }), await marca(), 'stub').modo).toBe('prueba');
+      const sinPixeles = Marca.parse({ ...(await marca()), pixels: [] });
+      expect(medicionParaCrm(evento({}), sinPixeles, 'real')).toMatchObject({ pixelId: null, modo: 'prueba' });
+    });
+
+    it('el cliente la manda junto al zip, como texto JSON en «medicion»', async () => {
+      let cuerpo: FormData | null = null;
+      const cliente = clienteCrm('http://crm.local', { fetchImpl: (async (_url: string, init: RequestInit) => {
+        cuerpo = init.body as FormData;
+        return new Response('{}', { status: 201 });
+      }) as unknown as typeof fetch });
+      const m = medicionParaCrm(evento({ pixel_id: '778440021931735', prefijo_eventos: 'Crea_Reino' }), await marca(), 'real');
+      await cliente.subirSitio('v1', 2, Buffer.from('zip'), m);
+      expect(cuerpo!.get('numero')).toBe('2');
+      expect(JSON.parse(String(cuerpo!.get('medicion')))).toEqual(m);
     });
   });
 });
