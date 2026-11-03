@@ -54,6 +54,22 @@ toca con v2.
 El informe JUnit queda en `.harness/reports/e2e-junit.xml`, fuera de `test-results/` (Playwright lo
 vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
 
+## Etapas y Pixel de Meta en landings externas (spec 025)
+
+`tests/medicion-landings.spec.ts` recorre los seis casos de «Verificación» contra el CRM del trabajo en perfil `dev`
+(`E2E_CRM_URL`) y la consola (`E2E_BASE_URL`): subir un HTML con Pixel y configurar sus etapas; servir la página final
+desde otro origen local que simula Systeme.io (visitar, bajar, tocar WhatsApp e inscribirse, con un `fbq` falso); cambiar
+una etapa sin tocar la página; Meta simulado con «Actualizar ahora» y los errores 190 y 10; la vista previa sin registrar
+nada; y una landing del generador publicada con su Pixel real y otra en modo de prueba (con la misma petición que manda el
+panel del generador). Meta es la Graph API simulada del propio CRM (`/dev/meta-graph`, solo con
+`renaser.meta-anuncios.simulada=true`, que pone el perfil `dev`). El Pixel (`connect.facebook.net`), WhatsApp y la
+dirección del CRM escrita en la página final se atienden con rutas de Playwright: nada sale a internet. Antes de
+empezar compila `crm-ui/public/landing/registro.js` (`crm-ui/tools/construir-guion.mjs`, necesita `npm ci` en
+`crm-ui`), que el perfil `dev` lee si el jar se construyó sin la consola. Repetible sobre el mismo clon: cada corrida
+crea sus eventos, sus Pixel y su prefijo, y al terminar despublica sus eventos (y los que dejó una corrida anterior de
+este archivo) para que no salgan en la lista de próximos eventos del bot que usan las demás pruebas. Las capturas quedan
+en `E2E_CAPTURAS`.
+
 ## Grupos de WhatsApp por zona (spec 013)
 
 `tests/grupos.spec.ts` recorre de punta a punta, **sin gastar nada** (motor y canal falsos): el equipo crea los

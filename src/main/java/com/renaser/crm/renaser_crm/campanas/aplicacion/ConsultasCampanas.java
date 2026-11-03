@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.campanas.revision.PropuestasDeArreglo;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
@@ -54,11 +55,13 @@ public class ConsultasCampanas {
                                   String saludoWa) {
     }
 
+    /** @param medicion la sección «Medición en Meta y en el CRM» (specs/025) */
     public record VarianteDetalle(UUID id, String nombre, String codigo, String estado, String etiqueta,
                                   Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
                                   String saludoWa, UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
-                                  List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento) {
+                                  List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento,
+                                  MedicionVariantes.Vista medicion) {
 
         /** Su enlace propio, el que va en el anuncio y mide de dónde vino cada inscripción (specs/011, FR-023). */
         @com.fasterxml.jackson.annotation.JsonProperty("enlace")
@@ -69,7 +72,7 @@ public class ConsultasCampanas {
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
                     hallazgosAbiertos, saludoWa, campanaId, sinCambios, endpointRegistro, versiones, revision,
-                    opciones, mapeo, diasEvento);
+                    opciones, mapeo, diasEvento, medicion);
         }
     }
 
@@ -105,11 +108,13 @@ public class ConsultasCampanas {
     private final JdbcClient jdbc;
     private final PropuestasDeArreglo propuestas;
     private final DiasDeCampana diasDeCampana;
+    private final MedicionVariantes medicion;
 
     public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                              EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc,
-                             PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana) {
+                             PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana, MedicionVariantes medicion) {
         this.diasDeCampana = diasDeCampana;
+        this.medicion = medicion;
         this.campanas = campanas;
         this.variantes = variantes;
         this.situaciones = situaciones;
@@ -155,7 +160,8 @@ public class ConsultasCampanas {
                 s.evento().dias().stream()
                         .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
-                        .toList());
+                        .toList(),
+                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()));
     }
 
     private CampanaVista vista(Campana c, DatosEvento evento, boolean inscripcionWa) {

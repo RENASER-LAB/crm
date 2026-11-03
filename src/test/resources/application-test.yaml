@@ -51,6 +51,10 @@ renaser:
     # Los tests sincronizan cuando les toca; el fake aprueba en la primera lectura.
     seguimiento-cron: "-"
     fake-espera-ms: 0
+  # Lo que registró Meta (specs/025): sin token y sin trabajo programado; las pruebas apuntan a su propia Graph API
+  # simulada cuando les toca.
+  meta-anuncios:
+    lectura-cron: "-"
   redes:
     # TikTok (specs/007): el falso, y la foto diaria apagada; los tests la toman cuando les toca.
     tiktok:

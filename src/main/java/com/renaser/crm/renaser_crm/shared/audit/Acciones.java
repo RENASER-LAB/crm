@@ -92,6 +92,8 @@ public final class Acciones {
     public static final String VARIANTE_APROBADA = "VARIANTE_APROBADA";
     public static final String VARIANTE_APROBADA_SIN_IA = "VARIANTE_APROBADA_SIN_IA";
     public static final String VARIANTE_HTML_DESCARGADO = "VARIANTE_HTML_DESCARGADO";
+    /** La medición de una landing subida (specs/025): Pixel, prefijo y etapas. */
+    public static final String VARIANTE_MEDICION_GUARDADA = "VARIANTE_MEDICION_GUARDADA";
     public static final String HALLAZGO_DESCARTADO = "HALLAZGO_DESCARTADO";
     public static final String CAMPANA_ATRIBUIDA = "CAMPANA_ATRIBUIDA";
 

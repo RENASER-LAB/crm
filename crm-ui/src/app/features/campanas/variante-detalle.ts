@@ -20,6 +20,7 @@ import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { Hallazgos } from './hallazgos';
 import { VistaPrevia } from './vista-previa';
 import { GuiaVariante } from './guia-variante';
+import { MedicionLanding } from './medicion-landing';
 import { fechaDeCampana, lugarDeCampana } from './campanas-evento';
 
 /** Fechas, lugar y entrada de la campaña, en una línea: los datos fijos de todas sus landings. */
@@ -34,12 +35,12 @@ export function datosFijosDeCampana(c: Campana): string {
  * `/variantes/:id`: una landing de una campaña, de principio a fin.
  *
  * Subir el HTML (arrastrando o eligiendo el archivo) → verlo en escritorio y móvil → la revisión
- * contra el evento → confirmar los días y aprobar → descargar el HTML final. Debajo, el enlace de
- * WhatsApp de la variante, el historial de versiones y duplicar o archivar.
+ * contra el evento → confirmar los días y aprobar → descargar el HTML final → la medición en Meta y en el CRM
+ * (specs/025). Debajo, el enlace de WhatsApp de la variante, el historial de versiones y duplicar o archivar.
  */
 @Component({
   selector: 'app-variante-detalle',
-  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante],
+  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante, MedicionLanding],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando la landing…</p>
@@ -104,6 +105,13 @@ export function datosFijosDeCampana(c: Campana): string {
           <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la descarga de la página final' }}</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
                        (cambio)="recargar()" />
+        </section>
+      }
+
+      @if (v.medicion) {
+        <!-- specs/025: entre el Paso 3 y el Paso 4; la guía de 4 pasos no cambia. -->
+        <section class="card seccion" id="paso-medicion" aria-labelledby="t-medir">
+          <app-medicion-landing [variante]="v" (guardada)="variante.set($event)" />
         </section>
       }
 

@@ -1,0 +1,19 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-10-20T21:40:00Z"},
+  "title": "Medición de landings externas",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 3000, "title": "Landing · Medición en Meta y en el CRM", "expand": "fill", "is_interactive": true},
+    "Resultados.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 1640, "title": "Campañas · Recorrido y resultados", "expand": "fill", "is_interactive": true},
+    "Celular.dc.html": {"x": 3040, "y": 0, "w": 390, "h": 844, "title": "Resultados en celular"},
+    "Estados.dc.html": {"x": 0, "y": 3120, "w": 1440, "h": 1560, "title": "Estados y errores", "expand": "fill"}
+  },
+  "order": ["Main.dc.html", "Resultados.dc.html", "Celular.dc.html", "Estados.dc.html"],
+  "notes": {
+    "titulo": {"x": 0, "y": -300, "text": "Medición de landings fuera del CRM · spec 025", "kind": "title1", "maxW": 3870},
+    "datos": {"x": 3510, "y": 0, "w": 360, "text": "Datos de ejemplo. Replica la consola actual (lateral marino, acento azul, Geist). Lo marcado «Nuevo» es lo que agrega la spec 025; el resto ya existe.", "fill": "orange"}
+  },
+  "designSystems": []
+}

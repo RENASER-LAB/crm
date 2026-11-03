@@ -25,6 +25,16 @@ renaser:
     # TikTok (specs/007): la cuenta ficticia @renaser_demo; «Conectar» vuelve en el acto, sin salir del CRM.
     tiktok:
       modo: fake
+  # Lo que registró Meta (specs/025): la Graph API simulada del propio CRM (/dev/meta-graph), con los dos Pixel de
+  # la marca. Las E2E le programan conteos y errores (190, 10). Nada sale a Meta.
+  meta-anuncios:
+    simulada: true
+    token: ${RENASER_META_ANUNCIOS_TOKEN:solo-desarrollo-meta-anuncios}
+    base-url: http://127.0.0.1:${server.port:8080}/dev/meta-graph
+  campanas:
+    # Si el jar se construyó sin la consola (sin static/landing/registro.js), el guion de registro se lee de aquí:
+    # `npm --prefix crm-ui run landing:guion` lo deja listo para descargar la página final en local.
+    guion-dir: ${RENASER_CAMPANAS_GUION_DIR:crm-ui/public/landing}
   mensajes:
     libres:
       habilitado: ${RENASER_MENSAJES_LIBRES:true}

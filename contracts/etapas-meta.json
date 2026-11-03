@@ -1,0 +1,107 @@
+{
+  "descripcion": "Contrato del nombre de cada etapa en Meta (specs/025): claveEtapa y Etapa_<prefijo>_<Nombre>. Lo comparan EtapasMetaContratoTest (Java, CRM) y embudo-contrato.test.ts (landing-service/contratos). Si cambia uno, cambian los dos.",
+  "ejemplos": [
+    {
+      "nombre": "Entró",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "Entro",
+      "evento": "Etapa_Mujeres_Imperios_Entro"
+    },
+    {
+      "nombre": "Bajó a la mitad",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "Bajo_A_La_Mitad",
+      "evento": "Etapa_Mujeres_Imperios_Bajo_A_La_Mitad"
+    },
+    {
+      "nombre": "Empezó formulario",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "Empezo_Formulario",
+      "evento": "Etapa_Mujeres_Imperios_Empezo_Formulario"
+    },
+    {
+      "nombre": "Se registró",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "Se_Registro",
+      "evento": "Etapa_Mujeres_Imperios_Se_Registro"
+    },
+    {
+      "nombre": "Tocó WhatsApp",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "Toco_WhatsApp",
+      "evento": "Etapa_Mujeres_Imperios_Toco_WhatsApp"
+    },
+    {
+      "nombre": "Vio los precios",
+      "prefijo": "Sistema_Alto",
+      "clave": "Vio_Los_Precios",
+      "evento": "Etapa_Sistema_Alto_Vio_Los_Precios"
+    },
+    {
+      "nombre": "Vio ponentes",
+      "prefijo": "Crea_Reino",
+      "clave": "Vio_Ponentes",
+      "evento": "Etapa_Crea_Reino_Vio_Ponentes"
+    },
+    {
+      "nombre": "Tocó pagar",
+      "prefijo": "Crea_Reino",
+      "clave": "Toco_Pagar",
+      "evento": "Etapa_Crea_Reino_Toco_Pagar"
+    },
+    {
+      "nombre": "  Tocó   pagar! ",
+      "prefijo": null,
+      "clave": "Toco_Pagar",
+      "evento": "Etapa_Toco_Pagar"
+    },
+    {
+      "nombre": "vio ponentes 2.0",
+      "prefijo": "X",
+      "clave": "Vio_Ponentes_2_0",
+      "evento": "Etapa_X_Vio_Ponentes_2_0"
+    },
+    {
+      "nombre": "Año nuevo — ñandú",
+      "prefijo": "Alquimia_Ejemplo",
+      "clave": "Ano_Nuevo_Nandu",
+      "evento": "Etapa_Alquimia_Ejemplo_Ano_Nuevo_Nandu"
+    },
+    {
+      "nombre": "¿Llegó al final?",
+      "prefijo": "Prueba_Kit",
+      "clave": "Llego_Al_Final",
+      "evento": "Etapa_Prueba_Kit_Llego_Al_Final"
+    },
+    {
+      "nombre": "Señal 🚀 de compra",
+      "prefijo": "Crea_Reino",
+      "clave": "Senal_De_Compra",
+      "evento": "Etapa_Crea_Reino_Senal_De_Compra"
+    },
+    {
+      "nombre": "ÉXITO total",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "EXITO_Total",
+      "evento": "Etapa_Mujeres_Imperios_EXITO_Total"
+    },
+    {
+      "nombre": "iPhone y más",
+      "prefijo": "Mujeres_Imperios",
+      "clave": "IPhone_Y_Mas",
+      "evento": "Etapa_Mujeres_Imperios_IPhone_Y_Mas"
+    },
+    {
+      "nombre": "!!!",
+      "prefijo": "Crea_Reino",
+      "clave": "",
+      "evento": "Etapa_Crea_Reino"
+    },
+    {
+      "nombre": "Entró",
+      "prefijo": "",
+      "clave": "Entro",
+      "evento": "Etapa_Entro"
+    }
+  ]
+}

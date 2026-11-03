@@ -46,6 +46,20 @@ public class Version extends EntidadBase {
     @Column
     private String sitio;
 
+    /**
+     * Lo que se detectó en el HTML subido para medirlo (specs/025, V51): Pixel, eventos estándar, secciones y
+     * enlaces. JSON que lee {@code Deteccion}. {@code null} en un sitio y en las subidas de antes de V51.
+     */
+    @Column
+    private String deteccion;
+
+    /**
+     * Solo en un sitio del generador (specs/025, V51): la medición que informó al publicar (Pixel, modo, prefijo y
+     * etapas). JSON que lee {@code MedicionDelGenerador}. {@code null} si se publicó antes de esta spec.
+     */
+    @Column
+    private String medicion;
+
     protected Version() {
     }
 
@@ -56,6 +70,12 @@ public class Version extends EntidadBase {
 
     public Version(UUID id, UUID varianteId, int numero, String claveObjeto, String sha256, int bytes,
                    String opciones, String subidoPor, Instant subidoEn, String sitio) {
+        this(id, varianteId, numero, claveObjeto, sha256, bytes, opciones, subidoPor, subidoEn, sitio, null, null);
+    }
+
+    public Version(UUID id, UUID varianteId, int numero, String claveObjeto, String sha256, int bytes,
+                   String opciones, String subidoPor, Instant subidoEn, String sitio, String deteccion,
+                   String medicion) {
         super(id);
         this.varianteId = varianteId;
         this.numero = numero;
@@ -66,6 +86,8 @@ public class Version extends EntidadBase {
         this.subidoPor = subidoPor;
         this.subidoEn = subidoEn;
         this.sitio = sitio;
+        this.deteccion = deteccion;
+        this.medicion = medicion;
     }
 
     public UUID getVarianteId() { return varianteId; }
@@ -77,6 +99,8 @@ public class Version extends EntidadBase {
     public String getSubidoPor() { return subidoPor; }
     public Instant getSubidoEn() { return subidoEn; }
     public String getSitio() { return sitio; }
+    public String getDeteccion() { return deteccion; }
+    public String getMedicion() { return medicion; }
     /** Un sitio de varias páginas (generador de landings) y no un HTML suelto. */
     public boolean esSitio() { return sitio != null; }
 }

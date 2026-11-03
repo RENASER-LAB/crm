@@ -11,6 +11,8 @@ import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionDelGenerador;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.campanas.revision.HuellaEvento;
@@ -76,6 +78,7 @@ public class GestionVariantes {
     private final TransactionTemplate tx;
     private final Clock reloj;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final MedicionVariantes medicion;
 
     public GestionVariantes(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                             RevisionRepository revisiones, CodigosCampana codigos, EventosDeCampanas eventos,
@@ -83,8 +86,9 @@ public class GestionVariantes {
                             ConfigDelRegistro registro, MapeoJson json, CampanasProperties propiedades,
                             AuditoriaService auditoria, ApplicationEventPublisher publicador,
                             PlatformTransactionManager transacciones, Clock reloj,
-                            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+                            org.springframework.jdbc.core.simple.JdbcClient jdbc, MedicionVariantes medicion) {
         this.jdbc = jdbc;
+        this.medicion = medicion;
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -250,6 +254,19 @@ public class GestionVariantes {
      * la revisión es la de siempre, sobre el texto de todas las páginas.
      */
     public Subida subirSitio(UUID varianteId, int numero, byte[] zip) {
+        return subirSitio(varianteId, numero, zip, null);
+    }
+
+    /**
+     * Como {@link #subirSitio(UUID, int, byte[])}, con lo que informa el generador para compararla con Meta
+     * (specs/025, AC-19): su Pixel, si se compiló con el real o el de prueba, el prefijo y las etapas. Se guarda con
+     * la versión; {@code null} = un generador anterior, que no lo manda (la consola pide volver a publicarla).
+     */
+    public Subida subirSitio(UUID varianteId, int numero, byte[] zip, MedicionDelGenerador medicionDelGenerador) {
+        if (medicionDelGenerador != null && !medicionDelGenerador.problemas().isEmpty()) {
+            throw new DatoInvalidoException("La medición que mandó el generador no vale: "
+                    + String.join("; ", medicionDelGenerador.problemas()));
+        }
         Sitios.Desempacado sitio = Sitios.desempacar(zip);
         String sha = HuellaEvento.sha256(zip);
         Variante variante = variante(varianteId);
@@ -275,7 +292,8 @@ public class GestionVariantes {
             }
             Instant ahora = reloj.instant();
             Version version = versiones.save(new Version(Uuid7.nuevo(reloj), bloqueada.getId(), numero,
-                    prefijo + "index.html", sha, principal.length, "[]", ACTOR, ahora, manifiesto.escribir()));
+                    prefijo + "index.html", sha, principal.length, "[]", ACTOR, ahora, manifiesto.escribir(), null,
+                    medicionDelGenerador == null ? null : medicionDelGenerador.escribir()));
             bloqueada.nuevaVigente(numero, ahora);
             auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", bloqueada.getId(), "SITIO",
                     "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + zip.length
@@ -320,7 +338,8 @@ public class GestionVariantes {
         String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
-                variante.getCodigo(), numero, registro.config()));
+                variante.getCodigo(), numero, registro.config(), medicion.configurada(varianteId).isPresent()
+                        ? new MontadorLanding.Medicion(campana.getEnlacePago()) : null));
     }
 
     /** Un marco con la versión servida en {@code /l/<código>/v<n>/?rn_vista=1}: el kit no registra ni mide. */
@@ -337,9 +356,12 @@ public class GestionVariantes {
     private int registrarVersion(Variante variante, Campana campana, byte[] contenido, String sha, String clave) {
         int numero = variante.getVersionVigente() == null ? 1 : variante.getVersionVigente() + 1;
         Instant ahora = reloj.instant();
-        String opciones = json.escribir(lector.leer(new String(contenido, StandardCharsets.UTF_8)).opciones());
+        String html = new String(contenido, StandardCharsets.UTF_8);
+        String opciones = json.escribir(lector.leer(html).opciones());
+        // Lo que tiene para medirlo (specs/025): Pixel, eventos estándar, secciones y enlaces.
+        String deteccion = MedicionVariantes.detectar(html, campana.getEnlacePago()).escribir();
         Version version = versiones.save(new Version(Uuid7.nuevo(reloj), variante.getId(), numero, clave, sha,
-                contenido.length, opciones, ACTOR, ahora));
+                contenido.length, opciones, ACTOR, ahora, null, deteccion, null));
         variante.nuevaVigente(numero, ahora);
         auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", variante.getId(), null,
                 "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + contenido.length + "}");

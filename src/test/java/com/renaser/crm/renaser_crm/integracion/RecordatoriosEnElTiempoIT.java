@@ -5,9 +5,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -53,6 +56,9 @@ import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
 
     private static final String TELEFONO = "+51987000333";
+
+    /** Un día del evento no cruza la medianoche ({@link DiaEvento#finEn}): lo más tarde que puede terminar. */
+    private static final LocalTime ULTIMO_SEGUNDO = LocalTime.of(23, 59, 59);
 
     @Autowired private AsistenteRepository asistentes;
     @Autowired private AsistenteService estados;
@@ -147,11 +153,8 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
     @Test
     void conElInterruptorEncendidoNadaVencidoSeMandaAQuienSeInscribeTarde() throws Exception {
         recordarSinConfirmar();
-        LocalTime inicio = LocalTime.now(zona).plusHours(3).withSecond(0).withNano(0);
-        org.junit.jupiter.api.Assumptions.assumeTrue(inicio.isAfter(LocalTime.now(zona))
-                        && inicio.plusMinutes(30).isAfter(inicio),
-                "el evento de hoy (y su fin) tiene que caer antes de medianoche");
-        crearDia(evento, LocalDate.now(zona), inicio, inicio.plusMinutes(30));
+        // Empieza dentro de 3 h, a cualquier hora que corra: pasadas las 21:00 ese día es mañana.
+        crearDiaDesde(ahoraEnLaZona().plusHours(3).truncatedTo(ChronoUnit.MINUTES), Duration.ofMinutes(30));
         UUID ana = inscribir();
 
         // La entrada vencida sale ya (sin ella no entra), pero el «falta un día» no existe: ni se programa.
@@ -182,11 +185,8 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
     @Test
     void quienSeInscribeTresHorasAntesRecibeLoVencidoEnElMomento() throws Exception {
         Instant ahora = reloj.instant();
-        LocalDate hoy = LocalDate.now(zona);
-        LocalTime inicio = LocalTime.now(zona).plusHours(3).withSecond(0).withNano(0);
-        org.junit.jupiter.api.Assumptions.assumeTrue(inicio.isAfter(LocalTime.now(zona)),
-                "el evento de hoy tiene que caer antes de medianoche");
-        crearDia(evento, hoy, inicio, inicio.plusHours(1).isAfter(inicio) ? inicio.plusHours(1) : LocalTime.MAX);
+        // Empieza dentro de 3 h, a cualquier hora que corra: pasadas las 21:00 ese día es mañana.
+        crearDiaDesde(ahoraEnLaZona().plusHours(3).truncatedTo(ChronoUnit.MINUTES), Duration.ofHours(1));
         UUID ana = inscribir();
         estados.confirmar(ana, null, "prueba", "BOTON_CONFIRMO");
 
@@ -216,11 +216,15 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
 
     @Test
     void confirmarConElEventoEnCursoSoloMandaLaEntradaYLaUbicacion() throws Exception {
-        LocalTime ahora = LocalTime.now(zona);
-        org.junit.jupiter.api.Assumptions.assumeTrue(ahora.isAfter(LocalTime.of(0, 30)) && ahora.isBefore(LocalTime.of(22, 0)),
-                "el evento en curso tiene que caber en el día");
-        DiaEvento enCurso = crearDia(evento, LocalDate.now(zona), ahora.minusMinutes(30).withSecond(0).withNano(0),
-                ahora.plusHours(2).withSecond(0).withNano(0));
+        // Empezó hace media hora y termina en dos, sin cruzar la medianoche: cerca de las 00:00 empezó a las 00:00
+        // y cerca de las 24:00 termina a las 23:59:59. En el último minuto del día se espera al siguiente.
+        LocalDateTime ahora = ahoraConMargenEnElDia(Duration.ofMinutes(1));
+        LocalDateTime medianoche = ahora.toLocalDate().atStartOfDay();
+        LocalDateTime haceMediaHora = ahora.minusMinutes(30).truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime inicio = haceMediaHora.isBefore(medianoche) ? medianoche : haceMediaHora;
+        DiaEvento enCurso = crearDiaDesde(inicio, Duration.between(inicio, ahora.plusHours(2).truncatedTo(ChronoUnit.MINUTES)));
+        assertThat(enCurso.inicioEn(zona)).isBeforeOrEqualTo(reloj.instant());
+        assertThat(enCurso.finEn(zona)).isAfter(reloj.instant());
         UUID ana = inscritaSinEntrada(enCurso);
 
         estados.confirmar(ana, null, "prueba", "BOTON_CONFIRMO");
@@ -335,6 +339,32 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
         canal.limpiar();
         worker.despachar();
         return canal.plantillasEnOrden();
+    }
+
+    /** Ahora, en la hora local del evento: una sola lectura del reloj para la fecha y la hora. */
+    private LocalDateTime ahoraEnLaZona() {
+        return LocalDateTime.ofInstant(reloj.instant(), zona);
+    }
+
+    /**
+     * Ahora, con al menos {@code margen} antes de que termine el día. En los últimos instantes del día ningún día del
+     * evento puede seguir en curso (no cruza la medianoche), así que se espera al día siguiente en vez de omitir.
+     */
+    private LocalDateTime ahoraConMargenEnElDia(Duration margen) throws InterruptedException {
+        LocalDateTime ahora = ahoraEnLaZona();
+        LocalDateTime finDelDia = ahora.toLocalDate().atTime(ULTIMO_SEGUNDO);
+        if (Duration.between(ahora, finDelDia).compareTo(margen) < 0) {
+            Thread.sleep(Duration.between(ahora, finDelDia).plusSeconds(2));
+            ahora = ahoraEnLaZona();
+        }
+        return ahora;
+    }
+
+    /** Un día que empieza en {@code inicio} y dura {@code duracion}, sin pasar de las 23:59:59 de esa fecha. */
+    private DiaEvento crearDiaDesde(LocalDateTime inicio, Duration duracion) {
+        LocalDateTime fin = inicio.plus(duracion);
+        LocalTime hasta = fin.toLocalDate().equals(inicio.toLocalDate()) ? fin.toLocalTime() : ULTIMO_SEGUNDO;
+        return crearDia(evento, inicio.toLocalDate(), inicio.toLocalTime(), hasta);
     }
 
     private Instant en(LocalDate fecha, int hora, int minuto) {
