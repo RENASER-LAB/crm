@@ -281,7 +281,7 @@ aws iam put-role-policy --role-name "$ROL" --policy-name renaser-landings \
 | `RENASER_CAMPANAS_S3_REGION` | la región del bucket (`us-east-1` si se omite) |
 | `RENASER_CAMPANAS_API_BASE` | el origen del CRM que se escribe en cada HTML final: `https://$DOMINIO`. El formulario registra en `<api-base>/api/intake`. Si se omite, vale `https://$DOMINIO` |
 | `RENASER_CAMPANAS_BOT` | `false` hasta probar la ruta del bot por campaña con dos números del equipo |
-| `RENASER_META_ANUNCIOS_TOKEN` | el token del usuario del sistema «Renaser Lab Backend» (`ads_read`) para comparar las landings con Meta (spec 025; ver `docs/14-despliegue.md` §2.bis y §3). Vacío: todo funciona salvo lo que registró Meta. **Hoy `compose.yaml` no lo pasa al contenedor `app`**: hay que agregar `RENASER_META_ANUNCIOS_TOKEN: ${RENASER_META_ANUNCIOS_TOKEN:-}` a su `environment` (y las demás `RENASER_META_ANUNCIOS_*` que se cambien); si no, el CRM sigue sin token |
+| `RENASER_META_ANUNCIOS_TOKEN` | el token del usuario del sistema «Renaser Lab Backend» (`ads_read`) para comparar las landings con Meta (spec 025; ver `docs/14-despliegue.md` §2.bis y §3). Vacío: todo funciona salvo lo que registró Meta. `compose.yaml` lo pasa al contenedor `app` junto con `RENASER_META_ANUNCIOS_CUENTAS` y `RENASER_META_ANUNCIOS_CRON` |
 
 Comprobación, después de `docker compose up -d`: en la consola, subir un HTML a una
 variante. Si responde **502**, el rol no llega al bucket (`docker compose logs app |
