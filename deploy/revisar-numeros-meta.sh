@@ -80,6 +80,14 @@ for waba in sorted(cuentas):
               f"estado={n.get('status')}{marca}")
     if "_error" in nums:
         print(f"   números: {nums['_error']}")
+    for n in nums.get("data", []):
+        # El nombre visible pedido y su revisión van aparte: name_status es el del nombre ACTUAL.
+        nuevo = graph(n["id"], fields="new_display_name,new_name_status")
+        if "_error" in nuevo:
+            print(f"   nombre pedido de {n.get('display_phone_number')}: {nuevo['_error']}")
+        else:
+            print(f"   nombre pedido de {n.get('display_phone_number')}: «{nuevo.get('new_display_name') or '(ninguno)'}» "
+                  f"revisión={nuevo.get('new_name_status') or '(ninguna)'}")
     apps = graph(f"{waba}/subscribed_apps")
     nombres = [a.get("whatsapp_business_api_data", {}).get("name") or a.get("name") or "?" for a in apps.get("data", [])]
     print(f"   apps suscritas a sus webhooks: {', '.join(nombres) if nombres else '(ninguna)'} {apps.get('_error', '')}")
