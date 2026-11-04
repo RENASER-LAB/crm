@@ -7,10 +7,12 @@ import {
   CampanasApi,
   VarianteDetalle,
   errorDeArchivo,
+  errorDeCodigo,
   errorDeSubida,
   estadoDerivado,
   guiaDe,
   SeccionVariante,
+  sinCodigoDelCrm,
   tamanoLegible,
   tonoDeEtiqueta,
 } from '../../core/campanas/campanas-api';
@@ -34,7 +36,7 @@ export function datosFijosDeCampana(c: Campana): string {
 /**
  * `/variantes/:id`: una landing de una campaña, de principio a fin.
  *
- * Subir el HTML (arrastrando o eligiendo el archivo) → verlo en escritorio y móvil → la revisión
+ * Subir el HTML (arrastrando o eligiendo el archivo, o pegando el código del bloque de Systeme.io) → verlo en escritorio y móvil → la revisión
  * contra el evento → confirmar los días y aprobar → descargar el HTML final → la medición en Meta y en el CRM
  * (specs/025). Debajo, el enlace de WhatsApp de la variante, el historial de versiones y duplicar o archivar.
  */
@@ -78,6 +80,26 @@ export function datosFijosDeCampana(c: Campana): string {
           <strong>{{ subiendo() ? 'Subiendo…' : 'Arrastra aquí el archivo de la página que entregó diseño' }}</strong>
           <span class="muted">o toca para elegirlo · máximo 5 MB</span>
         </label>
+        @if (pegando()) {
+          <div class="pegar">
+            <label class="campo">
+              <span class="etiqueta">Código de la página</span>
+              <textarea #codigo rows="8" wrap="off" spellcheck="false" autocomplete="off" [disabled]="subiendo()"
+                        placeholder="Pega aquí todo el código: los &lt;style&gt;, el &lt;div&gt; y los &lt;script&gt;"
+                        (input)="hayCodigo.set(!!codigo.value.trim())"></textarea>
+            </label>
+            <p class="ayuda">En Systeme.io, abre el bloque de código de la página, selecciona todo (Ctrl+A), cópialo
+              y pégalo aquí. No copies el «Ver código fuente» de la página publicada: trae todo lo de Systeme.io.</p>
+            <span class="acciones">
+              <button type="button" class="primary" (click)="subirCodigo(codigo)" [disabled]="!hayCodigo() || subiendo()">
+                {{ subiendo() ? 'Subiendo…' : 'Subir el código' }}</button>
+              <button type="button" class="enlace" (click)="cerrarPegar()" [disabled]="subiendo()">Cancelar</button>
+            </span>
+          </div>
+        } @else {
+          <button type="button" class="enlace pegar-abrir" (click)="pegando.set(true)" [disabled]="subiendo()">
+            ¿Lo tienes en Systeme.io? Pega el código</button>
+        }
         <p class="mensaje" aria-live="polite">@if (avisoSubida(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
       </section>
 
@@ -102,7 +124,7 @@ export function datosFijosDeCampana(c: Campana): string {
         </section>
 
         <section class="card seccion" id="paso-aprobar">
-          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la descarga de la página final' }}</p>
+          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la página final' }}</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
                        (cambio)="recargar()" />
         </section>
@@ -201,6 +223,9 @@ export function datosFijosDeCampana(c: Campana): string {
     }
     .zona.encima, .zona:hover { background: var(--superficie-2); border-color: var(--tinta); }
     .zona input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .pegar-abrir { align-self: flex-start; }
+    .pegar { display: flex; flex-direction: column; gap: var(--e-2); }
+    .pegar textarea { min-height: 10rem; font-family: var(--mono, monospace); font-size: 0.8125rem; }
     .versiones { margin: 0; padding-left: var(--e-5); display: flex; flex-direction: column; gap: var(--e-2); }
     .versiones li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); }
     .versiones li.vista strong { text-decoration: underline; }
@@ -245,6 +270,9 @@ export class VarianteDetallePage {
   protected readonly encima = signal(false);
   protected readonly subiendo = signal(false);
   protected readonly avisoSubida = signal<{ texto: string; malo: boolean } | null>(null);
+  /** «Pega el código»: el bloque HTML tal como está en Systeme.io, sin pasar por un archivo. */
+  protected readonly pegando = signal(false);
+  protected readonly hayCodigo = signal(false);
 
   protected readonly nombre = signal('');
   protected readonly ocupado = signal(false);
@@ -307,26 +335,55 @@ export class VarianteDetallePage {
     if (archivo) void this.subir(archivo);
   }
 
-  protected async subir(archivo: File): Promise<void> {
+  /** El código pegado se sube igual que un archivo: la vista previa, la revisión y la medición no notan la diferencia. */
+  protected async subirCodigo(area: HTMLTextAreaElement): Promise<void> {
     const v = this.variante();
     if (!v || this.subiendo()) return;
-    const error = errorDeArchivo(archivo);
+    const error = errorDeCodigo(area.value);
     if (error) return this.avisoSubida.set({ texto: error, malo: true });
+    const subida = await this.subir(new File([area.value], `${v.codigo}-pegado.html`, { type: 'text/html' }));
+    if (subida) {
+      area.value = '';
+      this.cerrarPegar();
+    }
+  }
+
+  protected cerrarPegar(): void {
+    this.pegando.set(false);
+    this.hayCodigo.set(false);
+  }
+
+  /** `true` si se subió (o ya era la vigente). */
+  protected async subir(archivo: File): Promise<boolean> {
+    const v = this.variante();
+    if (!v || this.subiendo()) return false;
+    const error = errorDeArchivo(archivo);
+    if (error) {
+      this.avisoSubida.set({ texto: error, malo: true });
+      return false;
+    }
 
     this.subiendo.set(true);
     this.avisoSubida.set(null);
     try {
-      const r = await this.api.subirVersion(v.id, archivo);
+      // La página final del CRM (lo que quedó en Systeme.io) vuelve sin el registro ni la medición del CRM.
+      const { html, quitado } = sinCodigoDelCrm(await archivo.text());
+      const r = await this.api.subirVersion(v.id, quitado ? new File([html], archivo.name, { type: 'text/html' }) : archivo);
       await this.recargar();
       this.version.set(null);
       const n = this.variante()?.versionVigente;
+      const nota = quitado
+        ? ' Traía el registro y la medición del CRM: se quitaron, y la página final los vuelve a poner.'
+        : '';
       this.avisoSubida.set(
         r.sinCambios
-          ? { texto: 'Esa página ya es la vigente: no se creó otra versión.', malo: false }
-          : { texto: `Subida la v${n}. La revisión empieza sola.`, malo: false },
+          ? { texto: 'Esa página ya es la vigente: no se creó otra versión.' + nota, malo: false }
+          : { texto: `Subida la v${n}. La revisión empieza sola.` + nota, malo: false },
       );
+      return true;
     } catch (e) {
       this.avisoSubida.set({ texto: errorDeSubida(e) ?? errorLegible(e, 'No se pudo subir el HTML.'), malo: true });
+      return false;
     } finally {
       this.subiendo.set(false);
     }

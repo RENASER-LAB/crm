@@ -1,9 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { campanaDePrueba, varianteDePrueba } from '../../core/campanas/campanas-prueba';
 import { VarianteDetallePage } from './variante-detalle';
 
@@ -41,6 +41,34 @@ describe('VarianteDetallePage', () => {
     return { f, el: f.nativeElement as HTMLElement };
   }
 
+  /** Subir lee el archivo antes de mandarlo (por si es la página final del CRM): la petición sale un poco después. */
+  async function subida(): Promise<TestRequest> {
+    let peticion: TestRequest | undefined;
+    await vi.waitFor(() => {
+      [peticion] = http.match({ method: 'POST', url: '/api/admin/variantes/v1/versiones' });
+      if (!peticion) throw new Error('Todavía no se subió nada');
+    });
+    return peticion!;
+  }
+
+  /** Responde la subida, la recarga del detalle y la vista previa de la v2, y espera el aviso. */
+  async function terminarSubida(f: { detectChanges(): void }, el: HTMLElement, peticion: TestRequest, aviso: string) {
+    peticion.flush(varianteDePrueba(), { status: 201, statusText: 'Created' });
+    await vi.waitFor(() => {
+      const [detalle] = http.match('/api/admin/variantes/v1');
+      if (!detalle) throw new Error('Todavía no se recargó');
+      detalle.flush(varianteDePrueba({ versionVigente: 2 }));
+    });
+    await vi.waitFor(() => {
+      f.detectChanges();
+      http.match('/api/admin/variantes/v1/versiones/2/vista-previa').forEach((r) => r.flush('<html></html>'));
+      expect(el.textContent).toContain(aviso);
+    });
+  }
+
+  const boton = (el: HTMLElement, texto: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(texto))!;
+
   it('reúne subir, vista previa, revisión, aprobar, enlace de WhatsApp y versiones', async () => {
     const { el } = await pintar();
     const texto = el.textContent ?? '';
@@ -71,13 +99,71 @@ describe('VarianteDetallePage', () => {
     const input = el.querySelector<HTMLInputElement>('input[type=file]')!;
     Object.defineProperty(input, 'files', { value: [new File(['<html></html>'], 'landing.html')], configurable: true });
     input.dispatchEvent(new Event('change'));
-    http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/versiones' })
-      .flush(varianteDePrueba({ sinCambios: true }), { status: 200, statusText: 'OK' });
-    await Promise.resolve();
-    await Promise.resolve();
-    http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba());
-    await f.whenStable();
+    (await subida()).flush(varianteDePrueba({ sinCambios: true }), { status: 200, statusText: 'OK' });
+    await vi.waitFor(() => {
+      const [detalle] = http.match('/api/admin/variantes/v1');
+      if (!detalle) throw new Error('Todavía no se recargó');
+      detalle.flush(varianteDePrueba());
+    });
+    await vi.waitFor(() => {
+      f.detectChanges();
+      expect(el.textContent).toContain('Esa página ya es la vigente');
+    });
+  });
+
+  it('sube el código pegado del bloque de Systeme.io como si fuera un archivo', async () => {
+    const { f, el } = await pintar();
+    boton(el, 'Pega el código').click();
     f.detectChanges();
-    expect(el.textContent).toContain('Esa página ya es la vigente');
+    const area = el.querySelector<HTMLTextAreaElement>('.pegar textarea')!;
+    expect(boton(el, 'Subir el código').disabled).toBe(true);
+
+    const codigo = '<style>#renaser-week{color:#fff}</style>\n<div id="renaser-week"><form id="rwForm"></form></div>';
+    area.value = codigo;
+    area.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton(el, 'Subir el código').click();
+
+    const peticion = await subida();
+    const archivo = (peticion.request.body as FormData).get('archivo') as File;
+    expect(archivo.name).toBe('7k2m9qxa-pegado.html');
+    expect(await archivo.text()).toBe(codigo);
+    await terminarSubida(f, el, peticion, 'Subida la v2');
+    // Subido, la caja se cierra y queda el enlace para pegar otra versión.
+    expect(el.querySelector('.pegar')).toBeNull();
+  });
+
+  it('no sube un texto que no es código de una página', async () => {
+    const { f, el } = await pintar();
+    boton(el, 'Pega el código').click();
+    f.detectChanges();
+    const area = el.querySelector<HTMLTextAreaElement>('.pegar textarea')!;
+    area.value = 'Hola, te paso la landing';
+    area.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton(el, 'Subir el código').click();
+    f.detectChanges();
+    expect(el.textContent).toContain('no parece el código de una página');
+    expect(http.match({ method: 'POST', url: '/api/admin/variantes/v1/versiones' })).toEqual([]);
+  });
+
+  it('la página final del CRM pegada de vuelta se sube sin el registro ni la medición del CRM', async () => {
+    const { f, el } = await pintar();
+    boton(el, 'Pega el código').click();
+    f.detectChanges();
+    const diseno = '<div id="renaser-week"><form id="rwForm"></form></div>\n';
+    const area = el.querySelector<HTMLTextAreaElement>('.pegar textarea')!;
+    area.value =
+      diseno +
+      '<script src="https://crm.renaser.pe/l/K7Q2/medicion.js?v=1" async></script>\n' +
+      '<style>.renaser-consentimiento{display:flex}</style>\n' +
+      '<script>var RenaserRegistro=(()=>({iniciarRegistro(){}}))();\nRenaserRegistro.iniciarRegistro({});</script>\n';
+    area.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton(el, 'Subir el código').click();
+
+    const peticion = await subida();
+    expect(await ((peticion.request.body as FormData).get('archivo') as File).text()).toBe(diseno);
+    await terminarSubida(f, el, peticion, 'Traía el registro y la medición del CRM: se quitaron');
   });
 });

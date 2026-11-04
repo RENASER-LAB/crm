@@ -785,6 +785,37 @@ export function errorDeArchivo(archivo: Pick<File, 'name' | 'size'>): string | n
   return null;
 }
 
+/** Etiquetas que delatan HTML, las mismas con las que el servidor acepta un fragmento sin `<html>` ni `<body>`. */
+const PARECE_HTML = /<(html|body|div|section|form|main|style|header|footer|article|p|h[1-6]|span|a|img|script|link|meta)\b/i;
+
+/** Antes de subir el código pegado (el bloque HTML de Systeme.io): lo mismo que con un archivo, en claro. */
+export function errorDeCodigo(codigo: string): string | null {
+  if (!codigo.trim()) return 'Pega el código de la página.';
+  const bytes = new Blob([codigo]).size;
+  if (bytes > TAMANO_MAXIMO) return `El código pesa ${(bytes / 1024 / 1024).toFixed(1)} MB; el máximo es 5 MB.`;
+  if (!PARECE_HTML.test(codigo)) {
+    return 'Eso no parece el código de una página: copia el bloque de código completo, con sus <style>, <div> y <script>.';
+  }
+  return null;
+}
+
+/**
+ * Lo que el montaje del CRM añade antes de `</body>` (MontadorLanding): el guion de registro, con sus estilos,
+ * y el de medición. Es lo único del montaje que no se puede repetir: lo demás (marcas `data-*`, viewport,
+ * documento completo) el montaje lo respeta si ya está.
+ */
+const GUION_REGISTRO = /(?:<style>[^<]*<\/style>\s*)?<script>\s*var RenaserRegistro\s*=[\s\S]*?<\/script>\n?/g;
+const GUION_MEDICION = /<script\b[^>]*\bsrc="[^"]*\/l\/[^"/]+\/medicion\.js\?v=[^"]*"[^>]*><\/script>\n?/g;
+
+/**
+ * La página final que el CRM entregó y se pegó en Systeme.io, vuelta a subir: sin el registro ni la medición que
+ * añadió el CRM, que la página final vuelve a poner. Subida tal cual, quedarían dos guiones de registro.
+ */
+export function sinCodigoDelCrm(html: string): { html: string; quitado: boolean } {
+  const limpio = html.replace(GUION_REGISTRO, '').replace(GUION_MEDICION, '');
+  return { html: limpio, quitado: limpio !== html };
+}
+
 /** Errores del servidor al subir, en claro. */
 export function errorDeSubida(e: unknown): string | null {
   if (!(e instanceof HttpErrorResponse)) return null;

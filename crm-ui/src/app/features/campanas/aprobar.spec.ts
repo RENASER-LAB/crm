@@ -118,6 +118,25 @@ describe('Aprobar', () => {
     expect(el.textContent).toContain(RECORDATORIO_CORS);
   });
 
+  it('copia la página final para pegarla directo en Systeme.io', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { f, el } = pintar(varianteDePrueba({ versionVigente: 2, versionAprobada: 2 }));
+    const copiar = [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Copiar la página final'))!;
+    expect(el.textContent).toContain('pégala en su bloque de código');
+
+    copiar.click();
+    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html><body>final</body></html>']), {
+      headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
+    });
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('<html><body>final</body></html>'));
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.textContent).toContain('Página final (v2) copiada');
+    // Copiar no descarga nada.
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
   it('el mapeo se confirma con el día elegido para cada opción', async () => {
     const { f, el } = pintar(
       varianteDePrueba({ mapeo: [{ etiqueta: 'Miércoles 16', diaEventoId: 'd16', confirmado: false, confianza: 1 }] }),
