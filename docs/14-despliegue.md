@@ -90,6 +90,16 @@ Un formulario nativo de Systeme.io no tiene nada de eso: no monta la casilla de 
 > Si el equipo de marketing necesita editar textos o imágenes, se editan en el HTML original de
 > `Landing page/`, se vuelve a correr `npm run landing` y se sube el resultado. Ese es el circuito.
 
+### Las hojas de Google del guion de diseño se siguen llenando
+
+Si el guion de diseño mandaba cada inscripción a hojas de Google (Apps Script,
+`https://script.google.com/macros/s/…/exec`), la página final las sigue llenando: el registro del CRM
+manda una copia a cada una con los campos de siempre (`nombre`, `apellido`, `nombre_completo`,
+`email`, `correo`, `telefono`, `sesion`, `origen` con las UTM del anuncio y `hoja`), una sola vez por
+visita y aunque el CRM falle. Las direcciones, la pestaña (`hoja`) y el texto fijo de `origen` se leen
+del propio guion de diseño. Lo demás de ese guion queda callado: su registro directo al CRM y su salto
+a WhatsApp los reemplaza el registro del CRM (entrada con QR y botón al bot).
+
 ### Qué se puede perder por el camino
 
 Systeme.io puede reescribir o sanear el HTML que se le pega. Antes de dar la landing por buena,
