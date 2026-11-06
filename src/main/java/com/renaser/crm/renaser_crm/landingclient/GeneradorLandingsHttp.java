@@ -97,13 +97,14 @@ public class GeneradorLandingsHttp implements GeneradorLandings {
         } else {
             cuerpo.put("planes", List.of());
         }
-        JsonNode r = pedir("POST", "/api/crm/landings", cuerpo);
+        JsonNode r = pedir("POST", "/api/crm/landings", cuerpo, propiedades.timeoutMs());
         return new Trabajo(texto(r, "trabajo_id"), texto(r, "evento"));
     }
 
     @Override
     public Avance avance(String trabajoId) {
-        JsonNode r = pedir("GET", "/api/trabajos/" + URLEncoder.encode(trabajoId, StandardCharsets.UTF_8), null);
+        JsonNode r = pedir("GET", "/api/trabajos/" + URLEncoder.encode(trabajoId, StandardCharsets.UTF_8), null,
+                propiedades.timeoutMs());
         String etapa = texto(r, "etapa");
         boolean terminado = r.path("terminado").asBoolean(false);
         boolean fallo = "fallo".equals(etapa) || "interrumpido".equals(etapa);
@@ -112,10 +113,14 @@ public class GeneradorLandingsHttp implements GeneradorLandings {
                 causa);
     }
 
+    /**
+     * El panel responde cuando ya compiló la landing y la subió al CRM: con el plazo de una consulta (10 s) se daba
+     * por fallida una publicación que sí llegaba. Por eso su propio plazo ({@code publicarTimeoutMs}).
+     */
     @Override
     public void publicar(Trabajo trabajo) {
         pedir("POST", "/api/eventos/" + URLEncoder.encode(trabajo.evento(), StandardCharsets.UTF_8) + "/crm/publicar",
-                Map.of());
+                Map.of(), propiedades.publicarTimeoutMs());
     }
 
     @Override
@@ -125,12 +130,12 @@ public class GeneradorLandingsHttp implements GeneradorLandings {
 
     // ------------------------------------------------------------------ interno
 
-    private JsonNode pedir(String metodo, String ruta, Object cuerpo) {
+    private JsonNode pedir(String metodo, String ruta, Object cuerpo, int timeoutMs) {
         if (propiedades.url() == null) {
             throw new NoDisponible(APAGADO);
         }
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(propiedades.url() + ruta))
-                .timeout(Duration.ofMillis(propiedades.timeoutMs()))
+                .timeout(Duration.ofMillis(timeoutMs))
                 .header("accept", "application/json");
         if (propiedades.usuario() != null && !propiedades.usuario().isBlank() && propiedades.clave() != null) {
             b.header("authorization", "Basic " + Base64.getEncoder().encodeToString(
