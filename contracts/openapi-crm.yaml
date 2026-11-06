@@ -418,6 +418,12 @@ paths:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     get:
       summary: Descarga el HTML final de la versión APROBADA (reproducible byte a byte)
+      parameters:
+        - name: formato
+          in: query
+          required: false
+          description: "`fragmento` = listo para el bloque de código de Systeme.io (sin doctype, html, head ni body; del head solo pasan style, link, script y noscript). `documento` (por omisión) = el documento completo."
+          schema: { type: string, enum: [documento, fragmento], default: documento }
       responses:
         '200': { description: 'text/html; Content-Disposition: attachment; filename="<campaña>-<variante>-v<n>.html"' }
         '409': { description: No hay versión aprobada }

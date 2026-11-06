@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
 import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
+import com.renaser.crm.renaser_crm.campanas.montaje.FragmentoHtml;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
@@ -192,6 +193,14 @@ public class Aprobacion {
      * modifica nunca (FR-018): esto se genera en cada descarga, igual cada vez.
      */
     public HtmlFinal htmlFinal(UUID varianteId) {
+        return htmlFinal(varianteId, false);
+    }
+
+    /**
+     * Como {@link #htmlFinal(UUID)}; con {@code paraPegar} sale sin {@code <!doctype>}, {@code <html>}, {@code <head>}
+     * ni {@code <body>} ({@link FragmentoHtml}): el bloque de código de Systeme.io rechaza un documento completo.
+     */
+    public HtmlFinal htmlFinal(UUID varianteId, boolean paraPegar) {
         Preparado p = lectura.execute(estado -> {
             Variante variante = variantes.findById(varianteId)
                     .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
@@ -217,6 +226,9 @@ public class Aprobacion {
                 // Con medición (specs/025): las marcas y un solo <script src=…/medicion.js?v=<n>>. Las etapas no van
                 // en el HTML, así que cambiarlas no cambia lo descargado.
                 p.medida() ? new MontadorLanding.Medicion(p.campana().getEnlacePago()) : null));
+        if (paraPegar) {
+            montado = FragmentoHtml.paraPegar(montado);
+        }
         auditoria.registrar(ACTOR, Acciones.VARIANTE_HTML_DESCARGADO, "VARIANTE", varianteId, null,
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"

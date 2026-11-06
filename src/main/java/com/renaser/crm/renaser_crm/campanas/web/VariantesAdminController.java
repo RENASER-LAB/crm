@@ -204,9 +204,22 @@ public class VariantesAdminController {
         return aprobacion.aprobar(varianteId, peticion != null && Boolean.TRUE.equals(peticion.confirmoRevisionManual()));
     }
 
+    /**
+     * {@code ?formato=fragmento}: la página lista para el bloque de código de Systeme.io, sin {@code <html>},
+     * {@code <head>} ni {@code <body>}. Sin él (o {@code documento}), el documento completo de siempre.
+     */
     @GetMapping("/variantes/{varianteId}/html-final")
-    public ResponseEntity<byte[]> htmlFinal(@PathVariable UUID varianteId) {
-        Aprobacion.HtmlFinal html = aprobacion.htmlFinal(varianteId);
+    public ResponseEntity<byte[]> htmlFinal(@PathVariable UUID varianteId,
+                                            @RequestParam(name = "formato", required = false) String formato) {
+        boolean paraPegar;
+        if (formato == null || formato.isBlank() || formato.equalsIgnoreCase("documento")) {
+            paraPegar = false;
+        } else if (formato.equalsIgnoreCase("fragmento")) {
+            paraPegar = true;
+        } else {
+            throw new DatoInvalidoException("formato tiene que ser «fragmento» o «documento», no «" + formato + "»");
+        }
+        Aprobacion.HtmlFinal html = aprobacion.htmlFinal(varianteId, paraPegar);
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION,

@@ -69,6 +69,7 @@ revisar→ RevisorLanding: detectores (siempre) + IA (si está) → hallazgos y 
 aprobar→ POST /variantes/{id}/aprobar       (409 con motivos: revisión en curso o desactualizada,
                                              bloqueantes abiertos, mapeo incompleto…)
 bajar  → GET  /variantes/{id}/html-final    (la versión aprobada, montada con el mapeo congelado)
+         ?formato=fragmento                (sin doctype/html/head/body: lo que se pega en Systeme.io; la consola lo usa al copiar y al descargar)
 ```
 
 - **Revisión.** Corre después del commit de la subida, en tres tiempos: leer (transacción corta),
