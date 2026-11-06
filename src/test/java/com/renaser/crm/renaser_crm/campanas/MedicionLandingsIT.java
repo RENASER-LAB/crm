@@ -274,6 +274,38 @@ class MedicionLandingsIT extends PruebaDeCampanas {
     }
 
     @Test
+    @DisplayName("La página final lleva la medición aunque no se haya guardado: elegir el Pixel después no pide volver a copiarla")
+    void laPaginaFinalLlevaLaMedicionAunqueNoEsteGuardada() throws Exception {
+        UUID variante = varianteCon(pagina(false, false));
+        String codigo = leer("/api/admin/variantes/" + variante).get("codigo").asString();
+        assertThat(leer("/api/admin/variantes/" + variante).get("medicion").get("configurada").asBoolean()).isFalse();
+
+        // La vista previa ya muestra las marcas, con el guion en modo que no mide.
+        String previa = texto(mvc.perform(get("/api/admin/variantes/" + variante + "/versiones/1/vista-previa"))
+                .andExpect(status().isOk()));
+        assertThat(previa).contains("/l/" + codigo + "/medicion.js?v=1&amp;rn_vista=1", "data-seccion=\"inicio\"");
+
+        aprobar(variante);
+        byte[] antes = descargar(variante);
+        String html = new String(antes, StandardCharsets.UTF_8);
+        assertThat(html.split("medicion\\.js", -1)).hasSize(2);
+        assertThat(html).contains("<script src=\"https://crm.prueba/l/" + codigo + "/medicion.js?v=1\" async></script>",
+                "data-seccion=\"inicio\"", "data-rn-clic=\"whatsapp\"");
+
+        // Sin medición guardada, el guion responde 200 y no hace nada.
+        String vacio = texto(mvc.perform(get("/l/" + codigo + "/medicion.js").param("v", "1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("text/javascript"))));
+        assertThat(vacio).isEqualTo(com.renaser.crm.renaser_crm.campanas.medicion.GuionMedicion.VACIO);
+
+        // Se elige el Pixel y las etapas después de copiar la página: la misma página ya mide.
+        medir(variante, ALQUIMIA, "Despues", "Entró", "entro", "Tocó WhatsApp", "clic:whatsapp").andExpect(status().isOk());
+        assertThat(texto(mvc.perform(get("/l/" + codigo + "/medicion.js").param("v", "1"))))
+                .contains("\"pixel\":\"" + ALQUIMIA + "\"", "Etapa_Despues_Entro");
+        assertThat(descargar(variante)).isEqualTo(antes);
+    }
+
+    @Test
     @DisplayName("AC-02/03/04/12: sin Pixel se elige uno; los momentos que la página no cumple y los nombres largos no se guardan")
     void sinPixelSeEligeYSeValida() throws Exception {
         UUID variante = varianteCon(pagina(false, false));

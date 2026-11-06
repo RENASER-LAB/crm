@@ -886,7 +886,7 @@ const PASOS: Omit<PasoGuia, 'estado'>[] = [
   { n: 1, titulo: 'Subir la página', seccion: 'subir' },
   { n: 2, titulo: 'Revisar fechas', seccion: 'revision' },
   { n: 3, titulo: 'Aprobar', seccion: 'aprobar' },
-  { n: 4, titulo: 'Descargar y compartir', seccion: 'compartir' },
+  { n: 4, titulo: 'Compartir', seccion: 'compartir' },
 ];
 
 /**
@@ -940,15 +940,17 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
     siguiente = falta
       ? { texto: 'Confirma a qué día del evento va cada opción del formulario y aprueba.',
           boton: 'Confirmar y aprobar', seccion: 'aprobar', tono: 'aviso' }
-      : { texto: 'Todo cuadra con el evento. Aprueba esta versión para poder descargarla.',
+      : { texto: esSitio(v) ? 'Todo cuadra con el evento. Aprueba esta versión para publicarla.'
+            : 'Todo cuadra con el evento. Aprueba esta versión; la página final se copia al final, después de la medición.',
           boton: 'Aprobar', seccion: 'aprobar', tono: 'ok' };
   } else {
     actual = 4;
     siguiente = esSitio(v)
       ? { texto: `¡Publicada! Pon el link ${v.enlacePropio ?? `/l/${v.codigo}/`} en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
           boton: 'Ver y compartir', seccion: 'compartir', tono: 'ok' }
-      : { texto: '¡Lista! Descarga la página final para publicarla y comparte el enlace de WhatsApp de esta landing.',
-          boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
+      : { texto: '¡Aprobada! Revisa la medición (etapas y Pixel) y, al terminar, copia la página final para Systeme.io y '
+            + 'comparte el enlace de WhatsApp de esta landing.',
+          boton: 'Ir a la página final', seccion: 'compartir', tono: 'ok' };
   }
 
   return {
