@@ -173,7 +173,7 @@ describe('ListaPublicar', () => {
     f.detectChanges();
     boton(el, 'Subir el código').click();
     f.detectChanges();
-    expect(el.textContent).toContain('Eso no parece el código de una página');
+    expect(el.querySelector('.pegar .aviso-pegar')?.textContent).toContain('Eso no parece el código de una página');
 
     area.value = '<style>.a{}</style><div class="a">Hola</div>';
     area.dispatchEvent(new Event('input'));
