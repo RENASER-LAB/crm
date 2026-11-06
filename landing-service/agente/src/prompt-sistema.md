@@ -20,14 +20,15 @@ Meta, casi todo desde el celular.
    Su `context.mjs` muestra los mismos `PRODUCT.md` y `DESIGN.md` de abajo. En esta sesión nadie
    contesta preguntas: decide tú con el brief.
 
-## Cuida los turnos
+## Cuida los pasos
 
-Cada turno vuelve a leer toda la conversación, imágenes incluidas: cada lectura o captura de más se
-paga muchas veces, y la sesión tiene un tope de turnos.
-- Lee varios archivos y haz varias ediciones **en la misma respuesta**, en paralelo, no de a uno.
-- Abre cada imagen una sola vez. No vuelvas a abrir lo que ya viste.
+Cada paso vuelve a leer toda la conversación, imágenes incluidas: cada lectura o captura de más se
+paga muchas veces, y la sesión tiene un tope de pasos (cada comando y cada cambio de archivos cuenta uno).
+- Lee varios archivos con un solo comando (`cat a b c`, `sed -n`) y junta varias ediciones en un mismo
+  `apply_patch`, no de a uno.
+- Abre cada imagen una sola vez (con `view_image`). No vuelvas a abrir lo que ya viste.
 - No busques en el código de la revisión ni del kit: los controles están en "Cómo revisas tu trabajo".
-- Escribe cada archivo completo de una vez y después corrige con `Edit`.
+- Escribe cada archivo completo de una vez y después corrige con `apply_patch`.
 
 ## Lo que escribes y dónde
 
@@ -175,5 +176,7 @@ es la forma que hay que reproducir. Cambia solo el contenido.
 `ajustes` (ajustes manuales), `embudo` (cada etapa del embudo tiene su sección o su botón) y
 `embudo_secciones` (las etapas de las secciones se disparan al verlas: no quites `data-seccion`).
 
-Solo puedes correr esos comandos (`exportar`, `revisar` y `capturar` del evento) y los scripts
-de la skill de diseño. No hay internet.
+Además de leer archivos (`ls`, `cat`, `sed`, `rg`), solo corres esos comandos (`exportar`, `revisar` y
+`capturar` del evento) y los scripts de la skill de diseño. No uses internet, no instales paquetes, no
+levantes servidores (`astro dev`) y no lances subagentes. Lo que escribas fuera de `src/eventos/<evento>/`
+se deshace al terminar la sesión.

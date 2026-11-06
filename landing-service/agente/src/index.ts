@@ -1,6 +1,6 @@
 /**
  * generar(): del brief a las páginas del evento, revisadas y exportadas. Lo usa el panel y la CLI.
- * Recorrido: validar → medios → referencias → diseñar (Agent SDK o simulado) → revisar → exportar con Pixel real.
+ * Recorrido: validar → medios → referencias → diseñar (Codex de OpenAI o simulado) → revisar → exportar con Pixel real.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,8 +34,8 @@ export interface OpcionesGenerarAgente extends OpcionesGenerar {
 export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 2.5;
 
 const MOTIVO_CORTE: Record<string, string> = {
-  sin_saldo: 'se acabó el saldo de Anthropic', tope: 'se llegó al tope de turnos o de presupuesto',
-  saturado: 'Anthropic dejó de responder', clave: 'Anthropic rechazó la clave',
+  sin_saldo: 'se acabó el saldo de OpenAI', tope: 'se llegó al tope de pasos del diseño',
+  saturado: 'OpenAI dejó de responder', clave: 'OpenAI rechazó la clave o el modelo',
 };
 
 const MENSAJES: Record<Etapa, string> = {
@@ -60,7 +60,7 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
       tokens: diseno.tokens, costo_usd: diseno.costo_usd, capturas: [], salida: r.salida, zip: r.zip,
       ...(estado === 'fallo' ? { etapa_fallo: etapa } : {}), ...(diseno.causa ? { causa: diseno.causa } : {}), ...extra,
     };
-    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null } });
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, hilo: diseno.hilo ?? null, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null } });
     avance(estado, mensaje);
     return inf;
   };

@@ -1,9 +1,10 @@
 # Generador de landings (specs/010-generador-landings del CRM): el panel (Fastify), el agente diseñador
-# (Claude Agent SDK) y el sitio (Astro), con Chromium para la revisión automática (Playwright).
+# (Codex de OpenAI, @openai/codex-sdk) y el sitio (Astro), con Chromium para la revisión automática (Playwright).
+# El binario de Codex (y su bubblewrap) llega con npm ci en agente/ (@openai/codex-linux-x64 o -arm64).
 # Contexto: esta carpeta. docker build -f landing-service/Dockerfile -t renaser-landings:local landing-service
 FROM node:22-bookworm-slim
 
-# git: lo usa el Claude Agent SDK; ffmpeg: videos de los eventos; DejaVu: textos de la hoja de fotos (sharp).
+# git: Codex lo usa si lo encuentra; ffmpeg: videos de los eventos; DejaVu: textos de la hoja de fotos (sharp).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git ffmpeg fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
@@ -21,6 +22,8 @@ COPY agente/package.json agente/package-lock.json agente/
 COPY panel/package.json panel/package-lock.json panel/
 RUN for p in contratos sitio agente panel; do (cd $p && npm ci --no-audit --no-fund --loglevel=error) || exit 1; done \
  && cd agente && npx playwright install --with-deps chromium \
+ && node -e "import('@openai/codex-sdk').then(()=>console.log('codex-sdk ok'))" \
+ && find node_modules/@openai -path '*/bin/codex' -type f -exec {} --version \; \
  && rm -rf /root/.npm /var/lib/apt/lists/*
 
 COPY . .

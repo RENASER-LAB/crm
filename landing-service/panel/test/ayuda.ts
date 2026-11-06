@@ -36,7 +36,7 @@ export async function appDePrueba(raiz: string, extra: OpcionesApp = {}) {
   const res = await crearApp({
     raiz, generar: simulador(rutasDesde(raiz), 2),
     exportar: async (evento, op) => { exportaciones.push({ evento, registroUrl: op?.registroUrl }); return { ok: true, salida: '' }; },
-    claves: { anthropic: false, openai: null }, ...extra,
+    claves: { openai: null }, ...extra,
   });
   return { ...res, exportaciones };
 }

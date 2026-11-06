@@ -42,7 +42,7 @@ export function nuevoBorrador() {
 
 export const S = {
   vista: 'inicio', paso: leer('rn-paso', 1), errores: {}, erroresServidor: null,
-  config: { simulado: false, claves: { anthropic: false, openai: false } },
+  config: { simulado: false, claves: { openai: false } },
   eventos: [], marca: null, plantillas: [],
   b: normalizarBorrador(leer('rn-borrador', null) ?? nuevoBorrador()),
   menu: null, confirmar: false, ia: null, armando: false, enviando: false,

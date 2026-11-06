@@ -146,12 +146,12 @@ describe('reintentar', () => {
       llamadas.push(op);
       const fallo = llamadas.length === 1;
       return {
-        evento: brief.evento, version: 1, estado: fallo ? 'fallo' : 'listo', mensaje: fallo ? 'Sin saldo en Anthropic: la cuenta se quedó sin créditos.' : 'Listo',
+        evento: brief.evento, version: 1, estado: fallo ? 'fallo' : 'listo', mensaje: fallo ? 'Sin saldo en OpenAI: la cuenta se quedó sin créditos.' : 'Listo',
         ...(fallo ? { causa: 'sin_saldo', etapa_fallo: 'disenando' } : {}), controles: [], avisos: [], rondas: 0,
         tokens: { entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0 }, costo_usd: 0, capturas: [], salida: '', zip: '',
       } as any;
     };
-    const { app, cola } = await crearApp({ raiz, generar, exportar: async () => ({ ok: true, salida: '' }), claves: { anthropic: false, openai: null } });
+    const { app, cola } = await crearApp({ raiz, generar, exportar: async () => ({ ok: true, salida: '' }), claves: { openai: null } });
     const { evento, trabajo_id } = (await crearEvento(app)).json();
     await cola.vaciar();
     const t = (await app.inject(`/api/trabajos/${trabajo_id}`)).json();

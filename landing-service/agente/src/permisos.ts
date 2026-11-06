@@ -1,5 +1,8 @@
 /**
- * Qué puede hacer el agente diseñador. Función pura: la usa `canUseTool` y se prueba sola.
+ * Qué puede hacer el agente diseñador. Función pura: se prueba sola.
+ * Con Codex no hay un permiso por herramienta: guardia.ts usa decidir('Write', …) al final de la sesión para
+ * deshacer las escrituras prohibidas, y la regla de Bash queda como referencia (el sandbox de Codex manda;
+ * el máximo de revisiones lo aplica revisar/cli.ts).
  *
  * - Escribir y editar: solo dentro de sitio/src/eventos/<id>/, salvo evento.json y cuestionario.json
  *   (esos los escribe el código a partir del brief) y ajustes.json (lo escribe el editor visual del panel).

@@ -241,12 +241,16 @@ services:
     # Que un build o el Chromium de la revisión no se coman la memoria del CRM.
     mem_limit: ${LANDINGS_MEMORIA:-1600m}
     environment:
-      # El agente diseñador (Opus) y las fotos con IA. Sin clave, el panel funciona pero no diseña.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # El agente diseñador (Codex de OpenAI), el cuestionario y las fotos con IA: todo con la clave de OpenAI.
+      # Sin clave, el panel funciona pero no diseña. Si no hay OPENAI_API_KEY, usa la de los fondos de flyers.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-${RENASER_FLYERS_FONDOS_API_KEY:-}}
+      MODELO: ${LANDINGS_MODELO:-gpt-6.1-sol}
       ESFUERZO: ${LANDINGS_ESFUERZO:-medium}
+      # Solo avisa: Codex informa el costo al terminar. El tope real es MAX_PASOS (comandos y cambios de archivos).
       PRESUPUESTO_USD: ${LANDINGS_PRESUPUESTO_USD:-2.5}
-      MAX_TURNOS: ${LANDINGS_MAX_TURNOS:-40}
+      MAX_PASOS: ${LANDINGS_MAX_PASOS:-120}
+      # Sandbox de los comandos del agente (bubblewrap): workspace-write o danger-full-access. Ver deploy/landings.md.
+      RN_SANDBOX: ${LANDINGS_SANDBOX:-workspace-write}
       # El CRM: su API por la red interna (sin clave) y su dirección pública, donde se publican las landings
       # (/l/<código>/) y adonde mandan el registro (mismo dominio: sin CORS).
       CRM_API: http://app:8080

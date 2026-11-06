@@ -11,19 +11,21 @@ describe('proponer cuestionario', () => {
     const { app } = await appDePrueba(await repoTemporal());
     const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
     expect(res.statusCode).toBe(503);
-    expect(res.json().error).toMatch(/ANTHROPIC_API_KEY/);
+    expect(res.json().error).toMatch(/OPENAI_API_KEY/);
     await app.close();
   });
 
-  it('sin saldo en Anthropic lo dice claro', async () => {
-    const error = (status: number, mensaje: string) => Object.assign(new Error(`${status} ${mensaje}`), { status });
+  it('los errores de OpenAI se dicen claro', async () => {
+    const error = (status: number, mensaje: string, code?: string) => Object.assign(new Error(`${status} ${mensaje}`), { status, code });
     for (const [e, codigo, texto] of [
-      [error(400, '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}'), 402, /^Sin saldo en Anthropic/],
-      [error(401, 'invalid x-api-key'), 502, /clave de Anthropic/],
-      [error(529, 'Overloaded'), 503, /saturado/],
+      [error(429, 'You exceeded your current quota, please check your plan and billing details.', 'insufficient_quota'), 402, /^Sin saldo en OpenAI/],
+      [error(401, 'Incorrect API key provided: sk-xxx.', 'invalid_api_key'), 502, /revisa OPENAI_API_KEY en el \.env del servidor/],
+      [error(404, 'The model `gpt-6.1-sol` does not exist or you do not have access to it.', 'model_not_found'), 502, /modelo gpt-6\.1-sol no está disponible/],
+      [error(429, 'Rate limit reached for requests', 'rate_limit_exceeded'), 503, /límite de uso/],
+      [error(503, 'The server is overloaded'), 503, /saturado/],
     ] as const) {
-      const claude = { beta: { messages: { create: async () => { throw e; } } } };
-      const { app } = await appDePrueba(await repoTemporal(), { claude });
+      const openai = { responses: { create: async () => { throw e; } } };
+      const { app } = await appDePrueba(await repoTemporal(), { openai });
       const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
       expect(res.statusCode).toBe(codigo);
       expect(res.json().error).toMatch(texto);
@@ -31,7 +33,7 @@ describe('proponer cuestionario', () => {
     }
   });
 
-  it('pide salida estructurada con fallbacks y limpia lo prohibido', async () => {
+  it('pide salida estructurada a gpt-6.1-sol con esfuerzo medium y limpia lo prohibido', async () => {
     const pedidos: any[] = [];
     const propuesta = { version: 3, titulo: 'Solicita tu acceso', intro: { etiqueta: 'Registro', texto: 'Filtro' }, puntaje_minimo: null, consentimiento_datos: false,
       pasos: [
@@ -43,14 +45,14 @@ describe('proponer cuestionario', () => {
           { id: 'compromiso', tipo: 'opcion_unica', etiqueta: '¿Vienes seguro?', requerida: true, opciones: [{ texto: 'Sí', descalifica: false, puntos: 0 }, { texto: 'No', descalifica: true, puntos: 0 }], palabra: null },
           { id: 'clave', tipo: 'palabra_clave', etiqueta: 'Escribe CONTESTARÉ', requerida: true, opciones: [], palabra: 'CONTESTARÉ' } ] },
       ] };
-    const claude = { beta: { messages: { create: async (p: any) => { pedidos.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(propuesta) }] }; } } } };
-    const { app } = await appDePrueba(await repoTemporal(), { claude });
+    const openai = { responses: { create: async (p: any) => { pedidos.push(p); return { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(propuesta) }] }], output_text: JSON.stringify(propuesta) }; } } };
+    const { app } = await appDePrueba(await repoTemporal(), { openai });
     const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia', filtro: true } });
     expect(res.statusCode, res.body).toBe(200);
     const { cuestionario, avisos } = res.json();
-    expect(pedidos[0]).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', betas: ['server-side-fallback-2026-07-01'] });
-    expect(pedidos[0].output_config.format.type).toBe('json_schema');
-    expect(pedidos[0].messages[0].content).toContain(PLANTILLA.titulo);
+    expect(pedidos[0]).toMatchObject({ model: 'gpt-6.1-sol', reasoning: { effort: 'medium' }, text: { format: { type: 'json_schema', strict: true } } });
+    expect(pedidos[0].instructions).toMatch(/cuestionarios de registro/);
+    expect(pedidos[0].input).toContain(PLANTILLA.titulo);
     expect(cuestionario.pasos.map((p: any) => p.titulo)).toEqual(['Tus datos', 'Compromiso']);
     expect(cuestionario.pasos[0].preguntas.map((q: any) => q.id)).toEqual(['nombre', 'telefono']);
     expect(cuestionario.pasos[0].preguntas[0].opciones).toBeUndefined();
@@ -63,10 +65,19 @@ describe('proponer cuestionario', () => {
   });
 
   it('una negativa del modelo se explica', async () => {
-    const claude = { beta: { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } };
-    const { app } = await appDePrueba(await repoTemporal(), { claude });
+    const openai = { responses: { create: async () => ({ status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'No puedo.' }] }], output_text: '' }) } };
+    const { app } = await appDePrueba(await repoTemporal(), { openai });
     const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
     expect(res.statusCode).toBe(422);
+    await app.close();
+  });
+
+  it('una respuesta cortada se explica', async () => {
+    const openai = { responses: { create: async () => ({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [], output_text: '{"ver' }) } };
+    const { app } = await appDePrueba(await repoTemporal(), { openai });
+    const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toMatch(/cortada/);
     await app.close();
   });
 });
@@ -87,12 +98,12 @@ describe('fotos con IA', () => {
     const llamadas: any[] = [];
     const fetchFalso = (async (url: string, init: any) => { llamadas.push({ url, form: init.body }); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('png').toString('base64') }], usage: { total_tokens: 10 } }), { status: 200 }); }) as typeof fetch;
     const raiz = await repoTemporal();
-    const sinPermiso = await appDePrueba(raiz, { fetch: fetchFalso, claves: { anthropic: false, openai: 'sk-prueba' } });
+    const sinPermiso = await appDePrueba(raiz, { fetch: fetchFalso, claves: { openai: 'sk-prueba' } });
     expect((await sinPermiso.app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart(campos, refs) })).statusCode).toBe(403);
     await sinPermiso.app.close();
 
     const raiz2 = await repoTemporal(m => { m.ponentes[0].ia_autorizada = true; });
-    const { app } = await appDePrueba(raiz2, { fetch: fetchFalso, claves: { anthropic: false, openai: 'sk-prueba' } });
+    const { app } = await appDePrueba(raiz2, { fetch: fetchFalso, claves: { openai: 'sk-prueba' } });
     expect((await app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart({ ...campos, consentimiento: 'false' }, refs) })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart(campos, refs.slice(0, 1)) })).json().error).toMatch(/al menos 2 fotos reales/);
     const res = await app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart(campos, refs) });

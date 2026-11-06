@@ -1,4 +1,4 @@
-/** Las dos llamadas a modelos del panel: proponer un cuestionario (Claude) y crear fotos (OpenAI). */
+/** Las dos llamadas a modelos del panel, las dos a OpenAI: proponer un cuestionario y crear fotos. */
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -64,41 +64,53 @@ export function normalizarPropuesta(crudo: any): { cuestionario: Cuestionario; a
   return { cuestionario: r.data, avisos };
 }
 
-export interface ClienteClaude { beta: { messages: { create(params: any): Promise<any> } } }
+/** Lo que se usa del cliente de OpenAI (Responses API). Las pruebas pasan uno falso. */
+export interface ClienteOpenAI { responses: { create(params: any): Promise<any> } }
 
-/** Errores de la API de Anthropic en palabras simples (sin saldo, clave, saturado). El resto pasa igual. */
-export function errorAnthropic(e: unknown): unknown {
+/** Modelo y esfuerzo del cuestionario: los mismos MODELO y ESFUERZO del agente diseñador. */
+export const modeloTexto = (v = process.env.MODELO) => v?.trim() || 'gpt-6.1-sol';
+const ESFUERZOS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const esfuerzoTexto = (v = process.env.ESFUERZO) => (ESFUERZOS.includes(v ?? '') ? v! : 'medium');
+
+/** Errores de la API de OpenAI en palabras simples (sin saldo, clave, límite, saturado, modelo). El resto pasa igual. */
+export function errorOpenAI(e: unknown): unknown {
   if (e instanceof ErrorPanel) return e;
   const status = (e as { status?: number })?.status;
-  const texto = `${(e as Error)?.message ?? ''} ${JSON.stringify((e as { error?: unknown })?.error ?? '')}`;
+  const codigo = String((e as { code?: unknown })?.code ?? '');
+  const texto = `${(e as Error)?.message ?? ''} ${codigo} ${JSON.stringify((e as { error?: unknown })?.error ?? '')}`;
   const despues = 'Mientras tanto, parte de una plantilla o de cero.';
-  if (/credit balance|billing/i.test(texto)) return new ErrorPanel(402, `Sin saldo en Anthropic: la cuenta se quedó sin créditos. Recarga en console.anthropic.com (Billing) para que la IA arme el cuestionario. ${despues}`);
-  if (status === 401 || status === 403) return new ErrorPanel(502, `La clave de Anthropic no funciona: revisa ANTHROPIC_API_KEY en el .env del servidor. ${despues}`);
-  if (status === 429 || status === 529 || /overloaded|rate.?limit/i.test(texto)) return new ErrorPanel(503, 'Anthropic está saturado en este momento. Espera unos minutos y vuelve a intentarlo.');
+  if (/insufficient_quota|exceeded your current quota|billing/i.test(texto)) return new ErrorPanel(402, `Sin saldo en OpenAI: la cuenta se quedó sin créditos o llegó a su tope de gasto. Recarga en platform.openai.com (Billing) para que la IA arme el cuestionario. ${despues}`);
+  if (/model_not_found|model.{0,60}(does not exist|not found|do not have access)/i.test(texto)) return new ErrorPanel(502, `El modelo ${modeloTexto()} no está disponible para esta cuenta de OpenAI: revisa MODELO en el .env del servidor. ${despues}`);
+  if (status === 401) return new ErrorPanel(502, `La clave de OpenAI no funciona: revisa OPENAI_API_KEY en el .env del servidor. ${despues}`);
+  if (status === 403) return new ErrorPanel(502, `La cuenta de OpenAI no tiene permiso para usar este modelo o está desactivada: revísala en platform.openai.com. ${despues}`);
+  if (status === 429 || /rate.?limit/i.test(texto)) return new ErrorPanel(503, 'OpenAI frenó las llamadas por el límite de uso de la cuenta. Espera unos minutos y vuelve a intentarlo.');
+  if ((status ?? 0) >= 500 || /overloaded/i.test(texto)) return new ErrorPanel(503, 'OpenAI está saturado en este momento. Espera unos minutos y vuelve a intentarlo.');
   return e;
 }
 
 export interface PedidoPropuesta { campana: string; indicaciones?: string; filtro?: boolean; acceso?: string; ciudad?: string }
 
-export async function proponerCuestionario(cliente: ClienteClaude, pedido: PedidoPropuesta, plantillas: Cuestionario[]) {
+export async function proponerCuestionario(cliente: ClienteOpenAI, pedido: PedidoPropuesta, plantillas: Cuestionario[]) {
   const ejemplos = plantillas.slice(0, 2).map((p, i) => `Ejemplo ${i + 1}:\n${JSON.stringify(p)}`).join('\n\n');
-  const resp = await cliente.beta.messages.create({
-    model: 'claude-opus-5-5',
-    max_tokens: 16000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA_CUESTIONARIO } },
-    system: SISTEMA,
-    messages: [{ role: 'user', content: `Evento: ${pedido.campana}${pedido.ciudad ? ` (${pedido.ciudad})` : ''}.
+  const resp = await cliente.responses.create({
+    model: modeloTexto(),
+    reasoning: { effort: esfuerzoTexto() },
+    max_output_tokens: 16000,
+    store: false,
+    text: { format: { type: 'json_schema', name: 'cuestionario', strict: true, schema: ESQUEMA_CUESTIONARIO } },
+    instructions: SISTEMA,
+    input: `Evento: ${pedido.campana}${pedido.ciudad ? ` (${pedido.ciudad})` : ''}.
 Acceso: ${pedido.acceso === 'pagado' ? 'de pago' : 'gratuito'}. ${pedido.filtro === false ? 'El cuestionario es solo para conocerlos: nadie queda fuera.' : 'El cuestionario es un filtro: ellos eligen quién entra.'}
 ${pedido.indicaciones ? `Indicaciones del equipo: ${pedido.indicaciones}\n` : ''}
 ${ejemplos ? `Cuestionarios actuales de la marca, como referencia de tono y estructura:\n\n${ejemplos}` : ''}
 
-Arma el cuestionario para este evento.` }],
-  }).catch(e => { throw errorAnthropic(e); });
-  if (resp.stop_reason === 'refusal') throw new ErrorPanel(422, 'La IA no pudo armar este cuestionario. Prueba con otras indicaciones o parte de una plantilla.');
-  if (resp.stop_reason === 'max_tokens') throw new ErrorPanel(502, 'La respuesta de la IA quedó cortada. Inténtalo otra vez.');
-  const texto = (resp.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+Arma el cuestionario para este evento.`,
+  }).catch(e => { throw errorOpenAI(e); });
+  const partes = (resp.output ?? []).flatMap((o: any) => (o.type === 'message' ? o.content ?? [] : []));
+  if (partes.some((c: any) => c.type === 'refusal') || resp.incomplete_details?.reason === 'content_filter')
+    throw new ErrorPanel(422, 'La IA no pudo armar este cuestionario. Prueba con otras indicaciones o parte de una plantilla.');
+  if (resp.status === 'incomplete') throw new ErrorPanel(502, 'La respuesta de la IA quedó cortada. Inténtalo otra vez.');
+  const texto: string = resp.output_text ?? partes.filter((c: any) => c.type === 'output_text').map((c: any) => c.text).join('');
   let crudo: unknown;
   try { crudo = JSON.parse(texto); } catch { throw new ErrorPanel(502, 'La IA respondió algo que no se pudo leer. Inténtalo otra vez.'); }
   const filtrado = normalizarPropuesta(crudo);
