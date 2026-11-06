@@ -49,6 +49,9 @@ public class VariantesAdminController {
     public record Duplicar(UUID campanaId, String nombre) {
     }
 
+    public record RutaUrl(String rutaUrl) {
+    }
+
     public record Descartar(String motivo) {
     }
 
@@ -83,6 +86,13 @@ public class VariantesAdminController {
     public ConsultasCampanas.VarianteDetalle editar(@PathVariable UUID varianteId,
                                                     @RequestBody VarianteEditar peticion) {
         variantes.editar(varianteId, peticion.nombre(), peticion.saludoWa());
+        return consultas.variante(varianteId);
+    }
+
+    /** «Ruta URL» de la landing: {@code https://<subdominio de landings>/<ruta>}. Vacía o {@code null} la quita. */
+    @PutMapping("/variantes/{varianteId}/ruta-url")
+    public ConsultasCampanas.VarianteDetalle rutaUrl(@PathVariable UUID varianteId, @RequestBody RutaUrl peticion) {
+        variantes.fijarRutaUrl(varianteId, peticion == null ? null : peticion.rutaUrl());
         return consultas.variante(varianteId);
     }
 

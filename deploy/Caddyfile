@@ -13,3 +13,9 @@ import crm.caddy
 {$DOMINIO}:8444 {
 	import landings
 }
+
+# Las landings con su «Ruta URL» (https://LANDINGS_DOMINIO/<ruta>): deploy/landings-subdominio.md. Sin
+# LANDINGS_DOMINIO en el .env queda en una dirección que no existe (solo HTTP): no pide certificado ni atiende a nadie.
+{$LANDINGS_DOMINIO:http://landings.invalid} {
+	import landings_publicas
+}

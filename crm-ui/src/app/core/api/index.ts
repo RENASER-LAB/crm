@@ -226,6 +226,8 @@ export type { ApiAdminVariantesVarianteIdGet$Params as ApiAdminVariantesVariante
 export { apiAdminVariantesVarianteIdGet as apiAdminVariantesVarianteIdGet } from './fn/operations/api-admin-variantes-variante-id-get';
 export type { ApiAdminVariantesVarianteIdPut$Params as ApiAdminVariantesVarianteIdPut$Params } from './fn/operations/api-admin-variantes-variante-id-put';
 export { apiAdminVariantesVarianteIdPut as apiAdminVariantesVarianteIdPut } from './fn/operations/api-admin-variantes-variante-id-put';
+export type { ApiAdminVariantesVarianteIdRutaUrlPut$Params as ApiAdminVariantesVarianteIdRutaUrlPut$Params } from './fn/operations/api-admin-variantes-variante-id-ruta-url-put';
+export { apiAdminVariantesVarianteIdRutaUrlPut as apiAdminVariantesVarianteIdRutaUrlPut } from './fn/operations/api-admin-variantes-variante-id-ruta-url-put';
 export type { ApiAdminVariantesVarianteIdArchivarPost$Params as ApiAdminVariantesVarianteIdArchivarPost$Params } from './fn/operations/api-admin-variantes-variante-id-archivar-post';
 export { apiAdminVariantesVarianteIdArchivarPost as apiAdminVariantesVarianteIdArchivarPost } from './fn/operations/api-admin-variantes-variante-id-archivar-post';
 export type { ApiAdminVariantesVarianteIdDuplicarPost$Params as ApiAdminVariantesVarianteIdDuplicarPost$Params } from './fn/operations/api-admin-variantes-variante-id-duplicar-post';

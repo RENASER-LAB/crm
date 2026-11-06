@@ -211,6 +211,12 @@ renaser:
     s3-region: ${RENASER_CAMPANAS_S3_REGION:us-east-1}
     # Origen del CRM que se escribe en el HTML final: el registro va a <api-base>/api/intake.
     api-base: ${RENASER_CAMPANAS_API_BASE:http://localhost:8080}
+    # Subdominio propio de las landings del generador, sin https:// (eventos.escuelarenaser.com): cada landing con
+    # «Ruta URL» se abre en https://<esto>/<ruta>, como en Systeme.io. Vacío = solo /l/<código>/ en el dominio del
+    # CRM. Su origen entra solo en CORS. Paso a paso: deploy/landings-subdominio.md.
+    dominio-landings: ${RENASER_CAMPANAS_DOMINIO_LANDINGS:}
+    # Adónde lleva la raíz de ese subdominio (https://www.escuelarenaser.com). Vacío = «Esta página no existe».
+    raiz-landings: ${RENASER_CAMPANAS_RAIZ_LANDINGS:}
     # Enlaces (c:…) y búsqueda de origen: con él, la atribución del bot de conversación
     # (conversationclient.AtribucionesConversacion) reconoce el código de la campaña.
     bot: ${RENASER_CAMPANAS_BOT:false}

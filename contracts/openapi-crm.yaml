@@ -302,6 +302,19 @@ paths:
     put:
       requestBody: { content: { application/json: { schema: { type: object, properties: { nombre: { type: string }, saludoWa: { type: string, nullable: true } } } } } }
       responses: { '200': { description: OK } }
+  /api/admin/variantes/{varianteId}/ruta-url:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    put:
+      summary: «Ruta URL» de la landing (V43), como en Systeme.io
+      description: >-
+        La landing también se abre en https://<dominioLandings>/<ruta> con su versión aprobada
+        (deploy/landings-subdominio.md). Se normaliza («Sistema de Alto Rendimiento» → sistema-de-alto-rendimiento);
+        vacía o null la quita. Una landing archivada la suelta.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { rutaUrl: { type: string, nullable: true, maxLength: 200 } } } } } }
+      responses:
+        '200': { description: 'La landing con su ruta', content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } }
+        '409': { description: 'codigo=ruta_ocupada (la usa otra landing) o landing archivada (ProblemDetail con detail en español)' }
+        '422': { description: 'No queda una ruta de 2 a 80 letras, números o guiones, o está reservada (l, api)' }
   /api/admin/variantes/{varianteId}/archivar:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     post: { responses: { '200': { description: OK } } }
@@ -2206,11 +2219,14 @@ components:
         versionAprobada: { type: integer, nullable: true }
         hallazgosAbiertos: { type: integer }
         saludoWa: { type: string, nullable: true }
+        rutaUrl: { type: string, nullable: true, description: '«Ruta URL» (V43), ya normalizada' }
+        enlacePropio: { type: string, nullable: true, description: 'https://<dominioLandings>/<rutaUrl>, el link de los anuncios; null sin ruta o sin subdominio configurado' }
     VarianteDetalle:
       allOf:
         - $ref: '#/components/schemas/VarianteResumen'
         - type: object
           properties:
+            dominioLandings: { type: string, nullable: true, description: 'Subdominio de las landings (renaser.campanas.dominio-landings); null sin configurar' }
             campanaId: { type: string, format: uuid }
             sinCambios: { type: boolean }
             endpointRegistro: { type: string }

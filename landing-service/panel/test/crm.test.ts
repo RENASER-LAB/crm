@@ -12,7 +12,7 @@ const EVENTO = {
     { id: 'd2', fecha: '2099-11-21', inicio: '18:00', fin: null }],
 };
 const CAMPANA = { id: 'ca-1', eventoId: 'ev-1', nombre: 'Riqueza · sábado 14', codigo: 'k2m4p6r8', saludoWa: null, dias: [EVENTO.dias[0]], variantes: [{ id: '0190a1b2-0000-7000-8000-000000000001', nombre: 'Generador', codigo: 'a1b2c3d4', estado: 'ACTIVA', etiqueta: 'Sin HTML' }] };
-const VARIANTE = { ...CAMPANA.variantes[0], campanaId: 'ca-1', saludoWa: 'Hola, quiero ir a Riqueza', versionVigente: null as number | null, versionAprobada: null as number | null, hallazgosAbiertos: 0 };
+const VARIANTE = { ...CAMPANA.variantes[0], campanaId: 'ca-1', saludoWa: 'Hola, quiero ir a Riqueza', versionVigente: null as number | null, versionAprobada: null as number | null, hallazgosAbiertos: 0, enlacePropio: null as string | null };
 
 /** Un CRM de mentira: guarda lo que se le sube y puede rechazar la primera subida con 409. */
 function crmFalso(op: { conflicto?: boolean } = {}) {
@@ -100,6 +100,39 @@ describe('CRM', () => {
     expect(paraCrm[0]).toMatchObject({ pixel: 'real', crmUrl: 'https://crm.renaser.test' });
     expect(pub.json()).toMatchObject({ numero: 2, urls: { publica: 'https://crm.renaser.test/l/a1b2c3d4/', vista: 'https://crm.renaser.test/l/a1b2c3d4/v2/?rn_vista=1' } });
     await app.close();
+  });
+
+  it('con «Ruta URL» en el CRM, el link de los anuncios es el del subdominio de las landings', async () => {
+    VARIANTE.versionVigente = null;
+    VARIANTE.enlacePropio = 'https://eventos.renaser.test/riqueza';
+    try {
+      const raiz = await repoTemporal();
+      const { cliente } = crmFalso();
+      const { app, cola } = await appDePrueba(raiz, {
+        crm: cliente, crmPublico: 'https://crm.renaser.test/',
+        exportar: async (evento, op = {}) => {
+          if (op.salida) await fs.writeFile(path.join(op.salida, `${evento}.zip`), 'zip-de-prueba');
+          return { ok: true, salida: '' };
+        },
+      });
+      const m = multipart({ datos: JSON.stringify(datosEvento({ sesiones: [{ ciudad: 'Arequipa', lugar: 'Hotel', direccion: '', fecha: '2099-11-14', hora_inicio: '18:00', hora_fin: '21:00', hora_registro: null }] })) });
+      const { evento } = (await app.inject({ method: 'POST', url: '/api/eventos', ...m })).json();
+      await cola.vaciar();
+      expect((await app.inject({ method: 'PUT', url: `/api/eventos/${evento}/crm`, payload: { varianteId: VARIANTE.id } })).statusCode).toBe(200);
+      await fs.mkdir(path.join(raiz, 'sitio', 'src', 'eventos', evento), { recursive: true });
+      await fs.writeFile(path.join(raiz, 'sitio', 'src', 'eventos', evento, 'evento.json'), '{}');
+
+      const pub = (await app.inject({ method: 'POST', url: `/api/eventos/${evento}/crm/publicar` })).json();
+      expect(pub.urls.publica).toBe('https://eventos.renaser.test/riqueza');
+      expect(pub.mensaje).toContain('https://eventos.renaser.test/riqueza');
+      expect(pub).not.toHaveProperty('enlacePropio');
+      VARIANTE.versionAprobada = 1;
+      expect((await app.inject(`/api/eventos/${evento}/crm`)).json().urls.publica).toBe('https://eventos.renaser.test/riqueza');
+      await app.close();
+    } finally {
+      VARIANTE.enlacePropio = null;
+      VARIANTE.versionAprobada = null;
+    }
   });
 
   it('un evento nuevo desde una campaña ya sale con su código y su WhatsApp', async () => {

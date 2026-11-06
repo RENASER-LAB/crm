@@ -27,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -172,6 +173,28 @@ public class GestionVariantes {
         }
         variante.editar(limpio, GestionCampanas.saludo(saludoWa), reloj.instant());
         auditoria.registrar(ACTOR, Acciones.VARIANTE_EDITADA, "VARIANTE", varianteId, null, null);
+        return variante;
+    }
+
+    /**
+     * La «Ruta URL» de la landing ({@link DominioLandings}): vacía la quita. 409 {@code ruta_ocupada} si ya es de otra
+     * landing; si dos la piden a la vez, la restricción única de la base deja a una sola (también 409).
+     */
+    @Transactional
+    public Variante fijarRutaUrl(UUID varianteId, String escrita) {
+        String ruta = DominioLandings.normalizar(escrita);
+        Variante variante = variante(varianteId);
+        variante.exigirActiva();
+        if (Objects.equals(ruta, variante.getRutaUrl())) {
+            return variante;
+        }
+        if (ruta != null && variantes.findByRutaUrl(ruta).isPresent()) {
+            throw new ConflictoException("ruta_ocupada", "La ruta «" + ruta + "» ya la usa otra landing: elige otra");
+        }
+        variante.fijarRutaUrl(ruta, reloj.instant());
+        variantes.flush();
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_EDITADA, "VARIANTE", varianteId, null,
+                ruta == null ? "{\"rutaUrl\":null}" : "{\"rutaUrl\":\"" + ruta + "\"}");
         return variante;
     }
 

@@ -85,3 +85,25 @@
 		reverse_proxy portero:8011
 	}
 }
+
+# Las landings con «Ruta URL» en el subdominio propio de la marca (eventos.escuelarenaser.com), como el dominio
+# conectado de Systeme.io: https://<subdominio>/<ruta> abre la versión aprobada de esa landing. Paso a paso, con el
+# DNS en cPanel: deploy/landings-subdominio.md.
+#
+# Solo llega al CRM lo de las landings: /l/* tal cual (los archivos de cada versión y sus etapas) y todo lo demás
+# reescrito a /l/ruta/<…>, que solo sirve landings aprobadas. La consola y la API no existen en este dominio, así
+# que aquí no hace falta clave. El registro va a https://DOMINIO/api/intake (CORS: el CRM suma este origen solo).
+(landings_publicas) {
+	encode zstd gzip
+	request_body {
+		max_size 64KB
+	}
+	@crm path /l/*
+	handle @crm {
+		reverse_proxy app:8080
+	}
+	handle {
+		rewrite * /l/ruta{path}
+		reverse_proxy app:8080
+	}
+}

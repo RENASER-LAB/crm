@@ -6,6 +6,7 @@ import {
   Conflicto,
   Pieza,
   Preparacion,
+  enlaceDelAnuncio,
   errorDeArchivo,
   errorDeSubida,
   nuevaClave,
@@ -124,8 +125,8 @@ const SONDEO_MS = 5000;
                       }
                       @if (pz.estado === 'LISTO') {
                         <a class="boton" [routerLink]="['/variantes', landingDe(pz)]">Ver</a>
-                        @if (codigoDe(pz); as codigo) {
-                          <button type="button" (click)="copiar('/l/' + codigo + '/', pz.clave)">
+                        @if (enlaceDe(pz); as enlace) {
+                          <button type="button" (click)="copiar(enlace, pz.clave)" [attr.title]="enlace">
                             {{ copiado() === pz.clave ? 'Copiado ✓' : 'Copiar enlace del anuncio' }}</button>
                         }
                       }
@@ -380,9 +381,11 @@ export class ListaPublicar {
     return p.clave === 'flyer' || p.clave === 'enlace' || p.clave === 'grupo' ? p.clave : 'otro';
   }
 
-  protected codigoDe(p: Pieza): string | null {
+  /** El link del anuncio de la landing de una pieza: su «Ruta URL» si la tiene; si no, `/l/<código>/`. */
+  protected enlaceDe(p: Pieza): string | null {
     const id = landingDe(p);
-    return this.campana().variantes.find((v) => v.id === id)?.codigo ?? null;
+    const v = this.campana().variantes.find((x) => x.id === id);
+    return v ? enlaceDelAnuncio(v) : null;
   }
 
   async cargar(): Promise<void> {
@@ -499,8 +502,7 @@ export class ListaPublicar {
     }
   }
 
-  protected async copiar(ruta: string, clave: string): Promise<void> {
-    const texto = `${location.origin}${ruta}`;
+  protected async copiar(texto: string, clave: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(texto);
       this.copiado.set(clave);
