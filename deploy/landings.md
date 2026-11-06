@@ -62,6 +62,11 @@ docker compose cp ./trabajo/<evento> landings:/app/trabajo/
 docker compose cp ./marca/fotos landings:/app/marca/
 ```
 
+## 7. Un subdominio propio, como en Systeme.io (opcional)
+
+Para que cada landing se abra en `https://eventos.escuelarenaser.com/<ruta>` con su «Ruta URL»:
+`deploy/landings-subdominio.md`. No depende del generador: lo sirve el CRM.
+
 ## Volver atrás
 
 Quita `landings` de `COMPOSE_PROFILES` y corre `docker compose up -d`: el CRM sigue igual. Las landings ya publicadas

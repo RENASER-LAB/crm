@@ -56,6 +56,10 @@ public class Variante extends EntidadBase {
     @Column(name = "duplicada_de")
     private UUID duplicadaDe;
 
+    /** «Ruta URL» (V43): la landing también se abre en {@code https://<subdominio de landings>/<ruta>}. */
+    @Column(name = "ruta_url")
+    private String rutaUrl;
+
     @Column(name = "creado_por", nullable = false)
     private String creadoPor;
 
@@ -110,8 +114,17 @@ public class Variante extends EntidadBase {
         this.actualizadoEn = ahora;
     }
 
+    /** {@code null} la quita. La normaliza y la valida {@code DominioLandings}; que no se repita, la base. */
+    public void fijarRutaUrl(String ruta, Instant ahora) {
+        exigirActiva();
+        this.rutaUrl = ruta;
+        this.actualizadoEn = ahora;
+    }
+
+    /** Suelta su ruta: una landing archivada no se sirve y otra puede usarla. */
     public void archivar(Instant ahora) {
         this.estado = Estado.ARCHIVADA;
+        this.rutaUrl = null;
         this.actualizadoEn = ahora;
     }
 
@@ -137,6 +150,7 @@ public class Variante extends EntidadBase {
     public String getMapeoAprobado() { return mapeoAprobado; }
     public String getSaludoWa() { return saludoWa; }
     public UUID getDuplicadaDe() { return duplicadaDe; }
+    public String getRutaUrl() { return rutaUrl; }
     public String getCreadoPor() { return creadoPor; }
     public Instant getCreadoEn() { return creadoEn; }
     public Instant getActualizadoEn() { return actualizadoEn; }

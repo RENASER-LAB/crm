@@ -239,8 +239,9 @@ export class Aprobar {
     const v = this.variante();
     return !!v.versiones.find(x => x.numero === v.versionAprobada)?.sitio;
   });
-  protected readonly urlPublica = computed(() =>
-    `${location.origin}${this.aprobacion()?.urlPublica ?? `/l/${this.variante().codigo}/`}`);
+  /** El link de los anuncios: el de la «Ruta URL» si la tiene; si no, `/l/<código>/` en el dominio del CRM. */
+  protected readonly urlPublica = computed(() => this.variante().enlacePropio
+    || `${location.origin}${this.aprobacion()?.urlPublica ?? `/l/${this.variante().codigo}/`}`);
   protected readonly cors = computed(() => this.aprobacion()?.corsRecordatorio || RECORDATORIO_CORS);
 
   constructor() {
@@ -310,7 +311,7 @@ export class Aprobar {
       const r = await this.api.aprobar(v.id, this.confirmoManual());
       this.aprobacion.set(r);
       if (r.urlPublica) {
-        this.aviso.set({ texto: `Aprobada la v${r.version}. Ya está publicada en ${location.origin}${r.urlPublica}`, malo: false });
+        this.aviso.set({ texto: `Aprobada la v${r.version}. Ya está publicada en ${v.enlacePropio || location.origin + r.urlPublica}`, malo: false });
         this.cambio.emit();
         return;
       }

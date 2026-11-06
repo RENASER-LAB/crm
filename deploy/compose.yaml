@@ -110,6 +110,9 @@ services:
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
+      # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
+      RENASER_CAMPANAS_DOMINIO_LANDINGS: ${LANDINGS_DOMINIO:-}
+      RENASER_CAMPANAS_RAIZ_LANDINGS: ${LANDINGS_RAIZ:-}
       # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
       # Firma de los enlaces de archivos de la bienvenida (spec 019). La genera desplegar.remoto.sh una vez.
@@ -413,6 +416,8 @@ services:
       # Hash bcrypt de la clave del panel interno (`caddy hash-password`).
       # La clave en claro no se guarda en ninguna parte.
       PANEL_HASH: ${PANEL_HASH}
+      # El subdominio de las landings. Sin él, la dirección que no existe del Caddyfile (no pide certificado).
+      LANDINGS_DOMINIO: ${LANDINGS_DOMINIO:-http://landings.invalid}
     volumes:
       # CADDYFILE=Caddyfile.chatbot suma el bot; sin la línea, el Caddyfile de siempre.
       # Los dos importan las reglas del CRM de crm.caddy.

@@ -44,6 +44,10 @@ export interface VarianteResumen {
   versionAprobada: number | null;
   hallazgosAbiertos: number;
   saludoWa: string | null;
+  /** Su «Ruta URL» (V43), ya normalizada. */
+  rutaUrl?: string | null;
+  /** `https://<subdominio de landings>/<ruta>`: el link de los anuncios, si hay ruta y subdominio. */
+  enlacePropio?: string | null;
 }
 
 /**
@@ -200,8 +204,10 @@ export interface DiaEventoCampana {
 
 export interface VarianteDetalle extends VarianteResumen {
   campanaId: string;
-  /** Su enlace propio (`/l/<código>/`), el que va en el anuncio. */
+  /** Su enlace en el dominio del CRM (`/l/<código>/`); vale siempre, aunque tenga «Ruta URL». */
   enlace?: string;
+  /** El subdominio de las landings (`eventos.escuelarenaser.com`); sin configurar, no viene. */
+  dominioLandings?: string | null;
   sinCambios?: boolean;
   endpointRegistro?: string;
   versiones: VersionHtml[];
@@ -560,6 +566,11 @@ export class CampanasApi {
     return firstValueFrom(this.http.put<void>(`/api/admin/variantes/${id}`, v));
   }
 
+  /** «Ruta URL» de la landing: el CRM la normaliza. Vacía la quita. 409 `ruta_ocupada` si es de otra landing. */
+  fijarRutaUrl(id: string, rutaUrl: string | null): Promise<VarianteDetalle> {
+    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/ruta-url`, { rutaUrl })));
+  }
+
   archivarVariante(id: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`/api/admin/variantes/${id}/archivar`, null));
   }
@@ -845,6 +856,20 @@ const PASOS: Omit<PasoGuia, 'estado'>[] = [
  * En qué paso está la variante y qué hacer ahora. Es lo primero que se ve en la pantalla: con
  * cinco secciones a la vista, quien no es técnico no sabía por dónde seguir.
  */
+/**
+ * Lo mismo que hace el CRM con la «Ruta URL» (`DominioLandings.normalizar`), para mostrarla mientras se escribe:
+ * «Sistema de Alto Rendimiento» → `sistema-de-alto-rendimiento`.
+ */
+export function normalizarRutaUrl(texto: string): string {
+  return texto.trim().normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** El link de los anuncios: el de la «Ruta URL» si lo hay; si no, `/l/<código>/` en el dominio del CRM. */
+export function enlaceDelAnuncio(v: Pick<VarianteResumen, 'codigo' | 'enlacePropio'>, origen = location.origin): string {
+  return v.enlacePropio || `${origen}/l/${v.codigo}/`;
+}
+
 /** La vigente es un sitio del generador de landings (specs/010). */
 export const esSitio = (v: VarianteDetalle) => !!v.versiones.find((x) => x.numero === v.versionVigente)?.sitio;
 
@@ -883,7 +908,7 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
   } else {
     actual = 4;
     siguiente = esSitio(v)
-      ? { texto: `¡Publicada! Pon el link /l/${v.codigo}/ en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
+      ? { texto: `¡Publicada! Pon el link ${v.enlacePropio ?? `/l/${v.codigo}/`} en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
           boton: 'Ver y compartir', seccion: 'compartir', tono: 'ok' }
       : { texto: '¡Lista! Descarga la página final para publicarla y comparte el enlace de WhatsApp de esta landing.',
           boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };

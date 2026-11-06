@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.renaser.crm.renaser_crm.campanas.aplicacion.DominioLandings;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
 import com.renaser.crm.renaser_crm.campanas.medicion.GuionMedicion;
 import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
@@ -48,6 +49,10 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code GET /l/<código>/medicion.js?v=<n>} → el guion de medición de una landing subida (specs/025): su
  *       configuración vigente (Pixel, prefijo, etapas), cacheada como mucho 60 s. Es un {@code <script>}: sin CORS.
  *       Sin medición, o archivada, un guion vacío que no hace nada.</li>
+ *   <li>{@code /l/ruta/<ruta>/…} → la versión aprobada de la landing con esa «Ruta URL» ({@link DominioLandings}).
+ *       En el subdominio de las landings, Caddy reescribe {@code /<ruta>/…} a esto: el visitante ve
+ *       {@code https://<subdominio>/<ruta>/} y las páginas siguen pidiendo sus archivos en {@code /l/<código>/v<n>/}.
+ *       {@code /l/ruta/} es la raíz del subdominio.</li>
  * </ul>
  *
  * <p>Público y sin depender de {@code renaser.gestion-eventos}: una landing publicada no se puede caer porque se
@@ -74,18 +79,21 @@ public class LandingPublicaController {
     private final RecorridoLanding recorrido;
     private final MedicionVariantes medicion;
     private final GuionMedicion guion;
+    private final DominioLandings dominio;
     /** Los archivos más pedidos, en memoria: el almacén (S3) es lento para cada imagen. Son inmutables. */
     private final Map<String, byte[]> cache = new LinkedHashMap<>(256, 0.75f, true);
     private long enCache;
 
     public LandingPublicaController(VarianteRepository variantes, VersionRepository versiones, AlmacenLandings almacen,
-                                    RecorridoLanding recorrido, MedicionVariantes medicion, GuionMedicion guion) {
+                                    RecorridoLanding recorrido, MedicionVariantes medicion, GuionMedicion guion,
+                                    DominioLandings dominio) {
         this.variantes = variantes;
         this.versiones = versiones;
         this.almacen = almacen;
         this.recorrido = recorrido;
         this.medicion = medicion;
         this.guion = guion;
+        this.dominio = dominio;
     }
 
     /**
@@ -148,12 +156,50 @@ public class LandingPublicaController {
         if (sitio.isEmpty()) {
             return noExiste();
         }
+        // Una versión no cambia nunca: lo de /_astro/ se guarda un año; la página, unos minutos.
+        return servir(variante.get(), numero, sitio.get(), "/l/" + codigo + "/" + version + "/", resto, pedido,
+                "public, max-age=300", "public, max-age=31536000, immutable");
+    }
+
+    /** La raíz del subdominio de las landings: adonde diga {@code raiz-landings}, o «Esta página no existe». */
+    @GetMapping("/l/ruta/")
+    public ResponseEntity<byte[]> raizDelDominio() {
+        return dominio.raiz()
+                .map(raiz -> ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, raiz)
+                        .header(HttpHeaders.CACHE_CONTROL, "no-store").<byte[]>build())
+                .orElseGet(LandingPublicaController::noExiste);
+    }
+
+    /** La versión aprobada de la landing con esa «Ruta URL», sin redirigir: la dirección que se ve es la bonita. */
+    @GetMapping("/l/ruta/{ruta}/{*resto}")
+    public ResponseEntity<byte[]> porRuta(@PathVariable String ruta, @PathVariable String resto,
+                                          HttpServletRequest pedido) {
+        Optional<Variante> variante = DominioLandings.rutaValida(ruta)
+                ? variantes.findByRutaUrl(ruta).filter(v -> !v.archivada()) : Optional.empty();
+        Integer numero = variante.map(Variante::getVersionAprobada).orElse(null);
+        Optional<Sitios.Manifiesto> sitio = numero == null ? Optional.empty() : sitio(variante.get(), numero);
+        if (sitio.isEmpty()) {
+            return noExiste();
+        }
+        // En el subdominio la ruta vive en la raíz (Caddy le quitó el /l/ruta); en el dominio del CRM, con él.
+        String base = (dominio.esElDominio(pedido.getServerName()) ? "/" : "/l/ruta/") + ruta + "/";
+        // La misma dirección pasa a mostrar otra versión al aprobarla: aquí nada se guarda mucho tiempo.
+        return servir(variante.get(), numero, sitio.get(), base, resto, pedido, "public, max-age=60", "public, max-age=300");
+    }
+
+    /**
+     * Un archivo del sitio servido bajo {@code base} (termina en «/»). {@code resto} es lo que viene después, con su
+     * barra inicial; vacío o sin barra final en una página, redirige con la barra para que las rutas relativas valgan.
+     */
+    private ResponseEntity<byte[]> servir(Variante variante, int numero, Sitios.Manifiesto sitio, String base,
+                                          String resto, HttpServletRequest pedido, String cachePagina,
+                                          String cacheArchivo) {
         String ruta = resto == null ? "" : resto.startsWith("/") ? resto.substring(1) : resto;
         // Sin barra final, las rutas relativas de la página apuntarían a otro lado: /v1 → /v1/, /gracias → /gracias/.
         if (resto == null || resto.isEmpty() || (!ruta.isEmpty() && !ruta.endsWith("/") && Sitios.tipo(ruta).isEmpty())) {
             String query = pedido.getQueryString();
             return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
-                    .header(HttpHeaders.LOCATION, "/l/" + codigo + "/" + version + "/" + ruta + (ruta.isEmpty() ? "" : "/")
+                    .header(HttpHeaders.LOCATION, base + ruta + (ruta.isEmpty() ? "" : "/")
                             + (query == null ? "" : "?" + query))
                     .build();
         }
@@ -163,7 +209,7 @@ public class LandingPublicaController {
         if (!Sitios.rutaValida(ruta) || Sitios.tipo(ruta).isEmpty()) {
             return noExiste();
         }
-        byte[] contenido = leer(sitio.get().prefijo() + ruta);
+        byte[] contenido = leer(sitio.prefijo() + ruta);
         if (contenido == null) {
             return noExiste();
         }
@@ -171,9 +217,8 @@ public class LandingPublicaController {
         ResponseEntity.BodyBuilder r = ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(Sitios.tipo(ruta).orElseThrow()))
                 .header("X-Content-Type-Options", "nosniff")
-                // Una versión no cambia nunca: lo de /_astro/ se guarda un año; la página, unos minutos.
-                .header(HttpHeaders.CACHE_CONTROL, html ? "public, max-age=300" : "public, max-age=31536000, immutable");
-        if (!numeroAprobado(variante.get(), numero)) {
+                .header(HttpHeaders.CACHE_CONTROL, html ? cachePagina : cacheArchivo);
+        if (!numeroAprobado(variante, numero)) {
             r.header("X-Robots-Tag", "noindex");
         }
         return r.body(contenido);

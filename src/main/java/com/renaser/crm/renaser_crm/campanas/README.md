@@ -107,6 +107,8 @@ no hay que registrarlo en ningún otro sitio.
 |---|---|---|---|
 | `almacen` | `RENASER_CAMPANAS_ALMACEN` | `disco` | `disco` (dev y tests, en `disco-dir`, `target/campanas`) o `s3` (EC2, con el rol de instancia; `s3-bucket`, `s3-region`) |
 | `api-base` | `RENASER_CAMPANAS_API_BASE` | `http://localhost:8080` | Origen del CRM que se escribe en el HTML final. Absoluto, porque el HTML vivirá en otro dominio. Ese dominio tiene que estar en `CORS_ORIGENES` |
+| `dominio-landings` | `RENASER_CAMPANAS_DOMINIO_LANDINGS` | vacío | Subdominio propio de las landings del generador (`eventos.escuelarenaser.com`): cada landing con «Ruta URL» (V52) se abre en `https://<dominio>/<ruta>`, como en Systeme.io. Su origen entra solo en CORS. Caddy y DNS: `deploy/landings-subdominio.md` |
+| `raiz-landings` | `RENASER_CAMPANAS_RAIZ_LANDINGS` | vacío | Adónde lleva la raíz de ese subdominio. Vacío, «Esta página no existe» |
 | `bot` | `RENASER_CAMPANAS_BOT` | `false` | Enlaces `(c:…)` y búsqueda de origen: con él, la atribución del bot de conversación reconoce el código de la campaña |
 | `revision-async` | — | `true` | La revisión corre en su propio hilo y la consola sondea. En los tests es `false` para leer el resultado sin esperar |
 

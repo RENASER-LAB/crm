@@ -18,6 +18,7 @@ import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eve
 import { Aprobar } from './aprobar';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { Hallazgos } from './hallazgos';
+import { RutaUrl } from './ruta-url';
 import { VistaPrevia } from './vista-previa';
 import { GuiaVariante } from './guia-variante';
 import { MedicionLanding } from './medicion-landing';
@@ -36,11 +37,12 @@ export function datosFijosDeCampana(c: Campana): string {
  *
  * Subir el HTML (arrastrando o eligiendo el archivo) → verlo en escritorio y móvil → la revisión
  * contra el evento → confirmar los días y aprobar → descargar el HTML final → la medición en Meta y en el CRM
- * (specs/025). Debajo, el enlace de WhatsApp de la variante, el historial de versiones y duplicar o archivar.
+ * (specs/025). Debajo, su «Ruta URL» y el enlace de WhatsApp de la variante, el historial de versiones y duplicar o
+ * archivar.
  */
 @Component({
   selector: 'app-variante-detalle',
-  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante, MedicionLanding],
+  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante, MedicionLanding, RutaUrl],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando la landing…</p>
@@ -117,6 +119,7 @@ export function datosFijosDeCampana(c: Campana): string {
 
       <section class="card seccion" id="paso-compartir">
         <p class="paso-num">Paso 4 · Compartir</p>
+        <app-ruta-url [variante]="v" (guardada)="variante.set($event)" />
         <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
                              titulo="Enlace de WhatsApp de esta landing" (guardar)="guardarSaludo($event)" />
       </section>

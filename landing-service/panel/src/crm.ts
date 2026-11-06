@@ -96,7 +96,8 @@ export function clienteCrm(base: string, op: { usuario?: string; clave?: string;
 export interface EventoCrm { id: string; slug: string; nombre: string; sede?: string | null; lugar?: { sede?: string | null; direccion?: string | null; mapsUrl?: string | null } | null; dias: DiaCrm[] }
 export interface DiaCrm { id: string; fecha: string; inicio: string; fin?: string | null; sede?: string | null; direccion?: string | null; mapsUrl?: string | null }
 export interface CampanaCrm { id: string; eventoId: string; nombre: string; codigo: string; saludoWa?: string | null; dias?: DiaCrm[]; variantes?: VarianteCrm[] }
-export interface VarianteCrm { id: string; nombre: string; codigo: string; etiqueta?: string; saludoWa?: string | null; versionVigente?: number | null; versionAprobada?: number | null; hallazgosAbiertos?: number; campanaId: string }
+/** `enlacePropio`: `https://<subdominio de landings>/<ruta>`, si la variante tiene «Ruta URL» (deploy/landings-subdominio.md del CRM). */
+export interface VarianteCrm { id: string; nombre: string; codigo: string; etiqueta?: string; saludoWa?: string | null; versionVigente?: number | null; versionAprobada?: number | null; hallazgosAbiertos?: number; campanaId: string; enlacePropio?: string | null }
 
 const hora = (h?: string | null) => (h ?? '').slice(0, 5);
 const sumar3 = (h: string) => { const [a, b] = h.split(':').map(Number); const t = Math.min(23 * 60 + 59, a * 60 + b + 180); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
@@ -347,7 +348,7 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
       variante: estado && { etiqueta: estado.etiqueta, versionVigente: estado.versionVigente ?? null, versionAprobada: estado.versionAprobada ?? null, hallazgos: estado.hallazgosAbiertos ?? 0 },
       urls: {
         consola: c.publico ? `${c.publico}/variantes/${v.varianteId}` : null,
-        publica: estado?.versionAprobada && c.publico ? `${c.publico}/l/${v.codigo}/` : null,
+        publica: estado?.versionAprobada ? estado.enlacePropio || (c.publico ? `${c.publico}/l/${v.codigo}/` : null) : null,
         vista: estado?.versionVigente && c.publico ? `${c.publico}/l/${v.codigo}/v${estado.versionVigente}/?rn_vista=1` : null,
       },
     };
@@ -393,7 +394,7 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
           const zip = await fs.readFile(path.join(tmp, `${id}.zip`));
           try {
             const subida = await crm().subirSitio<VarianteCrm>(v.varianteId, numero, zip, medicion);
-            return { numero, variante: { etiqueta: subida.etiqueta, hallazgos: subida.hallazgosAbiertos ?? 0 } };
+            return { numero, enlacePropio: subida.enlacePropio ?? null, variante: { etiqueta: subida.etiqueta, hallazgos: subida.hallazgosAbiertos ?? 0 } };
           } catch (e) {
             // Otra versión se subió entre medio: se vuelve a compilar con el número nuevo.
             if (e instanceof ErrorCrm && e.status === 409 && intento === 0) continue;
@@ -407,10 +408,13 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
       throw new ErrorPanel(409, 'Otra versión se subió a la vez. Vuelve a intentarlo.');
     });
     if (!res) throw new ErrorPanel(409, 'Este evento se está creando o guardando. Espera a que termine.');
+    // Con «Ruta URL» en el CRM, el link de los anuncios es el del subdominio de las landings.
+    const { enlacePropio, ...resto } = res;
+    const publica = enlacePropio || `${c.publico}/l/${v.codigo}/`;
     return {
-      ok: true, ...res,
-      mensaje: `Subida como v${res.numero}. Revísala y apruébala en el CRM; aprobada, queda publicada en /l/${v.codigo}/.`,
-      urls: { consola: `${c.publico}/variantes/${v.varianteId}`, vista: `${c.publico}/l/${v.codigo}/v${res.numero}/?rn_vista=1`, publica: `${c.publico}/l/${v.codigo}/` },
+      ok: true, ...resto,
+      mensaje: `Subida como v${res.numero}. Revísala y apruébala en el CRM; aprobada, queda publicada en ${enlacePropio || `/l/${v.codigo}/`}.`,
+      urls: { consola: `${c.publico}/variantes/${v.varianteId}`, vista: `${c.publico}/l/${v.codigo}/v${res.numero}/?rn_vista=1`, publica },
     };
   });
 }

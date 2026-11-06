@@ -3,24 +3,18 @@ package com.renaser.crm.renaser_crm.campanas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
 import tools.jackson.databind.JsonNode;
@@ -49,8 +43,8 @@ class SitiosIT extends PruebaDeCampanas {
                 "zz-evento/_astro/estilo.css", "body{color:red}"));
 
         // Compilado para otro número de versión: se rechaza, para que el generador vuelva a compilar.
-        subirSitio(variante, 2, zip).andExpect(status().isConflict());
-        JsonNode detalle = json(subirSitio(variante, 1, zip).andExpect(status().isCreated()));
+        subirSitioZip(variante, 2, zip).andExpect(status().isConflict());
+        JsonNode detalle = json(subirSitioZip(variante, 1, zip).andExpect(status().isCreated()));
         assertThat(detalle.get("versiones").get(0).get("sitio").asBoolean()).isTrue();
         assertThat(detalle.get("versiones").get(0).get("url").asString()).isEqualTo("/l/" + codigo + "/v1/?rn_vista=1");
         // Se revisó con las páginas juntas: el formulario está en registro/ y no falta nada.
@@ -97,11 +91,11 @@ class SitiosIT extends PruebaDeCampanas {
     void unSitioDeUnaSesionNoNecesitaSelectorDeFecha() throws Exception {
         crearSemana("semana-una-sesion");
         UUID variante = crearVariante(crearCampana(semana.getId(), "Toda la semana", null), "Generador");
-        JsonNode detalle = json(subirSitio(variante, 1, zip(Map.of("index.html", LANDING, "registro/index.html", REGISTRO)))
+        JsonNode detalle = json(subirSitioZip(variante, 1, zip(Map.of("index.html", LANDING, "registro/index.html", REGISTRO)))
                 .andExpect(status().isCreated()));
         assertThat(detalle.get("revision").get("hallazgos").toString()).doesNotContain("FORMULARIO_INCOMPLETO");
         // Sin nombre ni WhatsApp, sí bloquea.
-        JsonNode sinCampos = json(subirSitio(variante, 2, zip(Map.of("index.html", LANDING))).andExpect(status().isCreated()));
+        JsonNode sinCampos = json(subirSitioZip(variante, 2, zip(Map.of("index.html", LANDING))).andExpect(status().isCreated()));
         assertThat(sinCampos.get("revision").get("hallazgos").toString()).contains("FORMULARIO_INCOMPLETO");
     }
 
@@ -109,10 +103,10 @@ class SitiosIT extends PruebaDeCampanas {
     void unZipQueNoEsUnSitioSeRechaza() throws Exception {
         crearSemana("semana-zip");
         UUID variante = crearVariante(crearCampana(semana.getId(), "Riqueza", dia(16).getId()), "Generador");
-        subirSitio(variante, 1, zip(Map.of("leeme.txt", "hola"))).andExpect(status().isUnsupportedMediaType());
-        subirSitio(variante, 1, zip(Map.of("index.html", LANDING, "programa.exe", "MZ"))).andExpect(status().isUnsupportedMediaType());
-        subirSitio(variante, 1, zip(Map.of("index.html", LANDING, "../fuera.html", "x"))).andExpect(status().isUnsupportedMediaType());
-        subirSitio(variante, 1, "no es un zip".getBytes(StandardCharsets.UTF_8)).andExpect(status().isUnsupportedMediaType());
+        subirSitioZip(variante, 1, zip(Map.of("leeme.txt", "hola"))).andExpect(status().isUnsupportedMediaType());
+        subirSitioZip(variante, 1, zip(Map.of("index.html", LANDING, "programa.exe", "MZ"))).andExpect(status().isUnsupportedMediaType());
+        subirSitioZip(variante, 1, zip(Map.of("index.html", LANDING, "../fuera.html", "x"))).andExpect(status().isUnsupportedMediaType());
+        subirSitioZip(variante, 1, "no es un zip".getBytes(StandardCharsets.UTF_8)).andExpect(status().isUnsupportedMediaType());
         assertThat(leer("/api/admin/variantes/" + variante).get("versiones").size()).isZero();
     }
 
@@ -125,9 +119,9 @@ class SitiosIT extends PruebaDeCampanas {
         String codA = leer("/api/admin/variantes/" + a).get("codigo").asString();
         String codB = leer("/api/admin/variantes/" + b).get("codigo").asString();
         byte[] sitio = zip(Map.of("index.html", LANDING, "registro/index.html", REGISTRO));
-        subirSitio(a, 1, sitio).andExpect(status().isCreated());
-        subirSitio(a, 2, sitio).andExpect(status().isCreated());
-        subirSitio(b, 1, sitio).andExpect(status().isCreated());
+        subirSitioZip(a, 1, sitio).andExpect(status().isCreated());
+        subirSitioZip(a, 2, sitio).andExpect(status().isCreated());
+        subirSitioZip(b, 1, sitio).andExpect(status().isCreated());
         String v1 = UUID.randomUUID().toString(), v2 = UUID.randomUUID().toString(), v3 = UUID.randomUUID().toString();
 
         etapa(codA, 1, v1, "Entro", 1, "entro").andExpect(status().isNoContent());
@@ -177,23 +171,5 @@ class SitiosIT extends PruebaDeCampanas {
                 + "\",\"utm\":{\"source\":\"facebook\",\"content\":\"anuncio-3\"}}";
         // Como lo manda navigator.sendBeacon: texto plano.
         return mvc.perform(post("/l/" + codigo + "/etapas").contentType("text/plain;charset=UTF-8").content(cuerpo));
-    }
-
-    private ResultActions subirSitio(UUID variante, int numero, byte[] zip) throws Exception {
-        return mvc.perform(multipart("/api/admin/variantes/" + variante + "/sitios")
-                .file(new MockMultipartFile("archivo", "sitio.zip", "application/zip", zip))
-                .param("numero", String.valueOf(numero)));
-    }
-
-    private static byte[] zip(Map<String, String> archivos) throws Exception {
-        ByteArrayOutputStream salida = new ByteArrayOutputStream();
-        try (ZipOutputStream z = new ZipOutputStream(salida)) {
-            for (Map.Entry<String, String> a : new LinkedHashMap<>(archivos).entrySet()) {
-                z.putNextEntry(new ZipEntry(a.getKey()));
-                z.write(a.getValue().getBytes(StandardCharsets.UTF_8));
-                z.closeEntry();
-            }
-        }
-        return salida.toByteArray();
     }
 }
