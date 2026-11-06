@@ -113,6 +113,12 @@ services:
       # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
       RENASER_CAMPANAS_DOMINIO_LANDINGS: ${LANDINGS_DOMINIO:-}
       RENASER_CAMPANAS_RAIZ_LANDINGS: ${LANDINGS_RAIZ:-}
+      # Generador de landings (servicio `landings`, perfil `landings`): «Preparar con IA» de una landing en «Lista para
+      # publicar». `http` lo pone desplegar.remoto.sh en el .env SOLO si COMPOSE_PROFILES trae `landings`; vacío =
+      # apagado, y el borrador dice «El diseñador de landings no está encendido». La URL es la red interna (sin
+      # clave), no el :8444 de Caddy. Si el servicio no corre, el CRM responde lo mismo: no hay error raro.
+      RENASER_LANDINGS_MODO: ${RENASER_LANDINGS_MODO:-}
+      RENASER_LANDINGS_URL: ${RENASER_LANDINGS_URL:-http://landings:8790}
       # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
       # Firma de los enlaces de archivos de la bienvenida (spec 019). La genera desplegar.remoto.sh una vez.

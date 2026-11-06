@@ -85,6 +85,17 @@ secretos_crm() {
   return 0
 }
 
+# El CRM habla con el generador de landings («Preparar con IA») solo donde el generador corre: con `landings` en
+# COMPOSE_PROFILES y sin RENASER_LANDINGS_MODO puesto. Un valor ya puesto (p. ej. `apagado`) no se pisa. Sin el
+# perfil no se escribe nada: el CRM queda apagado y el borrador lo dice en llano (6 nov: modo=apagado url=null con
+# el generador sano, porque el compose no le pasaba ninguna RENASER_LANDINGS_*).
+generador_landings() {
+  case ",$(env_get COMPOSE_PROFILES)," in
+    *,landings,*) env_falta RENASER_LANDINGS_MODO && env_set RENASER_LANDINGS_MODO http ;;
+  esac
+  return 0
+}
+
 secretos_redes() {
   env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
   env_falta PORTERO_BOT_TOKEN && env_set PORTERO_BOT_TOKEN "$(openssl rand -hex 32)"
@@ -140,6 +151,7 @@ archivos() {
   # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
   secretos_redes
   secretos_crm
+  generador_landings
   credencial_bot_todos_los_eventos
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"

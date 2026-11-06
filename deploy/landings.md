@@ -52,7 +52,35 @@ mismo panel dentro de la consola, sin volver a pedir la clave, y en una variante
 lleva ahí. La consola deja la clave en la cookie `rn_generador` al entrar y el `:8444` la pasa a `Authorization`
 (`deploy/crm.caddy`, snippet `landings`): por eso hay que copiar el `crm.caddy` de `main` y recargar Caddy.
 
-## 6. Traer los eventos que ya se hicieron en la máquina del equipo (opcional)
+## 6. «Preparar con IA» desde el CRM
+
+En una campaña, «Lista para publicar» → «Preparar con IA» / «Reintentar con IA» de una landing hace que el CRM le pida
+la landing al generador por la red interna, siga su avance y, al terminar, le pida publicarla como versión nueva
+(pasa por la revisión y la aprobación de siempre). Para eso el servicio `app` recibe del compose:
+
+| Variable | En el compose | Qué hace |
+|---|---|---|
+| `RENASER_LANDINGS_MODO` | `${RENASER_LANDINGS_MODO:-}` | `http` = habla con el generador; vacío o `apagado` = no |
+| `RENASER_LANDINGS_URL` | `http://landings:8790` | el panel por la red interna, sin clave (no el `:8444` de Caddy) |
+
+No hay que escribirlo a mano: el despliegue (`deploy/desplegar.remoto.sh`, acción `archivos`) pone
+`RENASER_LANDINGS_MODO=http` en el `.env` **solo** si `COMPOSE_PROFILES` trae `landings` y la variable falta. Un valor
+ya puesto no se pisa (para apagarlo sin quitar el perfil: `RENASER_LANDINGS_MODO=apagado`). Sin el perfil queda
+vacío: el CRM arranca con `landings.generador modo=apagado` y el borrador falla al instante con «El diseñador de
+landings no está encendido. Puedes reintentarlo más tarde o subir una landing hecha afuera.». Si el modo es `http`
+pero el contenedor no corre, el CRM responde lo mismo.
+
+Para comprobarlo: `docker compose logs app | grep landings.generador` debe decir `modo=http url=http://landings:8790`.
+
+Plazos (opcionales, en el `.env`): `RENASER_LANDINGS_TIMEOUTMS` (cada consulta, 10 000 ms),
+`RENASER_LANDINGS_PUBLICARTIMEOUTMS` (publicar: el panel compila la landing y la sube al CRM antes de responder;
+300 000 ms) y `RENASER_LANDINGS_ESPERAMS` (cada cuánto se pregunta el avance, 5 000 ms). Estas tres no están en el
+compose: para usarlas, añádelas también al `environment` del servicio `app`.
+
+Para que **diseñe** hace falta `ANTHROPIC_API_KEY` con saldo (paso 4). Sin ella, el pedido llega al generador pero el
+trabajo termina en «Algo falló» con la causa.
+
+## 7. Traer los eventos que ya se hicieron en la máquina del equipo (opcional)
 
 Los volúmenes empiezan con lo que trae la imagen. Para traer eventos ya diseñados o las fotos de la marca:
 
@@ -62,12 +90,13 @@ docker compose cp ./trabajo/<evento> landings:/app/trabajo/
 docker compose cp ./marca/fotos landings:/app/marca/
 ```
 
-## 7. Un subdominio propio, como en Systeme.io (opcional)
+## 8. Un subdominio propio, como en Systeme.io (opcional)
 
 Para que cada landing se abra en `https://eventos.escuelarenaser.com/<ruta>` con su «Ruta URL»:
 `deploy/landings-subdominio.md`. No depende del generador: lo sirve el CRM.
 
 ## Volver atrás
 
-Quita `landings` de `COMPOSE_PROFILES` y corre `docker compose up -d`: el CRM sigue igual. Las landings ya publicadas
+Quita `landings` de `COMPOSE_PROFILES` y corre `docker compose up -d`: el CRM sigue igual («Preparar con IA» dice
+que el diseñador no está encendido; para que lo diga desde el arranque, `RENASER_LANDINGS_MODO=apagado`). Las landings ya publicadas
 siguen en `/l/`, porque las sirve el CRM y no el generador.
