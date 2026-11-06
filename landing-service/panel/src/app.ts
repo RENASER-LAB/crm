@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import fastifyMultipart from '@fastify/multipart';
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 import { Brief, Cuestionario, EMBUDO_POR_DEFECTO, MAX_ETAPAS, Marca, finDeSesion, inicioDeSesion, type Generar } from '@rn/contratos';
 import { rutasDesde, RAIZ_REPO, esSlug, esIdSeguro, existe, leerJSON, escribirJSON, nombreSeguro, dentroDe, type Rutas } from './rutas.ts';
 import { ETAPAS_EN_CURSO, NOMBRE_PAGINA, TERMINADAS, TEXTO_ETAPA, leerEstado, listarEventos, marcarInterrumpidos, type EstadoEvento } from './estado.ts';
@@ -13,7 +13,7 @@ import { Cola } from './cola.ts';
 import { obtenerGenerador } from './generador.ts';
 import { exportadorReal, type Exportar } from './exportar.ts';
 import { DatosPanel, armarBrief, datosDesdeBrief, idLibre, mensajesZod, type ArchivoSubido } from './brief-panel.ts';
-import { crearFotos, proponerCuestionario, type ClienteClaude } from './ia.ts';
+import { crearFotos, proponerCuestionario, type ClienteOpenAI } from './ia.ts';
 import { ErrorPanel } from './errores.ts';
 import { comprimir } from './zip.ts';
 import { rutasEditor } from './editor/rutas.ts';
@@ -29,9 +29,10 @@ export interface OpcionesApp {
   crmPublico?: string;
   generar?: Generar;
   exportar?: Exportar;
-  claude?: ClienteClaude | null;
+  /** Para pruebas: un cliente de OpenAI falso para el cuestionario. */
+  openai?: ClienteOpenAI | null;
   fetch?: typeof fetch;
-  claves?: { anthropic?: boolean; openai?: string | null };
+  claves?: { openai?: string | null };
   log?: boolean;
   msSimulador?: number;
 }
@@ -58,12 +59,11 @@ export async function crearApp(op: OpcionesApp = {}) {
     : process.env.CRM_API ? clienteCrm(process.env.CRM_API, { usuario: process.env.CRM_USUARIO, clave: process.env.CRM_CLAVE }) : null;
   const crmPublico = (op.crmPublico ?? process.env.RN_CRM_URL ?? '').replace(/\/+$/, '');
   const whatsappBot = process.env.RENASER_CAMPANAS_WHATSAPP_NUMERO || '51928439930';
-  const claveAnthropic = op.claves?.anthropic ?? !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
-  const claveOpenAI = op.claves?.openai !== undefined ? op.claves.openai : process.env.OPENAI_API_KEY ?? null;
-  const claude = (): ClienteClaude => {
-    if (op.claude) return op.claude;
-    if (!claveAnthropic) throw new ErrorPanel(503, 'Falta la clave de Anthropic (ANTHROPIC_API_KEY) en el servidor, así que la IA no puede armar el cuestionario. Parte de una plantilla o de cero.');
-    return new Anthropic() as unknown as ClienteClaude;
+  const claveOpenAI = op.claves?.openai !== undefined ? op.claves.openai : process.env.OPENAI_API_KEY || null;
+  const openai = (): ClienteOpenAI => {
+    if (op.openai) return op.openai;
+    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que la IA no puede armar el cuestionario. Parte de una plantilla o de cero.');
+    return new OpenAI({ apiKey: claveOpenAI }) as unknown as ClienteOpenAI;
   };
 
   await app.register(fastifyMultipart, { limits: { fileSize: 110 * 1024 * 1024, files: 80, fields: 20, fieldSize: 2 * 1024 * 1024 } });
@@ -112,7 +112,7 @@ export async function crearApp(op: OpcionesApp = {}) {
   };
 
   /* ---------- API ---------- */
-  app.get('/api/estado', async () => ({ simulado, claves: { anthropic: claveAnthropic || !!op.claude, openai: !!claveOpenAI } }));
+  app.get('/api/estado', async () => ({ simulado, claves: { openai: !!claveOpenAI } }));
 
   app.get('/api/eventos', async () => {
     const ids = await listarEventos(r);
@@ -240,7 +240,7 @@ export async function crearApp(op: OpcionesApp = {}) {
   app.post('/api/cuestionarios/proponer', async req => {
     const body = (req.body ?? {}) as { campana?: string; indicaciones?: string; filtro?: boolean; acceso?: string; ciudad?: string };
     if (!body.campana?.trim()) throw new ErrorPanel(400, 'Primero escribe el nombre del evento (paso 1).');
-    const cliente = claude();
+    const cliente = openai();
     return proponerCuestionario(cliente, { campana: body.campana.trim(), indicaciones: body.indicaciones, filtro: body.filtro, acceso: body.acceso, ciudad: body.ciudad }, (await plantillas()).map(p => p.cuestionario));
   });
 

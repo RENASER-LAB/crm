@@ -29,10 +29,33 @@ Todo ajuste va en el `.env`, nunca escrito a mano en el `compose.yaml` (incident
 
 ```
 COMPOSE_PROFILES=landings          # o chatbot,landings si el bot nuevo ya está encendido
-ANTHROPIC_API_KEY=…                # el agente diseñador (Opus); sin saldo, el panel avisa «Sin saldo en Anthropic»
-OPENAI_API_KEY=…                   # opcional: fotos con IA
-LANDINGS_PRESUPUESTO_USD=2.5       # tope por diseño
+OPENAI_API_KEY=…                   # opcional: el diseñador (Codex), el cuestionario y las fotos con IA (ver abajo)
+LANDINGS_MODELO=gpt-6.1-sol        # opcional: modelo de OpenAI del diseño y del cuestionario
+LANDINGS_ESFUERZO=medium           # opcional: razonamiento (minimal, low, medium, high, xhigh, max)
+LANDINGS_MAX_PASOS=120             # opcional: tope de pasos del diseño (comandos y cambios de archivos)
+LANDINGS_PRESUPUESTO_USD=2.5       # opcional: solo avisa si un diseño costó más (Codex informa el costo al final)
 ```
+
+**La clave de OpenAI.** Todo el generador usa la API de OpenAI con clave (ya no Anthropic: `ANTHROPIC_API_KEY` no hace
+falta para las landings; la sigue usando solo el servicio `agent` si `AGENT_LLM_MODEL` es de Anthropic). Si
+`OPENAI_API_KEY` no está en el `.env`, el compose le pasa al generador la de los fondos de flyers,
+`RENASER_FLYERS_FONDOS_API_KEY` (`${OPENAI_API_KEY:-${RENASER_FLYERS_FONDOS_API_KEY:-}}`), que ya existe en
+producción: no hay que agregar nada. Para separar el gasto de las landings, pon una `OPENAI_API_KEY` propia. La cuenta
+necesita saldo y acceso al modelo `gpt-6.1-sol`; si no, el panel lo dice («Sin saldo en OpenAI», «La clave de OpenAI no
+funciona: revisa OPENAI_API_KEY…», «El modelo … no está disponible…»).
+
+Costo esperado: entre 1 y 2,5 USD por evento (GPT-6.1 Sol cuesta la mitad que Opus 5.5). Es una estimación con los
+tokens que informa Codex; queda en `trabajo/<evento>/informe.json` (`costo_usd`) y conviene compararla con el uso real
+en platform.openai.com los primeros eventos.
+
+**El sandbox del agente (`LANDINGS_SANDBOX`).** Codex corre los comandos del diseño (compilar, revisar, leer
+archivos) dentro de su sandbox (bubblewrap, `workspace-write`): solo puede escribir en `sitio/`, `trabajo/<evento>/` y
+`salida/`, y al terminar el agente deshace lo que haya escrito fuera de la carpeta del evento (`agente/src/guardia.ts`).
+**Sin probar todavía en la instancia:** Docker, con su perfil seccomp por defecto, suele no dejar crear los espacios de
+nombres que usa bubblewrap. Si el primer diseño falla con errores de «sandbox», «bwrap» o «namespace», hay que decidir
+entre dos opciones: `LANDINGS_SANDBOX=danger-full-access` en el `.env` (sin sandbox de Codex: el contenedor hace de
+límite y la guardia sigue deshaciendo lo escrito fuera de la carpeta del evento, pero el agente podría escribir en otras
+rutas del contenedor), o darle al contenedor un perfil seccomp que permita espacios de nombres de usuario.
 
 Ya no hay que copiar nada a mano: el despliegue automático (spec 014) copia a la instancia el `deploy/compose.yaml`,
 `deploy/crm.caddy`, `deploy/Caddyfile` y `deploy/Caddyfile.chatbot` de `main`, recrea Caddy y comprueba que la clave
@@ -77,7 +100,7 @@ Plazos (opcionales, en el `.env`): `RENASER_LANDINGS_TIMEOUTMS` (cada consulta, 
 300 000 ms) y `RENASER_LANDINGS_ESPERAMS` (cada cuánto se pregunta el avance, 5 000 ms). Estas tres no están en el
 compose: para usarlas, añádelas también al `environment` del servicio `app`.
 
-Para que **diseñe** hace falta `ANTHROPIC_API_KEY` con saldo (paso 4). Sin ella, el pedido llega al generador pero el
+Para que **diseñe** hace falta una clave de OpenAI con saldo (paso 4). Sin ella, el pedido llega al generador pero el
 trabajo termina en «Algo falló» con la causa.
 
 ## 7. Traer los eventos que ya se hicieron en la máquina del equipo (opcional)

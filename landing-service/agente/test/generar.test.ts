@@ -10,7 +10,7 @@ import type { ResultadoDiseno } from '../src/disenar.ts';
 import { briefBase, raizTemporal } from './ayuda.ts';
 
 const corte = (extra: Partial<ResultadoDiseno>): ResultadoDiseno => ({
-  ok: false, mensaje: 'Sin saldo en Anthropic: la cuenta se quedó sin créditos.', causa: 'sin_saldo', escrituras: 0, turnos: 12, revisiones: 0,
+  ok: false, mensaje: 'Sin saldo en OpenAI: la cuenta se quedó sin créditos.', causa: 'sin_saldo', escrituras: 0, turnos: 12, revisiones: 0,
   tokens: tokensVacios(), costo_usd: 0, costo_sdk_usd: 0, skillCargada: true, denegaciones: [], resumen: '', ...extra,
 });
 
@@ -64,7 +64,7 @@ describe('generar de punta a punta (simulado, sin modelo)', () => {
     });
     expect(inf.estado).toBe('fallo');
     expect(inf.causa).toBe('sin_saldo');
-    expect(inf.mensaje).toMatch(/^Sin saldo en Anthropic/);
+    expect(inf.mensaje).toMatch(/^Sin saldo en OpenAI/);
     // Sin retomar, el evento a medias cuenta como existente.
     expect((await generar(briefBase() as never, { disenador: async () => corte({}) })).mensaje).toMatch(/Ya existe/);
     let prompt = '';

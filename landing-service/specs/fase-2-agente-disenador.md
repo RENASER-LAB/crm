@@ -105,23 +105,50 @@ como HTML en `salida/<evento>/` (fase 1, §7). Funciona desde la terminal, sin e
 
 ## 3. Sesión del agente (`agente/disenar.ts`)
 
-Opciones de `query()` de `@anthropic-ai/claude-agent-sdk`:
+Desde el 06/11/2026 el agente es **Codex de OpenAI** (`@openai/codex-sdk`, que trae el binario `codex`), con
+la clave de la API (`OPENAI_API_KEY`). Antes era el Claude Agent SDK; el flujo, el prompt, las etapas y la
+interfaz con el panel no cambiaron. `Codex.startThread()` + `thread.runStreamed()`:
 
 | Opción | Valor |
 |---|---|
-| `model` | `claude-opus-5-5` |
-| `effort` | `medium` por defecto; se cambia con `ESFUERZO` en `.env` (`low` a `max`). Más alto razona más y cuesta más |
-| `cwd` | `sitio/` |
-| `additionalDirectories` | `trabajo/<evento>/` y `marca/` (solo lectura) |
-| `allowedTools` | `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`, `Skill` |
-| `disallowedTools` | `WebFetch`, `WebSearch` |
-| `canUseTool` | `Write`/`Edit` solo dentro de `src/eventos/<evento>/`, salvo `evento.json` y `cuestionario.json`. `Bash` solo para `npm run exportar -- <evento>`, `npm run revisar -- <evento>` y `npm run capturar -- <evento>`. Todo lo demás se niega con un motivo. |
-| `skills` | la skill de diseño en `.claude/skills/` (impeccable) |
-| `settingSources` | `["project"]` |
-| `systemPrompt` | preset `claude_code` + `append` con `agente/prompt-sistema.md`, `contratos/KIT.md` (sin las secciones de coordinación, panel y editor), `marca/PRODUCT.md` y `marca/DESIGN.md`, ya leídos |
-| `env` | el del proceso más `IMPECCABLE_CONTEXT_DIR=marca/`, para que la skill encuentre `PRODUCT.md` y `DESIGN.md` |
-| `maxTurns` | `MAX_TURNOS`, por defecto 40 |
-| `maxBudgetUsd` | `PRESUPUESTO_USD`, por defecto 2,5 |
+| `model` | `MODELO`, por defecto `gpt-6.1-sol` |
+| `modelReasoningEffort` | `ESFUERZO`, por defecto `medium` (`minimal` a `max`; `ultra` no, porque delega en subagentes). Más alto razona más y cuesta más |
+| `workingDirectory` | `sitio/` (`skipGitRepoCheck`: en la imagen no hay `.git`) |
+| `sandboxMode` | `RN_SANDBOX`: `workspace-write` (por defecto) o `danger-full-access` (ver «Permisos») |
+| `additionalDirectories` | `trabajo/<evento>/` y `salida/`: se pueden escribir (capturas de la revisión y exportación) |
+| `networkAccessEnabled` | `true`: la revisión levanta un servidor local y Chromium pide Google Fonts |
+| `webSearchMode` | `disabled` |
+| `approvalPolicy` | `never`: nadie contesta preguntas |
+| `apiKey` | `OPENAI_API_KEY` (el SDK la pasa como `CODEX_API_KEY`; Codex no se la pasa a los comandos) |
+| `env` | el del proceso **sin** variables con KEY, SECRET, TOKEN, CLAVE o PASSWORD, más `CODEX_HOME`, `IMPECCABLE_CONTEXT_DIR=marca/` y el contador de revisiones |
+| `config.developer_instructions` | `agente/prompt-sistema.md`, `contratos/KIT.md` (sin las secciones de coordinación, panel y editor), `marca/PRODUCT.md` y `marca/DESIGN.md`, ya leídos (se suman a las instrucciones propias de Codex) |
+| `config.project_doc_max_bytes` | `0`: no lee el `AGENTS.md` del sitio (es de desarrollo de Astro) |
+| `config.features` | sin subagentes, generación de imágenes, navegador, apps, plugins, hooks ni memorias |
+| `CODEX_HOME` | `RN_CODEX_HOME`, por defecto `trabajo/_codex/` (volumen): sesiones de Codex y la skill de diseño (`.claude/skills/impeccable` se copia a `CODEX_HOME/skills/` en cada sesión) |
+| Tope de pasos | `MAX_PASOS`, por defecto 120: cada comando o cambio de archivos es un paso; al pasarlo se corta la sesión (`causa: tope`) |
+| Presupuesto | `PRESUPUESTO_USD`, por defecto 2,5: **solo se avisa**. Codex informa los tokens al terminar el turno, así que no puede cortar a mitad por costo; el tope real es el de pasos |
+
+**Permisos.** Codex no tiene un `canUseTool` por herramienta. En su lugar:
+- El sandbox (`workspace-write`, con bubblewrap) solo deja escribir en `sitio/`, `trabajo/<evento>/`, `salida/` y
+  `/tmp`. Si el contenedor no permite bubblewrap, `RN_SANDBOX=danger-full-access`: el contenedor hace de sandbox.
+- `agente/src/guardia.ts` saca una foto de `sitio/`, `contratos/`, `agente/`, `panel/` y `.claude/` antes de la sesión y
+  al final **deshace** todo lo que `permisos.ts` no permite (kit, otros eventos, `evento.json`, `cuestionario.json`,
+  `ajustes.json`); lo deshecho queda en `informe.json` (`diseno.denegaciones`). Los datos de otros eventos
+  (`evento.json`, `cuestionario.json`, `ajustes.json`) no se tocan: el panel los puede cambiar mientras se diseña.
+- Las escrituras que cuentan para el rescate (`escrituras`) son los archivos que el agente creó o cambió en su carpeta.
+- `npm run revisar` cuenta sus rondas en `trabajo/<evento>/revisiones-sesion.txt` y se niega después de la cuarta
+  (`MAX_REVISIONES`).
+- Los comandos ya no están limitados a `exportar`/`revisar`/`capturar`: Codex lee con `cat`, `sed` o `rg`. El prompt le
+  pide no usar internet ni instalar nada, pero la red está abierta (ver `networkAccessEnabled`).
+
+**Reanudación.** Igual que antes: «Intentar de nuevo» manda `retomar: true` y el agente arranca una sesión nueva que
+sigue con lo que quedó escrito en la carpeta del evento. No se reanuda el hilo de Codex (su id queda en
+`informe.json`, `diseno.hilo`, y la sesión en `CODEX_HOME/sessions`).
+
+**Costo.** Codex no informa el costo: `agente/src/costo.ts` lo estima con el `usage` del turno (entrada, entrada en
+caché, escritura de caché y salida, que incluye el razonamiento) y los precios de GPT-6.1 Sol (2 / 0,10 / 2,50 / 10 USD
+por millón de tokens, lista pública de 09/2026). Si cambian, `RN_PRECIOS="entrada,salida,cache_lectura,cache_escritura"`.
+Si la sesión se corta (tope o error), Codex no llega a informar los tokens y el costo queda en 0 aunque se haya gastado.
 
 **Orden del trabajo:**
 1. `tema.css`, la identidad del evento.
@@ -168,13 +195,13 @@ evento.
 - Las fotos de `ia` nunca van en la galería ni como "eventos pasados".
 - **Cuándo termina:** cuando `npm run revisar` pasa **y** el agente miró las capturas de cada
   página en celular y escritorio y está conforme. Como mucho 1 ronda de mejora visual después
-  del primer pase, mirando 3 capturas por ronda. `canUseTool` niega `npm run revisar` después de
-  la cuarta vez (`MAX_REVISIONES`).
+  del primer pase, mirando 3 capturas por ronda. `npm run revisar` se niega después de la cuarta
+  vez en la sesión (`MAX_REVISIONES`).
 
 ### Para gastar menos
 
-Cada turno vuelve a leer toda la conversación (imágenes incluidas), así que lo que más pesa es la
-cantidad de turnos y lo que se abre. Por eso:
+Cada paso vuelve a leer toda la conversación (imágenes incluidas), así que lo que más pesa es la
+cantidad de pasos y lo que se abre. Por eso:
 - **Contexto ya resumido:** el KIT, la marca y la lista de controles de la revisión van en el
   prompt de sistema; el agente no abre `KIT.md` ni los componentes del kit.
 - **Hoja de contactos:** `trabajo/<evento>/hoja-fotos.jpg` junta todas las fotos (del evento y de
@@ -185,15 +212,16 @@ cantidad de turnos y lo que se abre. Por eso:
     fotos, `ajustes.json` ni páginas que el brief no trae) y el agente solo lo adapta.
   - Si no, el prompt lo muestra como ejemplo de uso del kit, en lugar del evento `ejemplo`.
 - **Con molde**, las referencias de la marca no se pasan: `DESIGN.md` ya las resume.
-- **Tope sin perder lo pagado:** si la sesión se corta por el tope de turnos o de presupuesto, por
-  falta de saldo o porque Anthropic no responde, y el agente ya escribió algo, se corre la revisión
+- **Tope sin perder lo pagado:** si la sesión se corta por el tope de pasos, por
+  falta de saldo o porque OpenAI no responde, y el agente ya escribió algo, se corre la revisión
   igual. Si pasa, se entrega con un aviso; si no, falla con el motivo.
 
-### Errores de Anthropic
+### Errores de OpenAI
 
-`disenar()` traduce el error de la API (`SDKAssistantMessage.error`, o el texto si no viene) a un
-mensaje simple y a `informe.causa`: `sin_saldo` (`billing_error`, "Credit balance is too low"),
-`clave`, `saturado` o `tope`. El panel lo muestra como título ("Sin saldo en Anthropic.").
+`disenar()` traduce el error de la API (por su texto: `turn.failed`, el evento `error` o la salida de `codex`) a un
+mensaje simple y a `informe.causa`: `sin_saldo` (`insufficient_quota`, "exceeded your current quota"), `clave` (401,
+clave inválida, cuenta desactivada, modelo no disponible), `saturado` (límite de uso 429, 5xx, saturado) o `tope`.
+Sin `OPENAI_API_KEY` ni arranca: «Falta la clave de OpenAI». El panel lo muestra como título ("Sin saldo en OpenAI.").
 "Intentar de nuevo" en una creación que no terminó manda `retomar: true`: el brief no falla porque
 el evento ya exista, y el agente sigue con lo que quedó escrito en vez de empezar de cero.
 
@@ -250,6 +278,6 @@ la misma revisión.
       Spline, y pasa el control de peso.
 - [ ] Sin referencias externas también sale completo, usando la base de la marca.
 - [ ] Sin cifras aprobadas, la sección de cifras no sale, aunque esté marcada.
-- [ ] `canUseTool` niega editar `src/kit/`, `evento.json` o correr otros comandos (probado con
+- [ ] La guardia deshace las escrituras en `src/kit/`, `evento.json` u otras carpetas (probado con
       una prueba unitaria).
-- [ ] El informe registra los tokens y el costo, y la sesión respeta `maxBudgetUsd`.
+- [ ] El informe registra los tokens y el costo estimado, y la sesión respeta el tope de pasos.

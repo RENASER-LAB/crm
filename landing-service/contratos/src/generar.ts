@@ -8,10 +8,10 @@ export interface Control { id: string; nombre: string; bloquea: boolean; ok: boo
 
 /**
  * Por qué se cortó el diseño, para que el panel lo diga claro:
- * - sin_saldo: la cuenta de Anthropic se quedó sin créditos;
- * - clave: la clave, la cuenta o el modelo de Anthropic no sirven;
- * - saturado: Anthropic limitó o rechazó las llamadas por un rato;
- * - tope: se llegó al tope de turnos o de presupuesto del diseño.
+ * - sin_saldo: la cuenta de OpenAI se quedó sin créditos (o llegó a su tope de gasto);
+ * - clave: la clave, la cuenta o el modelo de OpenAI no sirven;
+ * - saturado: OpenAI limitó o rechazó las llamadas por un rato;
+ * - tope: se llegó al tope de pasos del diseño.
  */
 export const CAUSAS_CORTE = ['sin_saldo', 'clave', 'saturado', 'tope'] as const;
 export type CausaCorte = typeof CAUSAS_CORTE[number];
