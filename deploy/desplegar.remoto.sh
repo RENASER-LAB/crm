@@ -98,6 +98,10 @@ secretos_redes() {
   env_falta RENASER_REDES_AUTOMATIZACION_MODO && env_set RENASER_REDES_AUTOMATIZACION_MODO meta
   # Cubo de respaldos (no es un secreto): solo si no hay uno puesto; nunca se pisa un valor existente.
   env_falta CUBO_RESPALDO && env_set CUBO_RESPALDO "s3://s3-crm-renaser/respaldos"
+  # Las landings de las campañas van a S3 (el rol de la instancia ya puede en campanas/*). Sin esto quedaba
+  # `disco` y el contenedor (usuario sin permiso en /app) no podía guardarlas: «El almacén de archivos no respondió».
+  env_falta RENASER_CAMPANAS_ALMACEN && env_set RENASER_CAMPANAS_ALMACEN s3
+  env_falta RENASER_CAMPANAS_S3_BUCKET && env_set RENASER_CAMPANAS_S3_BUCKET s3-crm-renaser
   # El número de WhatsApp no se genera: lo pone el dueño o sale del de las campañas.
   if env_falta CONVERSATION_WHATSAPP_NUMERO && ! env_falta RENASER_CAMPANAS_WHATSAPP_NUMERO; then
     env_set CONVERSATION_WHATSAPP_NUMERO "$(env_get RENASER_CAMPANAS_WHATSAPP_NUMERO)"
