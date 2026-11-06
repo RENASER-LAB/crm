@@ -303,9 +303,11 @@ test('1. subir un HTML con Pixel, verlo detectado, configurar las etapas y desca
 
   await aprobar(conPixel.varianteId);
   await page.reload();
-  await expect(page.locator('#paso-aprobar')).toContainText('La página final lleva el código de medición.');
+  // La página final se copia o descarga al final del recorrido, en el Paso 4 (después de la medición).
+  const final = page.locator('#pagina-final');
+  await expect(final).toContainText('La página final lleva el código de medición.');
   const descarga = page.waitForEvent('download');
-  await page.getByRole('button', { name: /Descargar la página final/ }).click();
+  await final.getByRole('button', { name: 'Descargar' }).click();
   const archivo = await descarga;
   const ruta = path.join(CAPTURAS, `medicion-final-${CORRIDA}.html`);
   await archivo.saveAs(ruta);

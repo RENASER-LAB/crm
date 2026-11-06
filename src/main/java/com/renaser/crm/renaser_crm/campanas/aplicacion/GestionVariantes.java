@@ -79,7 +79,6 @@ public class GestionVariantes {
     private final TransactionTemplate tx;
     private final Clock reloj;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
-    private final MedicionVariantes medicion;
 
     public GestionVariantes(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                             RevisionRepository revisiones, CodigosCampana codigos, EventosDeCampanas eventos,
@@ -87,9 +86,8 @@ public class GestionVariantes {
                             ConfigDelRegistro registro, MapeoJson json, CampanasProperties propiedades,
                             AuditoriaService auditoria, ApplicationEventPublisher publicador,
                             PlatformTransactionManager transacciones, Clock reloj,
-                            org.springframework.jdbc.core.simple.JdbcClient jdbc, MedicionVariantes medicion) {
+                            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         this.jdbc = jdbc;
-        this.medicion = medicion;
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -361,8 +359,8 @@ public class GestionVariantes {
         String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
-                variante.getCodigo(), numero, registro.config(), medicion.configurada(varianteId).isPresent()
-                        ? new MontadorLanding.Medicion(campana.getEnlacePago()) : null));
+                // Con las mismas marcas que la página final (siempre con medición); en vista previa el guion no mide.
+                variante.getCodigo(), numero, registro.config(), new MontadorLanding.Medicion(campana.getEnlacePago())));
     }
 
     /** Un marco con la versión servida en {@code /l/<código>/v<n>/?rn_vista=1}: el kit no registra ni mide. */

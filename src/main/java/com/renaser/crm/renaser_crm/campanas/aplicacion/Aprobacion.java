@@ -9,7 +9,6 @@ import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
-import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
@@ -73,14 +72,11 @@ public class Aprobacion {
     private final AuditoriaService auditoria;
     private final TransactionTemplate lectura;
     private final Clock reloj;
-    private final MedicionVariantes medicion;
 
     public Aprobacion(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                       Situaciones situaciones, EventosDeCampanas eventos, AlmacenLandings almacen,
                       MontadorLanding montador, ConfigDelRegistro registro, MapeoJson json,
-                      AuditoriaService auditoria, PlatformTransactionManager transacciones, Clock reloj,
-                      MedicionVariantes medicion) {
-        this.medicion = medicion;
+                      AuditoriaService auditoria, PlatformTransactionManager transacciones, Clock reloj) {
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -183,7 +179,7 @@ public class Aprobacion {
     // ------------------------------------------------------------------ html final
 
     private record Preparado(Version version, Variante variante, Campana campana, DatosEvento evento,
-                             List<MapeoJson.Opcion> mapeo, boolean medida) {
+                             List<MapeoJson.Opcion> mapeo) {
     }
 
     /**
@@ -203,8 +199,7 @@ public class Aprobacion {
             return new Preparado(version, variante, campana,
                     eventos.datos(campana),
                     json.mapeo(variante.getMapeoAprobado() != null ? variante.getMapeoAprobado()
-                            : variante.getMapeo()),
-                    medicion.configurada(varianteId).isPresent());
+                            : variante.getMapeo()));
         });
         if (p.version().esSitio()) {
             throw new OperacionNoPermitidaException("Esta variante es un sitio del generador: no se descarga, se publica en /l/"
@@ -214,9 +209,11 @@ public class Aprobacion {
         String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
                 Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
                 p.variante().getCodigo(), p.version().getNumero(), registro.config(),
-                // Con medición (specs/025): las marcas y un solo <script src=…/medicion.js?v=<n>>. Las etapas no van
-                // en el HTML, así que cambiarlas no cambia lo descargado.
-                p.medida() ? new MontadorLanding.Medicion(p.campana().getEnlacePago()) : null));
+                // Siempre con medición (specs/025): las marcas y un solo <script src=…/medicion.js?v=<n>>, esté o no
+                // guardada. El Pixel y las etapas no van en el HTML (el guion los lee del CRM en cada visita), así que
+                // guardarlos o cambiarlos después de pegar la página no pide volver a copiarla. Sin medición guardada,
+                // medicion.js no hace nada.
+                new MontadorLanding.Medicion(p.campana().getEnlacePago())));
         auditoria.registrar(ACTOR, Acciones.VARIANTE_HTML_DESCARGADO, "VARIANTE", varianteId, null,
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"

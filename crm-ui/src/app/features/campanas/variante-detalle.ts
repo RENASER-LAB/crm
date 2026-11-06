@@ -24,6 +24,7 @@ import { RutaUrl } from './ruta-url';
 import { VistaPrevia } from './vista-previa';
 import { GuiaVariante } from './guia-variante';
 import { MedicionLanding } from './medicion-landing';
+import { PaginaFinal } from './pagina-final';
 import { fechaDeCampana, lugarDeCampana } from './campanas-evento';
 
 /** Fechas, lugar y entrada de la campaña, en una línea: los datos fijos de todas sus landings. */
@@ -38,13 +39,13 @@ export function datosFijosDeCampana(c: Campana): string {
  * `/variantes/:id`: una landing de una campaña, de principio a fin.
  *
  * Subir el HTML (arrastrando o eligiendo el archivo, o pegando el código del bloque de Systeme.io) → verlo en escritorio y móvil → la revisión
- * contra el evento → confirmar los días y aprobar → descargar el HTML final → la medición en Meta y en el CRM
- * (specs/025). Debajo, su «Ruta URL» y el enlace de WhatsApp de la variante, el historial de versiones y duplicar o
- * archivar.
+ * contra el evento → confirmar los días y aprobar → la medición en Meta y en el CRM (specs/025) → compartir: su
+ * «Ruta URL», el enlace de WhatsApp de la variante y, al final, la página final para Systeme.io (una landing subida;
+ * un sitio del generador se publica al aprobar). Debajo, el historial de versiones y duplicar o archivar.
  */
 @Component({
   selector: 'app-variante-detalle',
-  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante, MedicionLanding, RutaUrl],
+  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante, MedicionLanding, RutaUrl, PaginaFinal],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando la landing…</p>
@@ -126,7 +127,7 @@ export function datosFijosDeCampana(c: Campana): string {
         </section>
 
         <section class="card seccion" id="paso-aprobar">
-          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la página final' }}</p>
+          <p class="paso-num">Paso 3</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
                        (cambio)="recargar()" />
         </section>
@@ -140,10 +141,16 @@ export function datosFijosDeCampana(c: Campana): string {
       }
 
       <section class="card seccion" id="paso-compartir">
-        <p class="paso-num">Paso 4 · Compartir</p>
+        <p class="paso-num">Paso 4 · {{ conPaginaFinal() ? 'Compartir y copiar la página final' : 'Compartir' }}</p>
         <app-ruta-url [variante]="v" (guardada)="variante.set($event)" />
         <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
                              titulo="Enlace de WhatsApp de esta landing" (guardar)="guardarSaludo($event)" />
+        @if (conPaginaFinal()) {
+          <!-- Lo último del recorrido: se copia cuando ya se aprobó y se revisó la medición. Siempre lleva la
+               medición, así que guardar o cambiar las etapas y el Pixel después no pide volver a copiarla. -->
+          <app-pagina-final id="pagina-final" [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null"
+                            [evento]="eventoDeCampana()" />
+        }
       </section>
 
       @if (v.versiones.length) {
@@ -252,8 +259,9 @@ export class VarianteDetallePage {
   });
 
   protected irA(seccion: SeccionVariante): void {
-    // En el paso 4 la descarga está en la sección de aprobar: si ya está aprobada, se va ahí.
-    const destino = seccion === 'compartir' ? 'paso-aprobar' : 'paso-' + seccion;
+    // En el paso 4 de una landing subida, lo que falta es la página final, al final de la sección; un sitio del
+    // generador ya está publicado y su link se ve al aprobar.
+    const destino = seccion !== 'compartir' ? 'paso-' + seccion : this.conPaginaFinal() ? 'pagina-final' : 'paso-aprobar';
     document.getElementById(destino)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   protected readonly cargando = signal(true);
@@ -320,6 +328,17 @@ export class VarianteDetallePage {
   protected readonly esSitio = computed(() => {
     const v = this.variante();
     return !!v?.versiones.find(x => x.numero === v.versionVigente)?.sitio;
+  });
+
+  /**
+   * La página final se copia en el Paso 4: una landing subida (la vigente o la aprobada no es un sitio del
+   * generador). Un sitio del generador se publica al aprobar y no se descarga.
+   */
+  protected readonly conPaginaFinal = computed(() => {
+    const v = this.variante();
+    if (!v?.versionVigente) return false;
+    const aprobada = v.versiones.find((x) => x.numero === v.versionAprobada);
+    return aprobada ? !aprobada.sitio : !this.esSitio();
   });
 
   // ------------------------------------------------------------------ subir

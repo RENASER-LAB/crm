@@ -24,10 +24,10 @@ describe('VarianteDetallePage', () => {
 
   afterEach(() => http.verify({ ignoreCancelled: true }));
 
-  async function pintar() {
+  async function pintar(variante = varianteDePrueba()) {
     const f = TestBed.createComponent(VarianteDetallePage);
     f.detectChanges();
-    http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba());
+    http.expectOne('/api/admin/variantes/v1').flush(variante);
     await Promise.resolve();
     http.expectOne('/api/admin/campanas/c1').flush(campanaDePrueba());
     await f.whenStable();
@@ -83,6 +83,40 @@ describe('VarianteDetallePage', () => {
     // Fechas, lugar y entrada son datos fijos de la campaña: se ven, pero se cambian en la campaña (FR-021).
     expect(el.querySelector('.datos-fijos')?.textContent).toContain('Hotel Libertador · Calle Bolívar 105 · Gratis');
     expect(el.querySelector('.datos-fijos a')?.textContent).toContain('Se cambian en la campaña');
+  });
+
+  it('la página final se copia al final: en el Paso 4, después de aprobar y de la medición', async () => {
+    const { el } = await pintar(varianteDePrueba({ versionAprobada: 1 }));
+    const final = el.querySelector('#paso-compartir app-pagina-final');
+    expect(final).not.toBeNull();
+    expect(el.querySelector('#paso-compartir .paso-num')?.textContent).toContain('Paso 4 · Compartir y copiar la página final');
+    expect(el.querySelector('#paso-aprobar')?.textContent).not.toContain('Copiar la página final');
+    expect(el.querySelector('#paso-aprobar .paso-num')?.textContent?.trim()).toBe('Paso 3');
+    // En la pantalla va después del Paso 3 y de la medición (y de todo lo demás del Paso 4).
+    const despues = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(despues(el.querySelector('#paso-aprobar')!, final!)).toBe(true);
+    expect(despues(el.querySelector('#paso-compartir app-enlace-whatsapp')!, final!)).toBe(true);
+  });
+
+  it('un sitio del generador no tiene página final: se publica al aprobar', async () => {
+    const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: '/l/7k2m9qxa/v1/?rn_vista=1' };
+    const f = TestBed.createComponent(VarianteDetallePage);
+    f.detectChanges();
+    http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba({ versiones: [sitio], versionAprobada: 1, opciones: [], mapeo: [] }));
+    await Promise.resolve();
+    http.expectOne('/api/admin/campanas/c1').flush(campanaDePrueba());
+    await f.whenStable();
+    http.expectOne('/api/admin/eventos').flush([]);
+    http.expectOne('/api/admin/eventos/e1/campanas').flush([campanaDePrueba()]);
+    await f.whenStable();
+    f.detectChanges();
+    http.match('/api/admin/variantes/v1/versiones/1/vista-previa').forEach((r) => r.flush('<html></html>'));
+    await f.whenStable();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('app-pagina-final')).toBeNull();
+    expect(el.querySelector('#paso-compartir .paso-num')?.textContent?.trim()).toBe('Paso 4 · Compartir');
+    expect(el.querySelector('#paso-aprobar')?.textContent).toContain('Publicada');
   });
 
   it('rechaza antes de subir un archivo que no es HTML', async () => {

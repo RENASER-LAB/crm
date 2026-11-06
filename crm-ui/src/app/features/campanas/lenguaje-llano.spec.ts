@@ -17,6 +17,7 @@ import { ListaPublicar } from './lista-publicar';
 import { VarianteDetallePage } from './variante-detalle';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { MedicionLanding } from './medicion-landing';
+import { PaginaFinal } from './pagina-final';
 
 /**
  * Lenguaje llano (specs/011, escenario 2.4, FR-014, T037): ninguna pantalla del alta y la publicación muestra
@@ -126,6 +127,21 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     despues.componentRef.setInput('diaCampana', 'd16');
     despues.detectChanges();
     expect(prohibidas((despues.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
+  });
+
+  it('la página final, sin aprobar, aprobada con y sin la medición guardada', () => {
+    for (const v of [
+      varianteDePrueba(),
+      varianteDePrueba({ versionVigente: 2, versionAprobada: 1 }),
+      varianteDePrueba({ versionAprobada: 1, medicion: medicionDePrueba({ configurada: false }) }),
+      varianteDePrueba({ versionAprobada: 1, medicion: medicionDePrueba() }),
+    ]) {
+      const f = TestBed.createComponent(PaginaFinal);
+      f.componentRef.setInput('variante', v);
+      f.componentRef.setInput('diaCampana', 'd16');
+      f.detectChanges();
+      expect(prohibidas((f.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
+    }
   });
 
   it('el detalle de una landing', async () => {
