@@ -628,10 +628,16 @@ export class CampanasApi {
     }
   }
 
-  /** El HTML final de la versión aprobada, con el nombre que manda el servidor. */
+  /**
+   * El HTML final de la versión aprobada, con el nombre que manda el servidor. Llega listo para pegar en el bloque de
+   * código de Systeme.io (`?formato=fragmento`: sin `<!doctype>`, `<html>`, `<head>` ni `<body>`, que el bloque
+   * rechaza con «El código no es válido»). La vista previa sigue siendo el documento completo.
+   */
   async htmlFinal(id: string): Promise<{ blob: Blob; nombre: string }> {
     const r: HttpResponse<Blob> = await firstValueFrom(
-      this.http.get(`/api/admin/variantes/${id}/html-final`, { responseType: 'blob', observe: 'response' }),
+      this.http.get(`/api/admin/variantes/${id}/html-final`, {
+        params: { formato: 'fragmento' }, responseType: 'blob', observe: 'response',
+      }),
     );
     const nombre = nombreDeDescarga(r.headers.get('Content-Disposition')) ?? `landing-${id}.html`;
     return { blob: r.body ?? new Blob([], { type: 'text/html' }), nombre };

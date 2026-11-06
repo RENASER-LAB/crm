@@ -68,7 +68,7 @@ describe('Aprobar', () => {
       descarga: '/api/admin/variantes/v1/html-final', corsRecordatorio: 'Añade el dominio a CORS_ORIGENES' });
     await Promise.resolve();
     await Promise.resolve();
-    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html></html>']), {
+    http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento').flush(new Blob(['<div>final</div>']), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v1.html"' },
     });
     await f.whenStable();
@@ -126,10 +126,12 @@ describe('Aprobar', () => {
     expect(el.textContent).toContain('pégala en su bloque de código');
 
     copiar.click();
-    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html><body>final</body></html>']), {
+    // Se pide el fragmento: el bloque de código de Systeme.io rechaza <html>/<head>/<body>.
+    const fragmento = '<style>#renaser-week{}</style>\n<div id="renaser-week">final</div>\n<script>x()</script>\n';
+    http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento').flush(new Blob([fragmento]), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
     });
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('<html><body>final</body></html>'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(fragmento));
     await f.whenStable();
     f.detectChanges();
     expect(el.textContent).toContain('Página final (v2) copiada');

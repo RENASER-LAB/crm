@@ -107,7 +107,9 @@ describe('CampanasApi', () => {
 
   it('descarga el HTML final con el nombre del Content-Disposition', async () => {
     const p = api.htmlFinal('v1');
-    const req = http.expectOne('/api/admin/variantes/v1/html-final');
+    // Listo para el bloque de código de Systeme.io: sin <html>, <head> ni <body>.
+    const req = http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento');
+    expect(req.request.params.get('formato')).toBe('fragmento');
     expect(req.request.responseType).toBe('blob');
     req.flush(new Blob(['<html></html>']), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
