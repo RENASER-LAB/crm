@@ -146,6 +146,29 @@ class AprobacionTest extends PruebaDeCampanas {
     }
 
     @Test
+    @DisplayName("con formato=fragmento la página final sale lista para Systeme.io: sin doctype, html, head ni body")
+    void descargaParaPegar() throws Exception {
+        UUID variante = varianteRevisada();
+        confirmarMapeo(variante);
+        postJson(aprobar(variante, true), "{\"confirmoRevisionManual\":true}").andExpect(status().isOk());
+
+        String completo = new String(descargar(variante), StandardCharsets.UTF_8);
+        String fragmento = mvc.perform(get("/api/admin/variantes/" + variante + "/html-final?formato=fragmento"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"riqueza-mie-16-hero-negro-v1.html\""))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(completo).containsIgnoringCase("<html").containsIgnoringCase("<body");
+        assertThat(fragmento.toLowerCase(java.util.Locale.ROOT))
+                .doesNotContain("<!doctype").doesNotContain("<html").doesNotContain("<head")
+                .doesNotContain("<body").doesNotContain("</body>").doesNotContain("</html>");
+        assertThat(fragmento).contains("RenaserRegistro.iniciarRegistro(").contains("\"modo\":\"final\"");
+        mvc.perform(get("/api/admin/variantes/" + variante + "/html-final?formato=otro"))
+                .andExpect(status().is4xxClientError());
+    }
+
+    @Test
     @DisplayName("una v2 subida sin aprobar no cambia la descarga: sigue siendo la v1 aprobada")
     void vigenteSinAprobar() throws Exception {
         UUID variante = varianteRevisada();

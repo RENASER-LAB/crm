@@ -65,7 +65,7 @@ describe('PaginaFinal', () => {
     const { f, el } = pintar(varianteDePrueba({ versionVigente: 2, versionAprobada: 2 }));
 
     boton(el, 'Copiar la página final')!.click();
-    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html><body>final</body></html>']), {
+    http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento').flush(new Blob(['<html><body>final</body></html>']), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
     });
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('<html><body>final</body></html>'));
@@ -79,7 +79,7 @@ describe('PaginaFinal', () => {
   it('descarga la página final con el nombre que pone el servidor', async () => {
     const { f, el } = pintar(varianteDePrueba({ versionAprobada: 1 }));
     boton(el, 'Descargar')!.click();
-    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html></html>']), {
+    http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento').flush(new Blob(['<html></html>']), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v1.html"' },
     });
     await vi.waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
