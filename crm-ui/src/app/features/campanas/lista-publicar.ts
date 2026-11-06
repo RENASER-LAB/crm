@@ -130,6 +130,9 @@ const SONDEO_MS = 5000;
                             </label>
                             <p class="ayuda">En Systeme.io, abre el bloque de código de la página, selecciona todo (Ctrl+A),
                               cópialo y pégalo aquí.</p>
+                            @if (aviso(); as a) {
+                              <p class="aviso-pegar" role="status" [class.error]="a.malo">{{ a.texto }}</p>
+                            }
                             <span class="botones">
                               <button type="button" class="boton primary" (click)="subirCodigo(pz, codigo)"
                                       [disabled]="!hayCodigo() || ocupado() !== null">
@@ -296,6 +299,8 @@ const SONDEO_MS = 5000;
     .subir.ocupado { opacity: 0.7; cursor: progress; }
     .pegar { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--e-2); }
     .pegar textarea { width: 100%; min-height: 10rem; font-family: var(--mono, monospace); font-size: 0.8125rem; }
+    .aviso-pegar { font-size: var(--fs-sm); font-weight: 550; }
+    .aviso-pegar.error { color: var(--mal-texto); }
     .pegar .ayuda { font-size: var(--fs-sm); color: var(--texto-sec); max-width: 65ch; }
     .enlace-wa { margin-top: var(--e-2); padding: var(--e-3); border-radius: var(--r-sm); background: var(--superficie-2); }
     .otra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-3); padding: var(--e-3);
@@ -465,6 +470,7 @@ export class ListaPublicar {
 
   protected abrirPegar(clave: string): void {
     this.pegando.set(clave);
+    this.aviso.set(null);
     this.hayCodigo.set(false);
   }
 
