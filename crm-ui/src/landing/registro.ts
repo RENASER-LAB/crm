@@ -125,6 +125,9 @@ export function iniciarRegistro(config: ConfigRegistro): void {
   const aviso = montarAviso(formulario);
   if (vistaPrevia) mostrar(aviso, AVISO_VISTA_PREVIA, false);
   let enviando = false;
+  // Las hojas de Google a las que el guion de diseño mandaba cada inscripción: siguen recibiendo su copia.
+  const hojas = vistaPrevia ? null : hojasDelDiseno(guionesDeLaPagina());
+  let copiaEnviada = false;
 
   const enviar = async (evento: Event): Promise<void> => {
     evento.preventDefault();
@@ -151,6 +154,12 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     // El teléfono se devuelve ya normalizado para que la persona vea con qué
     // número se la registró; si no es el suyo, lo corrige antes de reintentar.
     telefono.value = datos.telefono;
+
+    // Una sola copia por visita, aunque el CRM falle y se reintente: la hoja era el respaldo y así se queda.
+    if (hojas && !copiaEnviada) {
+      copiaEnviada = true;
+      copiarAHojas(hojas, datos, location.search);
+    }
 
     enviando = true;
     const botones = bloquearBotones(formulario, true);
@@ -209,16 +218,18 @@ function lectorDeSesion(config: ConfigRegistro, f?: FormularioConfig): (() => st
   return unica.length === 1 ? () => unica[0] : null;
 }
 
-/** Destinos de envío de los guiones de diseño que el registro del CRM reemplaza. */
+/** Destinos de envío de los guiones de diseño: las hojas de Google (Apps Script). */
 const ENVIOS_DE_DISENO = /script\.google(usercontent)?\.com/i;
 
 /**
  * Los guiones de diseño suelen mandar el formulario a una hoja de Google (Apps Script) por su
- * cuenta. El registro va al CRM y solo al CRM, así que esos envíos se cortan aquí. En la vista
- * previa de la consola se corta **todo** envío: probar la landing no puede escribir en ningún lado.
+ * cuenta. Su manejador queda callado (ver `callarAlGuionDeDiseno`) y, por si algo suyo se escapa,
+ * sus envíos se cortan aquí: la copia a esas hojas la manda el registro (`copiarAHojas`), una sola
+ * vez y con los datos ya limpios. En la vista previa de la consola se corta **todo** envío: probar
+ * la landing no puede escribir en ningún lado.
  */
 function vigilarEnvios(vistaPrevia: boolean): void {
-  const ventana = window as unknown as { __renaserVigila?: boolean };
+  const ventana = window as unknown as { __renaserVigila?: boolean; __renaserFetch?: typeof fetch };
   if (ventana.__renaserVigila) return;
   ventana.__renaserVigila = true;
 
@@ -230,6 +241,8 @@ function vigilarEnvios(vistaPrevia: boolean): void {
 
   const fetchOriginal = window.fetch?.bind(window);
   if (fetchOriginal) {
+    // El de verdad, para la copia a las hojas, que no tiene que pasar por el corte.
+    ventana.__renaserFetch = fetchOriginal;
     window.fetch = (entrada: RequestInfo | URL, init?: RequestInit) => {
       if (cortar(entrada as string | URL | Request)) {
         console.info('[renaser] envío del guion de diseño cortado:', String((entrada as Request).url ?? entrada));
@@ -310,6 +323,81 @@ function callarAlGuionDeDiseno(
 
 function visible(el: HTMLElement): boolean {
   return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+}
+
+// ----------------------------------------------------------------- copia a las hojas de diseño
+
+/** Una hoja de Google (Apps Script) a la que el guion de diseño mandaba cada inscripción. */
+const URL_DE_HOJA = /https:\/\/script\.google(?:usercontent)?\.com\/macros\/s\/[\w-]+\/exec/g;
+
+/** Las hojas del guion de diseño y lo que les mandaba aparte de los datos de la persona. */
+export interface HojasDeDiseno {
+  urls: string[];
+  /** El parámetro `hoja` (a qué pestaña escribe el Apps Script), si lo mandaba. */
+  hoja: string | null;
+  /** El texto fijo con el que empezaba `origen` (p. ej. «landing … · AQP sábado 24»), si lo mandaba. */
+  origen: string | null;
+}
+
+/** El texto de los `<script>` en línea de la página: ahí está el guion de diseño. */
+function guionesDeLaPagina(): string[] {
+  return [...document.querySelectorAll('script:not([src])')].map((s) => s.textContent ?? '');
+}
+
+const fijo = (texto: string, campo: string): string | null =>
+  new RegExp(`append\\(\\s*['"]${campo}['"]\\s*,\\s*['"]([^'"]*)['"]`).exec(texto)?.[1] ?? null;
+
+/**
+ * Lee del guion de diseño a qué hojas de Google mandaba cada inscripción (`null` si a ninguna). El
+ * CRM no las reemplaza: la página final sigue llenándolas, además de registrar en el CRM.
+ */
+export function hojasDelDiseno(guiones: string[]): HojasDeDiseno | null {
+  const urls = new Set<string>();
+  let hoja: string | null = null;
+  let origen: string | null = null;
+  for (const texto of guiones) {
+    const propias = texto.match(URL_DE_HOJA);
+    if (!propias) continue;
+    propias.forEach((u) => urls.add(u));
+    hoja ??= fijo(texto, 'hoja');
+    origen ??= fijo(texto, 'origen');
+  }
+  return urls.size ? { urls: [...urls], hoja, origen } : null;
+}
+
+/**
+ * Los mismos campos que mandaba el guion de diseño de las landings (`rwHandler`): nombre y apellido
+ * por separado y juntos, correo (como `email` y `correo`), teléfono en E.164, sesión, origen con las
+ * UTM del anuncio y la pestaña de la hoja.
+ */
+export function cuerpoHoja(hojas: HojasDeDiseno, datos: DatosFormulario, busqueda: string): URLSearchParams {
+  const parametros = new URLSearchParams(busqueda);
+  const espacio = datos.nombre.indexOf(' ');
+  const anuncio = [parametros.get('utm_campaign'), parametros.get('utm_content')].filter(Boolean).join(' | ');
+  const destino = (parametros.get('destino') ?? '').toLowerCase();
+  const cuerpo = new URLSearchParams();
+  cuerpo.append('nombre', espacio > 0 ? datos.nombre.slice(0, espacio) : datos.nombre);
+  cuerpo.append('apellido', espacio > 0 ? datos.nombre.slice(espacio + 1) : '');
+  cuerpo.append('nombre_completo', datos.nombre);
+  cuerpo.append('email', datos.correo);
+  cuerpo.append('correo', datos.correo);
+  cuerpo.append('telefono', datos.telefono);
+  cuerpo.append('sesion', datos.sesion);
+  cuerpo.append('origen', (hojas.origen ?? 'landing') + (anuncio ? ` | ${anuncio}` : '') + (destino ? ` | destino=${destino}` : ''));
+  if (hojas.hoja) cuerpo.append('hoja', hojas.hoja);
+  return cuerpo;
+}
+
+/** Como lo hacía el diseño: sin esperar respuesta (`no-cors`) y aunque la página cambie (`keepalive`). */
+function copiarAHojas(hojas: HojasDeDiseno, datos: DatosFormulario, busqueda: string): void {
+  const enviar = (window as unknown as { __renaserFetch?: typeof fetch }).__renaserFetch ?? window.fetch.bind(window);
+  for (const url of hojas.urls) {
+    try {
+      enviar(url, { method: 'POST', mode: 'no-cors', body: cuerpoHoja(hojas, datos, busqueda), keepalive: true }).catch(() => {});
+    } catch {
+      // La copia a la hoja nunca frena el registro en el CRM.
+    }
+  }
 }
 
 // ----------------------------------------------------------------- envío

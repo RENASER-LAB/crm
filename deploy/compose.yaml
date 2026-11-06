@@ -127,6 +127,12 @@ services:
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
 
+      # Lo que registró Meta de las landings (specs/025): token del usuario del sistema «Renaser Lab Backend»
+      # (`ads_read`). Solo en el servidor; vacío = todo funciona salvo la columna «En Meta» y la lista de Pixel.
+      RENASER_META_ANUNCIOS_TOKEN: ${RENASER_META_ANUNCIOS_TOKEN:-}
+      RENASER_META_ANUNCIOS_CUENTAS: ${RENASER_META_ANUNCIOS_CUENTAS:-}
+      RENASER_META_ANUNCIOS_CRON: ${RENASER_META_ANUNCIOS_CRON:-0 */30 * * * *}
+
       # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales y el portero. El CRM es el
       # único dueño de las credenciales (guarda cifrado el token de cada Página; no vence y no se renueva). Los secretos
       # internos los genera el despliegue; el dueño solo pone el token de System User (RENASER_REDES_META_TOKEN) y

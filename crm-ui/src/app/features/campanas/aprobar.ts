@@ -32,8 +32,8 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
  *    confianza) y una persona lo confirma. Sin selector, todos van al día de la campaña.
  * 2. **Aprobar**: se deshabilita mientras falte algo, y dice qué en lenguaje llano. Si la IA no
  *    estuvo, pide «Revisé las fechas a mano». El servidor vuelve a comprobarlo (409 con motivos).
- * 3. **Entregar**: descargar el HTML final (el nombre lo pone el servidor), el endpoint que lleva
- *    dentro con botón copiar y el recordatorio de CORS.
+ * 3. **Entregar**: descargar el HTML final (el nombre lo pone el servidor) o copiarlo para pegarlo directo en
+ *    Systeme.io, el endpoint que lleva dentro con botón copiar y el recordatorio de CORS.
  */
 @Component({
   selector: 'app-aprobar',
@@ -119,7 +119,11 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
         <span class="acciones">
           <button type="button" class="primary" (click)="descargar()" [disabled]="descargando()">
             {{ descargando() ? 'Preparando…' : 'Descargar la página final (v' + v.versionAprobada + ')' }}</button>
+          <button type="button" (click)="copiarPagina()" [disabled]="copiando()">
+            {{ copiando() ? 'Copiando…' : 'Copiar la página final' }}</button>
         </span>
+        <p class="ayuda">Para Systeme.io: copia la página final y pégala en su bloque de código, en lugar de todo lo
+          que tenía.</p>
         }
         @if (endpoint(); as ep) {
           <!-- Lo que el HTML final trae dentro, a la vista: a qué evento y a qué día registra cada
@@ -212,6 +216,7 @@ export class Aprobar {
   protected readonly guardandoMapeo = signal(false);
   protected readonly aprobando = signal(false);
   protected readonly descargando = signal(false);
+  protected readonly copiando = signal(false);
   protected readonly aprobacion = signal<Aprobacion | null>(null);
   /** Lo que devolvió el 409 del servidor, si pasó algo que la consola no vio venir. */
   private readonly motivosServidor = signal<MotivoBloqueo[]>([]);
@@ -343,6 +348,25 @@ export class Aprobar {
     }
   }
 
+  /** La misma página final que la descarga, al portapapeles: se pega directo en el bloque HTML de Systeme.io. */
+  protected async copiarPagina(): Promise<void> {
+    this.copiando.set(true);
+    try {
+      await copiarAlPortapapeles(this.api.htmlFinal(this.variante().id).then((r) => r.blob.text()));
+      this.aviso.set({
+        texto: `Página final (v${this.variante().versionAprobada}) copiada. Pégala en el bloque de código de Systeme.io.`,
+        malo: false,
+      });
+    } catch (e) {
+      this.aviso.set({
+        texto: errorLegible(e, 'No se pudo copiar la página final: descárgala y copia su contenido.'),
+        malo: true,
+      });
+    } finally {
+      this.copiando.set(false);
+    }
+  }
+
   protected async copiar(texto: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(texto);
@@ -351,4 +375,21 @@ export class Aprobar {
       this.aviso.set({ texto: 'No se pudo copiar: selecciónalo y cópialo a mano.', malo: true });
     }
   }
+}
+
+/**
+ * Copia un texto que todavía se está pidiendo al servidor. Con `ClipboardItem` la copia queda atada al clic aunque
+ * el texto llegue después (Safari la rechaza si se espera antes); sin él, se espera y se usa `writeText`.
+ */
+export async function copiarAlPortapapeles(texto: Promise<string>): Promise<void> {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    try {
+      const blob = texto.then((t) => new Blob([t], { type: 'text/plain' }));
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+      return;
+    } catch {
+      // Un navegador que no acepta la promesa dentro del ClipboardItem: se reintenta con el texto ya listo.
+    }
+  }
+  await navigator.clipboard.writeText(await texto);
 }
