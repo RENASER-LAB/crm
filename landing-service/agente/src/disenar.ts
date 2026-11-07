@@ -6,6 +6,7 @@
  * - el sandbox `workspace-write` solo deja escribir en sitio/, trabajo/<id>/ y salida/;
  * - guardia.ts deshace al final lo que permisos.ts no permite (kit, otros eventos, datos del evento);
  * - la revisión cuenta sus rondas (revisar/cli.ts) y la sesión se corta al pasar el tope de pasos.
+ * Se identifica con la suscripción de ChatGPT o con la clave de la API: ver autenticacion.ts (LANDINGS_AUTH).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,9 @@ import { MAX_REVISIONES } from './permisos.ts';
 import { rutas } from './rutas.ts';
 import { costoUsd, tokensDeUso, tokensVacios, type Tokens } from './costo.ts';
 import { fotografiar, revisarGuardia } from './guardia.ts';
+import { LIMITE_SUSCRIPCION, SESION_VENCIDA, SIN_SESION_CHATGPT, claveApi, codexHome, haySesionChatGPT, modoAuth, type ModoAuth } from './autenticacion.ts';
+
+export { codexHome } from './autenticacion.ts';
 
 export const MODELO_POR_DEFECTO = 'gpt-6.1-sol';
 /** Modelo de OpenAI del diseño (MODELO). */
@@ -81,14 +85,23 @@ const REINTENTAR = 'Espera unos minutos y toca «Intentar de nuevo»: se sigue d
 export const ERRORES_API = {
   sin_saldo: { causa: 'sin_saldo', mensaje: 'Sin saldo en OpenAI: la cuenta se quedó sin créditos o llegó a su tope de gasto. Recarga en platform.openai.com (Billing) y toca «Intentar de nuevo»: se sigue desde donde quedó.' },
   clave: { causa: 'clave', mensaje: 'La clave de OpenAI no funciona: revisa OPENAI_API_KEY en el .env del servidor.' },
-  sin_clave: { causa: 'clave', mensaje: 'Falta la clave de OpenAI: pon OPENAI_API_KEY en el .env del servidor.' },
+  sin_clave: { causa: 'clave', mensaje: 'Falta la clave de OpenAI: pon OPENAI_API_KEY en el .env del servidor o inicia sesión con ChatGPT en el generador (deploy/landings.md).' },
+  sin_sesion: { causa: 'clave', mensaje: SIN_SESION_CHATGPT },
+  sesion_vencida: { causa: 'clave', mensaje: SESION_VENCIDA },
+  limite_suscripcion: { causa: 'saturado', mensaje: LIMITE_SUSCRIPCION },
   cuenta: { causa: 'clave', mensaje: 'La cuenta u organización de OpenAI está desactivada o no tiene permiso: revísala en platform.openai.com.' },
   limite: { causa: 'saturado', mensaje: `OpenAI frenó las llamadas por el límite de uso de la cuenta. ${REINTENTAR}` },
   saturado: { causa: 'saturado', mensaje: `OpenAI está saturado o tuvo un error de su lado. ${REINTENTAR}` },
 } satisfies Record<string, Corte>;
 
 /** Un error de OpenAI (por su texto: Codex no trae el tipo) en palabras simples, o null si no es de la API. */
-export function errorDeTexto(texto: string, nombreModelo = modelo()): Corte | null {
+export function errorDeTexto(texto: string, nombreModelo = modelo(), modo: ModoAuth = 'apikey'): Corte | null {
+  if (modo === 'chatgpt') {
+    // Con la suscripción: la sesión de ChatGPT venció o no está, o se llegó al límite del plan.
+    if (/could not be refreshed|refresh token|sign in again|log ?out and sign in|not logged in|token_expired|token.{0,20}(expired|revoked|invalid)/i.test(texto)) return ERRORES_API.sesion_vencida;
+    if (/usage limit|usage_limit_reached|hit your usage/i.test(texto)) return ERRORES_API.limite_suscripcion;
+    if (/\b401\b|unauthori[sz]ed/i.test(texto)) return ERRORES_API.sesion_vencida;
+  }
   if (/insufficient_quota|exceeded your current quota|quota exceeded|billing_hard_limit|check your plan and billing|billing details/i.test(texto)) return ERRORES_API.sin_saldo;
   if (/model.{0,60}(does not exist|not found|not supported|do not have access|not available)|model_not_found|unsupported model/i.test(texto))
     return { causa: 'clave', mensaje: `El modelo ${nombreModelo} no está disponible para esta cuenta de OpenAI. Revisa MODELO en el .env del servidor.` };
@@ -101,9 +114,6 @@ export function errorDeTexto(texto: string, nombreModelo = modelo()): Corte | nu
 
 /** Variables que no pasan al agente: claves y contraseñas (OPENAI_API_KEY va aparte, como CODEX_API_KEY). */
 const SECRETO = /KEY|SECRET|TOKEN|PASSWORD|PASS\b|CLAVE|CREDENCIAL/i;
-
-/** Carpeta de Codex (RN_CODEX_HOME, por defecto trabajo/_codex): su configuración, sesiones y la skill de diseño. */
-export const codexHome = () => process.env.RN_CODEX_HOME ? path.resolve(process.env.RN_CODEX_HOME) : path.join(rutas('x').raiz, 'trabajo', '_codex');
 
 /** Copia la skill de diseño (.claude/skills/impeccable) a CODEX_HOME/skills, donde Codex la busca. */
 export function prepararSkill(home = codexHome()): boolean {
@@ -121,14 +131,28 @@ export function prepararSkill(home = codexHome()): boolean {
 
 export interface ConfigSesion { codex: CodexOptions; hilo: ThreadOptions }
 
-/** Opciones de Codex y del hilo: ver specs/fase-2-agente-disenador.md §3. */
-export function opcionesSesion(id: string, extra: { apiKey?: string; contadorRevisiones?: string } = {}): ConfigSesion {
-  const r = rutas(id);
-  const home = codexHome();
+/**
+ * El entorno de `codex exec`: el del proceso sin claves ni contraseñas, con CODEX_HOME. El SDK no hereda nada más,
+ * así que ni OPENAI_API_KEY ni CODEX_API_KEY llegan a Codex: la clave solo va si se pasa `apiKey` (modo apikey).
+ */
+export function entornoCodex(home = codexHome(), extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !SECRETO.test(k)) env[k] = v;
-  Object.assign(env, {
-    CODEX_HOME: home,
+  return Object.assign(env, { CODEX_HOME: home }, extra);
+}
+
+/** Configuración de Codex común al diseño y al cuestionario. */
+export const configBaseCodex = () => ({
+  // La sesión de ChatGPT va en CODEX_HOME/auth.json (en el contenedor no hay llavero del sistema).
+  cli_auth_credentials_store: 'file',
+  // Nada de subagentes, imágenes generadas, navegador ni plugins: cuestan y no hacen falta.
+  features: { multi_agent: false, image_generation: false, browser_use: false, computer_use: false, in_app_browser: false, apps: false, plugins: false, hooks: false, memories: false },
+});
+
+/** Opciones de Codex y del hilo: ver specs/fase-2-agente-disenador.md §3. En modo chatgpt, `apiKey` no se pasa. */
+export function opcionesSesion(id: string, extra: { apiKey?: string; contadorRevisiones?: string } = {}): ConfigSesion {
+  const r = rutas(id);
+  const env = entornoCodex(codexHome(), {
     // La skill de diseño busca PRODUCT.md y DESIGN.md: están en marca/.
     IMPECCABLE_CONTEXT_DIR: r.marca,
     RN_MAX_REVISIONES: String(MAX_REVISIONES),
@@ -139,11 +163,10 @@ export function opcionesSesion(id: string, extra: { apiKey?: string; contadorRev
       ...(extra.apiKey ? { apiKey: extra.apiKey } : {}),
       env,
       config: {
+        ...configBaseCodex(),
         developer_instructions: promptSistema(),
         // Las instrucciones ya van completas: sin AGENTS.md del sitio (son de desarrollo de Astro).
         project_doc_max_bytes: 0,
-        // Nada de subagentes, imágenes generadas, navegador ni plugins: cuestan y no hacen falta.
-        features: { multi_agent: false, image_generation: false, browser_use: false, computer_use: false, in_app_browser: false, apps: false, plugins: false, hooks: false, memories: false },
       },
     },
     hilo: {
@@ -174,7 +197,7 @@ export interface ResultadoDiseno {
   /** Archivos que escribió o editó el agente en la carpeta del evento. */
   escrituras?: number;
   tokens: Tokens;
-  /** Estimado con los precios de costo.ts (Codex no informa el costo). */
+  /** Estimado con los precios de costo.ts (Codex no informa el costo). 0 con la suscripción de ChatGPT. */
   costo_usd: number;
   /** Costo informado por el SDK. Codex no lo da: queda en 0. */
   costo_sdk_usd: number;
@@ -198,8 +221,10 @@ export interface OpcionesDiseno {
   alProgreso?: (texto: string) => void;
   /** Para pruebas: reemplaza a Codex. */
   crearHilo?: CrearHilo;
-  /** Para pruebas: la clave (por defecto, OPENAI_API_KEY). */
+  /** Para pruebas: la clave (por defecto, OPENAI_API_KEY). Solo se usa en modo apikey. */
   apiKey?: string;
+  /** Para pruebas: el modo de autenticación (por defecto, modoAuth()). */
+  modo?: ModoAuth;
 }
 
 const enEvento = (ruta: string) => ruta.split('/src/eventos/')[1]?.split('/').slice(1).join('/') || null;
@@ -231,14 +256,19 @@ const crearHiloCodex: CrearHilo = c => new Codex(c.codex).startThread(c.hilo);
 
 export async function disenar(o: OpcionesDiseno): Promise<ResultadoDiseno> {
   const r = rutas(o.id);
-  const apiKey = o.apiKey ?? process.env.OPENAI_API_KEY ?? process.env.CODEX_API_KEY;
+  const modo = o.modo ?? modoAuth();
+  // Con la suscripción de ChatGPT no se pasa ninguna clave: CODEX_API_KEY ganaría sobre la sesión de auth.json.
+  const apiKey = modo === 'apikey' ? o.apiKey ?? claveApi() : undefined;
   let tokens = tokensVacios(), pasos = 0, ok = false, resumen = '', hilo: string | undefined;
   let mensaje = 'La sesión de diseño terminó sin resultado.';
   let causa: CausaCorte | undefined;
   let porTope = false;
   const denegaciones: string[] = [];
   const base = { revisiones: 0, escrituras: 0, costo_sdk_usd: 0, skillCargada: false, denegaciones, resumen: '', turnos: 0, tokens, costo_usd: 0 };
-  if (!apiKey && !o.crearHilo) return { ...base, ok: false, ...ERRORES_API.sin_clave };
+  if (!o.crearHilo) {
+    if (modo === 'apikey' && !apiKey) return { ...base, ok: false, ...ERRORES_API.sin_clave };
+    if (modo === 'chatgpt' && !haySesionChatGPT()) return { ...base, ok: false, ...ERRORES_API.sin_sesion };
+  }
 
   const skillCargada = prepararSkill();
   if (!skillCargada) o.alProgreso?.('Aviso: la skill de diseño no se cargó en la sesión.');
@@ -256,7 +286,7 @@ export async function disenar(o: OpcionesDiseno): Promise<ResultadoDiseno> {
   const fallo = (texto: string, prefijo: string) => {
     if (yaFallo) return;
     yaFallo = true;
-    if (!cortar(errorDeTexto(texto))) mensaje = `${prefijo}: ${lineaUtil(texto) || 'error desconocido'}.`;
+    if (!cortar(errorDeTexto(texto, modelo(), modo))) mensaje = `${prefijo}: ${lineaUtil(texto) || 'error desconocido'}.`;
   };
   try {
     const t = (o.crearHilo ?? crearHiloCodex)(opcionesSesion(o.id, { apiKey, contadorRevisiones: contador }));
@@ -299,7 +329,8 @@ export async function disenar(o: OpcionesDiseno): Promise<ResultadoDiseno> {
   const revisiones = Number(fs.readFileSync(contador, 'utf8')) || 0;
   fs.rmSync(contador, { force: true });
 
-  const costo = costoUsd(tokens);
+  // Con la suscripción de ChatGPT no se paga por uso: el costo queda en 0 (los tokens sí se informan).
+  const costo = modo === 'chatgpt' ? 0 : costoUsd(tokens);
   // Codex solo informa el uso al final del turno: el presupuesto no puede cortar a mitad. Se avisa si se pasó.
   if (ok && costo > o.presupuestoUsd) denegaciones.push(`El diseño costó ~${costo} USD, más que el presupuesto de ${o.presupuestoUsd} USD.`);
   return {

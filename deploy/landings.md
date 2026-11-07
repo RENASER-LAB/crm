@@ -29,14 +29,21 @@ Todo ajuste va en el `.env`, nunca escrito a mano en el `compose.yaml` (incident
 
 ```
 COMPOSE_PROFILES=landings          # o chatbot,landings si el bot nuevo ya está encendido
-OPENAI_API_KEY=…                   # opcional: el diseñador (Codex), el cuestionario y las fotos con IA (ver abajo)
+LANDINGS_AUTH=chatgpt              # opcional: chatgpt (suscripción) o apikey (clave); vacío = chatgpt si hay sesión
+OPENAI_API_KEY=…                   # opcional: respaldo del diseñador y del cuestionario; las fotos con IA la necesitan
 LANDINGS_MODELO=gpt-6.1-sol        # opcional: modelo de OpenAI del diseño y del cuestionario
 LANDINGS_ESFUERZO=medium           # opcional: razonamiento (minimal, low, medium, high, xhigh, max)
 LANDINGS_MAX_PASOS=120             # opcional: tope de pasos del diseño (comandos y cambios de archivos)
 LANDINGS_PRESUPUESTO_USD=2.5       # opcional: solo avisa si un diseño costó más (Codex informa el costo al final)
 ```
 
-**La clave de OpenAI.** Todo el generador usa la API de OpenAI con clave (ya no Anthropic: `ANTHROPIC_API_KEY` no hace
+**Suscripción de ChatGPT o clave.** El diseñador (Codex) y el cuestionario pueden ir con la suscripción de ChatGPT
+(como «Sign in with ChatGPT» de Codex, sin pagar por uso) o con la clave de la API. Lo elige `LANDINGS_AUTH`; vacío,
+usa la suscripción si hay una sesión de ChatGPT en el volumen `landings-codex` (`/app/codex/auth.json`) y la clave si
+no. Ver «Suscripción de ChatGPT» más abajo. Las **fotos con IA** usan la Images API de OpenAI y necesitan la clave
+siempre: sin `OPENAI_API_KEY` el panel lo dice y el resto funciona.
+
+**La clave de OpenAI.** Sin sesión de ChatGPT, el generador usa la API de OpenAI con clave (ya no Anthropic: `ANTHROPIC_API_KEY` no hace
 falta para las landings; la sigue usando solo el servicio `agent` si `AGENT_LLM_MODEL` es de Anthropic). Si
 `OPENAI_API_KEY` no está en el `.env`, el compose le pasa al generador la de los fondos de flyers,
 `RENASER_FLYERS_FONDOS_API_KEY` (`${OPENAI_API_KEY:-${RENASER_FLYERS_FONDOS_API_KEY:-}}`), que ya existe en
@@ -47,6 +54,62 @@ funciona: revisa OPENAI_API_KEY…», «El modelo … no está disponible…»).
 Costo esperado: entre 1 y 2,5 USD por evento (GPT-6.1 Sol cuesta la mitad que Opus 5.5). Es una estimación con los
 tokens que informa Codex; queda en `trabajo/<evento>/informe.json` (`costo_usd`) y conviene compararla con el uso real
 en platform.openai.com los primeros eventos.
+
+### Suscripción de ChatGPT
+
+Con la sesión de ChatGPT, Codex no recibe ninguna clave (si recibiera `CODEX_API_KEY`, esa clave ganaría sobre la
+suscripción) y el costo del informe queda en 0. La sesión vive en el volumen `landings-codex`, montado en
+`/app/codex` (`RN_CODEX_HOME`): Codex renueva los tokens solo y reescribe `auth.json`, así que no se borra con una
+imagen nueva. Si falta o vence, el panel muestra «Falta iniciar sesión con ChatGPT en el generador» y el diseño se
+corta con ese mensaje; se arregla repitiendo uno de estos dos caminos y tocando «Intentar de nuevo» (no hace falta
+reiniciar el contenedor).
+
+**A. Iniciar sesión en tu PC y copiar `auth.json` (recomendado).** En tu PC, con Codex instalado
+(`npm i -g @openai/codex`), haz un inicio de sesión **solo para el servidor**, en una carpeta aparte: si copias el
+`~/.codex/auth.json` que usas a diario, cada lado renueva los tokens y el otro queda fuera.
+
+```
+export CODEX_HOME=$(mktemp -d)                       # carpeta aparte, solo para el servidor
+codex login -c cli_auth_credentials_store='"file"'    # abre el navegador: entra con la cuenta de ChatGPT
+codex login status                                   # «Logged in using ChatGPT»
+cat "$CODEX_HOME/auth.json"                          # copia el contenido (es un secreto: no lo pegues en chats)
+```
+
+Luego, en la instancia, por Session Manager (no deja el secreto en el historial de SSM, a diferencia de
+`send-command`):
+
+```
+AWS_PROFILE=prod aws ssm start-session --region us-east-1 --target i-07b52f26e9f7fc4cb
+sudo -iu ec2-user
+cd ~/renaser
+docker exec -i renaser-landings-1 sh -c 'umask 077; cat > /app/codex/auth.json'
+#   pega el contenido de auth.json, Enter y luego Ctrl+D
+docker exec -e CODEX_HOME=/app/codex renaser-landings-1 /app/agente/node_modules/.bin/codex login status
+exit; exit
+```
+
+Al final borra la carpeta temporal en tu PC (`rm -rf "$CODEX_HOME"; unset CODEX_HOME`).
+
+**B. Iniciar sesión dentro del contenedor con un código.** Sin copiar archivos: Codex muestra un enlace y un
+código que se abren en cualquier navegador. Si ChatGPT no deja usar el código, activa el inicio de sesión con
+código de dispositivo para Codex en la configuración de seguridad de ChatGPT, o usa el camino A.
+
+```
+AWS_PROFILE=prod aws ssm start-session --region us-east-1 --target i-07b52f26e9f7fc4cb
+sudo -iu ec2-user
+docker exec -it -e CODEX_HOME=/app/codex renaser-landings-1 \
+  /app/agente/node_modules/.bin/codex login --device-auth -c cli_auth_credentials_store='"file"'
+docker exec -e CODEX_HOME=/app/codex renaser-landings-1 /app/agente/node_modules/.bin/codex login status
+```
+
+Para volver a la clave: `LANDINGS_AUTH=apikey` en el `.env` y `docker compose up -d landings`. Para cerrar la sesión
+del servidor: `docker exec renaser-landings-1 rm /app/codex/auth.json`.
+
+Límites de la suscripción: el uso entra en el límite de Codex del plan de ChatGPT (se renueva cada pocas horas y por
+semana). Al llegar, el diseño se corta con «Se llegó al límite de uso de la suscripción de ChatGPT» y se sigue con
+«Intentar de nuevo» cuando se renueve; si urge, `LANDINGS_AUTH=apikey`. El modelo (`LANDINGS_MODELO`) tiene que estar
+disponible para Codex con ese plan; si no, el panel lo dice («El modelo … no está disponible…»). No se usa
+`forced_login_method = "chatgpt"` de Codex: si alguna vez le llegara una clave, Codex borraría `auth.json`.
 
 **El sandbox del agente (`LANDINGS_SANDBOX`).** Codex corre los comandos del diseño (compilar, revisar, leer
 archivos) dentro de su sandbox (bubblewrap, `workspace-write`): solo puede escribir en `sitio/`, `trabajo/<evento>/` y

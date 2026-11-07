@@ -117,7 +117,7 @@ function tiras(clave, etiqueta) {
 }
 function cajaIA(p) {
   const ia = S.ia, nombre = p.nombre.split(' ')[0];
-  if (!S.config.claves.openai) return `<div class="ia-box"><p><strong>Falta la clave de OpenAI en el servidor.</strong></p><p class="small muted">Sin ella no se pueden crear fotos con IA. Pídela a quien administra el panel.</p></div>`;
+  if (!S.config.claves.openai) return `<div class="ia-box"><p><strong>Falta la clave de OpenAI en el servidor.</strong></p><p class="small muted">Sin ella no se pueden crear fotos con IA (usan la API de OpenAI, aunque el diseño vaya con la suscripción de ChatGPT). Pídela a quien administra el panel.</p></div>`;
   if (!p.ia_autorizada) return `<div class="ia-box"><p><strong>${esc(p.nombre)} no autorizó fotos con IA.</strong></p><p class="small muted">Se activa en Marca, cuando dé su permiso.</p></div>`;
   const reales = (ARCH.ponentes[p.id]?.length ?? 0) + p.fotos.length;
   const cambios = ['Ropa', 'Pose', 'Fondo', 'Encuadre'];

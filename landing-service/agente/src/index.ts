@@ -35,7 +35,7 @@ export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 2.
 
 const MOTIVO_CORTE: Record<string, string> = {
   sin_saldo: 'se acabó el saldo de OpenAI', tope: 'se llegó al tope de pasos del diseño',
-  saturado: 'OpenAI dejó de responder', clave: 'OpenAI rechazó la clave o el modelo',
+  saturado: 'OpenAI dejó de responder', clave: 'OpenAI rechazó la clave, la sesión de ChatGPT o el modelo',
 };
 
 const MENSAJES: Record<Etapa, string> = {

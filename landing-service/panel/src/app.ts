@@ -15,6 +15,7 @@ import { exportadorReal, type Exportar } from './exportar.ts';
 import { DatosPanel, armarBrief, datosDesdeBrief, idLibre, mensajesZod, type ArchivoSubido } from './brief-panel.ts';
 import { crearFotos, proponerCuestionario, type ClienteOpenAI } from './ia.ts';
 import { ErrorPanel } from './errores.ts';
+import { cargarMotorCodex, type EstadoAuth, type MotorCodex } from './codex.ts';
 import { comprimir } from './zip.ts';
 import { rutasEditor } from './editor/rutas.ts';
 import { rutasDatos } from './datos-evento.ts';
@@ -31,6 +32,8 @@ export interface OpcionesApp {
   exportar?: Exportar;
   /** Para pruebas: un cliente de OpenAI falso para el cuestionario. */
   openai?: ClienteOpenAI | null;
+  /** Codex con la suscripción de ChatGPT (codex.ts). Por defecto, el del agente; null = sin Codex. Para pruebas, uno falso. */
+  codex?: MotorCodex | null;
   fetch?: typeof fetch;
   claves?: { openai?: string | null };
   log?: boolean;
@@ -60,9 +63,22 @@ export async function crearApp(op: OpcionesApp = {}) {
   const crmPublico = (op.crmPublico ?? process.env.RN_CRM_URL ?? '').replace(/\/+$/, '');
   const whatsappBot = process.env.RENASER_CAMPANAS_WHATSAPP_NUMERO || '51928439930';
   const claveOpenAI = op.claves?.openai !== undefined ? op.claves.openai : process.env.OPENAI_API_KEY || null;
-  const openai = (): ClienteOpenAI => {
+  const motorCodex = op.codex !== undefined ? op.codex : await cargarMotorCodex(r.raiz, log);
+  /** Con qué se identifica la IA (LANDINGS_AUTH) y si está lista. Se mira en cada pedido: copiar auth.json basta, sin reiniciar. */
+  const estadoIA = (): EstadoAuth => {
+    const e = motorCodex?.estado();
+    if (e?.modo === 'chatgpt') return e;
+    return { modo: 'apikey', lista: !!claveOpenAI, mensaje: claveOpenAI ? null : 'Falta la clave de OpenAI (OPENAI_API_KEY) o iniciar sesión con ChatGPT en el generador (deploy/landings.md).' };
+  };
+  /** El cuestionario: Codex con la suscripción de ChatGPT, o la Responses API con la clave. */
+  const clienteCuestionario = (): ClienteOpenAI | MotorCodex => {
     if (op.openai) return op.openai;
-    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que la IA no puede armar el cuestionario. Parte de una plantilla o de cero.');
+    const e = estadoIA();
+    if (e.modo === 'chatgpt') {
+      if (!e.lista || !motorCodex) throw new ErrorPanel(503, `${e.mensaje ?? 'Falta iniciar sesión con ChatGPT en el generador.'} Mientras tanto, parte de una plantilla o de cero.`);
+      return motorCodex;
+    }
+    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, o iniciar sesión con ChatGPT en el generador, así que la IA no puede armar el cuestionario. Parte de una plantilla o de cero.');
     return new OpenAI({ apiKey: claveOpenAI }) as unknown as ClienteOpenAI;
   };
 
@@ -112,7 +128,7 @@ export async function crearApp(op: OpcionesApp = {}) {
   };
 
   /* ---------- API ---------- */
-  app.get('/api/estado', async () => ({ simulado, claves: { openai: !!claveOpenAI } }));
+  app.get('/api/estado', async () => ({ simulado, claves: { openai: !!claveOpenAI }, ia: estadoIA() }));
 
   app.get('/api/eventos', async () => {
     const ids = await listarEventos(r);
@@ -240,13 +256,14 @@ export async function crearApp(op: OpcionesApp = {}) {
   app.post('/api/cuestionarios/proponer', async req => {
     const body = (req.body ?? {}) as { campana?: string; indicaciones?: string; filtro?: boolean; acceso?: string; ciudad?: string };
     if (!body.campana?.trim()) throw new ErrorPanel(400, 'Primero escribe el nombre del evento (paso 1).');
-    const cliente = openai();
+    const cliente = clienteCuestionario();
     return proponerCuestionario(cliente, { campana: body.campana.trim(), indicaciones: body.indicaciones, filtro: body.filtro, acceso: body.acceso, ciudad: body.ciudad }, (await plantillas()).map(p => p.cuestionario));
   });
 
   /* ---------- Fotos con IA ---------- */
   app.post('/api/fotos-ia', async req => {
-    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que no se pueden crear fotos con IA.');
+    // Las fotos usan la Images API de OpenAI: la suscripción de ChatGPT no alcanza, hace falta la clave.
+    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que no se pueden crear fotos con IA. Las fotos usan la API de OpenAI aunque el diseño vaya con la suscripción de ChatGPT.');
     const { campos, archivos } = await multipart(req);
     const borrador = campos.borrador_id?.[0], pid = campos.ponente?.[0];
     if (!esIdSeguro(borrador) || !esSlug(pid)) throw new ErrorPanel(400, 'Faltan datos para crear las fotos.');
