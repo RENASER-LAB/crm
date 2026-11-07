@@ -1,7 +1,9 @@
 # Landings con su «Ruta URL» en un subdominio propio
 
-Lo mismo que el dominio conectado de Systeme.io: cada landing del generador se abre en
-`https://<subdominio>/<ruta>`, por ejemplo `https://eventos.escuelarenaser.com/sistema-de-alto-rendimiento`.
+Lo mismo que el dominio conectado de Systeme.io: cada landing se abre en `https://<subdominio>/<ruta>`, por ejemplo
+`https://eventos.escuelarenaser.com/sistema-de-alto-rendimiento`. Vale para las del generador y también para las
+hechas afuera, pegadas con «Pegar código» o subidas con «Subir landing hecha afuera» (por ejemplo, el código copiado de
+Systeme.io).
 
 - La ruta se pone en la consola: la landing → **Paso 4 · Compartir** → «Ruta URL». Sin tildes ni espacios: el CRM la
   normaliza (`Sistema de Alto Rendimiento` → `sistema-de-alto-rendimiento`) y no deja repetirla.
@@ -9,6 +11,23 @@ Lo mismo que el dominio conectado de Systeme.io: cada landing del generador se a
 - El link de siempre, `https://<dominio del CRM>/l/<código>/`, sigue funcionando. Los registros, el WhatsApp y el
   recorrido de la landing cuentan igual por cualquiera de los dos.
 - La ruta se puede guardar antes de tener el subdominio: queda lista y la consola avisa que todavía no está conectado.
+
+## Landings pegadas o subidas como un solo archivo
+
+En la ruta (y en `/l/<código>/`) se abre su **página final**: la misma que se copia para Systeme.io, como documento
+completo, con el formulario de registro del CRM (que también copia a la hoja de Google del diseño) y `medicion.js`.
+Solo existe esa página: cualquier otra dirección debajo de la ruta da «Esta página no existe». Las imágenes, estilos y
+guiones a los que apunte el código se siguen cargando desde donde estén (normalmente, los servidores de Systeme.io).
+
+- El CRM guarda la página ya armada un minuto como mucho: aprobar otra versión se ve en la siguiente visita, y un
+  cambio en las fechas, el mapeo o el enlace de pago de la campaña, en un minuto. El Pixel y las etapas de la medición
+  no van en la página (los lee `medicion.js` en cada visita), así que se aplican igual que en Systeme.io.
+- Una versión no aprobada se puede abrir por su número (`/l/<código>/v<n>/`) para revisarla: sale como vista previa,
+  sin registrar ni medir y con `noindex`.
+- **Ojo:** lo que depende de Systeme.io puede no funcionar fuera de Systeme.io: su carrito o pago integrado, sus
+  ventanas emergentes, sus formularios propios, los contadores o temporizadores que usan su dominio, y cualquier
+  guion que solo responda en `escuelarenaser.com` o en `systeme.io`. Antes de poner el link en un anuncio, ábrelo,
+  recórrelo en el móvil y haz un registro de prueba.
 
 ## Cómo funciona
 
@@ -72,7 +91,7 @@ curl -sI https://eventos.escuelarenaser.com/no-existe/       # 404 «Esta págin
 curl -sI https://eventos.escuelarenaser.com/api/admin/eventos  # 404: la API no está en este dominio
 ```
 
-En la consola, abre una landing aprobada del generador, ponle su «Ruta URL», guarda y abre el link que muestra. En
+En la consola, abre una landing aprobada (del generador o pegada), ponle su «Ruta URL», guarda y abre el link que muestra. En
 «Lista para publicar», «Copiar enlace del anuncio» ya copia ese link.
 
 ## Volver atrás

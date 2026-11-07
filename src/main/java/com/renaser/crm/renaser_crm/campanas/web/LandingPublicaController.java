@@ -4,9 +4,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.renaser.crm.renaser_crm.campanas.aplicacion.Aprobacion;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DominioLandings;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
 import com.renaser.crm.renaser_crm.campanas.medicion.GuionMedicion;
@@ -55,11 +60,17 @@ import tools.jackson.databind.json.JsonMapper;
  *       {@code /l/ruta/} es la raíz del subdominio.</li>
  * </ul>
  *
+ * <p>Una landing pegada o subida como un solo archivo (no del generador) también se sirve en esas direcciones: su
+ * página final, la misma que se copia para Systeme.io ({@link Aprobacion#paginaPublica}), en {@code index.html}; no
+ * tiene otros archivos.
+ *
  * <p>Público y sin depender de {@code renaser.gestion-eventos}: una landing publicada no se puede caer porque se
  * apague la consola. Al estar en el mismo dominio que {@code /api/intake}, el registro no necesita CORS.
  */
 @RestController
 public class LandingPublicaController {
+
+    private static final Logger log = LoggerFactory.getLogger(LandingPublicaController.class);
 
     private static final Pattern CODIGO = Pattern.compile("[0-9a-hjkmnp-tv-z]{8}");
     private static final long MAX_CACHE = 40L * 1024 * 1024;
@@ -80,13 +91,25 @@ public class LandingPublicaController {
     private final MedicionVariantes medicion;
     private final GuionMedicion guion;
     private final DominioLandings dominio;
+    private final Aprobacion aprobacion;
     /** Los archivos más pedidos, en memoria: el almacén (S3) es lento para cada imagen. Son inmutables. */
     private final Map<String, byte[]> cache = new LinkedHashMap<>(256, 0.75f, true);
     private long enCache;
+    /**
+     * Las páginas pegadas ya montadas. No son inmutables (el mapeo, las fechas o el enlace de pago pueden cambiar), así
+     * que duran {@link #VIGENCIA_PAGINA_NANOS}: lo cambiado se ve en un minuto como mucho. Aprobar otra versión cambia
+     * la clave, así que se ve en la siguiente visita.
+     */
+    private final Map<String, PaginaMontada> paginas = new LinkedHashMap<>(64, 0.75f, true);
+    static final long VIGENCIA_PAGINA_NANOS = 60_000_000_000L;
+    private static final int MAX_PAGINAS = 200;
+
+    private record PaginaMontada(byte[] contenido, long montadaEn) {
+    }
 
     public LandingPublicaController(VarianteRepository variantes, VersionRepository versiones, AlmacenLandings almacen,
                                     RecorridoLanding recorrido, MedicionVariantes medicion, GuionMedicion guion,
-                                    DominioLandings dominio) {
+                                    DominioLandings dominio, Aprobacion aprobacion) {
         this.variantes = variantes;
         this.versiones = versiones;
         this.almacen = almacen;
@@ -94,6 +117,7 @@ public class LandingPublicaController {
         this.medicion = medicion;
         this.guion = guion;
         this.dominio = dominio;
+        this.aprobacion = aprobacion;
     }
 
     /**
@@ -137,7 +161,7 @@ public class LandingPublicaController {
     public ResponseEntity<byte[]> aprobada(@PathVariable String codigo, HttpServletRequest pedido) {
         Optional<Variante> variante = variante(codigo);
         Integer numero = variante.map(Variante::getVersionAprobada).orElse(null);
-        if (numero == null || sitio(variante.get(), numero).isEmpty()) {
+        if (numero == null || publicable(variante.get(), numero).isEmpty()) {
             return noExiste();
         }
         String query = pedido.getQueryString();
@@ -152,12 +176,16 @@ public class LandingPublicaController {
                                           @PathVariable String resto, HttpServletRequest pedido) {
         int numero = Integer.parseInt(version.substring(1));
         Optional<Variante> variante = variante(codigo);
-        Optional<Sitios.Manifiesto> sitio = variante.flatMap(v -> sitio(v, numero));
-        if (sitio.isEmpty()) {
+        Optional<Version> publicable = variante.flatMap(v -> publicable(v, numero));
+        if (publicable.isEmpty()) {
             return noExiste();
         }
+        String base = "/l/" + codigo + "/" + version + "/";
+        if (!publicable.get().esSitio()) {
+            return servirPagina(variante.get(), numero, base, resto, pedido, "public, max-age=300");
+        }
         // Una versión no cambia nunca: lo de /_astro/ se guarda un año; la página, unos minutos.
-        return servir(variante.get(), numero, sitio.get(), "/l/" + codigo + "/" + version + "/", resto, pedido,
+        return servir(variante.get(), numero, manifiesto(publicable.get()), base, resto, pedido,
                 "public, max-age=300", "public, max-age=31536000, immutable");
     }
 
@@ -177,14 +205,18 @@ public class LandingPublicaController {
         Optional<Variante> variante = DominioLandings.rutaValida(ruta)
                 ? variantes.findByRutaUrl(ruta).filter(v -> !v.archivada()) : Optional.empty();
         Integer numero = variante.map(Variante::getVersionAprobada).orElse(null);
-        Optional<Sitios.Manifiesto> sitio = numero == null ? Optional.empty() : sitio(variante.get(), numero);
-        if (sitio.isEmpty()) {
+        Optional<Version> publicable = numero == null ? Optional.empty() : publicable(variante.get(), numero);
+        if (publicable.isEmpty()) {
             return noExiste();
         }
         // En el subdominio la ruta vive en la raíz (Caddy le quitó el /l/ruta); en el dominio del CRM, con él.
         String base = (dominio.esElDominio(pedido.getServerName()) ? "/" : "/l/ruta/") + ruta + "/";
         // La misma dirección pasa a mostrar otra versión al aprobarla: aquí nada se guarda mucho tiempo.
-        return servir(variante.get(), numero, sitio.get(), base, resto, pedido, "public, max-age=60", "public, max-age=300");
+        if (!publicable.get().esSitio()) {
+            return servirPagina(variante.get(), numero, base, resto, pedido, "public, max-age=60");
+        }
+        return servir(variante.get(), numero, manifiesto(publicable.get()), base, resto, pedido,
+                "public, max-age=60", "public, max-age=300");
     }
 
     /**
@@ -224,6 +256,66 @@ public class LandingPublicaController {
         return r.body(contenido);
     }
 
+    /**
+     * La página final de una landing pegada, en {@code base} o {@code base + "index.html"}. No tiene más archivos: sus
+     * imágenes y estilos están en otro lado (Systeme.io, un CDN) o dentro del mismo documento.
+     */
+    private ResponseEntity<byte[]> servirPagina(Variante variante, int numero, String base, String resto,
+                                                HttpServletRequest pedido, String cachePagina) {
+        if (resto == null || resto.isEmpty()) {
+            String query = pedido.getQueryString();
+            return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+                    .header(HttpHeaders.LOCATION, base + (query == null ? "" : "?" + query))
+                    .build();
+        }
+        if (!resto.equals("/") && !resto.equals("/index.html")) {
+            return noExiste();
+        }
+        byte[] contenido = pagina(variante.getId(), numero, numeroAprobado(variante, numero));
+        if (contenido == null) {
+            return noExiste();
+        }
+        ResponseEntity.BodyBuilder r = ResponseEntity.ok()
+                .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, cachePagina);
+        if (!numeroAprobado(variante, numero)) {
+            r.header("X-Robots-Tag", "noindex");
+        }
+        return r.body(contenido);
+    }
+
+    private byte[] pagina(UUID varianteId, int numero, boolean aprobada) {
+        String clave = varianteId + "/" + numero + (aprobada ? "/final" : "/vista");
+        long ahora = System.nanoTime();
+        synchronized (paginas) {
+            PaginaMontada guardada = paginas.get(clave);
+            if (guardada != null && ahora - guardada.montadaEn() < VIGENCIA_PAGINA_NANOS) {
+                return guardada.contenido();
+            }
+        }
+        byte[] contenido;
+        try {
+            contenido = aprobacion.paginaPublica(varianteId, numero)
+                    .map(html -> html.getBytes(StandardCharsets.UTF_8)).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("landing.pagina_no_montada variante={} version={}", varianteId, numero, e);
+            return null;
+        }
+        if (contenido == null) {
+            return null;
+        }
+        synchronized (paginas) {
+            paginas.put(clave, new PaginaMontada(contenido, ahora));
+            var it = paginas.entrySet().iterator();
+            while (paginas.size() > MAX_PAGINAS && it.hasNext()) {
+                it.next();
+                it.remove();
+            }
+        }
+        return contenido;
+    }
+
     private Optional<Variante> variante(String codigo) {
         if (codigo == null || !CODIGO.matcher(codigo).matches()) {
             return Optional.empty();
@@ -231,10 +323,14 @@ public class LandingPublicaController {
         return variantes.findByCodigo(codigo).filter(v -> !v.archivada());
     }
 
-    private Optional<Sitios.Manifiesto> sitio(Variante variante, int numero) {
+    /** La versión, si se puede servir: un sitio del generador o una landing de un solo archivo. */
+    private Optional<Version> publicable(Variante variante, int numero) {
         return versiones.findByVarianteIdAndNumero(variante.getId(), numero)
-                .filter(Version::esSitio)
-                .map(v -> Sitios.Manifiesto.leer(v.getSitio()));
+                .filter(v -> v.esSitio() || v.getClaveObjeto() != null);
+    }
+
+    private static Sitios.Manifiesto manifiesto(Version version) {
+        return Sitios.Manifiesto.leer(version.getSitio());
     }
 
     private static boolean numeroAprobado(Variante variante, int numero) {

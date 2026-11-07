@@ -102,8 +102,18 @@ describe('RutaUrl', () => {
     expect(el.textContent).toContain('ya la usa otra landing');
   });
 
-  it('una landing aprobada como HTML suelto avisa que la ruta no la abre', () => {
-    const { el } = pintar(varianteDePrueba({ versionAprobada: 1, dominioLandings: 'eventos.renaser.pe' }));
-    expect(el.textContent).toContain('solo abre las landings hechas con el generador');
+  it('una landing pegada y aprobada también se abre en su ruta, con el aviso de lo propio de Systeme.io', () => {
+    const { el } = pintar(varianteDePrueba({ versionAprobada: 1, dominioLandings: 'eventos.renaser.pe',
+      rutaUrl: 'riqueza', enlacePropio: 'https://eventos.renaser.pe/riqueza' }));
+    expect(el.textContent).toContain('se abre la misma página final que copias para');
+    expect(el.textContent).toContain('puede no funcionar aquí');
+    expect(el.textContent).not.toContain('solo abre las landings hechas con el generador');
+    expect(el.querySelector<HTMLAnchorElement>('a.boton-enlace')?.href).toBe('https://eventos.renaser.pe/riqueza');
+    expect(el.querySelector<HTMLInputElement>('input')?.disabled).toBe(false);
+  });
+
+  it('un sitio del generador no lleva el aviso de las landings hechas afuera', () => {
+    const { el } = pintar(varianteDePrueba({ versiones: [SITIO], versionAprobada: 1, dominioLandings: 'eventos.renaser.pe' }));
+    expect(el.textContent).not.toContain('Esta landing se hizo afuera');
   });
 });
