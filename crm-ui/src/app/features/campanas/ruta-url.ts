@@ -7,7 +7,8 @@ import { errorLegible } from '../../core/eventos/gestion-eventos';
  * aprobada (deploy/landings-subdominio.md). Se escribe libre y el CRM la deja sin tildes, en minúsculas y con
  * guiones; aquí se muestra cómo quedará mientras se escribe. El link de siempre (`/l/<código>/`) sigue valiendo.
  *
- * Sin subdominio configurado se puede guardar igual: queda lista para cuando se conecte.
+ * Sin subdominio configurado se puede guardar igual: queda lista para cuando se conecte. Vale también para una landing
+ * pegada o subida como un solo archivo: se abre su página final, la misma que se copia para Systeme.io.
  */
 @Component({
   selector: 'app-ruta-url',
@@ -30,9 +31,10 @@ import { errorLegible } from '../../core/eventos/gestion-eventos';
         al aprobar otra, el mismo link pasa a mostrarla.</small>
     </label>
 
-    @if (descargable()) {
-      <p class="caja aviso">Esta landing se descarga como HTML para subirla afuera: la ruta solo abre las landings hechas con
-        el generador.</p>
+    @if (hechaAfuera()) {
+      <p class="caja aviso">Esta landing se hizo afuera: en este link se abre la misma página final que copias para
+        Systeme.io, con el registro y la medición. Lo que depende de Systeme.io (su pago, sus ventanas emergentes o sus
+        contadores) puede no funcionar aquí: ábrela y revísala antes de ponerla en un anuncio.</p>
     }
 
     <span class="acciones">
@@ -80,8 +82,11 @@ export class RutaUrl {
   protected readonly cambiada = computed(() => this.normalizada() !== (this.variante().rutaUrl ?? ''));
   protected readonly archivada = computed(() => this.variante().estado === 'ARCHIVADA');
   protected readonly deSiempre = computed(() => enlaceDelAnuncio({ codigo: this.variante().codigo }));
-  /** Aprobada y hecha afuera (HTML suelto): no la sirve el CRM, ni en /l/ ni por ruta. */
-  protected readonly descargable = computed(() => {
+  /**
+   * Aprobada y hecha afuera (pegada o subida como un solo archivo): el CRM la sirve igual, en /l/ y por ruta, con su
+   * página final; lo propio de Systeme.io puede no funcionar fuera de Systeme.io.
+   */
+  protected readonly hechaAfuera = computed(() => {
     const v = this.variante();
     return v.versionAprobada !== null && !v.versiones.find((x) => x.numero === v.versionAprobada)?.sitio;
   });
