@@ -30,7 +30,7 @@ Todo ajuste va en el `.env`, nunca escrito a mano en el `compose.yaml` (incident
 ```
 COMPOSE_PROFILES=landings          # o chatbot,landings si el bot nuevo ya está encendido
 LANDINGS_AUTH=chatgpt              # opcional: chatgpt (suscripción) o apikey (clave); vacío = chatgpt si hay sesión
-OPENAI_API_KEY=…                   # opcional: respaldo del diseñador y del cuestionario; las fotos con IA la necesitan
+OPENAI_API_KEY=…                   # opcional: modo apikey, o respaldo de las fotos con IA en modo chatgpt
 LANDINGS_MODELO=gpt-6.1-sol        # opcional: modelo de OpenAI del diseño y del cuestionario
 LANDINGS_ESFUERZO=medium           # opcional: razonamiento (minimal, low, medium, high, xhigh, max)
 LANDINGS_MAX_PASOS=120             # opcional: tope de pasos del diseño (comandos y cambios de archivos)
@@ -40,8 +40,8 @@ LANDINGS_PRESUPUESTO_USD=2.5       # opcional: solo avisa si un diseño costó m
 **Suscripción de ChatGPT o clave.** El diseñador (Codex) y el cuestionario pueden ir con la suscripción de ChatGPT
 (como «Sign in with ChatGPT» de Codex, sin pagar por uso) o con la clave de la API. Lo elige `LANDINGS_AUTH`; vacío,
 usa la suscripción si hay una sesión de ChatGPT en el volumen `landings-codex` (`/app/codex/auth.json`) y la clave si
-no. Ver «Suscripción de ChatGPT» más abajo. Las **fotos con IA** usan la Images API de OpenAI y necesitan la clave
-siempre: sin `OPENAI_API_KEY` el panel lo dice y el resto funciona.
+no. Ver «Suscripción de ChatGPT» más abajo. Las **fotos con IA** también van con la suscripción (la herramienta
+de imágenes de Codex) y la clave queda de respaldo: ver «Fotos con IA y la suscripción».
 
 **La clave de OpenAI.** Sin sesión de ChatGPT, el generador usa la API de OpenAI con clave (ya no Anthropic: `ANTHROPIC_API_KEY` no hace
 falta para las landings; la sigue usando solo el servicio `agent` si `AGENT_LLM_MODEL` es de Anthropic). Si
@@ -110,6 +110,30 @@ semana). Al llegar, el diseño se corta con «Se llegó al límite de uso de la 
 «Intentar de nuevo» cuando se renueve; si urge, `LANDINGS_AUTH=apikey`. El modelo (`LANDINGS_MODELO`) tiene que estar
 disponible para Codex con ese plan; si no, el panel lo dice («El modelo … no está disponible…»). No se usa
 `forced_login_method = "chatgpt"` de Codex: si alguna vez le llegara una clave, Codex borraría `auth.json`.
+
+#### Fotos con IA y la suscripción
+
+En modo `chatgpt`, «Crear 4 fotos» usa la herramienta de imágenes que trae Codex (`image_gen`, feature
+`image_generation` de `@openai/codex-sdk` 0.167.0): Codex llama a su backend de imágenes con la misma sesión de
+`auth.json`, sin `OPENAI_API_KEY`, y el costo queda en 0 (entra en el límite del plan). Cada foto es un `codex exec`
+corto (`agente/src/imagenes.ts`): sandbox de solo lectura, sin shell, sin red ni búsqueda web, con las fotos reales del
+ponente como referencias locales. Codex deja el PNG en `/app/codex/generated_images/…`; el panel lo lee, lo recorta a
+1024×1536 (la herramienta no recibe tamaño) y lo borra de ahí. Las fotos quedan como siempre en
+`trabajo/_borradores/<borrador>/fotos-ia/` y `fotos-ia.json` (con `via: "chatgpt"` y `costo_usd: 0`). Tarda unos
+minutos por las 4.
+
+Cuándo usa la clave (`OPENAI_API_KEY`, Images API, ≈ 0,08 USD por foto):
+- En modo `apikey`, siempre.
+- En modo `chatgpt`, solo de respaldo: si la suscripción falla por otra cosa (la herramienta no está disponible para
+  el plan o el modelo, no devolvió la foto, OpenAI saturado) y hay clave, sigue con la clave y el panel lo avisa
+  («…así que se crearon con la clave de la API»). Sin clave, muestra el motivo.
+- Nunca si falta o venció la sesión de ChatGPT, ni si se llegó al límite del plan: el panel lo dice («Falta iniciar
+  sesión con ChatGPT en el generador», «Se llegó al límite de uso de la suscripción de ChatGPT») y no gasta la clave
+  sin que nadie lo decida. Si urge, `LANDINGS_AUTH=apikey`.
+
+**Sin probar todavía con la cuenta real:** las pruebas simulan Codex. La primera vez, crea fotos de prueba en el
+panel y revisa en `fotos-ia.json` que digan `via: "chatgpt"`; si el plan no tiene la herramienta, aparece el aviso de
+respaldo (o el motivo, sin clave).
 
 **El sandbox del agente (`LANDINGS_SANDBOX`).** Codex corre los comandos del diseño (compilar, revisar, leer
 archivos) dentro de su sandbox (bubblewrap, `workspace-write`): solo puede escribir en `sitio/`, `trabajo/<evento>/` y
