@@ -241,8 +241,15 @@ services:
     # Que un build o el Chromium de la revisión no se coman la memoria del CRM.
     mem_limit: ${LANDINGS_MEMORIA:-1600m}
     environment:
-      # El agente diseñador (Codex de OpenAI), el cuestionario y las fotos con IA: todo con la clave de OpenAI.
-      # Sin clave, el panel funciona pero no diseña. Si no hay OPENAI_API_KEY, usa la de los fondos de flyers.
+      # Con qué se identifica ante OpenAI el agente diseñador (Codex) y el cuestionario (deploy/landings.md):
+      # chatgpt = la suscripción de ChatGPT (sesión en /app/codex/auth.json); apikey = la clave, que se paga por uso.
+      # Vacío: chatgpt si hay sesión en /app/codex/auth.json, si no apikey.
+      LANDINGS_AUTH: ${LANDINGS_AUTH:-}
+      # Carpeta de Codex: la sesión de ChatGPT (Codex renueva los tokens y reescribe auth.json), su configuración
+      # y la skill de diseño. Va en el volumen landings-codex, que sobrevive a una imagen nueva.
+      RN_CODEX_HOME: /app/codex
+      # La clave de OpenAI: el respaldo (modo apikey) y las fotos con IA, que usan la Images API y la necesitan
+      # siempre. Sin clave ni sesión, el panel funciona pero no diseña. Si no hay OPENAI_API_KEY, usa la de los fondos de flyers.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-${RENASER_FLYERS_FONDOS_API_KEY:-}}
       MODELO: ${LANDINGS_MODELO:-gpt-6.1-sol}
       ESFUERZO: ${LANDINGS_ESFUERZO:-medium}
@@ -261,6 +268,8 @@ services:
       - landings-trabajo:/app/trabajo
       - landings-salida:/app/salida
       - landings-marca:/app/marca
+      # La imagen corre como root: el volumen nuevo queda de root y con permiso de escritura (auth.json se reescribe).
+      - landings-codex:/app/codex
     # Sin `ports`: lo alcanza Caddy por la red interna (puerto 8444, con clave).
 
   # ---- Chatbot nuevo (specs/002) en la MISMA base `renaser`, esquema `conversacion` ----
@@ -459,3 +468,5 @@ volumes:
   landings-trabajo:
   landings-salida:
   landings-marca:
+  # La sesión de ChatGPT del generador (auth.json) y el resto de la carpeta de Codex.
+  landings-codex:

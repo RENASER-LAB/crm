@@ -82,6 +82,71 @@ describe('proponer cuestionario', () => {
   });
 });
 
+describe('proponer cuestionario con la suscripción de ChatGPT (Codex)', () => {
+  const propuesta = { version: 1, titulo: 'Solicita tu acceso', intro: { etiqueta: 'Registro', texto: 'Filtro' }, puntaje_minimo: null, consentimiento_datos: true,
+    pasos: [{ titulo: 'Tus datos', preguntas: [
+      { id: 'nombre', tipo: 'nombre', etiqueta: 'Nombre completo', requerida: true, opciones: [], palabra: null },
+      { id: 'telefono', tipo: 'whatsapp', etiqueta: 'Tu WhatsApp', requerida: true, opciones: [], palabra: null } ] }] };
+  const lista = { modo: 'chatgpt' as const, lista: true, mensaje: null };
+
+  it('usa Codex con salida estructurada y no necesita la clave', async () => {
+    const pedidos: any[] = [];
+    const codex = { estado: () => lista, pedirJson: async (p: any) => { pedidos.push(p); return JSON.stringify(propuesta); } };
+    const { app } = await appDePrueba(await repoTemporal(), { codex });
+    const estado = (await app.inject('/api/estado')).json();
+    expect(estado.ia).toEqual(lista);
+    expect(estado.claves.openai).toBe(false);
+    const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia', filtro: true } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().cuestionario.pasos[0].preguntas.map((q: any) => q.id)).toEqual(['nombre', 'telefono']);
+    expect(pedidos[0].instrucciones).toMatch(/cuestionarios de registro/);
+    expect(pedidos[0].entrada).toContain(PLANTILLA.titulo);
+    expect(pedidos[0].esquema).toMatchObject({ type: 'object', additionalProperties: false });
+    await app.close();
+  });
+
+  it('sin sesión de ChatGPT lo dice claro, en el estado y al proponer', async () => {
+    const codex = { estado: () => ({ modo: 'chatgpt' as const, lista: false, mensaje: 'Falta iniciar sesión con ChatGPT en el generador: copia el auth.json.' }), pedirJson: async () => { throw new Error('no debe llamarse'); } };
+    const { app } = await appDePrueba(await repoTemporal(), { codex, claves: { openai: 'sk-prueba' } });
+    expect((await app.inject('/api/estado')).json().ia).toMatchObject({ modo: 'chatgpt', lista: false });
+    const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toMatch(/^Falta iniciar sesión con ChatGPT en el generador/);
+    await app.close();
+  });
+
+  it('los errores de Codex (sesión vencida, límite del plan) pasan en palabras simples', async () => {
+    for (const [causa, codigo] of [['clave', 503], ['saturado', 503], [undefined, 502]] as const) {
+      const codex = { estado: () => lista, pedirJson: async () => { throw Object.assign(new Error('La sesión de ChatGPT del generador venció.'), { causa }); } };
+      const { app } = await appDePrueba(await repoTemporal(), { codex });
+      const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
+      expect(res.statusCode).toBe(codigo);
+      expect(res.json().error).toMatch(/^La sesión de ChatGPT del generador venció/);
+      await app.close();
+    }
+  });
+
+  it('en modo apikey (o sin Codex) sigue con la clave y su mensaje', async () => {
+    const codex = { estado: () => ({ modo: 'apikey' as const, lista: false, mensaje: 'x' }), pedirJson: async () => '{}' };
+    const { app } = await appDePrueba(await repoTemporal(), { codex });
+    expect((await app.inject('/api/estado')).json().ia).toMatchObject({ modo: 'apikey', lista: false });
+    const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toMatch(/OPENAI_API_KEY/);
+    await app.close();
+  });
+
+  it('las fotos siguen necesitando la clave aunque haya sesión de ChatGPT', async () => {
+    const codex = { estado: () => lista, pedirJson: async () => '{}' };
+    const raiz = await repoTemporal(m => { m.ponentes[0].ia_autorizada = true; });
+    const { app } = await appDePrueba(raiz, { codex });
+    const res = await app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart({ borrador_id: 'borrador-123456', ponente: 'kelin', consentimiento: 'true' }, [{ campo: 'referencias', nombre: 'k1.jpg', datos: foto }, { campo: 'referencias', nombre: 'k2.jpg', datos: foto }]) });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toMatch(/OPENAI_API_KEY.*suscripción de ChatGPT/);
+    await app.close();
+  });
+});
+
 describe('fotos con IA', () => {
   const campos = { borrador_id: 'borrador-123456', ponente: 'kelin', consentimiento: 'true', cambios: 'Ropa,Pose', texto: 'blazer claro' };
   const refs = [{ campo: 'referencias', nombre: 'k1.jpg', datos: foto }, { campo: 'referencias', nombre: 'k2.jpg', datos: foto }];

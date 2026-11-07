@@ -17,7 +17,13 @@ npm test                                                   # pruebas, sin llamar
 - `src/disenar.ts`: la sesión de Codex (`@openai/codex-sdk`). `src/permisos.ts`: qué puede tocar la IA;
   `src/guardia.ts` deshace al final lo que no podía tocar. `src/prompt-sistema.md`: sus reglas.
 - `src/revisar/`: la revisión; deja `trabajo/<evento>/revision.json` y `trabajo/<evento>/capturas/`.
-- Variables: `OPENAI_API_KEY`, `MODELO` (`gpt-6.1-sol`), `ESFUERZO` (`medium`), `MAX_PASOS` (120),
+- Autenticación (`src/autenticacion.ts`): `LANDINGS_AUTH=chatgpt` usa la suscripción de ChatGPT (la sesión de
+  `codex login` en `RN_CODEX_HOME/auth.json`; Codex no recibe ninguna clave y el costo queda en 0);
+  `LANDINGS_AUTH=apikey` usa `OPENAI_API_KEY`. Vacío: `chatgpt` si hay sesión de ChatGPT, si no `apikey`. Cómo
+  iniciar sesión en el servidor: `deploy/landings.md` del CRM, «Suscripción de ChatGPT». En local:
+  `CODEX_HOME=~/.codex-landings codex login` y luego `RN_CODEX_HOME=~/.codex-landings`.
+- `src/texto.ts`: una respuesta JSON de Codex sin herramientas (la usa el panel para el cuestionario en modo chatgpt).
+- Variables: `LANDINGS_AUTH`, `OPENAI_API_KEY`, `MODELO` (`gpt-6.1-sol`), `ESFUERZO` (`medium`), `MAX_PASOS` (120),
   `PRESUPUESTO_USD` (solo avisa), `RN_SANDBOX` (`workspace-write` o `danger-full-access`), `RN_CODEX_HOME`
   (`trabajo/_codex`), `RN_PRECIOS` (costo estimado), `RN_CHROME` (Chromium), `RN_REGISTRO_URL` (URL de registros
   del HTML final).

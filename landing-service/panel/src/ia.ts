@@ -1,4 +1,8 @@
-/** Las dos llamadas a modelos del panel, las dos a OpenAI: proponer un cuestionario y crear fotos. */
+/**
+ * Las dos llamadas a modelos del panel, las dos a OpenAI: proponer un cuestionario y crear fotos.
+ * El cuestionario va con la suscripción de ChatGPT (Codex, ver codex.ts) o con la clave (Responses API).
+ * Las fotos usan la Images API: necesitan la clave (OPENAI_API_KEY) en los dos modos.
+ */
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -6,6 +10,7 @@ import { Cuestionario, TIPOS_PREGUNTA } from '@rn/contratos';
 import { ErrorPanel } from './errores.ts';
 import { escribirJSON, leerJSON, type Rutas } from './rutas.ts';
 import { mensajesZod } from './brief-panel.ts';
+import type { MotorCodex } from './codex.ts';
 
 /* ---------- Proponer cuestionario ---------- */
 
@@ -88,10 +93,41 @@ export function errorOpenAI(e: unknown): unknown {
   return e;
 }
 
+/** Un error de Codex (suscripción de ChatGPT) en el panel. El mensaje ya viene en palabras simples. */
+export function errorCodex(e: unknown): ErrorPanel {
+  if (e instanceof ErrorPanel) return e;
+  const causa = (e as { causa?: string })?.causa;
+  const mensaje = (e as Error)?.message || 'La IA no pudo responder.';
+  const despues = 'Mientras tanto, parte de una plantilla o de cero.';
+  if (causa === 'saturado') return new ErrorPanel(503, mensaje);
+  if (causa === 'sin_saldo') return new ErrorPanel(402, `${mensaje} ${despues}`);
+  if (causa === 'clave') return new ErrorPanel(503, `${mensaje} ${despues}`);
+  return new ErrorPanel(502, `${mensaje} ${despues}`);
+}
+
 export interface PedidoPropuesta { campana: string; indicaciones?: string; filtro?: boolean; acceso?: string; ciudad?: string }
 
-export async function proponerCuestionario(cliente: ClienteOpenAI, pedido: PedidoPropuesta, plantillas: Cuestionario[]) {
+/** El cliente de la Responses API (modo apikey) o Codex (modo chatgpt). */
+export async function proponerCuestionario(cliente: ClienteOpenAI | MotorCodex, pedido: PedidoPropuesta, plantillas: Cuestionario[]) {
   const ejemplos = plantillas.slice(0, 2).map((p, i) => `Ejemplo ${i + 1}:\n${JSON.stringify(p)}`).join('\n\n');
+  const entrada = `Evento: ${pedido.campana}${pedido.ciudad ? ` (${pedido.ciudad})` : ''}.
+Acceso: ${pedido.acceso === 'pagado' ? 'de pago' : 'gratuito'}. ${pedido.filtro === false ? 'El cuestionario es solo para conocerlos: nadie queda fuera.' : 'El cuestionario es un filtro: ellos eligen quién entra.'}
+${pedido.indicaciones ? `Indicaciones del equipo: ${pedido.indicaciones}\n` : ''}
+${ejemplos ? `Cuestionarios actuales de la marca, como referencia de tono y estructura:\n\n${ejemplos}` : ''}
+
+Arma el cuestionario para este evento.`;
+  const texto = 'pedirJson' in cliente
+    ? await cliente.pedirJson({ instrucciones: `${SISTEMA}\nResponde solo con el JSON del cuestionario.`, entrada, esquema: ESQUEMA_CUESTIONARIO }).catch(e => { throw errorCodex(e); })
+    : await textoResponses(cliente, entrada);
+  let crudo: unknown;
+  try { crudo = JSON.parse(texto); } catch { throw new ErrorPanel(502, 'La IA respondió algo que no se pudo leer. Inténtalo otra vez.'); }
+  const filtrado = normalizarPropuesta(crudo);
+  if (pedido.filtro === false) filtrado.cuestionario.pasos.forEach(p => p.preguntas.forEach(q => q.opciones?.forEach(o => (o.descalifica = false))));
+  return filtrado;
+}
+
+/** Modo apikey: la Responses API con salida estructurada estricta. */
+async function textoResponses(cliente: ClienteOpenAI, entrada: string): Promise<string> {
   const resp = await cliente.responses.create({
     model: modeloTexto(),
     reasoning: { effort: esfuerzoTexto() },
@@ -99,23 +135,13 @@ export async function proponerCuestionario(cliente: ClienteOpenAI, pedido: Pedid
     store: false,
     text: { format: { type: 'json_schema', name: 'cuestionario', strict: true, schema: ESQUEMA_CUESTIONARIO } },
     instructions: SISTEMA,
-    input: `Evento: ${pedido.campana}${pedido.ciudad ? ` (${pedido.ciudad})` : ''}.
-Acceso: ${pedido.acceso === 'pagado' ? 'de pago' : 'gratuito'}. ${pedido.filtro === false ? 'El cuestionario es solo para conocerlos: nadie queda fuera.' : 'El cuestionario es un filtro: ellos eligen quién entra.'}
-${pedido.indicaciones ? `Indicaciones del equipo: ${pedido.indicaciones}\n` : ''}
-${ejemplos ? `Cuestionarios actuales de la marca, como referencia de tono y estructura:\n\n${ejemplos}` : ''}
-
-Arma el cuestionario para este evento.`,
+    input: entrada,
   }).catch(e => { throw errorOpenAI(e); });
   const partes = (resp.output ?? []).flatMap((o: any) => (o.type === 'message' ? o.content ?? [] : []));
   if (partes.some((c: any) => c.type === 'refusal') || resp.incomplete_details?.reason === 'content_filter')
     throw new ErrorPanel(422, 'La IA no pudo armar este cuestionario. Prueba con otras indicaciones o parte de una plantilla.');
   if (resp.status === 'incomplete') throw new ErrorPanel(502, 'La respuesta de la IA quedó cortada. Inténtalo otra vez.');
-  const texto: string = resp.output_text ?? partes.filter((c: any) => c.type === 'output_text').map((c: any) => c.text).join('');
-  let crudo: unknown;
-  try { crudo = JSON.parse(texto); } catch { throw new ErrorPanel(502, 'La IA respondió algo que no se pudo leer. Inténtalo otra vez.'); }
-  const filtrado = normalizarPropuesta(crudo);
-  if (pedido.filtro === false) filtrado.cuestionario.pasos.forEach(p => p.preguntas.forEach(q => q.opciones?.forEach(o => (o.descalifica = false))));
-  return filtrado;
+  return resp.output_text ?? partes.filter((c: any) => c.type === 'output_text').map((c: any) => c.text).join('');
 }
 
 /* ---------- Fotos con IA ---------- */

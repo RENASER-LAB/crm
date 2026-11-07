@@ -43,6 +43,7 @@ export function vInicio() {
     <div style="display:grid;gap:6px"><p class="eyebrow">Mis eventos</p><h1>Crea las páginas de tu próximo evento</h1>
       <p class="muted">Llenas los datos, la IA diseña la landing y el cuestionario, y descargas el HTML.</p></div>
     ${S.config.simulado ? '<p class="banda">El panel está en simulación: recorre las etapas y deja páginas de muestra, sin llamar a la IA.</p>' : ''}
+    ${!S.config.simulado && S.config.ia && !S.config.ia.lista ? `<p class="banda" role="alert">${esc(S.config.ia.modo === 'chatgpt' ? 'Falta iniciar sesión con ChatGPT en el generador. Sin eso la IA no diseña ni arma cuestionarios: pídeselo a quien administra el panel.' : S.config.ia.mensaje)}</p>` : ''}
     <button class="btn btn-primary btn-big" data-a="nuevo">${ICO.mas}${S.b.campana ? 'Seguir con el borrador' : 'Nuevo evento'}</button>
     ${S.b.campana ? `<p class="small muted" style="text-align:center">Borrador: "${esc(S.b.campana)}" · <button class="btn-link" data-a="descartar-borrador">Empezar uno nuevo</button></p>` : ''}
     ${S.eventos.length ? S.eventos.map(tarjeta).join('') : `<div class="card vacio"><h2>Todavía no hay eventos</h2><p class="muted">Empieza por el primero: solo necesitas el nombre, la fecha y el lugar.</p><button class="btn btn-primary" data-a="nuevo">Crear mi primer evento</button></div>`}
