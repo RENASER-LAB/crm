@@ -23,6 +23,11 @@ npm test                                                   # pruebas, sin llamar
   iniciar sesión en el servidor: `deploy/landings.md` del CRM, «Suscripción de ChatGPT». En local:
   `CODEX_HOME=~/.codex-landings codex login` y luego `RN_CODEX_HOME=~/.codex-landings`.
 - `src/texto.ts`: una respuesta JSON de Codex sin herramientas (la usa el panel para el cuestionario en modo chatgpt).
+- `src/imagenes.ts`: una foto con la herramienta de imágenes de Codex (`image_gen`) y la suscripción de ChatGPT, sin
+  clave (la usa el panel para las «Fotos con IA» en modo chatgpt). Las referencias van como rutas locales; el PNG que
+  Codex deja en `RN_CODEX_HOME/generated_images/` se recorta al tamaño pedido (1024×1536) con sharp y se borra.
+  `ErrorImagen.sinRespaldo` dice si el panel puede pasar a la clave: no con la sesión vencida ni con el límite del plan.
+  El diseño sigue con `image_generation` apagado.
 - Variables: `LANDINGS_AUTH`, `OPENAI_API_KEY`, `MODELO` (`gpt-6.1-sol`), `ESFUERZO` (`medium`), `MAX_PASOS` (120),
   `PRESUPUESTO_USD` (solo avisa), `RN_SANDBOX` (`workspace-write` o `danger-full-access`), `RN_CODEX_HOME`
   (`trabajo/_codex`), `RN_PRECIOS` (costo estimado), `RN_CHROME` (Chromium), `RN_REGISTRO_URL` (URL de registros

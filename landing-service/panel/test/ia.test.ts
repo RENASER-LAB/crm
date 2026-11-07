@@ -136,14 +136,94 @@ describe('proponer cuestionario con la suscripción de ChatGPT (Codex)', () => {
     await app.close();
   });
 
-  it('las fotos siguen necesitando la clave aunque haya sesión de ChatGPT', async () => {
-    const codex = { estado: () => lista, pedirJson: async () => '{}' };
+});
+
+describe('fotos con IA con la suscripción de ChatGPT', () => {
+  const lista = { modo: 'chatgpt' as const, lista: true, mensaje: null };
+  const campos = { borrador_id: 'borrador-123456', ponente: 'kelin', consentimiento: 'true', cambios: 'Ropa', texto: 'blazer claro' };
+  const refs = [{ campo: 'referencias', nombre: 'k1.jpg', datos: foto }, { campo: 'referencias', nombre: 'k2.jpg', datos: foto }];
+  const fetchQueCuenta = (llamadas: unknown[]) => (async (url: string) => { llamadas.push(url); return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('png-api').toString('base64') }] }), { status: 200 }); }) as typeof fetch;
+  const app = async (codex: any, claves: { openai: string | null } = { openai: null }, llamadas: unknown[] = []) => {
     const raiz = await repoTemporal(m => { m.ponentes[0].ia_autorizada = true; });
-    const { app } = await appDePrueba(raiz, { codex });
-    const res = await app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart({ borrador_id: 'borrador-123456', ponente: 'kelin', consentimiento: 'true' }, [{ campo: 'referencias', nombre: 'k1.jpg', datos: foto }, { campo: 'referencias', nombre: 'k2.jpg', datos: foto }]) });
+    return { ...(await appDePrueba(raiz, { codex, claves, fetch: fetchQueCuenta(llamadas) })), raiz };
+  };
+  const crear = (a: any) => a.app.inject({ method: 'POST', url: '/api/fotos-ia', ...multipart(campos, refs) });
+
+  it('crea las 4 fotos con Codex, sin clave y sin costo', async () => {
+    const pedidos: any[] = [];
+    const codex = { estado: () => lista, pedirJson: async () => '{}', crearImagen: async (p: any) => { pedidos.push(p); return { png: Buffer.from('png-codex'), prompt: 'revisado' }; } };
+    const a = await app(codex);
+    expect((await a.app.inject('/api/estado')).json().fotos).toEqual({ ...lista, respaldo: false });
+    const res = await crear(a);
+    expect(res.statusCode, res.body).toBe(200);
+    const { fotos, costo_usd, via, aviso } = res.json();
+    expect([fotos.length, costo_usd, via, aviso]).toEqual([4, 0, 'chatgpt', undefined]);
+    expect(pedidos).toHaveLength(4);
+    expect(pedidos[0]).toMatchObject({ ancho: 1024, alto: 1536, prompt: expect.stringMatching(/^Retrato fotográfico de la misma persona/) });
+    expect(pedidos[0].referencias.map((r: any) => r.nombre)).toEqual(['k1.jpg', 'k2.jpg']);
+    expect((await a.app.inject(fotos[0].url)).body).toBe('png-codex');
+    const registro = JSON.parse(await fs.readFile(path.join(a.raiz, 'trabajo', '_borradores', 'borrador-123456', 'fotos-ia.json'), 'utf8'));
+    expect(registro[0]).toMatchObject({ modelo: 'codex image_gen (suscripción de ChatGPT)', via: 'chatgpt', costo_usd: 0 });
+    await a.app.close();
+  });
+
+  it('sin sesión de ChatGPT lo dice claro (aunque haya clave) y no gasta', async () => {
+    const llamadas: unknown[] = [];
+    const codex = { estado: () => ({ modo: 'chatgpt' as const, lista: false, mensaje: 'Falta iniciar sesión con ChatGPT en el generador: copia el auth.json.' }), pedirJson: async () => '{}', crearImagen: async () => { throw new Error('no debe llamarse'); } };
+    const a = await app(codex, { openai: 'sk-prueba' }, llamadas);
+    expect((await a.app.inject('/api/estado')).json().fotos).toMatchObject({ modo: 'chatgpt', lista: false, respaldo: true });
+    const res = await crear(a);
     expect(res.statusCode).toBe(503);
-    expect(res.json().error).toMatch(/OPENAI_API_KEY.*suscripción de ChatGPT/);
-    await app.close();
+    expect(res.json().error).toMatch(/^Falta iniciar sesión con ChatGPT en el generador.*no se pueden crear fotos con IA/);
+    expect(llamadas).toHaveLength(0);
+    await a.app.close();
+  });
+
+  it('en el límite del plan o con la sesión vencida no pasa a la clave', async () => {
+    const llamadas: unknown[] = [];
+    const error = Object.assign(new Error('Se llegó al límite de uso de la suscripción de ChatGPT.'), { causa: 'saturado', sinRespaldo: true });
+    const codex = { estado: () => lista, pedirJson: async () => '{}', crearImagen: async () => { throw error; } };
+    const a = await app(codex, { openai: 'sk-prueba' }, llamadas);
+    const res = await crear(a);
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error).toMatch(/^Se llegó al límite de uso de la suscripción de ChatGPT/);
+    expect(llamadas).toHaveLength(0);
+    await a.app.close();
+  });
+
+  it('si la suscripción falla por otra cosa, sigue con la clave y lo avisa', async () => {
+    const llamadas: unknown[] = [];
+    let intentos = 0;
+    const codex = { estado: () => lista, pedirJson: async () => '{}', crearImagen: async () => { intentos++; throw Object.assign(new Error('La suscripción de ChatGPT no devolvió la foto.'), { sinRespaldo: false }); } };
+    const a = await app(codex, { openai: 'sk-prueba' }, llamadas);
+    const res = await crear(a);
+    expect(res.statusCode, res.body).toBe(200);
+    const { fotos, costo_usd, via, aviso } = res.json();
+    expect([fotos.length, via, intentos, llamadas.length]).toEqual([4, 'apikey', 1, 4]);
+    expect(costo_usd).toBeCloseTo(0.33, 2);
+    expect(aviso).toMatch(/no pudo crear las fotos \(La suscripción de ChatGPT no devolvió la foto\), así que se crearon con la clave/);
+    await a.app.close();
+  });
+
+  it('sin clave de respaldo, el fallo se dice tal cual', async () => {
+    const codex = { estado: () => lista, pedirJson: async () => '{}', crearImagen: async () => { throw Object.assign(new Error('La suscripción de ChatGPT no devolvió la foto.'), { sinRespaldo: false }); } };
+    const a = await app(codex);
+    const res = await crear(a);
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toBe('La suscripción de ChatGPT no devolvió la foto.');
+    await a.app.close();
+  });
+
+  it('en modo apikey usa la Images API aunque Codex sepa crear imágenes', async () => {
+    const llamadas: unknown[] = [];
+    const codex = { estado: () => ({ modo: 'apikey' as const, lista: true, mensaje: null }), pedirJson: async () => '{}', crearImagen: async () => { throw new Error('no debe llamarse'); } };
+    const a = await app(codex, { openai: 'sk-prueba' }, llamadas);
+    expect((await a.app.inject('/api/estado')).json().fotos).toEqual({ modo: 'apikey', lista: true, mensaje: null, respaldo: false });
+    const res = await crear(a);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().via).toBe('apikey');
+    expect(llamadas).toEqual(Array(4).fill('https://api.openai.com/v1/images/edits'));
+    await a.app.close();
   });
 });
 
@@ -195,5 +275,14 @@ describe('fotos con IA', () => {
     expect(p.indexOf('misma persona')).toBeLessThan(p.indexOf('ropa'));
     expect(p).toMatch(/Nunca de cuerpo entero/);
     expect(p).toMatch(/sin texto, sin logos/);
+  });
+});
+
+describe('motor de Codex del agente', () => {
+  it('el panel carga el cuestionario y las fotos de agente/src', async () => {
+    const { cargarMotorCodex } = await import('../src/codex.ts');
+    const motor = await cargarMotorCodex(path.resolve(import.meta.dirname, '..', '..'));
+    expect(typeof motor?.pedirJson).toBe('function');
+    expect(typeof motor?.crearImagen).toBe('function');
   });
 });

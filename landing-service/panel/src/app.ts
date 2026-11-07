@@ -70,6 +70,16 @@ export async function crearApp(op: OpcionesApp = {}) {
     if (e?.modo === 'chatgpt') return e;
     return { modo: 'apikey', lista: !!claveOpenAI, mensaje: claveOpenAI ? null : 'Falta la clave de OpenAI (OPENAI_API_KEY) o iniciar sesión con ChatGPT en el generador (deploy/landings.md).' };
   };
+  /**
+   * Las fotos con IA: en modo chatgpt, la herramienta de imágenes de Codex con la suscripción (la clave, si hay,
+   * queda de respaldo); en modo apikey, la Images API con la clave.
+   */
+  const estadoFotos = (): EstadoAuth & { respaldo: boolean } => {
+    const e = estadoIA();
+    if (e.modo === 'chatgpt' && motorCodex?.crearImagen) return { ...e, respaldo: !!claveOpenAI };
+    return claveOpenAI ? { modo: 'apikey', lista: true, mensaje: null, respaldo: false }
+      : { modo: 'apikey', lista: false, mensaje: 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor o iniciar sesión con ChatGPT en el generador, así que no se pueden crear fotos con IA.', respaldo: false };
+  };
   /** El cuestionario: Codex con la suscripción de ChatGPT, o la Responses API con la clave. */
   const clienteCuestionario = (): ClienteOpenAI | MotorCodex => {
     if (op.openai) return op.openai;
@@ -128,7 +138,7 @@ export async function crearApp(op: OpcionesApp = {}) {
   };
 
   /* ---------- API ---------- */
-  app.get('/api/estado', async () => ({ simulado, claves: { openai: !!claveOpenAI }, ia: estadoIA() }));
+  app.get('/api/estado', async () => ({ simulado, claves: { openai: !!claveOpenAI }, ia: estadoIA(), fotos: estadoFotos() }));
 
   app.get('/api/eventos', async () => {
     const ids = await listarEventos(r);
@@ -262,8 +272,8 @@ export async function crearApp(op: OpcionesApp = {}) {
 
   /* ---------- Fotos con IA ---------- */
   app.post('/api/fotos-ia', async req => {
-    // Las fotos usan la Images API de OpenAI: la suscripción de ChatGPT no alcanza, hace falta la clave.
-    if (!claveOpenAI) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que no se pueden crear fotos con IA. Las fotos usan la API de OpenAI aunque el diseño vaya con la suscripción de ChatGPT.');
+    const ef = estadoFotos();
+    if (!ef.lista) throw new ErrorPanel(503, ef.modo === 'chatgpt' ? `${ef.mensaje ?? 'Falta iniciar sesión con ChatGPT en el generador.'} Sin eso no se pueden crear fotos con IA.` : ef.mensaje!);
     const { campos, archivos } = await multipart(req);
     const borrador = campos.borrador_id?.[0], pid = campos.ponente?.[0];
     if (!esIdSeguro(borrador) || !esSlug(pid)) throw new ErrorPanel(400, 'Faltan datos para crear las fotos.');
@@ -278,7 +288,8 @@ export async function crearApp(op: OpcionesApp = {}) {
       refs.push({ nombre: path.basename(p), datos: await fs.readFile(p), tipo: p.endsWith('.png') ? 'image/png' : 'image/jpeg' });
     }
     if (refs.length < 2) throw new ErrorPanel(400, `Hacen falta al menos 2 fotos reales de ${ponente.nombre.split(' ')[0]} para crear fotos con IA.`);
-    return crearFotos(r, op.fetch ?? fetch, claveOpenAI, { borrador, ponente: pid, referencias: refs.slice(0, 4), cambios: (campos.cambios?.[0] ?? '').split(',').map(s => s.trim()).filter(Boolean), texto: campos.texto?.[0] ?? '' });
+    const motores = { codex: ef.modo === 'chatgpt' ? motorCodex?.crearImagen?.bind(motorCodex) : null, apiKey: claveOpenAI, fetch: op.fetch ?? fetch };
+    return crearFotos(r, motores, { borrador, ponente: pid, referencias: refs.slice(0, 4), cambios: (campos.cambios?.[0] ?? '').split(',').map(s => s.trim()).filter(Boolean), texto: campos.texto?.[0] ?? '' });
   });
   const fotoIA = (req: FastifyRequest) => {
     const { borrador, archivo } = req.params as { borrador: string; archivo: string };

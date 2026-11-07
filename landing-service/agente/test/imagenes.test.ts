@@ -1,0 +1,99 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Input } from '@openai/codex-sdk';
+import { ErrorImagen, carpetaGeneradas, crearImagen, opcionesImagen, type CrearHiloImagen } from '../src/imagenes.ts';
+import { LIMITE_SUSCRIPCION } from '../src/autenticacion.ts';
+
+const ENTORNO = ['RN_CODEX_HOME', 'LANDINGS_AUTH', 'OPENAI_API_KEY', 'CODEX_API_KEY'] as const;
+let antes: Record<string, string | undefined> = {};
+let home = '';
+beforeEach(() => {
+  antes = Object.fromEntries(ENTORNO.map(k => [k, process.env[k]]));
+  for (const k of ENTORNO) delete process.env[k];
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'rn-codex-home-'));
+  process.env.RN_CODEX_HOME = home;
+});
+afterEach(() => { for (const k of ENTORNO) { if (antes[k] === undefined) delete process.env[k]; else process.env[k] = antes[k]; } });
+
+/** Un PNG cuadrado de verdad, como los que deja la herramienta de imágenes (que no recibe tamaño). */
+const pngCuadrado = () => sharp({ create: { width: 64, height: 64, channels: 3, background: '#c08040' } }).png().toBuffer();
+const pedido = { prompt: 'Retrato fotográfico de la misma persona', referencias: [{ nombre: 'k1.jpg', datos: Buffer.from('a') }, { nombre: 'k2.png', datos: Buffer.from('b') }], ancho: 1024, alto: 1536 };
+
+/** Un hilo falso que deja la imagen donde la deja Codex (CODEX_HOME/generated_images/<hilo>/<llamada>.png). */
+function hiloQueGenera(visto: { c?: Parameters<CrearHiloImagen>[0]; input?: Input; refs?: string[] }, extra: { items?: (p: string) => unknown[]; respuesta?: string } = {}): CrearHiloImagen {
+  return c => {
+    visto.c = c;
+    return {
+      id: 'hilo-123',
+      async run(input) {
+        visto.input = input;
+        visto.refs = (input as { type: string; path?: string }[]).filter(i => i.type === 'local_image').map(i => i.path!);
+        // Las referencias existen mientras corre el hilo.
+        for (const r of visto.refs) expect(fs.existsSync(r)).toBe(true);
+        const destino = path.join(carpetaGeneradas(home), 'hilo-123', 'ig_1.png');
+        fs.mkdirSync(path.dirname(destino), { recursive: true });
+        fs.writeFileSync(destino, await pngCuadrado());
+        return { finalResponse: extra.respuesta ?? 'LISTO', items: extra.items?.(destino) ?? [] };
+      },
+    };
+  };
+}
+
+describe('fotos con la suscripción de ChatGPT (herramienta de imágenes de Codex)', () => {
+  it('solo habilita la herramienta de imágenes, sin shell, sin red y sin clave', () => {
+    process.env.OPENAI_API_KEY = 'sk-no-debe-llegar';
+    const o = opcionesImagen('/tmp/x');
+    expect((o.codex as { apiKey?: string }).apiKey).toBeUndefined();
+    expect(o.codex.env.OPENAI_API_KEY).toBeUndefined();
+    expect(o.codex.env.CODEX_HOME).toBe(home);
+    expect(o.codex.config.features).toMatchObject({ image_generation: true, shell_tool: false, unified_exec: false, multi_agent: false, browser_use: false });
+    expect(o.hilo).toMatchObject({ sandboxMode: 'read-only', networkAccessEnabled: false, webSearchMode: 'disabled', approvalPolicy: 'never', workingDirectory: '/tmp/x' });
+  });
+
+  it('pasa las referencias como rutas locales, recorta a 1024×1536 y borra la copia de CODEX_HOME', async () => {
+    const visto: Parameters<typeof hiloQueGenera>[0] = {};
+    const { png } = await crearImagen(pedido, { crearHilo: hiloQueGenera(visto) });
+    const meta = await sharp(png).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(['png', 1024, 1536]);
+    expect(visto.refs).toHaveLength(2);
+    const texto = (visto.input as { type: string; text?: string }[])[0].text!;
+    for (const r of visto.refs!) expect(texto).toContain(r);
+    expect(texto).toContain(pedido.prompt);
+    // Ni las referencias temporales ni la foto generada quedan en disco.
+    for (const r of visto.refs!) expect(fs.existsSync(r)).toBe(false);
+    expect(fs.existsSync(path.join(carpetaGeneradas(home), 'hilo-123', 'ig_1.png'))).toBe(false);
+  });
+
+  it('usa la ruta que informa Codex (saved_path) y el prompt revisado', async () => {
+    const otra = path.join(home, 'otra.png');
+    fs.writeFileSync(otra, await pngCuadrado());
+    const r = await crearImagen(pedido, { crearHilo: hiloQueGenera({}, { items: () => [{ type: 'image_generation', saved_path: otra, revised_prompt: 'retrato revisado' }] }) });
+    expect(r.prompt).toBe('retrato revisado');
+    expect(fs.existsSync(otra)).toBe(false);
+  });
+
+  it('sin sesión de ChatGPT, con la sesión vencida o en el límite del plan: error claro y sin respaldo', async () => {
+    process.env.LANDINGS_AUTH = 'chatgpt';
+    await expect(crearImagen(pedido)).rejects.toMatchObject({ sinRespaldo: true, message: expect.stringMatching(/^Falta iniciar sesión con ChatGPT/) });
+    const falla = (m: string): CrearHiloImagen => () => ({ id: null, async run() { throw new Error(m); } });
+    await expect(crearImagen(pedido, { crearHilo: falla('Codex Exec exited with code 1: Your access token could not be refreshed.') }))
+      .rejects.toMatchObject({ sinRespaldo: true, causa: 'clave', message: expect.stringMatching(/venció/) });
+    await expect(crearImagen(pedido, { crearHilo: falla('image generation failed: usageLimitExceeded { limitId: "imagegen" }') }))
+      .rejects.toMatchObject({ sinRespaldo: true, message: LIMITE_SUSCRIPCION });
+    // El modelo informa el límite en su respuesta, sin imagen.
+    const sinImagen: CrearHiloImagen = () => ({ id: 'h', async run() { return { finalResponse: 'ERROR: You have hit your usage limit for image generation.', items: [] }; } });
+    await expect(crearImagen(pedido, { crearHilo: sinImagen })).rejects.toMatchObject({ sinRespaldo: true, message: LIMITE_SUSCRIPCION });
+  });
+
+  it('otros fallos (herramienta no disponible, sin imagen, error de OpenAI) permiten pasar a la clave', async () => {
+    const sinHerramienta: CrearHiloImagen = () => ({ id: 'h', async run() { return { finalResponse: 'ERROR: la herramienta image_gen no está disponible.', items: [] }; } });
+    const e = await crearImagen(pedido, { crearHilo: sinHerramienta }).catch(x => x);
+    expect(e).toBeInstanceOf(ErrorImagen);
+    expect(e).toMatchObject({ sinRespaldo: false, message: expect.stringMatching(/no devolvió la foto: la herramienta image_gen no está disponible/) });
+    const caido: CrearHiloImagen = () => ({ id: null, async run() { throw new Error('unexpected status 502 Bad Gateway'); } });
+    await expect(crearImagen(pedido, { crearHilo: caido })).rejects.toMatchObject({ sinRespaldo: false, causa: 'saturado' });
+  });
+});

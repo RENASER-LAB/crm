@@ -1,7 +1,8 @@
 /**
  * Las dos llamadas a modelos del panel, las dos a OpenAI: proponer un cuestionario y crear fotos.
  * El cuestionario va con la suscripción de ChatGPT (Codex, ver codex.ts) o con la clave (Responses API).
- * Las fotos usan la Images API: necesitan la clave (OPENAI_API_KEY) en los dos modos.
+ * Las fotos van con la herramienta de imágenes de Codex y la suscripción (modo chatgpt) o con la Images API y la
+ * clave (modo apikey, y respaldo si la suscripción falla por algo que no es la sesión ni el límite del plan).
  */
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -176,32 +177,89 @@ export function promptFoto(cambios: string[], texto: string, i: number) {
 export interface Referencia { nombre: string; datos: Buffer; tipo: string }
 export interface PedidoFotos { borrador: string; ponente: string; referencias: Referencia[]; cambios: string[]; texto: string }
 
-export async function crearFotos(r: Rutas, fetchImpl: typeof fetch, apiKey: string, pedido: PedidoFotos, cantidad = 4) {
+/** Tamaño de las fotos (vertical 2:3), igual con la clave que con la suscripción. */
+export const TAMANO_FOTO = { ancho: 1024, alto: 1536 } as const;
+/** Lo que queda en fotos-ia.json como modelo de las fotos hechas con la suscripción. */
+export const MODELO_FOTOS_CHATGPT = 'codex image_gen (suscripción de ChatGPT)';
+
+export type ViaFotos = 'chatgpt' | 'apikey';
+export interface MotoresFotos {
+  /** Con la suscripción de ChatGPT (codex.ts). Si está, va primero. */
+  codex?: NonNullable<MotorCodex['crearImagen']> | null;
+  /** La clave de la API: modo apikey, o respaldo de la suscripción. */
+  apiKey?: string | null;
+  fetch: typeof fetch;
+}
+
+/** Un fallo de las fotos con la suscripción, en el panel. */
+export function errorFotosCodex(e: unknown): ErrorPanel {
+  if (e instanceof ErrorPanel) return e;
+  const causa = (e as { causa?: string })?.causa;
+  const mensaje = (e as Error)?.message || 'La suscripción de ChatGPT no pudo crear las fotos.';
+  if (causa === 'saturado' || causa === 'clave') return new ErrorPanel(503, mensaje);
+  if (causa === 'sin_saldo') return new ErrorPanel(402, mensaje);
+  return new ErrorPanel(502, mensaje);
+}
+
+/** Una foto con la Images API y la clave. */
+async function fotoApi(fetchImpl: typeof fetch, apiKey: string, prompt: string, referencias: Referencia[], i: number) {
+  const form = new FormData();
+  form.append('model', MODELO_FOTOS);
+  form.append('prompt', prompt);
+  form.append('n', '1');
+  form.append('size', `${TAMANO_FOTO.ancho}x${TAMANO_FOTO.alto}`);
+  for (const ref of referencias) form.append('image[]', new Blob([new Uint8Array(ref.datos)], { type: ref.tipo || 'image/jpeg' }), ref.nombre);
+  const resp = await fetchImpl('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form });
+  const json: any = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new ErrorPanel(502, `No se pudo crear la foto ${i + 1}: ${json?.error?.message ?? `OpenAI respondió ${resp.status}`}`);
+  const b64 = json?.data?.[0]?.b64_json;
+  if (!b64) throw new ErrorPanel(502, `OpenAI no devolvió la foto ${i + 1}.`);
+  return { png: Buffer.from(b64, 'base64'), uso: json.usage ?? null };
+}
+
+/**
+ * Crea `cantidad` fotos. Con `codex`, usa la suscripción de ChatGPT; si falla por algo que no es la sesión ni el
+ * límite del plan y hay clave, sigue con la clave (y lo avisa). Sin `codex`, la Images API con la clave.
+ */
+export async function crearFotos(r: Rutas, motores: MotoresFotos, pedido: PedidoFotos, cantidad = 4) {
   const dir = path.join(r.trabajo, '_borradores', pedido.borrador, 'fotos-ia');
   await fs.mkdir(dir, { recursive: true });
   const costoUnidad = Number(process.env.RN_COSTO_FOTO_IA ?? 0.0825);
+  const referencias = pedido.referencias.slice(0, 4);
   const fotos: { id: string; url: string }[] = [];
   const usos: unknown[] = [];
+  let via: ViaFotos = motores.codex ? 'chatgpt' : 'apikey';
+  let conClave = 0;
+  let aviso: string | null = null;
   for (let i = 0; i < cantidad; i++) {
-    const form = new FormData();
-    form.append('model', MODELO_FOTOS);
-    form.append('prompt', promptFoto(pedido.cambios, pedido.texto, i));
-    form.append('n', '1');
-    form.append('size', '1024x1536');
-    for (const ref of pedido.referencias.slice(0, 4)) form.append('image[]', new Blob([new Uint8Array(ref.datos)], { type: ref.tipo || 'image/jpeg' }), ref.nombre);
-    const resp = await fetchImpl('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form });
-    const json: any = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new ErrorPanel(502, `No se pudo crear la foto ${i + 1}: ${json?.error?.message ?? `OpenAI respondió ${resp.status}`}`);
-    const b64 = json?.data?.[0]?.b64_json;
-    if (!b64) throw new ErrorPanel(502, `OpenAI no devolvió la foto ${i + 1}.`);
+    const prompt = promptFoto(pedido.cambios, pedido.texto, i);
+    let png: Buffer | null = null;
+    if (via === 'chatgpt') {
+      try {
+        const hecha = await motores.codex!({ prompt, referencias: referencias.map(f => ({ nombre: f.nombre, datos: f.datos })), ...TAMANO_FOTO });
+        png = hecha.png;
+        usos.push({ via: 'chatgpt', ...(hecha.prompt ? { prompt_revisado: hecha.prompt } : {}) });
+      } catch (e) {
+        if ((e as { sinRespaldo?: boolean })?.sinRespaldo || !motores.apiKey) throw errorFotosCodex(e);
+        via = 'apikey';
+        aviso = `La suscripción de ChatGPT no pudo crear las fotos (${((e as Error)?.message ?? '').replace(/\.$/, '')}), así que se crearon con la clave de la API de OpenAI (≈ ${costoUnidad.toFixed(2).replace('.', ',')} USD cada una).`;
+      }
+    }
+    if (!png) {
+      if (!motores.apiKey) throw new ErrorPanel(503, 'Falta la clave de OpenAI (OPENAI_API_KEY) en el servidor, así que no se pueden crear fotos con IA.');
+      const hecha = await fotoApi(motores.fetch, motores.apiKey, prompt, referencias, i);
+      png = hecha.png;
+      usos.push(hecha.uso);
+      conClave++;
+    }
     const id = `${randomUUID()}.png`;
-    await fs.writeFile(path.join(dir, id), Buffer.from(b64, 'base64'));
+    await fs.writeFile(path.join(dir, id), png);
     fotos.push({ id, url: `/api/fotos-ia/${pedido.borrador}/${id}` });
-    usos.push(json.usage ?? null);
   }
   const registro = path.join(r.trabajo, '_borradores', pedido.borrador, 'fotos-ia.json');
   const previo = (await leerJSON<unknown[]>(registro)) ?? [];
-  const costo_usd = Math.round(costoUnidad * fotos.length * 10000) / 10000;
-  await escribirJSON(registro, [...previo, { en: new Date().toISOString(), ponente: pedido.ponente, modelo: MODELO_FOTOS, fotos: fotos.map(f => f.id), costo_usd, costo_estimado: true, uso: usos }]);
-  return { fotos, costo_usd };
+  const costo_usd = Math.round(costoUnidad * conClave * 10000) / 10000;
+  const modelo = conClave === 0 ? MODELO_FOTOS_CHATGPT : conClave === fotos.length ? MODELO_FOTOS : `${MODELO_FOTOS_CHATGPT} + ${MODELO_FOTOS}`;
+  await escribirJSON(registro, [...previo, { en: new Date().toISOString(), ponente: pedido.ponente, modelo, via, fotos: fotos.map(f => f.id), costo_usd, costo_estimado: true, uso: usos }]);
+  return { fotos, costo_usd, via: conClave === 0 ? 'chatgpt' as const : 'apikey' as const, ...(aviso ? { aviso } : {}) };
 }
