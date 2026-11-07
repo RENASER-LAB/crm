@@ -7,9 +7,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Codex, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
+import { Codex, type Input, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import { codexHome, haySesionChatGPT, modoAuth, claveApi, estadoAuth, type ModoAuth } from './autenticacion.ts';
-import { ERRORES_API, configBaseCodex, entornoCodex, errorDeTexto, esfuerzo, lineaUtil, modelo } from './disenar.ts';
+import { ERRORES_API, configBaseCodex, entornoCodex, errorDeTexto, esfuerzo, lineaUtil, modelo, type Esfuerzo } from './disenar.ts';
 
 export { estadoAuth, modoAuth, haySesionChatGPT };
 
@@ -24,11 +24,15 @@ export interface PedidoJson {
   entrada: string;
   /** JSON Schema estricto de la respuesta. */
   esquema: Record<string, unknown>;
+  /** Imágenes locales que el modelo mira junto a la entrada (van como `local_image`). */
+  imagenes?: string[];
+  /** Esfuerzo de razonamiento (por defecto, ESFUERZO). */
+  esfuerzo?: Esfuerzo;
   signal?: AbortSignal;
 }
 
 /** Lo que hace falta de un hilo de Codex. Las pruebas lo reemplazan. */
-export interface HiloTexto { run(input: string, opciones?: TurnOptions): Promise<{ finalResponse: string }> }
+export interface HiloTexto { run(input: Input, opciones?: TurnOptions): Promise<{ finalResponse: string }> }
 export type CrearHiloTexto = (c: { codex: ConstructorParameters<typeof Codex>[0]; hilo: ThreadOptions }) => HiloTexto;
 
 const crearHiloCodex: CrearHiloTexto = c => new Codex(c.codex).startThread(c.hilo);
@@ -63,8 +67,13 @@ export async function pedirJson(p: PedidoJson, op: { modo?: ModoAuth; crearHilo?
   fs.mkdirSync(home, { recursive: true });
   const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'rn-texto-'));
   try {
-    const hilo = (op.crearHilo ?? crearHiloCodex)(opcionesTexto(p.instrucciones, carpeta, apiKey));
-    const r = await hilo.run(p.entrada, { outputSchema: p.esquema, ...(p.signal ? { signal: p.signal } : {}) });
+    const opciones = opcionesTexto(p.instrucciones, carpeta, apiKey);
+    if (p.esfuerzo) opciones.hilo.modelReasoningEffort = p.esfuerzo;
+    const hilo = (op.crearHilo ?? crearHiloCodex)(opciones);
+    const entrada: Input = p.imagenes?.length
+      ? [{ type: 'text', text: p.entrada }, ...p.imagenes.map(path => ({ type: 'local_image' as const, path }))]
+      : p.entrada;
+    const r = await hilo.run(entrada, { outputSchema: p.esquema, ...(p.signal ? { signal: p.signal } : {}) });
     return r.finalResponse;
   } catch (e) {
     if (e instanceof ErrorCodex) throw e;

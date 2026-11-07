@@ -258,6 +258,10 @@ services:
       MAX_PASOS: ${LANDINGS_MAX_PASOS:-120}
       # Sandbox de los comandos del agente (bubblewrap): workspace-write o danger-full-access. Ver deploy/landings.md.
       RN_SANDBOX: ${LANDINGS_SANDBOX:-workspace-write}
+      # Con molde («Que se parezca a esta»): fotos del ponente creadas con la suscripción a la manera de las fotos de
+      # personas del molde (0 = apagado) y cuántas como mucho por landing (1 a 4). Ver deploy/landings.md.
+      RN_FOTOS_MOLDE: ${LANDINGS_FOTOS_MOLDE:-1}
+      RN_FOTOS_MOLDE_MAX: ${LANDINGS_FOTOS_MOLDE_MAX:-3}
       # El CRM: su API por la red interna (sin clave) y su dirección pública, donde se publican las landings
       # (/l/<código>/) y adonde mandan el registro (mismo dominio: sin CORS).
       CRM_API: http://app:8080

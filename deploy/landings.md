@@ -135,6 +135,25 @@ Cuándo usa la clave (`OPENAI_API_KEY`, Images API, ≈ 0,08 USD por foto):
 panel y revisa en `fotos-ia.json` que digan `via: "chatgpt"`; si el plan no tiene la herramienta, aparece el aviso de
 respaldo (o el motivo, sin clave).
 
+#### Molde: fotos del ponente con el estilo del molde y su movimiento
+
+Con una referencia «Que se parezca a esta», la captura del molde guarda además los recortes de sus imágenes grandes y
+el movimiento de la página (`ficha-molde.json`: `imagenes` y `animaciones`). Antes de diseñar:
+
+- Codex mira esos recortes (solo lectura, salida estructurada) y dice cuáles son fotos de una persona y qué papel
+  cumplen. Por cada una de la **portada** o del bloque de **quien dirige** (hasta `LANDINGS_FOTOS_MOLDE_MAX`, 3 por
+  defecto) se crea una foto del ponente con la herramienta de imágenes y la suscripción: sus fotos de Marca y del
+  evento van como referencia de identidad y el recorte del molde solo como guía de composición (encuadre, pose, luz,
+  fondo —transparente si el molde la tiene recortada—, estilo de ropa). Testimonios, grupos y galerías no se recrean.
+- Solo con ponentes que tengan la IA autorizada en Marca y con la sesión de ChatGPT; nunca con la clave. Si no se
+  puede (sin sesión, límite del plan, sin fotos del ponente) queda un aviso y el diseño usa las fotos reales.
+- Las fotos quedan en `medios/molde-<ponente>-<n>.webp` y en `trabajo/<evento>/fotos-molde/` (con
+  `fotos-molde.json`); «Intentar de nuevo» y los cambios las reutilizan. `informe.json` trae `fotos_molde` (`via`,
+  creadas, reutilizadas, avisos). Cuesta 0 USD pero entra en el límite del plan: ~1 llamada de visión y 1 a 3 fotos por
+  landing, unos minutos más. `LANDINGS_FOTOS_MOLDE=0` lo apaga.
+- El movimiento (bucles, entradas, aparecer al bajar, hover) pasa al prompt del diseño, que lo rehace con CSS propio
+  e IntersectionObserver, con `prefers-reduced-motion` y sin esconder contenido sin JS (control `sin_js`, avisa).
+
 **El sandbox del agente (`LANDINGS_SANDBOX`).** Codex corre los comandos del diseño (compilar, revisar, leer
 archivos) dentro de su sandbox (bubblewrap, `workspace-write`): solo puede escribir en `sitio/`, `trabajo/<evento>/` y
 `salida/`, y al terminar el agente deshace lo que haya escrito fuera de la carpeta del evento (`agente/src/guardia.ts`).

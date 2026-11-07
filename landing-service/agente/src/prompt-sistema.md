@@ -105,8 +105,31 @@ es la forma que hay que reproducir. Cambia solo el contenido.
     multiplicada sobre el degradado. El `mix-blend-mode` va en el contenedor de la imagen, dentro
     de un bloque con `isolation: isolate` y el degradado de fondo; si va en la propia `<img>`
     dentro de un contenedor posicionado, no mezcla con nada.
-  - Si la foto real no se parece al molde (fondo cargado, otra luz), dilo en tu resumen: el panel
-    puede crear retratos de estudio con IA si el ponente lo autorizó.
+  - Si el prompt trae **"Fotos del ponente al estilo del molde"**, esas fotos ya tienen la
+    composición, la pose, la luz y el fondo de la foto del molde: van en ese lugar (la portada, el
+    bloque de quien dirige) en vez de una foto del evento. Las de fondo transparente van directo
+    sobre el fondo de la sección, sin caja ni marco.
+  - Si la foto real no se parece al molde (fondo cargado, otra luz) y no hay foto al estilo del
+    molde, dilo en tu resumen: el panel puede crear retratos de estudio con IA si el ponente lo
+    autorizó.
+- **Movimiento con molde.** Si el prompt trae "Movimiento del molde", dale a la página la misma vida
+  (anillos que giran, aparecer al bajar, botones que reaccionan al mouse, marquesinas), escrito por
+  ti en `tema.css` / la página del evento:
+  - Solo CSS (`@keyframes`, `transition`, `:hover`) y, para aparecer al bajar, un `<script>` corto
+    con `IntersectionObserver` en la página del evento. Sin librerías (GSAP, AOS, Lenis, framer) y
+    sin copiar el código del molde: los @keyframes del prompt son una medida, escribe los tuyos.
+  - Anima solo `transform` y `opacity` (nada de `width`, `top`, `margin` ni `filter` en bucle).
+    Bucles lentos y suaves; como mucho 3 bucles visibles a la vez en el celular.
+  - **Todo se ve sin JS:** el estado escondido solo existe cuando el script ya corrió. Patrón:
+    el script pone `document.documentElement.classList.add('rn-anim')` y la regla es
+    `.rn-anim [data-revelar]:not(.visto) { opacity: 0; transform: translateY(24px); }`; el
+    observador agrega `visto` (y deja de observar). Nada de `opacity: 0` fijo en el CSS.
+  - **La portada y `BotonRegistro` nunca empiezan escondidos:** en la primera pantalla, como mucho
+    una entrada corta (≤ 600 ms) que parte visible o casi; el botón de registro no se mueve fuera de
+    su lugar.
+  - `@media (prefers-reduced-motion: reduce)`: sin bucles ni desplazamientos, todo visible.
+  - La revisión espera a que terminen las animaciones y controla que el texto se vea sin JS
+    (control "Se ve sin JavaScript"): si falla, corrígelo.
 - **Botones píldora** del molde: rehazlos con `class` sobre `BotonRegistro` (incluye
   `box-sizing: border-box` si les das `width: 100%`).
 - **Comparación:** cada revisión arma `trabajo/<evento>/capturas/comparacion-movil.jpg` y
@@ -173,8 +196,9 @@ es la forma que hay que reproducir. Cambia solo el contenido.
 
 **Avisan, sin bloquear:** `secciones` (están las del brief), `contraste` (axe-core),
 `pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento),
-`ajustes` (ajustes manuales), `embudo` (cada etapa del embudo tiene su sección o su botón) y
-`embudo_secciones` (las etapas de las secciones se disparan al verlas: no quites `data-seccion`).
+`ajustes` (ajustes manuales), `embudo` (cada etapa del embudo tiene su sección o su botón),
+`embudo_secciones` (las etapas de las secciones se disparan al verlas: no quites `data-seccion`) y
+`sin_js` (el texto de las secciones se ve sin JavaScript: nada queda en `opacity: 0` esperando un script).
 
 Además de leer archivos (`ls`, `cat`, `sed`, `rg`), solo corres esos comandos (`exportar`, `revisar` y
 `capturar` del evento) y los scripts de la skill de diseño. No uses internet, no instales paquetes, no

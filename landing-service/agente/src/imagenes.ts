@@ -30,6 +30,8 @@ export interface PedidoImagen {
   /** Tamaño final del PNG (se recorta al centro de atención si el modelo devuelve otra proporción). */
   ancho: number;
   alto: number;
+  /** Fondo transparente (la persona recortada). Por defecto, no. */
+  transparente?: boolean;
   signal?: AbortSignal;
 }
 
@@ -53,7 +55,7 @@ export class ErrorImagen extends ErrorCodex {
 }
 
 const INSTRUCCIONES = `Creas una sola foto por pedido con la herramienta de imágenes (image_gen.imagegen).
-- Llama a la herramienta una sola vez, con el prompt del pedido tal cual, transparent_background en false y referenced_image_paths con TODAS las rutas de fotos de referencia que trae el pedido.
+- Llama a la herramienta una sola vez, con el prompt del pedido tal cual, transparent_background en true solo si el pedido dice «Fondo transparente: sí» (si no, en false) y referenced_image_paths con TODAS las rutas de fotos de referencia que trae el pedido.
 - No corras comandos, no escribas archivos y no preguntes nada.
 - Si la herramienta falla o no está disponible, responde solo «ERROR: » y el motivo que dio. Si funcionó, responde solo «LISTO».`;
 
@@ -127,6 +129,8 @@ export function errorImagen(texto: string): ErrorImagen {
   return new ErrorImagen(corte?.mensaje ?? `La suscripción de ChatGPT no pudo crear la foto: ${lineaUtil(texto) || 'error desconocido'}.`, corte?.causa, false);
 }
 
+const orientacionDe = (ancho: number, alto: number) => (Math.abs(ancho - alto) / Math.max(ancho, alto) < 0.08 ? 'cuadrada' : alto > ancho ? 'vertical' : 'horizontal');
+
 /** Recorta y escala al tamaño pedido (como `size` de la Images API) y lo deja en PNG. */
 export async function ajustarTamano(datos: Buffer, ancho: number, alto: number): Promise<Buffer> {
   return sharp(datos).rotate().resize(ancho, alto, { fit: 'cover', position: sharp.strategy.attention }).png().toBuffer();
@@ -156,7 +160,8 @@ export async function crearImagen(p: PedidoImagen, op: { crearHilo?: CrearHiloIm
     const texto = `Pedido de foto.
 Fotos de referencia (referenced_image_paths):
 ${rutas.map(r => `- ${r}`).join('\n')}
-Formato: vertical, ${p.ancho}×${p.alto} (proporción ${p.ancho}:${p.alto}).
+Formato: ${orientacionDe(p.ancho, p.alto)}, ${p.ancho}×${p.alto} (proporción ${p.ancho}:${p.alto}).
+Fondo transparente: ${p.transparente ? 'sí' : 'no'}.
 Prompt:
 ${p.prompt}`;
     let r: { finalResponse: string; items: unknown[] };

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ThreadEvent, TurnOptions } from '@openai/codex-sdk';
+import type { Input, ThreadEvent, TurnOptions } from '@openai/codex-sdk';
 import { estadoAuth, haySesionChatGPT, modoAuth } from '../src/autenticacion.ts';
 import { disenar, errorDeTexto, type ConfigSesion } from '../src/disenar.ts';
 import { ErrorCodex, pedirJson, type CrearHiloTexto } from '../src/texto.ts';
@@ -126,7 +126,7 @@ describe('respuesta JSON con Codex (cuestionario del panel)', () => {
   it('corre sin herramientas, sin red, con salida estructurada y sin clave en modo chatgpt', async () => {
     guardarSesion();
     process.env.OPENAI_API_KEY = 'sk-no-debe-llegar';
-    const visto: { c?: Parameters<CrearHiloTexto>[0]; input?: string; op?: TurnOptions } = {};
+    const visto: { c?: Parameters<CrearHiloTexto>[0]; input?: Input; op?: TurnOptions } = {};
     const texto = await pedirJson(pedido, { crearHilo: c => { visto.c = c; return { async run(input, op) { visto.input = input; visto.op = op; return { finalResponse: '{"ok":true}' }; } }; } });
     expect(texto).toBe('{"ok":true}');
     expect(visto.input).toBe('Evento: Alquimia');
@@ -145,6 +145,13 @@ describe('respuesta JSON con Codex (cuestionario del panel)', () => {
     const fallo = pedirJson(pedido, { modo: 'chatgpt', crearHilo: () => ({ async run() { throw new Error('Codex Exec exited with code 1: Your access token could not be refreshed.'); } }) });
     await expect(fallo).rejects.toBeInstanceOf(ErrorCodex);
     await expect(fallo).rejects.toMatchObject({ causa: 'clave', message: expect.stringMatching(/venció/) });
+  });
+
+  it('con imágenes, las manda como local_image junto al texto y puede bajar el esfuerzo', async () => {
+    let input: Input | undefined, esfuerzoHilo: unknown;
+    await pedirJson({ ...pedido, imagenes: ['/tmp/a.jpg', '/tmp/b.jpg'], esfuerzo: 'low' }, { modo: 'chatgpt', crearHilo: c => { esfuerzoHilo = c.hilo.modelReasoningEffort; return { async run(i) { input = i; return { finalResponse: '{}' }; } }; } });
+    expect(input).toEqual([{ type: 'text', text: 'Evento: Alquimia' }, { type: 'local_image', path: '/tmp/a.jpg' }, { type: 'local_image', path: '/tmp/b.jpg' }]);
+    expect(esfuerzoHilo).toBe('low');
   });
 
   it('en modo apikey pasa la clave', async () => {
