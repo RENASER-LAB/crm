@@ -67,6 +67,19 @@ describe('fotos con la suscripción de ChatGPT (herramienta de imágenes de Code
     expect(fs.existsSync(path.join(carpetaGeneradas(home), 'hilo-123', 'ig_1.png'))).toBe(false);
   });
 
+  it('pide fondo transparente solo si el pedido lo dice, con la orientación del tamaño, y conserva la transparencia', async () => {
+    const visto: Parameters<typeof hiloQueGenera>[0] = {};
+    const { png } = await crearImagen({ ...pedido, ancho: 1536, alto: 960, transparente: true }, { crearHilo: hiloQueGenera(visto) });
+    const texto = (visto.input as { type: string; text?: string }[])[0].text!;
+    expect(texto).toContain('Formato: horizontal, 1536×960');
+    expect(texto).toContain('Fondo transparente: sí.');
+    expect((visto.c!.codex!.config as { developer_instructions: string }).developer_instructions).toMatch(/transparent_background en true solo si el pedido dice «Fondo transparente: sí»/);
+    expect((await sharp(png).metadata()).width).toBe(1536);
+    const otro: Parameters<typeof hiloQueGenera>[0] = {};
+    await crearImagen(pedido, { crearHilo: hiloQueGenera(otro) });
+    expect((otro.input as { type: string; text?: string }[])[0].text).toContain('Fondo transparente: no.');
+  });
+
   it('usa la ruta que informa Codex (saved_path) y el prompt revisado', async () => {
     const otra = path.join(home, 'otra.png');
     fs.writeFileSync(otra, await pngCuadrado());

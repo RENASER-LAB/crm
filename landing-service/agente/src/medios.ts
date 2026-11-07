@@ -15,6 +15,8 @@ export interface Medio {
   orientacion?: 'vertical' | 'horizontal' | 'cuadrada';
   /** Solo videos: el póster, también en medios/. */
   poster?: string;
+  /** Solo las fotos creadas al estilo del molde (fotos-molde.ts): qué imagen del molde reemplazan. */
+  molde?: { indice: number; rol: 'portada' | 'quien_dirige' | 'testimonio' | 'galeria' | 'grupo' | 'otra'; seccion: number | null; transparente: boolean };
 }
 
 const orientacion = (w = 0, h = 0): Medio['orientacion'] => (Math.abs(w - h) / Math.max(w, h, 1) < 0.08 ? 'cuadrada' : h > w ? 'vertical' : 'horizontal');

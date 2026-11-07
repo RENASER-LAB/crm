@@ -8,6 +8,8 @@ import type { Parecido } from './parecido.ts';
 import { MAX_REVISIONES } from './permisos.ts';
 import { fontFace, type FuenteMolde } from './fuentes.ts';
 import { leerJson, rutas } from './rutas.ts';
+import { lineasAnimaciones } from './animaciones.ts';
+import { seccionFotosMolde } from './fotos-molde.ts';
 
 export interface DatosPrompt {
   prep: Preparado;
@@ -83,14 +85,19 @@ export function promptUsuario(d: DatosPrompt): string {
   if (avisos.length) L.push('Secciones que se quitaron por falta de datos (no las agregues):', ...avisos.map(a => `- ${a}`), '');
   L.push('## Medios del evento (en medios/; úsalos con el componente Imagen)', '');
   if (!d.medios.length) L.push('- No se subieron fotos ni videos para este evento.');
-  for (const m of d.medios) L.push(`- ${m.nombre}: ${m.grupo === 'ponente' ? `foto de ${m.ponente}` : m.grupo === 'grupal' ? 'foto del público / de un evento' : m.grupo === 'ia' ? 'foto creada con IA (nunca en la galería)' : `video (póster ${m.poster})`}, ${m.orientacion}, ${m.ancho}×${m.alto}`);
+  for (const m of d.medios) L.push(`- ${m.nombre}: ${m.grupo === 'ponente' ? `foto de ${m.ponente}` : m.grupo === 'grupal' ? 'foto del público / de un evento' : m.grupo === 'ia' ? (m.molde ? `foto de ${m.ponente} creada con IA al estilo del molde (imagen ${m.molde.indice} del molde${m.molde.transparente ? ', fondo transparente' : ''}; nunca en la galería)` : 'foto creada con IA (nunca en la galería)') : `video (póster ${m.poster})`}, ${m.orientacion}, ${m.ancho}×${m.alto}`);
   const fotosMarca = marca.ponentes.filter(p => b.ponentes.includes(p.id)).flatMap(p => p.fotos.map(f => `${f} (${p.nombre})`));
   if (fotosMarca.length) L.push(...fotosMarca.map(f => `- De la marca: ${f}`));
   if (b.medios.videos_vimeo.length) L.push(...b.medios.videos_vimeo.map(v => `- Video de Vimeo: ${v} (con VideoExterno)`));
   if (d.hojaFotos) L.push(`- **Hoja de contactos** con todas las fotos y el nombre que va en \`<Imagen src>\`: ${d.hojaFotos}. Mírala una vez en vez de abrir cada foto; abre una suelta solo si necesitas ver un detalle.`);
   L.push('');
   const molde = d.referencias.find(x => x.modo === 'modelo' && x.fichaMolde) ?? null;
-  if (molde) L.push(...seccionMolde(molde, d.fuentesMolde ?? [], b.evento, r.trabajo), '');
+  if (molde) {
+    L.push(...seccionMolde(molde, d.fuentesMolde ?? [], b.evento, r.trabajo), '');
+    let ficha: Partial<FichaMolde> | null = null;
+    try { ficha = leerJson<FichaMolde>(molde.fichaMolde!); } catch { /* sin ficha */ }
+    L.push(...seccionFotosMolde(d.medios, ficha));
+  }
   L.push('## Referencias', '');
   // Con molde, las de la marca sobran: el molde manda la forma y DESIGN.md ya resume la marca.
   const deMarcaOmitidas = molde ? d.referencias.filter(x => x.deMarca).length : 0;
@@ -151,6 +158,7 @@ export function seccionMolde(molde: Referencia, fuentes: FuenteMolde[], id: stri
     if (fu.enGoogle) L.push(`- "${fu.familia}": ya está descargada en el evento. Pega esto al inicio de tema.css:`, '```css', ...fontFace(fu), '```');
     else L.push(`- "${fu.familia}" no está en Google Fonts (no se puede alojar). Usa la más parecida: ${fu.sugerencia}. Si necesitas que se descargue, dilo en tu resumen.`);
   }
+  if (f.animaciones) L.push(...lineasAnimaciones(f.animaciones, f.secciones ?? []));
   L.push('', `En cada revisión se arman ${path.join(dirTrabajo, 'capturas', 'comparacion-movil.jpg')} y comparacion-escritorio.jpg (arriba el molde, abajo tu página). Míralos y acerca el resultado al molde antes de terminar.`);
   return L;
 }
