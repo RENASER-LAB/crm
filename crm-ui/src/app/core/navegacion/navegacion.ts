@@ -79,6 +79,15 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/redes', etiqueta: 'Redes sociales', icono: 'redes' },
     ],
   },
+  {
+    // Marcas (specs/029, fase 1): las cuentas de Meta de cada marca. El menu «Eventos» no cambia hasta la fase 2.
+    id: 'marcas',
+    titulo: 'Marcas',
+    items: [
+      { ruta: '/marcas', etiqueta: 'Marcas', icono: 'disenos' },
+      { ruta: '/cuentas-meta', etiqueta: 'Cuentas de Meta', icono: 'enlace' },
+    ],
+  },
 ];
 
 /**

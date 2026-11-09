@@ -116,6 +116,19 @@ export const routes: Routes = [
     loadComponent: () => import('./features/redes/redes-page').then((m) => m.RedesPage),
   },
   {
+    // Marcas (specs/029, fase 1): su API es /api/admin/marcas, detras del basic_auth de Caddy.
+    path: 'marcas',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marcas-page').then((m) => m.MarcasPage),
+  },
+  {
+    // Cuentas de Meta (specs/029): paginas, Instagram, numeros de WhatsApp y cuentas de anuncios con su marca.
+    path: 'cuentas-meta',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/cuentas-meta/cuentas-meta-page').then((m) => m.CuentasMetaPage),
+  },
+  {
     // Monitor de WhatsApp. Un numero en la Cloud API de Meta no tiene bandeja de
     // entrada: esta pantalla es la unica forma de leer lo que escribe la gente.
     // Va detras del basic_auth de Caddy, como /asistentes y /metricas.

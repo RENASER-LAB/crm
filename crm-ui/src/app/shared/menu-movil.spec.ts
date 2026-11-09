@@ -72,7 +72,7 @@ describe('MenuMovil (specs/004, T014)', () => {
     expect(hoja()).toBeNull();
     await abrirMas();
     const titulos = [...hoja()!.querySelectorAll('.titulo')].map((t) => t.textContent?.trim());
-    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Próximamente']);
+    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Marcas', 'Próximamente']);
     const enlaces = [...hoja()!.querySelectorAll('a')].map((a) => a.textContent?.trim());
     expect(enlaces).toContain('Plantillas');
     expect(enlaces).toContain('Oportunidades');
