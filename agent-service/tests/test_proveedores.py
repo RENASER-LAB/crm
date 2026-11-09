@@ -278,3 +278,11 @@ f.write("fin\\n"); f.flush()
     p = proveedor(tmp_path, cuerpo)
     await asyncio.gather(*(p.generar("s", "u", timeout_s=20) for _ in range(3)))
     assert bitacora.read_text().split() == ["inicio", "fin"] * 3  # nunca dos «inicio» seguidos
+
+
+async def test_un_aviso_de_reconexion_no_tumba_un_turno_que_termino_bien(tmp_path):
+    cuerpo = """
+print(json.dumps({"type": "error", "message": "Reconnecting... 2/5 (unexpected status 401 Unauthorized)"}))
+""" + OK
+    r = await proveedor(tmp_path, cuerpo).generar("s", "u", timeout_s=20)
+    assert r.texto == "Todo bien: 12 registros."

@@ -150,6 +150,7 @@ class ProveedorSuscripcionChatGPT:
         texto: str | None = None
         uso: dict = {}
         fallos: list[str] = []
+        fallo_del_turno = False
         for ev in _lineas_json(salida):
             tipo = ev.get("type")
             if tipo == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
@@ -157,10 +158,11 @@ class ProveedorSuscripcionChatGPT:
             elif tipo == "turn.completed":
                 uso = ev.get("usage") or {}
             elif tipo == "turn.failed":
+                fallo_del_turno = True
                 fallos.append(str((ev.get("error") or {}).get("message", "")))
-            elif tipo == "error":
+            elif tipo == "error":  # también son los avisos «Reconnecting… 2/5»: solo cuentan si el turno no acaba bien
                 fallos.append(str(ev.get("message", "")))
-        if fallos or codigo != 0 or not texto:
+        if fallo_del_turno or codigo != 0 or not texto:
             detalle = " | ".join(f for f in fallos if f) or errores.strip()[-400:] or f"código {codigo} sin texto final"
             raise ErrorIA(clasificar_error(detalle), detalle[:400])
         # Los tokens de razonamiento se cobran como salida: se suman si Codex los informa aparte.
