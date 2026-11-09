@@ -320,3 +320,25 @@ def test_la_peticion_es_espejo_del_yaml():
     assert defs["AccesoProyecto"]["enum"] == c["properties"]["acceso"]["enum"]
     assert [t.value for t in TipoAlcance] == c["properties"]["alcance"]["properties"]["tipo"]["enum"]
     assert [a.value for a in AccesoProyecto] == c["properties"]["acceso"]["enum"]
+
+
+# --- El proveedor falso imita un reporte que pasa el Validador del CRM (lo usa la e2e con Playwright).
+
+async def test_falso_nombra_alcance_y_semana_y_habla_de_ingresos_en_pago():
+    r = await ProveedorFalso().generar(SYSTEM, render_peticion(req(peticion())), timeout_s=5)
+    assert "Semana del 2026-11-02 al 2026-11-08 de Dirige tu Vida" in r.texto
+    assert "ingresos" in r.texto.lower()
+    assert guards._problema(r.texto, req(peticion())) is None
+
+
+async def test_falso_en_gratuito_no_habla_de_dinero():
+    p = gratis()
+    r = await ProveedorFalso().generar(SYSTEM, render_peticion(req(p)), timeout_s=5)
+    assert "Dirige tu Vida" in r.texto
+    assert "ingreso" not in r.texto.lower() and "S/" not in r.texto
+    assert guards._problema(r.texto, req(p)) is None
+
+
+def test_prompt_pide_nombrar_alcance_y_semana():
+    assert "nombra el alcance EXACTAMENTE" in SYSTEM
+    assert "«ingresos»" in render_peticion(req(peticion()))
