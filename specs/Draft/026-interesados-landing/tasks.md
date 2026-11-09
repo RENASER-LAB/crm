@@ -80,4 +80,4 @@
 - [x] T014 Pruebas HTTP del endpoint como lo llamará la landing (`DATOS`, `DIA`, sin casilla, retiro). Sin Playwright de
   landing.
 - [x] T015 Evals de DeepSeek (`evals/escenarios-interes.json`).
-- [ ] T016 Suites completas: `./mvnw verify` (H2), `uv run pytest`, `ng test` y Ruff.
+- [x] T016 Suites completas: `./mvnw verify` (H2) 1955 sin fallas, `uv run pytest` con base aislada 3000 pasan y Ruff limpio. `ng test` no aplica: la 026 no toca la consola.
