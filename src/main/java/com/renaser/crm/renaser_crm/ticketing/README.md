@@ -13,3 +13,5 @@ QR por día, firma Ed25519 y check-in.
   `escaneo.ticket_id` es la que decide el duplicado (`EscaneoRegistrar` la aísla en transacción
   propia), y el resultado va **siempre en un 200**.
 - `NoShowJob`: al cierre del día, quien seguía `CONFIRMADO` y no escaneó pasa a `NO_SHOW`.
+- `web/` (spec 027, antes en `api/`): `CheckinController` (`/api/checkin/*`) con sus DTO de escaneo, y `EventoController` +
+  `MetricasService` (`GET /api/eventos`, `/api/eventos/{id}/metricas`), que cuentan la asistencia con los escaneos.

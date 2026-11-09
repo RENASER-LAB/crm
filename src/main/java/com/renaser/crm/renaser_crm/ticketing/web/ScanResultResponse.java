@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api.dto;
+package com.renaser.crm.renaser_crm.ticketing.web;
 
 import com.renaser.crm.renaser_crm.shared.dto.ResultadoScan;
 import java.time.Instant;

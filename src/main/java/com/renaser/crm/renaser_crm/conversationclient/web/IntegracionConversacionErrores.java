@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.conversationclient.web;
 
 import com.renaser.crm.renaser_crm.conversationclient.ErrorIntegracion;
 import com.renaser.crm.renaser_crm.shared.Uuid7;

@@ -1,9 +1,5 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.ticketing.web;
 
-import com.renaser.crm.renaser_crm.api.dto.CheckinManualRequest;
-import com.renaser.crm.renaser_crm.api.dto.ClavePublicaResponse;
-import com.renaser.crm.renaser_crm.api.dto.ScanRequest;
-import com.renaser.crm.renaser_crm.api.dto.ScanResultResponse;
 import com.renaser.crm.renaser_crm.shared.ports.TicketSigner;
 import com.renaser.crm.renaser_crm.ticketing.CheckinService;
 import com.renaser.crm.renaser_crm.ticketing.ResultadoCheckin;

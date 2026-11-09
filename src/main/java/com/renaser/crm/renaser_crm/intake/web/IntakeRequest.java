@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api.dto;
+package com.renaser.crm.renaser_crm.intake.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;

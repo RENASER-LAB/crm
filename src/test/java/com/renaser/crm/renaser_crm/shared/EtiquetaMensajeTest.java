@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.shared;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

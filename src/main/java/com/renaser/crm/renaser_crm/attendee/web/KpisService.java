@@ -1,10 +1,10 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.attendee.web;
 
-import com.renaser.crm.renaser_crm.api.dto.KpisResponse;
-import com.renaser.crm.renaser_crm.api.dto.KpisResponse.Conteo;
-import com.renaser.crm.renaser_crm.api.dto.KpisResponse.Opcion;
+import com.renaser.crm.renaser_crm.shared.EtiquetaMensaje;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.attendee.web.KpisResponse.Conteo;
+import com.renaser.crm.renaser_crm.attendee.web.KpisResponse.Opcion;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

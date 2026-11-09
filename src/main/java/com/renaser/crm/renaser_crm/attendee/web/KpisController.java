@@ -1,6 +1,5 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.attendee.web;
 
-import com.renaser.crm.renaser_crm.api.dto.KpisResponse;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

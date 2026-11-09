@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.attendee.web;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
