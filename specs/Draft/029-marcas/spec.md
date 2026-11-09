@@ -72,7 +72,10 @@ Marca (Paraíso Renaser, Escuela Renaser, Renaser Consulting, Kelin Merma)
     mismo formulario, mismo bot.
 16. **Atribución:** el registro guarda la marca organizadora y la cuenta (y su marca) que trajo a la persona.
 17. **Reportes:** por marca organizadora y por marca o cuenta que trajo a la gente.
-18. **Métricas por cuenta:** tabla `metrica_cuenta_diaria` (alcance, interacciones, clics, visitas a la landing,
+18. **Agentes (spec 028):** el alcance `PROYECTO` que ya existe en `agente_tarea` y en el contrato
+    `POST /agent/analisis-proyecto` pasa a llamarse `MARCA` en la misma migración de esta spec (valores, CHECK y
+    contrato, con su prueba de contrato); el reporte del Analista pasa a ser por marca.
+19. **Métricas por cuenta:** tabla `metrica_cuenta_diaria` (alcance, interacciones, clics, visitas a la landing,
     registros atribuidos y gasto si hay anuncios). Es la única fuente de cifras de los agentes (spec 028).
 
 ## Criterios de aceptación
