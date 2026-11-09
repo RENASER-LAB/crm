@@ -41,7 +41,7 @@ public abstract class PruebaDeIntegracion {
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
             // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
-            // Marcas (V57): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
+            // Marcas (V58): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
             "cuenta_anuncios", "cuenta_marca",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
             // Interesados de la landing (V54): apuntan a evento y a su mensaje.

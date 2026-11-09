@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * SQL de las marcas y de las cuentas de Meta (V57). Sin reglas de negocio. Las cuentas de Instagram y Facebook siguen en
+ * SQL de las marcas y de las cuentas de Meta (V58). Sin reglas de negocio. Las cuentas de Instagram y Facebook siguen en
  * {@code red_cuenta}: aquí solo se les lee y se les suma la marca, el portafolio y si son compartidas.
  */
 @Repository
