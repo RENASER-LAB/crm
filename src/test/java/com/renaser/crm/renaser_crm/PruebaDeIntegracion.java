@@ -40,7 +40,7 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
-            // Agentes (V55): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
+            // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
             // Interesados de la landing (V54): apuntan a evento y a su mensaje.
             "interes_respuesta_evento", "interesado_landing", "interes_mensaje",

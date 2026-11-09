@@ -24,7 +24,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** SQL de las tablas de agentes (V55). Sin reglas de negocio: eso vive en {@code dominio} y {@code aplicacion}. */
+/** SQL de las tablas de agentes (V56). Sin reglas de negocio: eso vive en {@code dominio} y {@code aplicacion}. */
 @Repository
 public class AgentesJdbc implements RepositorioDeAgentes {
 
