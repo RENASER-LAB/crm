@@ -27,6 +27,12 @@ que hoy. Pedido por Ricardo el 09/11/2026. Diseño: «Diseño del sistema de age
 6. **Número que conversa:** el que el evento eligió (spec 025); por defecto, los del proyecto organizador.
 7. **Consentimiento:** nombra al organizador del evento, no a la cuenta que anunció.
 8. **Reportes:** por proyecto organizador y por proyecto que trajo a la gente.
+9. **Escala por cuenta:** conectar una cuenta nueva de Facebook o Instagram es solo un dato (OAuth desde la consola y
+   su proyecto); no exige código ni agentes nuevos.
+10. **Métricas por cuenta:** tabla `metrica_cuenta_diaria` (alcance, interacciones, clics, visitas a la landing,
+    registros atribuidos y gasto si hay anuncios), cargada cada día en cola por cuenta. Respeta los límites de Meta:
+    lee `X-Business-Use-Case-Usage`/`X-App-Usage`, se detiene al tope y espera `estimated_time_to_regain_access`;
+    usa webhooks donde existan. Es la única fuente de cifras de los agentes (spec 028).
 
 ## Criterios de aceptación
 
@@ -37,6 +43,8 @@ que hoy. Pedido por Ricardo el 09/11/2026. Diseño: «Diseño del sistema de age
 - AC-04 La conversación sale por el número del evento, no por el de la cuenta que anunció.
 - AC-05 El reporte de atribución muestra cuánto aporta cada cuenta a eventos de otros proyectos.
 - AC-06 Nada cambia para los registros y conversaciones que ya existen.
+- AC-07 Conectar una cuenta nueva la suma a la carga diaria sin tocar código; si Meta responde límite, la carga de esa
+  cuenta espera y las demás siguen.
 
 ## Pendiente de Ricardo
 
