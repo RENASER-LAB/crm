@@ -229,6 +229,22 @@ services:
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
       LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-renaser-agent}
+
+      # Analista de Proyecto (spec 028): con que piensa. chatgpt = la suscripcion de ChatGPT, ejecutando el CLI de
+      # Codex con una sesion PROPIA en /app/codex/auth.json (volumen agentes-codex; no es la del generador de landings
+      # ni la de ninguna PC); apikey = la clave de AGENT_LLM_MODEL (DeepSeek); falso = pruebas. Vacio: chatgpt si hay
+      # sesion, si no apikey. En chatgpt, si la sesion falta, vence o el plan llega a su limite, reintenta UNA vez con la
+      # clave si hay. Como iniciar sesion: deploy/agentes-suscripcion.md.
+      AGENTES_AUTH: ${AGENTES_AUTH:-}
+      AGENTES_CODEX_HOME: /app/codex
+      AGENTES_MODELO: ${AGENTES_MODELO:-gpt-6.1-sol}
+      # minimal | low | medium | high | xhigh | max
+      AGENTES_ESFUERZO: ${AGENTES_ESFUERZO:-xhigh}
+      # Tope total de una tarea, en segundos (con xhigh puede tardar minutos).
+      AGENTES_TIMEOUT_S: ${AGENTES_TIMEOUT_S:-900}
+    volumes:
+      # La sesion de ChatGPT del agente (Codex renueva los tokens y reescribe auth.json): sobrevive a una imagen nueva.
+      - agentes-codex:/app/codex
     # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
     # El healthcheck viene en la imagen (GET /health).
 
@@ -484,3 +500,5 @@ volumes:
   landings-marca:
   # La sesión de ChatGPT del generador (auth.json) y el resto de la carpeta de Codex.
   landings-codex:
+  # La sesion de ChatGPT del agente de reportes (spec 028): aparte de landings-codex.
+  agentes-codex:
