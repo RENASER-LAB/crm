@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
 
-/** SQL de {@code interesado_landing} e {@code interes_mensaje} (V52). Sin reglas: solo leer y escribir. */
+/** SQL de {@code interesado_landing} e {@code interes_mensaje} (V54). Sin reglas: solo leer y escribir. */
 @Repository
 public class RepositorioInteresados {
 

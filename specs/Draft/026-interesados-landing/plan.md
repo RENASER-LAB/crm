@@ -102,7 +102,7 @@ e2e: tools/probar_integracion_crm.py (modo interesados), e2e/playwright/tests/in
 
 ## Fases (un commit por pieza)
 
-1. **CRM, captura:** V52, `PUT` y `DELETE /api/interesados` con límites, el consentimiento `2026-11-v1` (que
+1. **CRM, captura:** V54, `PUT` y `DELETE /api/interesados` con límites, el consentimiento `2026-11-v1` (que
    `ConfigDelRegistro` pasa a la landing) y el paso a `INSCRITO` desde el intake y desde la inscripción por chat.
 2. **CRM, decisión:**
    - el programador y las reglas 1 a 9;

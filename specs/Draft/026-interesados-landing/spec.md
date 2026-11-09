@@ -183,7 +183,7 @@ Un mensaje con varios eventos puede mezclar eventos de pago y gratuitos del mism
 
 ## Datos y compatibilidad
 
-**CRM, migración aditiva V52:**
+**CRM, migración aditiva V54:**
 - tabla `interesado`, una fila por celular y evento, con:
   - nombre;
   - etapa: `DATOS` o `DIA`, más el día;
