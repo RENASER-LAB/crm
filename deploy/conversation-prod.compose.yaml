@@ -12,7 +12,7 @@ name: renaser-conversation
 
 services:
   conversation-db:
-    image: postgres:16
+    image: postgres:16.15
     restart: unless-stopped
     environment:
       POSTGRES_DB: renaser_conversation
@@ -112,7 +112,7 @@ services:
       start_period: 20s
 
   conversation-caddy:
-    image: caddy:2
+    image: caddy:2.11.9
     restart: unless-stopped
     ports:
       - "80:80"
