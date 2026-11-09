@@ -1,8 +1,5 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.intake.web;
 
-import com.renaser.crm.renaser_crm.api.dto.IntakeRequest;
-import com.renaser.crm.renaser_crm.api.dto.IntakeResponse;
-import com.renaser.crm.renaser_crm.api.dto.TicketEmitidoDto;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.PoliticaEntrada;
