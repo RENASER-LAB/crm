@@ -4,8 +4,19 @@ from datetime import datetime
 
 from renaser_conversacion.dominio.bandeja import Bandeja
 from renaser_conversacion.dominio.modelos import ErrorDominio, digest
+from renaser_conversacion.infraestructura import contactos as repo
 
 MAX_PAGINA = 1000
+
+
+def _item(fila: dict) -> dict:
+    """El renglón de la lista: teléfono en E.164 y el nombre del chat acotado a 120 caracteres."""
+    return {
+        "telefono": "+" + fila["interlocutor"],
+        "nombre_perfil": fila["nombre_perfil"],
+        "nombre_chat": (fila["nombre_chat"] or None) and fila["nombre_chat"][:120],
+        "ultima_vez": fila["ultima_vez"],
+    }
 
 
 class Contactos:
@@ -40,29 +51,7 @@ class Contactos:
                 c = self._bandeja._cuenta(conn, actor, otra)
                 if c["ambito"] == cuenta["ambito"] and c["proveedor"] == "whatsapp":
                     cuentas.add(c["id"])
-            filas = conn.execute(
-                """WITH base AS (
-                    SELECT i.interlocutor, i.evidencia->>'nombre' AS nombre_perfil, c.id AS conversacion_id,
-                    (SELECT max(m.occurred_at) FROM mensaje m
-                     WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE') AS ultima
-                    FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                    JOIN cuenta_canal a ON a.id=c.cuenta_id
-                    WHERE c.cuenta_id=ANY(%s::uuid[]) AND a.proveedor='whatsapp' AND NOT c.postulante
-                ), por_numero AS (
-                    SELECT interlocutor, max(ultima) AS ultima_vez,
-                    (array_agg(nombre_perfil ORDER BY ultima DESC)
-                        FILTER (WHERE nombre_perfil IS NOT NULL))[1] AS nombre_perfil,
-                    array_agg(conversacion_id) AS conversaciones
-                    FROM base WHERE ultima IS NOT NULL GROUP BY interlocutor
-                )
-                SELECT p.interlocutor, p.ultima_vez, p.nombre_perfil,
-                (SELECT o.valor FROM observacion o WHERE o.conversacion_id=ANY(p.conversaciones)
-                 AND o.campo='nombre' ORDER BY o.created_at DESC, o.id DESC LIMIT 1) AS nombre_chat
-                FROM por_numero p
-                WHERE (%s::timestamptz IS NULL OR p.ultima_vez<%s OR (p.ultima_vez=%s AND p.interlocutor>%s))
-                ORDER BY p.ultima_vez DESC, p.interlocutor LIMIT %s""",
-                (list(cuentas), desde, desde, desde, telefono, limit + 1),
-            ).fetchall()
+            filas = repo.numeros_con_mensajes(conn, list(cuentas), desde, telefono, limit + 1)
         pagina = filas[:limit]
         siguiente = None
         if len(filas) > limit:
@@ -71,14 +60,6 @@ class Contactos:
                 contexto, [ultimo["ultima_vez"].isoformat(), ultimo["interlocutor"]]
             )
         return {
-            "items": [
-                {
-                    "telefono": "+" + f["interlocutor"],
-                    "nombre_perfil": f["nombre_perfil"],
-                    "nombre_chat": (f["nombre_chat"] or None) and f["nombre_chat"][:120],
-                    "ultima_vez": f["ultima_vez"],
-                }
-                for f in pagina
-            ],
+            "items": [_item(f) for f in pagina],
             "next_cursor": siguiente,
         }

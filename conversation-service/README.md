@@ -57,6 +57,20 @@ No hay fallback a memoria. CRM no configurado no afecta readiness de la base pro
 Un resultado de envío desconocido pasa a `INCIERTO`, bloquea nuevos despachos de esa conversación
 y requiere conciliación; esa herramienta llegará con el adaptador Meta real.
 
+## Dónde va el SQL (spec 027, frente C)
+
+- `dominio/` guarda las reglas y no ejecuta SQL: así se prueban sin base (`tests/unit/`).
+- `infraestructura/` guarda los repositorios: funciones que reciben la conexión y hacen solo las consultas
+  (ejemplos: `ofertas_interes.py`, `publicaciones.py`, `seguimientos.py`, `contactos.py`). No abren ni cierran
+  transacciones: quien las llama decide dónde empieza y termina cada una, y el orden de las escrituras.
+- Todo `UPDATE` de `cuenta_canal` sube `revision` (trigger `revision_creciente`).
+- Se migra sin cambiar el comportamiento: mismas consultas, mismos parámetros, mismas transacciones.
+
+Ya migrados: `publicaciones`, `seguimiento`, `contactos`.
+Faltan (aún con `execute(` en `dominio/`): `bandeja`, `envios_crm`, `atencion`, `flujos`, `grupos`,
+`interes_envio`, `campanas`, `plantillas`, `redes`, `numeros`, `precio`, `presupuesto`, `pagos_metodos`,
+`recorridos`, `vinculo_red`; y, por criticidad, para las últimas tandas: `operaciones`, `postulantes`.
+
 ## Verificación reproducible
 
 Por indicación del usuario, primero se desarrolla y prueba exclusivamente en local. No subir
