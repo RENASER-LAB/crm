@@ -3631,6 +3631,20 @@ def aviso_cuenta(evento):
     }
 
 
+# Calendario de contacto de las cuentas de la prueba de números. Por defecto una persona recibe 3 mensajes
+# proactivos transaccionales al día y solo entre las 08:00 y las 20:00 (hora de Lima). Esta prueba comprime
+# en un instante lo que en producción se reparte en varios días (entrada, recordatorio, ubicación y encuesta
+# de una misma persona), así que con los valores por defecto el cuarto envío quedaba diferido y cuál era
+# dependía del orden de filas con el mismo send_at; y la cuenta de Kelin, sin fila, dependía de la hora.
+# Aquí se comprueba por qué cuenta y con qué token sale cada envío, no el calendario (eso lo cubre
+# tests/unit/test_calendario.py).
+CALENDARIO_ABIERTO = (
+    "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin,tope_transaccional_dia) "
+    "VALUES(%s,'00:00','23:59',20) ON CONFLICT (cuenta_id) DO UPDATE SET hora_inicio='00:00', "
+    "hora_fin='23:59', tope_transaccional_dia=20"
+)
+
+
 async def probar_numeros(salida):
     """Varios números de WhatsApp en un solo bot, con coexistencia (spec 025), por HTTP real de punta a punta.
 
@@ -3685,10 +3699,7 @@ async def probar_numeros(salida):
                 VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
                 (renaser, AMBITO_NUMEROS, PNID_RENASER, VISIBLE_RENASER),
             )
-            con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
-                (renaser,),
-            )
+            con.execute(CALENDARIO_ABIERTO, (renaser,))
         app = crear_app(settings, store)
         servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
         threading.Thread(target=servidor.run, daemon=True).start()
@@ -3729,6 +3740,7 @@ async def probar_numeros(salida):
         kelin_id = UUID(kelin["id"])
         assert app.state.registro.suscritas == [WABA_KELIN]
         with store.conexion() as con:
+            con.execute(CALENDARIO_ABIERTO, (kelin_id,))
             cifrado = con.execute(
                 "SELECT token_cifrado FROM cuenta_canal WHERE id=%s", (kelin_id,)
             ).fetchone()
