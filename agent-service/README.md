@@ -38,6 +38,7 @@ uv run langgraph dev                      # LangGraph Studio: cada grafo dibujad
 | `POST /agent/corregir-flyer` | `corregir_flyer` | campañas: el chat del flyer |
 | `POST /agent/revisar-landing` | `revisar_landing` | campañas: revisión de una landing |
 | `POST /agent/redactar-mensaje` | `redactar_mensaje` | agenda: recordatorio o encuesta como texto libre |
+| `POST /agent/analisis-proyecto` | `analisis_proyecto` | agentes (spec 028): el reporte semanal de un proyecto, sobre cifras que calcula Spring |
 | `POST /agent/conversacion/resumen` | `resumen` | consola: «Resumen con IA» de `/conversaciones` |
 | `POST /agent/feedback/resumen` | `feedback` | resumen de opiniones post-evento (escribe en `vault/resumenes/`) |
 | `POST /agent/bot/redactar` · `POST /agent/bot/flujos` | `redaccion` · `flujos` | **nadie desde el 14 oct**: eran de la pantalla `/bot` del bot de Spring. Se dejan hasta que Ricardo decida |
@@ -50,12 +51,13 @@ Ninguno guarda memoria entre llamadas (ya no hay checkpointer en Postgres: era d
 agent-service/
 ├── app.py                        punto de entrada (uvicorn app:app)
 ├── langgraph.json                registro de grafos para `langgraph dev` / Studio
-├── evals/                        evaluación del redactor del flyer contra el modelo real
+├── evals/                        evaluaciones contra el modelo real (flyer; analisis_proyecto)
 ├── tests/                        dobles (redactores falsos, VaultEnMemoria): sin red
 └── src/event_agent/
     ├── settings.py               env → objeto tipado; falla al arrancar si algo es inválido
     ├── schemas.py                espejo del contrato HTTP (la frontera con Spring)
     ├── llm.py                    fábrica de modelos: `AGENT_LLM_MODEL=proveedor:modelo`
+    ├── proveedores/              puerto `ProveedorIA` y sus adaptadores: suscripción de ChatGPT (Codex), clave de API, falso
     ├── knowledge.py              puerto `AlmacenResumenes` + adaptador `VaultMarkdown`
     ├── api/                      FastAPI: create_app() + rutas. Capa delgada, nunca un 500
     └── agents/
@@ -69,6 +71,36 @@ agent-service/
 - **Nunca un 500 hacia Spring.** Las rutas de la consola responden 422/503 con motivo; las demás, 200 con `disponible=false`.
 - **DeepSeek con thinking apagado** (`llm.py`). Cambiar de proveedor es cambiar `AGENT_LLM_MODEL`.
 - **`agent_app` no puede leer `crm`.** Lo impone `docker/init.sql`; el código ni lo intenta.
+
+## Analista de proyecto y sus proveedores (spec 028)
+
+`POST /agent/analisis-proyecto` (contrato en `contracts/openapi-agent.yaml`) redacta el reporte semanal de un alcance con
+las cifras que Spring YA calculó; el agente no consulta nada. Responde markdown corto (máximo 1200 caracteres: lo que pasó,
+lo que preocupa, una acción). **Guardarraíl:** si el texto trae un número que no está en `cifras`/`desglose` (ni es una fecha
+del período), si un proyecto `GRATIS` habla de ingresos o si pasa del límite, responde `disponible=false` con
+`motivo=salida_invalida` (Spring igual valida). 422 solo si no hay cifras o el período está al revés; nunca un 500.
+
+Con qué piensa lo decide el puerto `ProveedorIA` (`src/event_agent/proveedores/`), según `AGENTES_AUTH`:
+
+| `AGENTES_AUTH` | Proveedor | Notas |
+|---|---|---|
+| `chatgpt` | **Suscripción de ChatGPT**: ejecuta `codex exec` (`@openai/codex@0.167.0`) | Sesión en `AGENTES_CODEX_HOME/auth.json` (volumen `agentes-codex`). Solo lectura, sin red ni aprobaciones, directorio vacío y desechable, entorno sin ninguna clave. Una ejecución a la vez. **Respaldo:** si falla por `sin_sesion`, `sesion_vencida` o `limite_plan` y hay clave, reintenta UNA vez con la clave; el resultado trae `proveedor=CLAVE_API` y el `motivo` |
+| `apikey` | La clave del proveedor de `AGENT_LLM_MODEL` (DeepSeek) | `llm.crear_modelo` |
+| `falso` | Determinista, sin red | Pruebas y e2e: cita solo cifras del pedido |
+| vacío | `chatgpt` si hay sesión de ChatGPT en `AGENTES_CODEX_HOME/auth.json`, si no `apikey` | |
+
+| Variable | Por defecto | Qué es |
+|---|---|---|
+| `AGENTES_AUTH` | vacío | `chatgpt`, `apikey` o `falso` |
+| `AGENTES_CODEX_HOME` | `./trabajo/codex` (en la imagen, `/app/codex`) | Carpeta de Codex: `auth.json` y su configuración. Persistente y con escritura: Codex renueva los tokens |
+| `AGENTES_MODELO` | `gpt-6.1-sol` | Modelo de Codex |
+| `AGENTES_ESFUERZO` | `xhigh` | `minimal`, `low`, `medium`, `high`, `xhigh` o `max` |
+| `AGENTES_TIMEOUT_S` | `900` | Tope total de una tarea (incluye esperar el candado) |
+| `AGENTES_CODEX_BIN` | `codex` | Ejecutable de Codex |
+| `AGENTES_PRECIO_ENTRADA_USD_MTOK` · `AGENTES_PRECIO_SALIDA_USD_MTOK` | sin definir | USD por millón de tokens de la clave de API, para estimar `costoUsd` del respaldo (sin ellos, `null`; con la suscripción es 0) |
+
+Cómo iniciar sesión en el servidor y el aviso del límite compartido con el generador de landings: `deploy/agentes-suscripcion.md`.
+Evaluación con el modelo real (no corre en CI; gasta cupo del plan): `uv run python evals/analisis_proyecto.py`.
 
 ## LangSmith
 
