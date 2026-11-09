@@ -3,7 +3,6 @@
 from uuid import UUID
 
 from psycopg import errors
-from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
 from renaser_conversacion.dominio.contratos import (
@@ -12,7 +11,8 @@ from renaser_conversacion.dominio.contratos import (
     ResultadoAplicacion,
     SobreIntegracion,
 )
-from renaser_conversacion.dominio.modelos import ErrorDominio, digest, nuevo_id
+from renaser_conversacion.dominio.modelos import ErrorDominio, digest
+from renaser_conversacion.infraestructura import publicaciones as repo
 
 TIPO = "conocimiento.publicado"
 PREFIJO_RECORRIDO = "recorrido:"
@@ -21,24 +21,15 @@ PREFIJO_RECORRIDO = "recorrido:"
 def vigente_en_ambito(conn, principal: dict, scope: str, ambito: str) -> dict:
     """Revalida bajo lock la credencial o sesión para permisos de ámbito, no de una cuenta."""
     if principal.get("_servicio"):
-        actual = conn.execute(
-            """SELECT id,ambito,scopes FROM credencial_servicio
-            WHERE id=%s AND NOT revocada AND expires_at>now() FOR SHARE""",
-            (principal["id"],),
-        ).fetchone()
+        actual = repo.credencial_servicio_vigente(conn, principal["id"])
     else:
-        actual = conn.execute(
-            "SELECT id,ambito,login,scopes FROM operador WHERE id=%s AND activo FOR SHARE",
-            (principal["id"],),
-        ).fetchone()
-        if actual and principal.get("_sesion_hash"):
-            sesion = conn.execute(
-                """SELECT 1 FROM sesion WHERE token_hash=%s AND operador_id=%s
-                AND NOT revocada AND expires_at>now() FOR SHARE""",
-                (principal["_sesion_hash"], principal["id"]),
-            ).fetchone()
-            if not sesion:
-                actual = None
+        actual = repo.operador_activo(conn, principal["id"])
+        if (
+            actual
+            and principal.get("_sesion_hash")
+            and not repo.sesion_vigente(conn, principal["_sesion_hash"], principal["id"])
+        ):
+            actual = None
     if not actual:
         raise ErrorDominio("acceso_revocado", "Acceso revocado o expirado", 401)
     if scope not in actual["scopes"] or actual["ambito"] != ambito:
@@ -98,14 +89,11 @@ class Publicaciones:
             # Una sesión aprueba en nombre propio; el servicio acredita la aprobación de su fuente.
             if not principal.get("_servicio") and publicacion.approved_by != actual["login"]:
                 raise ErrorDominio("aprobacion_ajena", "La aprobación debe ser del operador autenticado", 403)
-            conn.execute(
-                "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
-                ("|".join(("publicacion", sobre.ambito, publicacion.source, publicacion.external_entity)),),
+            repo.bloquear_entidad(
+                conn,
+                "|".join(("publicacion", sobre.ambito, publicacion.source, publicacion.external_entity)),
             )
-            previo = conn.execute(
-                "SELECT * FROM evento_recibido WHERE ambito=%s AND event_id=%s",
-                (sobre.ambito, sobre.event_id),
-            ).fetchone()
+            previo = repo.evento_previo(conn, sobre.ambito, sobre.event_id)
             if previo:
                 if previo["envelope_hash"] != huella:
                     raise ErrorDominio("idempotencia_conflicto", "Mismo evento con contenido distinto")
@@ -116,52 +104,39 @@ class Publicaciones:
             )
             try:
                 with conn.transaction():
-                    conn.execute(
-                        """INSERT INTO evento_recibido(id,ambito,event_id,tipo,origen,actor,
-                        envelope_hash,resultado) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
-                        (
-                            nuevo_id(),
-                            sobre.ambito,
-                            sobre.event_id,
-                            sobre.type,
-                            sobre.origin,
-                            str(principal["id"]),
-                            huella,
-                            Jsonb(resultado.model_dump(mode="json")),
-                        ),
+                    repo.registrar_evento(
+                        conn,
+                        sobre.ambito,
+                        sobre.event_id,
+                        sobre.type,
+                        sobre.origin,
+                        str(principal["id"]),
+                        huella,
+                        resultado.model_dump(mode="json"),
                     )
             except errors.UniqueViolation:
                 # Mismo event_id para otra entidad: no comparte lock y no puede ser el mismo sobre.
                 raise ErrorDominio("idempotencia_conflicto", "Mismo evento con contenido distinto") from None
-            conn.execute(
-                "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,%s,%s,%s,%s)",
-                (
-                    nuevo_id(),
-                    sobre.ambito,
-                    str(principal["id"]),
-                    "publicacion:" + ("retirar" if publicacion.retired else "publicar"),
-                    f"{publicacion.source}/{publicacion.external_entity}",
-                    Jsonb(
-                        {
-                            "event_id": str(sobre.event_id),
-                            "revision": publicacion.revision,
-                            "estado": estado,
-                            "reason": motivo,
-                            "approved_by": publicacion.approved_by,
-                        }
-                    ),
-                ),
+            repo.auditar(
+                conn,
+                sobre.ambito,
+                str(principal["id"]),
+                "publicacion:" + ("retirar" if publicacion.retired else "publicar"),
+                f"{publicacion.source}/{publicacion.external_entity}",
+                {
+                    "event_id": str(sobre.event_id),
+                    "revision": publicacion.revision,
+                    "estado": estado,
+                    "reason": motivo,
+                    "approved_by": publicacion.approved_by,
+                },
             )
             return resultado
 
     @staticmethod
     def _aplicar(conn, principal, sobre, publicacion: Publicacion) -> tuple[str, str | None]:
         contenido_hash = digest(publicacion.model_dump(mode="json"))
-        filas = conn.execute(
-            """SELECT revision,retirada,entidad_id,contenido_hash FROM publicacion
-            WHERE ambito=%s AND fuente=%s AND entidad_externa=%s ORDER BY revision DESC""",
-            (sobre.ambito, publicacion.source, publicacion.external_entity),
-        ).fetchall()
+        filas = repo.revisiones(conn, sobre.ambito, publicacion.source, publicacion.external_entity)
         if any(f["entidad_id"] is not None and f["entidad_id"] != sobre.entity_id for f in filas):
             return "CONFLICTO", "entidad_distinta"
         ultima = filas[0] if filas else None
@@ -181,26 +156,21 @@ class Publicaciones:
             if ultima["contenido_hash"] == contenido_hash:
                 return "APLICADO", "duplicado"
             return "CONFLICTO", "revision_distinta"
-        conn.execute(
-            """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
-            valid_until,retirada,approved_by,event_id,entidad_id,actor,contenido_hash)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (
-                nuevo_id(),
-                sobre.ambito,
-                publicacion.source,
-                publicacion.external_entity,
-                publicacion.revision,
-                Jsonb(publicacion.content.model_dump(mode="json")),
-                publicacion.published_at,
-                publicacion.valid_until,
-                publicacion.retired,
-                publicacion.approved_by,
-                sobre.event_id,
-                sobre.entity_id,
-                str(principal["id"]),
-                contenido_hash,
-            ),
+        repo.insertar(
+            conn,
+            sobre.ambito,
+            publicacion.source,
+            publicacion.external_entity,
+            publicacion.revision,
+            publicacion.content.model_dump(mode="json"),
+            publicacion.published_at,
+            publicacion.valid_until,
+            publicacion.retired,
+            publicacion.approved_by,
+            sobre.event_id,
+            sobre.entity_id,
+            str(principal["id"]),
+            contenido_hash,
         )
         if recorrido:
             Publicaciones._guardar_version(conn, sobre.ambito, *recorrido)
@@ -209,10 +179,7 @@ class Publicaciones:
     @staticmethod
     def _version_conflictiva(conn, campana_id: UUID, hechos: HechosRecorrido) -> str | None:
         """Una versión ya recibida no cambia: la misma versión con otra huella es un conflicto."""
-        previa = conn.execute(
-            "SELECT huella FROM recorrido_version WHERE campana_id=%s AND version=%s",
-            (campana_id, hechos.version),
-        ).fetchone()
+        previa = repo.huella_de_version(conn, campana_id, hechos.version)
         return "version_distinta" if previa and previa["huella"] != hechos.huella else None
 
     @staticmethod
@@ -222,25 +189,16 @@ class Publicaciones:
         copia otra vez, solo se vuelve a marcar. Una retirada deja a la campaña sin versión vigente;
         las versiones guardadas siguen ahí para los recorridos que las usan."""
         if hechos is None:
-            conn.execute(
-                "UPDATE recorrido_version SET vigente=false WHERE campana_id=%s AND vigente", (campana_id,)
-            )
+            repo.desmarcar_vigentes(conn, campana_id)
             return
-        conn.execute(
-            "UPDATE recorrido_version SET vigente=false WHERE campana_id=%s AND vigente AND version<>%s",
-            (campana_id, hechos.version),
-        )
-        conn.execute(
-            """INSERT INTO recorrido_version(campana_id,version,ambito,codigo,tipo,huella,definicion,vigente)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,true)
-            ON CONFLICT(campana_id,version) DO UPDATE SET vigente=true""",
-            (
-                campana_id,
-                hechos.version,
-                ambito,
-                hechos.codigo,
-                hechos.tipo,
-                hechos.huella,
-                Jsonb(hechos.definicion.model_dump(mode="json")),
-            ),
+        repo.desmarcar_otras_vigentes(conn, campana_id, hechos.version)
+        repo.guardar_version(
+            conn,
+            campana_id,
+            hechos.version,
+            ambito,
+            hechos.codigo,
+            hechos.tipo,
+            hechos.huella,
+            hechos.definicion.model_dump(mode="json"),
         )
