@@ -1,6 +1,6 @@
-import { Component, inject, resource } from '@angular/core';
+import { Component, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
+import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
 
 /**
@@ -18,6 +18,12 @@ import { formatoDia } from '../../shared/fechas';
       </div>
     </header>
 
+    <div class="filtro" role="group" aria-label="Qué eventos mostrar">
+      <button type="button" id="filtro-activos" [attr.aria-pressed]="!archivados()" (click)="archivados.set(false)">Activos</button>
+      <button type="button" id="filtro-archivados" [attr.aria-pressed]="archivados()" (click)="archivados.set(true)">Archivados</button>
+    </div>
+    @if (aviso(); as a) { <p class="error" role="alert">{{ a }}</p> }
+
     @if (eventos.error()) {
       <p class="card vacio error">
         No se pudo cargar la lista de eventos.<br />
@@ -32,8 +38,8 @@ import { formatoDia } from '../../shared/fechas';
             <a class="cuerpo" [routerLink]="['/eventos', e.id]">
               <span class="fila">
                 <span class="nombre">{{ e.nombre }}</span>
-                <span class="badge" [attr.data-publicado]="e.publicado">
-                  {{ e.publicado ? 'Publicado' : 'Borrador' }}
+                <span class="badge" [attr.data-publicado]="e.publicado && !e.archivado">
+                  {{ e.archivado ? 'Archivado' : e.publicado ? 'Publicado' : 'Borrador' }}
                 </span>
               </span>
               <span class="muted">{{ fechas(e) }}{{ e.sede ? ' · ' + e.sede : '' }}</span>
@@ -43,14 +49,22 @@ import { formatoDia } from '../../shared/fechas';
               </span>
             </a>
             <div class="accesos">
+              @if (e.archivado) {
+                <button type="button" class="tablero restaurar" (click)="restaurar(e)" [disabled]="restaurando() === e.id"
+                        [attr.aria-label]="'Restaurar ' + e.nombre">Restaurar</button>
+              }
               <a class="tablero" [routerLink]="['/eventos', e.id, 'campanas']">Campañas →</a>
               <a class="tablero" [routerLink]="['/eventos', e.id, 'tablero']">Ver tablero →</a>
             </div>
           </li>
         } @empty {
           <li class="card vacio">
-            Todavía no hay eventos.
-            <a routerLink="/eventos/nuevo">Crea el primero</a>.
+            @if (archivados()) {
+              No hay eventos archivados.
+            } @else {
+              Todavía no hay eventos.
+              <a routerLink="/eventos/nuevo">Crea el primero</a>.
+            }
           </li>
         }
       </ul>
@@ -70,6 +84,15 @@ import { formatoDia } from '../../shared/fechas';
     }
     .boton.primary { background: var(--tinta); color: var(--sobre-tinta); }
     .boton.primary:hover { background: var(--tinta-suave); }
+
+    .filtro { display: inline-flex; gap: var(--e-1); margin: 0 0 var(--e-3); padding: 0.2rem; border: 1px solid var(--borde);
+              border-radius: var(--r-full); }
+    .filtro button { border: 0; background: transparent; border-radius: var(--r-full); padding: 0.3rem 0.9rem; min-height: 2.25rem;
+                     color: var(--texto-sec); font-weight: 550; }
+    .filtro button[aria-pressed='true'] { background: var(--tinta); color: var(--sobre-tinta); }
+    .error { color: var(--peligro); }
+    button.tablero { border: 0; border-radius: 0; background: transparent; text-align: left; cursor: pointer; font: inherit;
+                     font-size: 0.875rem; font-weight: 600; color: var(--acento-texto); }
 
     .rejilla {
       list-style: none;
@@ -114,9 +137,28 @@ import { formatoDia } from '../../shared/fechas';
 export class EventosList {
   private readonly gestion = inject(GestionEventos);
 
-  protected readonly eventos = resource<EventoAdminResumen[], unknown>({
-    loader: () => this.gestion.listar(),
+  /** Activos (por defecto) o archivados (spec 030). */
+  protected readonly archivados = signal(false);
+  protected readonly restaurando = signal<string | null>(null);
+  protected readonly aviso = signal<string | null>(null);
+
+  protected readonly eventos = resource<EventoAdminResumen[], boolean>({
+    params: () => this.archivados(),
+    loader: ({ params }) => this.gestion.listar(params),
   });
+
+  protected async restaurar(e: EventoAdminResumen): Promise<void> {
+    this.restaurando.set(e.id);
+    this.aviso.set(null);
+    try {
+      await this.gestion.restaurar(e.id);
+      this.eventos.reload();
+    } catch (error) {
+      this.aviso.set(errorLegible(error, 'No se pudo restaurar el evento.'));
+    } finally {
+      this.restaurando.set(null);
+    }
+  }
 
   /** «sáb, 26 sep» o «mié, 16 sep – sáb, 19 sep». */
   protected fechas(e: EventoAdminResumen): string {

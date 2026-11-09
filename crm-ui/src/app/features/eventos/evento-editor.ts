@@ -22,6 +22,7 @@ import { SelectorGrupo } from '../campanas/selector-grupo';
 import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { SelectorNumeros } from './selector-numeros';
 import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
+import { ZonaPeligro } from './zona-peligro';
 
 /**
  * `/eventos/:id`: la ficha de un evento, en una sola página (el alta es `/eventos/nuevo`, `alta-evento.ts`).
@@ -157,7 +158,7 @@ function nulo(texto: string | null): string | null {
 
 @Component({
   selector: 'app-evento-editor',
-  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor, SelectorNumeros],
+  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor, SelectorNumeros, ZonaPeligro],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el evento…</p>
@@ -173,7 +174,7 @@ function nulo(texto: string | null): string | null {
                  (change)="cambiar('publicado', marcado($event))" />
           <span>{{ borrador().publicado ? 'Publicado · aparece en el registro' : 'Borrador · no aparece en el registro' }}</span>
         </label>
-        <button type="button" class="primary" (click)="guardar()" [disabled]="!hayCambios() || guardando()">
+        <button type="button" class="primary" (click)="guardar()" [disabled]="!hayCambios() || guardando() || detalle()?.archivado">
           {{ guardando() ? 'Guardando…' : esNuevo() ? 'Crear evento' : 'Guardar' }}
         </button>
       </header>
@@ -189,6 +190,10 @@ function nulo(texto: string | null): string | null {
       } @else {
         <p class="nota-pestanas">Cuando pulses <strong>Crear evento</strong> aparecerán aquí las pestañas
           <strong>Campañas</strong> (donde se suben las landings) y <strong>Tablero</strong>.</p>
+      }
+
+      @if (detalle()?.archivado) {
+        <p class="aviso-archivado" role="status">Está archivado: restáuralo para editarlo (más abajo, en «Peligro»).</p>
       }
 
       <div class="aviso" aria-live="polite">
@@ -390,6 +395,10 @@ function nulo(texto: string | null): string | null {
       </section>
       }
 
+      @if (detalle(); as d) {
+        <app-zona-peligro [evento]="d" (cambio)="alCambiarElEstado($event)" (eliminado)="alEliminar()" />
+      }
+
     }
   `,
   styles: `
@@ -417,6 +426,8 @@ function nulo(texto: string | null): string | null {
     .pestanas a.activa { color: var(--texto); border-bottom-color: var(--tinta); font-weight: 600; }
     .nota-pestanas { margin: 0 0 var(--e-4); font-size: 0.875rem; color: var(--texto-sec); }
     .aviso p { margin: 0 0 var(--e-3); font-size: 0.875rem; }
+    .aviso-archivado { margin: 0 0 var(--e-3); padding: var(--e-3) var(--e-4); border-radius: var(--r-sm);
+                       background: var(--superficie-2); font-size: 0.875rem; }
     .errores { margin: 0 0 var(--e-3); padding-left: var(--e-5); font-size: 0.875rem; }
 
     .seccion { padding: var(--e-5); margin-bottom: var(--e-4); display: flex; flex-direction: column; gap: var(--e-4); overflow: visible; }
@@ -692,6 +703,17 @@ export class EventoEditor {
     } finally {
       this.guardando.set(false);
     }
+  }
+
+  // ------------------------------------------------------------------ archivar y eliminar (spec 030)
+
+  protected alCambiarElEstado(d: EventoDetalle): void {
+    this.aplicar(d);
+    this.avisar(d.archivado ? 'Evento archivado. Se puede restaurar desde «Peligro».' : 'Evento restaurado.', false);
+  }
+
+  protected async alEliminar(): Promise<void> {
+    await this.router.navigate(['/eventos'], { replaceUrl: true });
   }
 
   // ------------------------------------------------------------------ interno
