@@ -11,7 +11,9 @@ from __future__ import annotations
 from datetime import date
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ---- Feedback post-evento ----
@@ -451,3 +453,103 @@ class CorregirFlyerResult(BaseModel):
     def no_disponible(cls, motivo: str, uso: UsoFlyer | None = None) -> "CorregirFlyerResult":
         """Sin respuesta. Si se llamó al modelo, el uso va igual: esa llamada se pagó (FR-031)."""
         return cls(disponible=False, motivo=motivo, uso=uso)
+
+
+# ---- Analista de proyecto (spec 028): el reporte semanal de un alcance ----
+# Las cifras las calcula Spring; el agente solo las redacta y no puede citar otras. Piensa con la
+# suscripción de ChatGPT (Codex) y cae a la clave de API si el plan llega a su límite. Nunca un 500:
+# si nada responde, 200 con disponible=false y el motivo. 422 solo si la entrada no vale.
+
+LIMITE_ANALISIS = 1200
+
+
+class TipoAlcance(str, Enum):
+    EVENTO = "EVENTO"
+    PROYECTO = "PROYECTO"
+    CUENTA = "CUENTA"
+
+
+class AccesoProyecto(str, Enum):
+    PAGO = "PAGO"
+    GRATIS = "GRATIS"
+    MIXTO = "MIXTO"
+
+
+class AlcanceAnalisis(BaseModel):
+    tipo: TipoAlcance
+    id: UUID
+    nombre: str = Field(max_length=160)
+
+
+class PeriodoAnalisis(BaseModel):
+    desde: date
+    hasta: date = Field(description="Inclusive; lunes a domingo, hora de Lima")
+
+    @model_validator(mode="after")
+    def _en_orden(self) -> "PeriodoAnalisis":
+        if self.hasta < self.desde:
+            raise ValueError("el período está al revés: hasta es anterior a desde")
+        return self
+
+
+class FilaDesglose(BaseModel):
+    etiqueta: str = Field(max_length=120)
+    cifras: dict[str, float]
+
+
+class InstruccionesAnalisis(BaseModel):
+    texto: str = Field(max_length=8000, description="Contenido de vault/proyectos/<proyecto>.md o el genérico")
+    version: str = Field(max_length=64, description="Huella de las instrucciones")
+
+
+class AnalisisProyectoRequest(BaseModel):
+    tareaId: UUID
+    alcance: AlcanceAnalisis
+    periodo: PeriodoAnalisis
+    acceso: AccesoProyecto
+    cifras: dict[str, float] = Field(description="Métrica -> número, calculados por Spring")
+    desglose: list[FilaDesglose] = Field(default_factory=list)
+    instrucciones: InstruccionesAnalisis
+
+    @field_validator("cifras")
+    @classmethod
+    def _con_cifras(cls, v: dict[str, float]) -> dict[str, float]:
+        if not v:
+            raise ValueError("sin cifras no hay nada que analizar")
+        return v
+
+
+class ProveedorAnalisis(str, Enum):
+    SUSCRIPCION = "SUSCRIPCION"
+    CLAVE_API = "CLAVE_API"
+    NINGUNO = "NINGUNO"
+
+
+class MotivoAnalisis(str, Enum):
+    sin_sesion = "sin_sesion"
+    sesion_vencida = "sesion_vencida"
+    limite_plan = "limite_plan"
+    sin_clave = "sin_clave"
+    timeout = "timeout"
+    salida_invalida = "salida_invalida"
+    error = "error"
+
+
+class AnalisisProyectoResult(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    disponible: bool
+    texto: str = Field(default="", max_length=LIMITE_ANALISIS)
+    cifrasCitadas: list[str] = Field(default_factory=list)
+    proveedor: ProveedorAnalisis
+    modelo: str | None = None
+    esfuerzo: str | None = None
+    tokensEntrada: int | None = None
+    tokensSalida: int | None = None
+    costoUsd: float | None = None
+    motivo: MotivoAnalisis | None = Field(default=None, description="Por qué disponible=false o por qué se usó el respaldo")
+
+    @classmethod
+    def no_disponible(cls, motivo: MotivoAnalisis | str, **uso) -> "AnalisisProyectoResult":
+        """Respuesta segura: sin texto. Si se llamó a un modelo, `uso` trae lo que se gastó."""
+        return cls(disponible=False, texto="", proveedor=ProveedorAnalisis.NINGUNO, motivo=MotivoAnalisis(motivo), **uso)

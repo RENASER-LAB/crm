@@ -16,6 +16,7 @@ from event_agent.agents.asistente_equipo import (
     build_resumen_graph,
 )
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
+from event_agent.agents.analisis_proyecto import AnalisisProyectoDeps, build_analisis_proyecto_graph
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.feedback.analyst import AnalizadorLLM
 from event_agent.agents.redactar_mensaje import RedactarMensajeDeps, build_redactar_mensaje_graph
@@ -32,6 +33,7 @@ from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar
 from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
 from event_agent.llm import crear_modelo, problema_con_la_clave
+from event_agent.proveedores import ProveedorIA, crear_proveedor
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -146,6 +148,15 @@ def armar_corregir_flyer(settings: Settings, corrector: CorrectorFlyer | None = 
     return build_corregir_flyer_graph(CorregirFlyerDeps(corrector or armar_corrector_flyer(settings), nombre_modelo))
 
 
+def armar_analisis_proyecto(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
+    """El Analista de Proyecto (spec 028). Piensa con la suscripción de ChatGPT (o la clave, o el falso: AGENTES_AUTH).
+    El proveedor vive tanto como el servicio: su candado de «un Codex a la vez» es del proceso. El tope por
+    ejecución va dos segundos por debajo del de la ruta, para que conteste el proveedor y no el corte."""
+    proveedor = proveedor or crear_proveedor(settings)
+    return build_analisis_proyecto_graph(
+        AnalisisProyectoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 
 def feedback_para_studio() -> CompiledStateGraph:
@@ -178,3 +189,7 @@ def redactar_flyer_para_studio() -> CompiledStateGraph:
 
 def corregir_flyer_para_studio() -> CompiledStateGraph:
     return armar_corregir_flyer(get_settings())
+
+
+def analisis_proyecto_para_studio() -> CompiledStateGraph:
+    return armar_analisis_proyecto(get_settings())

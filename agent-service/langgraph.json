@@ -8,7 +8,8 @@
     "revisar_landing": "./src/event_agent/agents/registry.py:revisar_landing_para_studio",
     "redactar_mensaje": "./src/event_agent/agents/registry.py:redactar_mensaje_para_studio",
     "redactar_flyer": "./src/event_agent/agents/registry.py:redactar_flyer_para_studio",
-    "corregir_flyer": "./src/event_agent/agents/registry.py:corregir_flyer_para_studio"
+    "corregir_flyer": "./src/event_agent/agents/registry.py:corregir_flyer_para_studio",
+    "analisis_proyecto": "./src/event_agent/agents/registry.py:analisis_proyecto_para_studio"
   },
   "env": ".env",
   "python_version": "3.12"

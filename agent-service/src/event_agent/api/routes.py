@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from event_agent.schemas import (
+    AnalisisProyectoRequest,
+    AnalisisProyectoResult,
     CorregirFlyerRequest,
     CorregirFlyerResult,
     FeedbackRequest,
@@ -143,6 +145,35 @@ async def revisar_landing(req: RevisarLandingRequest, request: Request) -> Revis
         resultado = RevisarLandingResult.no_disponible("error")
     log.info("revisar_landing → disponible=%s hallazgos=%d mapeo=%d motivo=%s en %.0f ms", resultado.disponible,
              len(resultado.hallazgos), len(resultado.mapeo), resultado.motivo, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/analisis-proyecto", response_model=AnalisisProyectoResult,
+             responses={422: {"description": "Entrada inválida (sin cifras, período al revés)"}})
+async def analisis_proyecto(req: AnalisisProyectoRequest, request: Request) -> AnalisisProyectoResult:
+    """El reporte semanal de un alcance, redactado sobre cifras que YA calculó Spring (spec 028). Puede tardar
+    minutos (suscripción de ChatGPT con esfuerzo alto): Spring lo llama desde un trabajo en segundo plano con su
+    propio timeout; aquí manda AGENTES_TIMEOUT_S. Pase lo que pase con el modelo, 200: disponible=false con el
+    motivo. 422 solo lo da FastAPI si la entrada no vale."""
+    settings, grafo = request.app.state.settings, request.app.state.analisis_proyecto
+    inicio = time.perf_counter()
+    # Sin cifras ni nombres en la traza: solo el tipo de alcance y el acceso.
+    config = {"run_name": "analisis_proyecto", "tags": ["analisis_proyecto", req.alcance.tipo.value, req.acceso.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.agentes_timeout_s,
+        )
+        resultado = AnalisisProyectoResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("analisis_proyecto: tope de %.0fs agotado", settings.agentes_timeout_s)
+        resultado = AnalisisProyectoResult.no_disponible("timeout")
+    except Exception:
+        log.exception("analisis_proyecto: el grafo falló")
+        resultado = AnalisisProyectoResult.no_disponible("error")
+    log.info("analisis_proyecto %s %s → disponible=%s proveedor=%s motivo=%s en %.0f ms", req.alcance.tipo.value,
+             req.acceso.value, resultado.disponible, resultado.proveedor, resultado.motivo,
+             (time.perf_counter() - inicio) * 1000)
     return resultado
 
 
