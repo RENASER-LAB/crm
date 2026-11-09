@@ -3964,10 +3964,14 @@ async def probar_numeros(salida):
                 await publicar()
                 assert retirada_de(evento_kelin) is True, "un evento archivado debe salir retirado del feed"
                 restaurado = httpx.post(base + f"/api/admin/eventos/{evento_kelin}/restaurar")
-                assert restaurado.status_code == 200 and restaurado.json()["archivado"] is False, restaurado.text
+                assert restaurado.status_code == 200 and restaurado.json()["archivado"] is False, (
+                    restaurado.text
+                )
                 await publicar()
                 assert retirada_de(evento_kelin) is False, "restaurarlo vuelve a publicarlo"
-                aprobado("Spec 030: archivar el evento lo retira del feed del bot y restaurarlo lo vuelve a publicar")
+                aprobado(
+                    "Spec 030: archivar el evento lo retira del feed del bot y restaurarlo lo vuelve a publicar"
+                )
 
                 # --- AC-14 / estado: mientras no esté ACTIVO el número guarda lo que llega pero no contesta.
                 decir(tel[12], "Hola", PNID_KELIN)
