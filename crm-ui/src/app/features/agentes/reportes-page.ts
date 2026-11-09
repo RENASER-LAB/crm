@@ -43,7 +43,7 @@ const SEMANAS = 8;
         <select aria-label="Evento" [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
           <option value="">Elige un evento</option>
           @for (e of eventos.eventos.value() ?? []; track e.id) {
-            <option [value]="e.id">{{ e.nombre }}</option>
+            <option [value]="e.id" [selected]="e.id === eventoId()">{{ e.nombre }}</option>
           }
         </select>
       </label>
@@ -51,7 +51,7 @@ const SEMANAS = 8;
         <span class="muted">Semana</span>
         <select aria-label="Semana" [value]="semana()" (change)="semana.set($any($event.target).value)">
           @for (s of semanas; track s) {
-            <option [value]="s">{{ etiquetaSemana(s) }}</option>
+            <option [value]="s" [selected]="s === semana()">{{ etiquetaSemana(s) }}</option>
           }
         </select>
       </label>
