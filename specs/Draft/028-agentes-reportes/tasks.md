@@ -2,7 +2,7 @@
 
 **Entrada:** `spec.md` (reglas 1 a 8, AC-01 a AC-08).
 
-**Rama:** `028-agentes-reportes`, desde `main` **después** de fusionar la spec 027 (mueve los controladores de KPIs).
+**Rama:** `028-agentes-reportes`, desde `main` **después** de fusionar la spec 027 y la 029 (Proyectos).
 
 **Reglas:** un commit por pieza, sin atribución; puertos de prueba 15434/15435 o H2; nada de postulantes ni landing;
 ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/pesado.sh`.
@@ -19,8 +19,8 @@ ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/p
 
 ## agent-service
 - [ ] T005 Grafo `reporte_semanal`, ruta `POST /agent/reporte-semanal`, contrato en `contracts/openapi-agent.yaml` y su
-  espejo en `schemas.py`; instrucciones en `vault/agentes/reportes.md` con versión.
-- [ ] T006 Pruebas sin red y eval con DeepSeek (`evals/reporte_semanal.py`): no inventa cifras, pago vs gratuito.
+  espejo en `schemas.py`; instrucciones en `vault/proyectos/<proyecto>.md` con versión.
+- [ ] T006 Pruebas sin red y eval con DeepSeek (`evals/analisis_proyecto.py`): no inventa cifras, pago vs gratuito.
 
 ## Consola
 - [ ] T007 `features/agentes/`: botón «Generar reporte» por evento y semana, estado, texto, regla y costo.

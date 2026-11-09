@@ -21,7 +21,7 @@ Diseño completo, con el porqué de cada decisión: documento «Diseño del sist
 | Rol | Dónde | IA |
 | --- | --- | --- |
 | Orquestador | CRM, módulo nuevo `agentes/` | No |
-| Analista de Reportes | `agent-service`, grafo `reporte_semanal` | Sí (DeepSeek, por la fábrica `llm.py`) |
+| Analista de Proyecto | `agent-service`, grafo `analisis_proyecto` | Sí (DeepSeek, por la fábrica `llm.py`) |
 | Validador | CRM, `agentes/dominio` (reglas puras) | No |
 | Responsable | Consola, pantalla `features/agentes/` | — |
 
@@ -35,10 +35,10 @@ que trajeron anuncios desde cuentas de otros proyectos. El agente es uno solo (A
    devuelve la misma tarea; «Regenerar» crea una propuesta nueva dentro de la misma tarea.
 2. **Las cifras las calcula Spring** con `KpisService.calcular(eventoId, desde, hasta)` y lo que ya existe de pagos,
    interesados y cupos. Se guardan en `agente_contexto` con su huella SHA-256 antes de llamar a la IA.
-3. **El analista solo ve el contexto.** Recibe las cifras y las instrucciones `vault/agentes/reportes.md` (con su
+3. **El analista solo ve el contexto.** Recibe las cifras y las instrucciones `vault/proyectos/<proyecto>.md` (con su
    versión). No consulta la base ni otros servicios. Devuelve markdown corto (máximo 1200 caracteres) con: lo que
    pasó, lo que preocupa y una acción sugerida.
-4. **El Validador comprueba:** que hable del evento y la semana de la tarea; que **cada número** del texto exista en
+4. **El Validador comprueba:** que hable del proyecto y la semana de la tarea; que **cada número** del texto exista en
    el contexto (una cifra inventada = `BLOQUEADO`, regla `CIFRA_NO_CALCULADA`); largo máximo; sin teléfonos ni correos.
    Un reporte interno que pasa todo queda `AUTOMÁTICO`.
 5. **Si la IA no responde** (sin clave, timeout de 60 s, error), la tarea queda `FALLIDA` con su motivo y se puede
