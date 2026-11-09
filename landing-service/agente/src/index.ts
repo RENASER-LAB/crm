@@ -19,7 +19,8 @@ import { revisar } from './revisar/revisar.ts';
 import { exportar } from './exportar.ts';
 import { guardarVersion, versionActual } from './versiones.ts';
 import { escribirJson, leerJson, rutas } from './rutas.ts';
-import { tokensVacios } from './costo.ts';
+import { tokensVacios, type Tokens } from './costo.ts';
+import { motorQaReal, motorQaSimulado, pasadaQa, qaVisualActivo, type InformeQa, type MotorQa } from './qa-visual.ts';
 
 export interface OpcionesGenerarAgente extends OpcionesGenerar {
   /** No llama al modelo: copia el ejemplo o escribe una landing mínima. */
@@ -35,7 +36,14 @@ export interface OpcionesGenerarAgente extends OpcionesGenerar {
    * Por defecto se crean con la suscripción de ChatGPT, salvo en `simular` (que no llama a modelos).
    */
   fotosMolde?: false | MotorFotosMolde;
+  /**
+   * QA visual al terminar (qa-visual.ts): `false` la apaga; un motor reemplaza a Codex (pruebas). Por defecto corre
+   * con la suscripción de ChatGPT, salvo con RN_QA_VISUAL=0; en `simular` o con `disenador` el motor es simulado.
+   */
+  qaVisual?: false | MotorQa;
 }
+
+const sumarTokens = (a: Tokens, b: Tokens): Tokens => ({ entrada: a.entrada + b.entrada, salida: a.salida + b.salida, cache_lectura: a.cache_lectura + b.cache_lectura, cache_escritura: a.cache_escritura + b.cache_escritura });
 
 export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 2.5;
 
@@ -61,13 +69,14 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
   let version = versionActual(id);
   let parecido: (Parecido & { copiados?: string[] }) | null = null;
   let fotosMolde: InformeFotosMolde | null = null;
+  let qaVisual: InformeQa | null = null;
   const informe = (estado: 'listo' | 'fallo', mensaje: string, extra: Partial<Informe> = {}): Informe => {
     const inf: Informe = {
       evento: id, version, estado, mensaje, controles: [], avisos, rondas: diseno.revisiones,
       tokens: diseno.tokens, costo_usd: diseno.costo_usd, capturas: [], salida: r.salida, zip: r.zip,
       ...(estado === 'fallo' ? { etapa_fallo: etapa } : {}), ...(diseno.causa ? { causa: diseno.causa } : {}), ...extra,
     };
-    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, hilo: diseno.hilo ?? null, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null }, fotos_molde: fotosMolde });
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, hilo: diseno.hilo ?? null, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null }, fotos_molde: fotosMolde, qa_visual: qaVisual });
     avance(estado, mensaje);
     return inf;
   };
@@ -156,14 +165,32 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
     if (rescate) o.alEtapa?.('disenando', 'El diseño se cortó: reviso lo que alcanzó a hacer');
 
     avance('revisando');
-    const rev = await revisar(id, { registrar: t => o.alEtapa?.('revisando', t) });
-    avisos.push(...rev.avisos);
-    const extra = { controles: rev.controles, capturas: rev.capturas };
+    const revisarAhora = () => revisar(id, { registrar: t => o.alEtapa?.('revisando', t) });
+    let rev = await revisarAhora();
+    let extra = { controles: rev.controles, capturas: rev.capturas };
     if (!rev.ok) {
+      avisos.push(...rev.avisos);
       const malos = rev.controles.filter(c => c.bloquea && !c.ok).map(c => c.nombre.toLowerCase());
       if (rescate) return informe('fallo', `${diseno.mensaje} Lo que alcanzó a hacer no pasó la revisión (${malos.join(', ')}).`, extra);
       return informe('fallo', `Las páginas no pasaron la revisión: ${malos.join(', ')}.`, extra);
     }
+    // QA visual: una IA mira las capturas (celular y escritorio) y, si encuentra algo, el agente hace una ronda de
+    // arreglos y se vuelve a revisar. Nunca hace fallar la generación por sí sola.
+    if (o.qaVisual !== false && qaVisualActivo() && !cancelado()) {
+      const motor = o.qaVisual || (o.simular || o.disenador ? motorQaSimulado : await motorQaReal());
+      const qa = await pasadaQa({
+        id, rev, motor, avisos, signal: o.signal, alProgreso: t => o.alEtapa?.('revisando', t), revisar: revisarAhora,
+        corregir: p => o.disenador ? o.disenador(p, id)
+          : o.simular ? Promise.resolve({ ok: true, mensaje: 'Arreglos simulados (sin modelo).', turnos: 0, revisiones: 0, escrituras: 0, tokens: tokensVacios(), costo_usd: 0, costo_sdk_usd: 0, skillCargada: false, denegaciones: [], resumen: '' })
+          : disenar({ id, prompt: p, presupuestoUsd: o.presupuestoUsd ?? PRESUPUESTO_POR_DEFECTO, signal: o.signal, alProgreso: t => o.alEtapa?.('revisando', t) }),
+      });
+      qaVisual = qa.informe;
+      for (const d of qa.disenos) diseno = { ...diseno, tokens: sumarTokens(diseno.tokens, d.tokens), costo_usd: Math.round((diseno.costo_usd + d.costo_usd) * 1e4) / 1e4, revisiones: diseno.revisiones + d.revisiones, denegaciones: [...diseno.denegaciones, ...d.denegaciones] };
+      rev = qa.rev;
+      extra = { controles: rev.controles, capturas: rev.capturas };
+      if (!rev.ok) { avisos.push(...rev.avisos); return informe('fallo', `Las páginas no pasaron la revisión después de los arreglos visuales: ${rev.controles.filter(c => c.bloquea && !c.ok).map(c => c.nombre.toLowerCase()).join(', ')}.`, extra); }
+    }
+    avisos.push(...rev.avisos);
     if (rescate) avisos.unshift(`El diseño se cortó antes de terminar (${MOTIVO_CORTE[diseno.causa!] ?? diseno.causa})${o.cambios ? ' y el cambio pudo quedar a medias' : ''}. Las páginas pasaron la revisión automática: míralas antes de publicarlas.`);
     rev.controles.filter(c => !c.bloquea && !c.ok).forEach(c => avisos.push(`${c.nombre}: ${c.detalle ?? 'revisar'}`));
 

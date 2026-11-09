@@ -74,6 +74,25 @@ describe('generar de punta a punta (simulado, sin modelo)', () => {
     expect(fs.readFileSync(landing, 'utf8')).toBe('<p>a medias</p>');
   });
 
+  it('QA visual: con hallazgos, el agente hace una ronda de arreglos y se vuelve a revisar (motor simulado)', async () => {
+    const raiz = raizTemporal();
+    const prompts: string[] = [];
+    let miradas = 0;
+    const hallazgo = { pagina: 'landing', vista: 'escritorio', tipo: 'imagen_recortada', gravedad: 'alta', donde: 'portada', detalle: 'La foto de Kelin queda cortada arriba.', arreglo: 'object-position: center top' };
+    const inf = await generar(briefBase() as never, {
+      disenador: async p => { prompts.push(p); return { ...simularDiseno(prepararBrief(briefBase(), { retomar: true })), escrituras: 1, tokens: { ...tokensVacios(), entrada: 10 } }; },
+      qaVisual: { disponible: () => null, revisar: async () => JSON.stringify({ hallazgos: miradas++ === 0 ? [hallazgo] : [] }) },
+    });
+    expect(inf.estado, inf.mensaje).toBe('listo');
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain('Arreglos de la revisión visual (ronda 1 de 2)');
+    expect(prompts[1]).toContain('La foto de Kelin queda cortada arriba.');
+    expect(miradas).toBe(2);
+    expect(inf.tokens.entrada).toBe(20);
+    const guardado = JSON.parse(fs.readFileSync(path.join(raiz, 'trabajo/prueba-dos/informe.json'), 'utf8'));
+    expect(guardado.qa_visual).toMatchObject({ ia: true, rondas: 1, hallazgos_iniciales: 1, pendientes: [] });
+  }, 400_000);
+
   it('devuelve un informe de fallo legible si el brief está mal', async () => {
     raizTemporal();
     const inf = await generar(briefBase({ ponentes: ['nadie'] }) as never, { simular: true });
