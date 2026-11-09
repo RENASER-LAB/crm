@@ -529,6 +529,7 @@ class MotivoAnalisis(str, Enum):
     sin_sesion = "sin_sesion"
     sesion_vencida = "sesion_vencida"
     limite_plan = "limite_plan"
+    modelo_no_disponible = "modelo_no_disponible"
     sin_clave = "sin_clave"
     timeout = "timeout"
     salida_invalida = "salida_invalida"

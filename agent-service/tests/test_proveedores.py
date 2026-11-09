@@ -218,7 +218,9 @@ async def test_sin_sesion_no_ejecuta_codex(tmp_path):
     ("You've hit your usage limit. Try again later.", Motivo.LIMITE_PLAN),
     ("usage_limit_reached", Motivo.LIMITE_PLAN),
     ("Not logged in", Motivo.SIN_SESION),
-    ("The model `gpt-9` does not exist or you do not have access to it", Motivo.ERROR),
+    ("The model `gpt-9` does not exist or you do not have access to it", Motivo.MODELO_NO_DISPONIBLE),
+    ("model_not_found", Motivo.MODELO_NO_DISPONIBLE),
+    ("unexpected status 503 Service Unavailable", Motivo.ERROR),
     ("algo raro", Motivo.ERROR),
 ])
 async def test_errores_de_codex_se_clasifican(tmp_path, mensaje, motivo):

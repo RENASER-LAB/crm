@@ -320,7 +320,7 @@ components:
         tokensEntrada: { type: integer, nullable: true }
         tokensSalida: { type: integer, nullable: true }
         costoUsd: { type: number, nullable: true, description: 0 con la suscripción; estimado con la clave }
-        motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false o por qué se usó el respaldo }
+        motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false o por qué se usó el respaldo }
     FeedbackRequest:
       type: object
       required: [evento_slug, respuestas]

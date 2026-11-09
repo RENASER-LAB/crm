@@ -69,12 +69,15 @@ def clasificar_error(texto: str) -> Motivo:
     """Un error de Codex (por su texto: no trae un tipo) en un motivo cerrado. Como `errorDeTexto` del generador."""
     if re.search(r"usage limit|usage_limit_reached|hit your usage|rate.?limit|\b429\b|too many requests", texto, re.I):
         return Motivo.LIMITE_PLAN
+    if re.search(r"model.{0,60}(does not exist|not found|not supported|do not have access|not available)"
+                 r"|model_not_found|unsupported model", texto, re.I):
+        return Motivo.MODELO_NO_DISPONIBLE
     if re.search(r"could not be refreshed|refresh token|sign in again|log ?out and sign in|token_expired"
                  r"|token.{0,20}(expired|revoked|invalid)|\b401\b|unauthori[sz]ed", texto, re.I):
         return Motivo.SESION_VENCIDA
     if re.search(r"not logged in|please log ?in|no auth|missing.{0,20}(auth|credentials)|login required", texto, re.I):
         return Motivo.SIN_SESION
-    # Modelo no disponible para el plan, saturación y demás caen en `error`, con el detalle en el log.
+    # La saturación de OpenAI y demás caen en `error`, con el detalle en el log.
     return Motivo.ERROR
 
 

@@ -85,7 +85,7 @@ landing puede dejar sin cupo al reporte, y al revés, con `xhigh` cada reporte c
 
 Las pruebas simulan Codex (un ejecutable falso que habla JSONL). La imagen se probó con el Codex real y una sesión falsa: acepta todas las banderas, llega a la API y el agente clasifica el 401 como `sesion_vencida` (y pasa al respaldo). Falta probarlo con una sesión de verdad. La primera vez, con la sesión puesta: genera un reporte
 desde la consola y revisa en los registros del agente (`docker logs renaser-agent-1`) que diga `proveedor=SUSCRIPCION`; si
-el modelo `gpt-6.1-sol` no está disponible para el plan, el motivo es `error` (con el detalle en el log, sin secretos).
+el modelo `gpt-6.1-sol` no está disponible para el plan, el motivo es `modelo_no_disponible` y se usa el respaldo con la clave (el detalle queda en el log, sin secretos).
 El sandbox de Codex (solo lectura) puede quejarse dentro de Docker si el contenedor no deja crear espacios de nombres: el
 agente no le pide ejecutar comandos, así que no debería afectar; si afecta, es el mismo caso de `LANDINGS_SANDBOX`
 (`deploy/landings.md`).

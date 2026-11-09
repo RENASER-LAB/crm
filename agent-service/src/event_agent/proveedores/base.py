@@ -24,6 +24,7 @@ class Motivo(str, Enum):
     SIN_SESION = "sin_sesion"
     SESION_VENCIDA = "sesion_vencida"
     LIMITE_PLAN = "limite_plan"
+    MODELO_NO_DISPONIBLE = "modelo_no_disponible"
     SIN_CLAVE = "sin_clave"
     TIMEOUT = "timeout"
     SALIDA_INVALIDA = "salida_invalida"
@@ -31,7 +32,8 @@ class Motivo(str, Enum):
 
 
 # Los motivos por los que, en modo suscripción, se prueba UNA vez con la clave de API.
-MOTIVOS_DE_RESPALDO = frozenset({Motivo.SIN_SESION, Motivo.SESION_VENCIDA, Motivo.LIMITE_PLAN})
+MOTIVOS_DE_RESPALDO = frozenset(
+    {Motivo.SIN_SESION, Motivo.SESION_VENCIDA, Motivo.LIMITE_PLAN, Motivo.MODELO_NO_DISPONIBLE})
 
 
 @dataclass(frozen=True)
