@@ -8,7 +8,7 @@
 ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/pesado.sh`.
 
 ## CRM
-- [ ] T001 `V55__agentes.sql`: tablas `agente_tarea` (tipo, evento, período, clave única, estado), `agente_contexto`
+- [ ] T001 `V55__agentes.sql`: tablas `agente_tarea` (tipo, proyecto, período, clave única, estado), `agente_contexto`
   (JSON + huella), `agente_propuesta` (texto, modelo, versión de instrucciones, tokens, costo), `agente_validacion`
   (resultado, regla), `agente_decision` (quién, texto final, huella). Limpieza en `PruebaDeIntegracion`.
 - [ ] T002 Módulo `agentes/` con `dominio` (estados, `Validador` con reglas puras y pruebas unitarias),
@@ -18,12 +18,12 @@ ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/p
 - [ ] T004 IT en H2: AC-01 a AC-08 con evento de pago y gratuito; el analista con un doble.
 
 ## agent-service
-- [ ] T005 Grafo `reporte_semanal`, ruta `POST /agent/reporte-semanal`, contrato en `contracts/openapi-agent.yaml` y su
+- [ ] T005 Grafo `analisis_proyecto`, ruta `POST /agent/analisis-proyecto`, contrato en `contracts/openapi-agent.yaml` y su
   espejo en `schemas.py`; instrucciones en `vault/proyectos/<proyecto>.md` con versión.
 - [ ] T006 Pruebas sin red y eval con DeepSeek (`evals/analisis_proyecto.py`): no inventa cifras, pago vs gratuito.
 
 ## Consola
-- [ ] T007 `features/agentes/`: botón «Generar reporte» por evento y semana, estado, texto, regla y costo.
+- [ ] T007 `features/agentes/`: botón «Generar reporte» por proyecto y semana, estado, texto, regla y costo.
 - [ ] T008 Pruebas unitarias y Playwright (evento de pago y gratuito).
 
 ## Cierre
