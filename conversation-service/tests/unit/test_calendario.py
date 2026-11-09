@@ -125,12 +125,14 @@ def test_otra_zona_y_horario_configurable():
 
 
 def test_el_cuarto_transaccional_del_dia_se_difiere_a_manana_a_cualquier_hora():
-    """Entrada, recordatorio, ubicación y encuesta de una misma persona en un mismo día: con el tope por defecto (3)
-    el cuarto no sale ese día, sea cual sea. Era lo que hacía fallar a ratos la e2e de números, que los junta."""
+    """Entrada, recordatorio, ubicación y encuesta de una persona el mismo día: con el tope por defecto (3)
+    el cuarto no sale ese día, sea cual sea. Hacía fallar a ratos la e2e de números, que los junta."""
     for hora, minuto in ((9, 0), (13, 0), (17, 32), (19, 59)):
         ahora = lima(*MIE, hora, minuto)
         for ya_salieron in range(3):
-            assert cal.decidir(CFG, cal.Conteos(transaccional_dia=ya_salieron), ahora, cal.TRANSACCIONAL).permitido
+            assert cal.decidir(
+                CFG, cal.Conteos(transaccional_dia=ya_salieron), ahora, cal.TRANSACCIONAL
+            ).permitido
         d = cal.decidir(CFG, cal.Conteos(transaccional_dia=3), ahora, cal.TRANSACCIONAL)
         assert (d.decision, d.motivo) == (cal.REPROGRAMADO, cal.MOTIVO_TRANSACCIONAL)
         assert d.retry_after == lima(2026, 10, 15, 8)
@@ -142,4 +144,6 @@ def test_sin_fila_de_calendario_una_cuenta_no_envia_de_noche():
     d = cal.decidir(CFG, cal.Conteos(), lima(*MIE, 20, 30), cal.TRANSACCIONAL)
     assert (d.decision, d.motivo) == (cal.REPROGRAMADO, cal.MOTIVO_HORARIO)
     abierto = cal.Configuracion(hora_inicio=time(0), hora_fin=time(23, 59), tope_transaccional_dia=20)
-    assert cal.decidir(abierto, cal.Conteos(transaccional_dia=10), lima(*MIE, 20, 30), cal.TRANSACCIONAL).permitido
+    assert cal.decidir(
+        abierto, cal.Conteos(transaccional_dia=10), lima(*MIE, 20, 30), cal.TRANSACCIONAL
+    ).permitido
