@@ -18,9 +18,9 @@ ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/p
 - [ ] T004 IT en H2: AC-01 a AC-08 con evento de pago y gratuito; el analista con un doble.
 
 ## agent-service
-- [ ] T005 Grafo `analisis_proyecto`, ruta `POST /agent/analisis-proyecto`, contrato en `contracts/openapi-agent.yaml` y su
+- [x] T005 Grafo `analisis_proyecto`, ruta `POST /agent/analisis-proyecto`, contrato en `contracts/openapi-agent.yaml` y su
   espejo en `schemas.py`; instrucciones en `vault/proyectos/<proyecto>.md` con versión.
-- [ ] T006 Pruebas sin red y eval con DeepSeek (`evals/analisis_proyecto.py`): no inventa cifras, pago vs gratuito.
+- [x] T006 Pruebas sin red y eval con DeepSeek (`evals/analisis_proyecto.py`): no inventa cifras, pago vs gratuito.
 
 ## Consola
 - [ ] T007 `features/agentes/`: botón «Generar reporte» por proyecto y semana, estado, texto, regla y costo.
