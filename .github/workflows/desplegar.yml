@@ -22,6 +22,7 @@ concurrency:
 permissions:
   id-token: write      # para asumir el rol por OIDC, sin claves guardadas
   contents: read
+  actions: read        # para consultar el último despliegue exitoso (paso «Qué cambió»)
 
 jobs:
   desplegar:
@@ -50,13 +51,19 @@ jobs:
       - name: Qué cambió
         id: cambios
         env:
-          ANTES: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          # Sin push anterior con qué comparar (a mano, primer push, historia ausente) todo va completo.
-          if [ "${{ github.event_name }}" != "push" ] || [ -z "$ANTES" ] || [ "$ANTES" = "0000000000000000000000000000000000000000" ] \
+          # La base es el commit del último despliegue EXITOSO en main, NO el push anterior (event.before): si un
+          # despliegue previo se canceló o falló, su código nunca pasó pruebas y el siguiente push, comparado solo
+          # contra ese, omitiría pruebas de algo que igual se va a desplegar. Comparando contra lo último probado
+          # y verde, todo lo acumulado desde entonces se prueba. El checkout es fetch-depth: 0 (historia completa).
+          ANTES=$(gh run list --workflow desplegar.yml --branch main --status success --limit 1 \
+                    --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
+          # Sin base (a mano, ninguno exitoso, la consulta falla o el commit no está en el checkout) todo va completo.
+          if [ "${{ github.event_name }}" != "push" ] || [ -z "$ANTES" ] \
              || ! git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
             for k in landings crm agente bot; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
-            echo "sin push anterior: todo va completo"; exit 0
+            echo "sin despliegue exitoso previo comparable: todo va completo"; exit 0
           fi
           CAMBIADOS=$(git diff --name-only "$ANTES" "$GITHUB_SHA")
           echo "$CAMBIADOS"
