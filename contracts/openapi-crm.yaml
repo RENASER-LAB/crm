@@ -2024,6 +2024,58 @@ paths:
         '204': { description: Revocado }
         '404': { description: Ese contacto ya no existe }
         '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/reportes:
+    post:
+      summary: >-
+        Reportes con IA (specs/028): pedir el reporte semanal de un evento. Solo deja la tarea en la cola (la procesa un
+        trabajo en segundo plano, una a la vez); pedirlo otra vez para el mismo evento y semana devuelve la misma tarea y,
+        si había quedado FALLIDA o PAUSADA_POR_TOPE, la reintenta. Las rutas van bajo /api/admin (detrás del basic_auth de
+        Caddy) y existen solo con renaser.agentes.habilitado=true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventoId, semana]
+              properties:
+                eventoId: { type: string, format: uuid }
+                semana: { type: string, format: date, description: El lunes de la semana (lunes a domingo, hora de Lima) }
+      responses:
+        '202': { description: La tarea, en la cola, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '400': { description: La semana no empieza lunes }
+        '404': { description: Ese evento no existe }
+    get:
+      summary: Los reportes de un evento, de la semana más reciente a la más antigua
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ReporteAgente' } } } } }
+        '404': { description: Ese evento no existe }
+  /api/admin/agentes/reportes/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Estado, texto, regla del Validador, proveedor, modelo y costo de un reporte
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '404': { description: Ese reporte no existe }
+  /api/admin/agentes/reportes/{id}/regenerar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Una propuesta nueva dentro de la misma tarea (la IA corre de nuevo aunque las cifras no hayan cambiado)
+      responses:
+        '202': { description: La tarea, de vuelta en la cola, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '404': { description: Ese reporte no existe }
+        '409': { description: Sigue en la cola o en curso }
+  /api/admin/agentes/reportes/{id}/decision:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: La persona da por bueno o descarta el texto. Un texto BLOQUEADO por el Validador solo se puede descartar
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accion], properties: { accion: { type: string, enum: [APROBADA, DESCARTADA] } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '404': { description: Ese reporte no existe }
+        '409': { description: Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar }
 components:
   parameters:
     Periodo:
@@ -2045,6 +2097,50 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    ReporteAgente:
+      type: object
+      required: [id, alcanceTipo, alcanceId, alcanceNombre, desde, hasta, estado, intentos]
+      properties:
+        id: { type: string, format: uuid }
+        alcanceTipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA], description: Hoy solo EVENTO }
+        alcanceId: { type: string, format: uuid }
+        alcanceNombre: { type: string }
+        desde: { type: string, format: date, description: Lunes }
+        hasta: { type: string, format: date, description: Domingo }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTA, FALLIDA, PAUSADA_POR_TOPE] }
+        motivo: { type: string, nullable: true, description: Por qué quedó FALLIDA o PAUSADA_POR_TOPE, dicho para personas }
+        intentos: { type: integer }
+        creadaEn: { type: string, format: date-time }
+        actualizadaEn: { type: string, format: date-time }
+        propuesta:
+          type: object
+          nullable: true
+          description: La última propuesta; ausente mientras la tarea no produjo ninguna
+          properties:
+            id: { type: string, format: uuid }
+            texto: { type: string, description: Markdown corto, máximo 1200 caracteres si el Validador lo dejó pasar }
+            proveedor: { type: string, description: 'SUSCRIPCION, CLAVE_API, NINGUNO, FALSO… (texto libre: el contrato del agente puede sumar valores)' }
+            modelo: { type: string, nullable: true }
+            esfuerzo: { type: string, nullable: true }
+            tokensEntrada: { type: integer, nullable: true }
+            tokensSalida: { type: integer, nullable: true }
+            costoUsd: { type: number, description: 0 con la suscripción; con la clave de API, el informado o el estimado con los tokens }
+            creadaEn: { type: string, format: date-time }
+            validacion:
+              type: object
+              nullable: true
+              properties:
+                resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
+                regla: { type: string, enum: [OK, TEXTO_VACIO, DATO_PERSONAL, INGRESOS_EN_GRATUITO, CIFRA_NO_CALCULADA, LARGO_EXCEDIDO, FUERA_DE_ALCANCE, FALTA_INGRESOS] }
+                reglaTexto: { type: string, description: La regla dicha para personas }
+                detalle: { type: string, nullable: true, description: Sin datos personales }
+            decision:
+              type: object
+              nullable: true
+              properties:
+                quien: { type: string, description: SISTEMA si el Validador lo dejó AUTOMATICO }
+                accion: { type: string, enum: [APROBADA, DESCARTADA] }
+                decididaEn: { type: string, format: date-time }
     InteresadoRequest:
       type: object
       required: [eventoSlug, nombre, telefono, etapa, consentimiento]

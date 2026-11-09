@@ -346,6 +346,22 @@ renaser:
     # llega, sale el texto de respaldo con los mismos datos.
     mensaje-libre-timeout-ms: ${AGENT_MENSAJE_LIBRE_TIMEOUT_MS:4000}
 
+  # Agentes del CRM, Sprint 1 (specs/028-agentes-reportes): reporte semanal por evento redactado por IA, con cifras que
+  # calcula el CRM. Apagado por defecto: se enciende en dev y cuando el agente tiene su sesión de ChatGPT (AGENTES_AUTH=chatgpt).
+  agentes:
+    habilitado: ${RENASER_AGENTES_HABILITADO:false}
+    # Cuánto espera el CRM al agente por tarea (el modelo piensa con esfuerzo alto): lo corre un trabajo en segundo plano.
+    timeout-min: ${RENASER_AGENTES_TIMEOUT_MIN:15}
+    # Tokens que puede pesar el contexto de una tarea (estimado a 3 caracteres por token).
+    tope-tokens-por-tarea: ${RENASER_AGENTES_TOPE_TOKENS:60000}
+    # Gasto del mes (USD, mes de Lima) a partir del cual las tareas nuevas quedan PAUSADA_POR_TOPE. Con la suscripción cuesta 0.
+    tope-gasto-mensual-usd: ${RENASER_AGENTES_TOPE_GASTO_USD:20}
+    # Precios (USD por millón de tokens) para estimar el gasto cuando la clave de API no informa el costo.
+    precio-entrada-usd-mtok: ${RENASER_AGENTES_PRECIO_ENTRADA:0.30}
+    precio-salida-usd-mtok: ${RENASER_AGENTES_PRECIO_SALIDA:1.20}
+    # Cada cuánto mira el trabajo si hay una tarea pendiente (una a la vez).
+    intervalo: ${RENASER_AGENTES_INTERVALO:5s}
+
   # «IA libre cuando la ventana está abierta, plantilla cuando no» (scheduling/MensajesLibres).
   # Con la ventana de 24 h abierta y al menos `margen` por delante, el recordatorio y la encuesta
   # salen como texto libre redactado por el agente; si no, la plantilla de siempre. Apagado en prod.
