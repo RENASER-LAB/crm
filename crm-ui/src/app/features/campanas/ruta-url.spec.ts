@@ -116,4 +116,27 @@ describe('RutaUrl', () => {
     const { el } = pintar(varianteDePrueba({ versiones: [SITIO], versionAprobada: 1, dominioLandings: 'eventos.renaser.pe' }));
     expect(el.textContent).not.toContain('Esta landing se hizo afuera');
   });
+
+  it('con varios dominios elige el dominio y lo manda al guardar', async () => {
+    const dominios = ['eventos.escuelarenaser.com', 'renaser.pe', 'eventos.paraisorenaser.com'];
+    const { f, el, guardadas } = pintar(varianteDePrueba({ versiones: [SITIO], versionAprobada: 1,
+      dominioLandings: 'eventos.escuelarenaser.com', dominiosLandings: dominios,
+      rutaUrl: 'riqueza', enlacePropio: 'https://eventos.escuelarenaser.com/riqueza' }));
+    const select = el.querySelector<HTMLSelectElement>('select.prefijo')!;
+    expect([...select.options].map((o) => o.textContent)).toEqual(dominios.map((d) => `https://${d}/`));
+    expect(select.value).toBe('eventos.escuelarenaser.com');
+    expect(boton(el, 'Guardar ruta')).toBeFalsy();
+
+    // Cambiar solo el dominio de una ruta guardada también se guarda.
+    select.value = 'renaser.pe';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    boton(el, 'Guardar ruta')!.click();
+    const req = http.expectOne('/api/admin/variantes/v1/ruta-url');
+    expect(req.request.body).toEqual({ rutaUrl: 'riqueza', dominio: 'renaser.pe' });
+    req.flush(varianteDePrueba({ versiones: [SITIO], versionAprobada: 1, dominioLandings: 'renaser.pe', dominiosLandings: dominios,
+      rutaUrl: 'riqueza', enlacePropio: 'https://renaser.pe/riqueza' }));
+    await f.whenStable();
+    expect(guardadas[0]?.enlacePropio).toBe('https://renaser.pe/riqueza');
+  });
 });

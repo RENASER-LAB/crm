@@ -25,7 +25,9 @@ import tools.jackson.databind.JsonNode;
  */
 @TestPropertySource(properties = {
         "renaser.campanas.dominio-landings=https://Eventos.Prueba/",
-        "renaser.campanas.raiz-landings=https://www.prueba"})
+        "renaser.campanas.raiz-landings=https://www.prueba",
+        "renaser.campanas.otros-dominios-landings= Otra.Prueba , eventos.tercera.prueba",
+        "renaser.campanas.raices-landings=eventos.tercera.prueba=https://tercera.prueba"})
 class RutaUrlIT extends PruebaDeCampanas {
 
     private static final String SUBDOMINIO = "http://eventos.prueba";
@@ -48,6 +50,8 @@ class RutaUrlIT extends PruebaDeCampanas {
         assertThat(detalle.get("rutaUrl").asString()).isEqualTo("sistema-de-alto-rendimiento");
         assertThat(detalle.get("enlacePropio").asString()).isEqualTo("https://eventos.prueba/sistema-de-alto-rendimiento");
         assertThat(detalle.get("dominioLandings").asString()).isEqualTo("eventos.prueba");
+        assertThat(detalle.get("dominiosLandings").toString())
+                .isEqualTo("[\"eventos.prueba\",\"otra.prueba\",\"eventos.tercera.prueba\"]");
         assertThat(detalle.get("enlace").asString()).isEqualTo("/l/" + codigo + "/");
         // La campaña también la trae: la «Lista para publicar» copia este link.
         JsonNode resumen = leer("/api/admin/campanas/" + campana).get("variantes").get(0);
@@ -152,6 +156,59 @@ class RutaUrlIT extends PruebaDeCampanas {
                         .header("Origin", "https://sitio-de-otro.com")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cadaLandingSeAbreSoloEnElDominioQueEligio() throws Exception {
+        crearSemana("semana-dominios");
+        UUID campana = crearCampana(semana.getId(), "Riqueza", dia(16).getId());
+        UUID a = crearVariante(campana, "En el principal");
+        UUID b = crearVariante(campana, "En otro dominio");
+        String codigoB = leer("/api/admin/variantes/" + b).get("codigo").asString();
+
+        ruta(a, "gran-evento").andExpect(status().isOk())
+                .andExpect(jsonPath("$.dominioLandings").value("eventos.prueba"))
+                .andExpect(jsonPath("$.enlacePropio").value("https://eventos.prueba/gran-evento"));
+        // La misma ruta en otro dominio sí se puede; en el mismo, no.
+        ruta(b, "gran-evento").andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("ruta_ocupada"));
+        ruta(b, "gran-evento", "https://OTRA.prueba/").andExpect(status().isOk())
+                .andExpect(jsonPath("$.dominioLandings").value("otra.prueba"))
+                .andExpect(jsonPath("$.enlacePropio").value("https://otra.prueba/gran-evento"));
+        // Un dominio que no está conectado no se acepta.
+        ruta(b, "gran-evento", "sitio-de-otro.com").andExpect(status().isUnprocessableContent());
+        // Cambiar solo la ruta conserva el dominio elegido.
+        ruta(b, "gran-evento-2").andExpect(status().isOk())
+                .andExpect(jsonPath("$.enlacePropio").value("https://otra.prueba/gran-evento-2"));
+        ruta(b, "gran-evento").andExpect(status().isOk());
+
+        subirSitioZip(b, 1, zip(Map.of("index.html", LANDING.replace("COD", codigoB), "registro/index.html", REGISTRO)))
+                .andExpect(status().isCreated());
+        postJson("/api/admin/variantes/" + b + "/aprobar", "{\"confirmoRevisionManual\":true}").andExpect(status().isOk());
+
+        // En su dominio se abre B; en el principal la misma ruta es de A, que no tiene versión aprobada.
+        mvc.perform(get("http://otra.prueba/l/ruta/gran-evento/"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Riqueza con Propósito")));
+        mvc.perform(get(SUBDOMINIO + "/l/ruta/gran-evento/")).andExpect(status().isNotFound());
+        mvc.perform(get("http://eventos.tercera.prueba/l/ruta/gran-evento/")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cadaDominioTieneSuRaizYPuedeRegistrar() throws Exception {
+        mvc.perform(get("http://eventos.tercera.prueba/l/ruta/"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "https://tercera.prueba"));
+        mvc.perform(get("http://otra.prueba/l/ruta/")).andExpect(status().isNotFound());
+        mvc.perform(options("/api/intake")
+                        .header("Origin", "https://otra.prueba")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://otra.prueba"));
+    }
+
+    private ResultActions ruta(UUID variante, String ruta, String dominio) throws Exception {
+        return putJson("/api/admin/variantes/" + variante + "/ruta-url",
+                "{\"rutaUrl\":" + JSON.writeValueAsString(ruta) + ",\"dominio\":" + JSON.writeValueAsString(dominio) + "}");
     }
 
     private ResultActions ruta(UUID variante, String ruta) throws Exception {

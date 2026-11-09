@@ -206,8 +206,10 @@ export interface VarianteDetalle extends VarianteResumen {
   campanaId: string;
   /** Su enlace en el dominio del CRM (`/l/<código>/`); vale siempre, aunque tenga «Ruta URL». */
   enlace?: string;
-  /** El subdominio de las landings (`eventos.escuelarenaser.com`); sin configurar, no viene. */
+  /** El dominio donde se abre su ruta (`eventos.escuelarenaser.com`): el elegido o el principal; sin configurar, no viene. */
   dominioLandings?: string | null;
+  /** Los dominios conectados que puede elegir, el principal primero. */
+  dominiosLandings?: string[];
   sinCambios?: boolean;
   endpointRegistro?: string;
   versiones: VersionHtml[];
@@ -567,8 +569,10 @@ export class CampanasApi {
   }
 
   /** «Ruta URL» de la landing: el CRM la normaliza. Vacía la quita. 409 `ruta_ocupada` si es de otra landing. */
-  fijarRutaUrl(id: string, rutaUrl: string | null): Promise<VarianteDetalle> {
-    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/ruta-url`, { rutaUrl })));
+  /** `dominio`: uno de `dominiosLandings`; sin él, conserva el que tenía (o el principal). */
+  fijarRutaUrl(id: string, rutaUrl: string | null, dominio?: string | null): Promise<VarianteDetalle> {
+    const cuerpo = dominio ? { rutaUrl, dominio } : { rutaUrl };
+    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/ruta-url`, cuerpo)));
   }
 
   archivarVariante(id: string): Promise<void> {

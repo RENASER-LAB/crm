@@ -79,6 +79,7 @@ public class GestionVariantes {
     private final TransactionTemplate tx;
     private final Clock reloj;
     private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    private final DominioLandings dominios;
 
     public GestionVariantes(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                             RevisionRepository revisiones, CodigosCampana codigos, EventosDeCampanas eventos,
@@ -86,8 +87,9 @@ public class GestionVariantes {
                             ConfigDelRegistro registro, MapeoJson json, CampanasProperties propiedades,
                             AuditoriaService auditoria, ApplicationEventPublisher publicador,
                             PlatformTransactionManager transacciones, Clock reloj,
-                            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+                            org.springframework.jdbc.core.simple.JdbcClient jdbc, DominioLandings dominios) {
         this.jdbc = jdbc;
+        this.dominios = dominios;
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -175,24 +177,33 @@ public class GestionVariantes {
     }
 
     /**
-     * La «Ruta URL» de la landing ({@link DominioLandings}): vacía la quita. 409 {@code ruta_ocupada} si ya es de otra
-     * landing; si dos la piden a la vez, la restricción única de la base deja a una sola (también 409).
+     * La «Ruta URL» de la landing ({@link DominioLandings}) y el dominio donde se abre: vacía la quita. Sin dominio
+     * pedido conserva el que tenía (o el principal). 409 {@code ruta_ocupada} si otra landing ya la usa en ese
+     * dominio; si dos la piden a la vez, la restricción única de la base deja a una sola (también 409).
      */
     @Transactional
-    public Variante fijarRutaUrl(UUID varianteId, String escrita) {
+    public Variante fijarRutaUrl(UUID varianteId, String escrita, String dominioPedido) {
         String ruta = DominioLandings.normalizar(escrita);
         Variante variante = variante(varianteId);
         variante.exigirActiva();
-        if (Objects.equals(ruta, variante.getRutaUrl())) {
+        String dominio = ruta == null ? null
+                : dominioPedido == null || dominioPedido.isBlank()
+                        ? (variante.getDominioUrl() != null ? variante.getDominioUrl() : dominios.elegir(null))
+                        : dominios.elegir(dominioPedido);
+        if (Objects.equals(ruta, variante.getRutaUrl()) && Objects.equals(dominio, variante.getDominioUrl())) {
             return variante;
         }
-        if (ruta != null && variantes.findByRutaUrl(ruta).isPresent()) {
-            throw new ConflictoException("ruta_ocupada", "La ruta «" + ruta + "» ya la usa otra landing: elige otra");
+        String suyo = dominios.deLaLanding(dominio);
+        if (ruta != null && variantes.findAllByRutaUrl(ruta).stream()
+                .anyMatch(o -> !o.getId().equals(varianteId) && Objects.equals(dominios.deLaLanding(o.getDominioUrl()), suyo))) {
+            throw new ConflictoException("ruta_ocupada", "La ruta «" + ruta + "» ya la usa otra landing"
+                    + (suyo == null ? "" : " en " + suyo) + ": elige otra");
         }
-        variante.fijarRutaUrl(ruta, reloj.instant());
+        variante.fijarRutaUrl(ruta, dominio, reloj.instant());
         variantes.flush();
         auditoria.registrar(ACTOR, Acciones.VARIANTE_EDITADA, "VARIANTE", varianteId, null,
-                ruta == null ? "{\"rutaUrl\":null}" : "{\"rutaUrl\":\"" + ruta + "\"}");
+                ruta == null ? "{\"rutaUrl\":null}"
+                        : "{\"rutaUrl\":\"" + ruta + "\",\"dominio\":" + (dominio == null ? "null" : "\"" + dominio + "\"") + "}");
         return variante;
     }
 

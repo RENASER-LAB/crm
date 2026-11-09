@@ -3,8 +3,9 @@ import { CampanasApi, VarianteDetalle, enlaceDelAnuncio, normalizarRutaUrl } fro
 import { errorLegible } from '../../core/eventos/gestion-eventos';
 
 /**
- * La «Ruta URL» de una landing, como en Systeme.io: `https://<subdominio de landings>/<ruta>` abre su versión
- * aprobada (deploy/landings-subdominio.md). Se escribe libre y el CRM la deja sin tildes, en minúsculas y con
+ * La «Ruta URL» de una landing, como en Systeme.io: `https://<dominio de landings>/<ruta>` abre su versión
+ * aprobada (deploy/landings-subdominio.md). Con varios dominios conectados, el prefijo es un selector: la landing solo
+ * se abre en el que elija. Se escribe libre y el CRM la deja sin tildes, en minúsculas y con
  * guiones; aquí se muestra cómo quedará mientras se escribe. El link de siempre (`/l/<código>/`) sigue valiendo.
  *
  * Sin subdominio configurado se puede guardar igual: queda lista para cuando se conecte. Vale también para una landing
@@ -19,7 +20,14 @@ import { errorLegible } from '../../core/eventos/gestion-eventos';
     <label class="campo">
       <span class="etiqueta">Ruta URL</span>
       <span class="ruta">
-        <span class="prefijo" [attr.title]="dominio() ? null : 'El subdominio de las landings todavía no está conectado'">{{ prefijo() }}</span>
+        @if (dominios().length > 1) {
+          <select class="prefijo" [value]="elegido()" (change)="elegido.set(valorSelect($event))"
+                  aria-label="Dominio de la landing" [disabled]="archivada() || guardando()">
+            @for (d of dominios(); track d) { <option [value]="d" [selected]="d === elegido()">https://{{ d }}/</option> }
+          </select>
+        } @else {
+          <span class="prefijo" [attr.title]="dominio() ? null : 'El subdominio de las landings todavía no está conectado'">{{ prefijo() }}</span>
+        }
         <input [value]="texto()" (input)="texto.set(valor($event))" (keydown.enter)="$event.preventDefault(); guardar()"
                maxlength="200" placeholder="sistema-de-alto-rendimiento" aria-label="Ruta URL de la landing"
                [disabled]="archivada() || guardando()" />
@@ -60,6 +68,7 @@ import { errorLegible } from '../../core/eventos/gestion-eventos';
     .ruta { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--borde-fuerte); border-radius: var(--r-sm); overflow: hidden; }
     .prefijo { display: flex; align-items: center; padding: 0 var(--e-2); background: var(--superficie-2); color: var(--texto-sec);
       border-right: 1px solid var(--borde); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+    select.prefijo { border: 0; border-radius: 0; font: inherit; cursor: pointer; }
     .ruta input { flex: 1 1 10rem; min-width: 0; border: 0; border-radius: 0; }
     .siempre code { overflow-wrap: anywhere; }
   `,
@@ -76,10 +85,16 @@ export class RutaUrl {
   protected readonly copiado = signal(false);
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
 
-  protected readonly dominio = computed(() => this.variante().dominioLandings ?? null);
+  /** El dominio elegido en el selector (solo cuenta con más de uno conectado). */
+  protected readonly elegido = signal('');
+
+  protected readonly dominios = computed(() => this.variante().dominiosLandings ?? []);
+  protected readonly dominio = computed(() => (this.dominios().length > 1 ? this.elegido() : null) || this.variante().dominioLandings || null);
   protected readonly prefijo = computed(() => `https://${this.dominio() ?? 'subdominio-por-conectar'}/`);
   protected readonly normalizada = computed(() => normalizarRutaUrl(this.texto()));
-  protected readonly cambiada = computed(() => this.normalizada() !== (this.variante().rutaUrl ?? ''));
+  /** Cambió la ruta, o el dominio de una ruta que se queda. */
+  protected readonly cambiada = computed(() => this.normalizada() !== (this.variante().rutaUrl ?? '')
+    || (this.dominios().length > 1 && !!this.normalizada() && this.elegido() !== (this.variante().dominioLandings ?? '')));
   protected readonly archivada = computed(() => this.variante().estado === 'ARCHIVADA');
   protected readonly deSiempre = computed(() => enlaceDelAnuncio({ codigo: this.variante().codigo }));
   /**
@@ -93,7 +108,9 @@ export class RutaUrl {
 
   constructor() {
     effect(() => {
-      this.texto.set(this.variante().rutaUrl ?? '');
+      const v = this.variante();
+      this.texto.set(v.rutaUrl ?? '');
+      this.elegido.set(v.dominioLandings ?? v.dominiosLandings?.[0] ?? '');
       this.copiado.set(false);
     });
   }
@@ -102,12 +119,17 @@ export class RutaUrl {
     return (e.target as HTMLInputElement).value;
   }
 
+  protected valorSelect(e: Event): string {
+    return (e.target as HTMLSelectElement).value;
+  }
+
   protected async guardar(): Promise<void> {
     if (!this.cambiada() || this.guardando()) return;
     const ruta = this.normalizada() || null;
     this.guardando.set(true);
     try {
-      const v = await this.api.fijarRutaUrl(this.variante().id, ruta);
+      const v = await this.api.fijarRutaUrl(this.variante().id, ruta,
+        ruta && this.dominios().length > 1 ? this.elegido() || null : null);
       this.aviso.set({ texto: v.rutaUrl ? `Ruta guardada: ${v.enlacePropio ?? this.prefijo() + v.rutaUrl}` : 'Ruta quitada.', malo: false });
       this.guardada.emit(v);
     } catch (e) {

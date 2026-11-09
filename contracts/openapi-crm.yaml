@@ -354,7 +354,7 @@ paths:
         La landing también se abre en https://<dominioLandings>/<ruta> con su versión aprobada
         (deploy/landings-subdominio.md). Se normaliza («Sistema de Alto Rendimiento» → sistema-de-alto-rendimiento);
         vacía o null la quita. Una landing archivada la suelta.
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { rutaUrl: { type: string, nullable: true, maxLength: 200 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { rutaUrl: { type: string, nullable: true, maxLength: 200 }, dominio: { type: string, nullable: true, description: 'Uno de dominiosLandings; vacío conserva el que tenía (o el principal)' } } } } } }
       responses:
         '200': { description: 'La landing con su ruta', content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } }
         '409': { description: 'codigo=ruta_ocupada (la usa otra landing) o landing archivada (ProblemDetail con detail en español)' }
@@ -2469,13 +2469,14 @@ components:
         hallazgosAbiertos: { type: integer }
         saludoWa: { type: string, nullable: true }
         rutaUrl: { type: string, nullable: true, description: '«Ruta URL» (V43), ya normalizada' }
-        enlacePropio: { type: string, nullable: true, description: 'https://<dominioLandings>/<rutaUrl>, el link de los anuncios; null sin ruta o sin subdominio configurado' }
+        enlacePropio: { type: string, nullable: true, description: 'https://<su dominio>/<rutaUrl>, el link de los anuncios; null sin ruta o si su dominio no está conectado' }
     VarianteDetalle:
       allOf:
         - $ref: '#/components/schemas/VarianteResumen'
         - type: object
           properties:
-            dominioLandings: { type: string, nullable: true, description: 'Subdominio de las landings (renaser.campanas.dominio-landings); null sin configurar' }
+            dominioLandings: { type: string, nullable: true, description: 'El dominio donde se abre su ruta (el elegido o el principal); null si no está conectado' }
+            dominiosLandings: { type: array, items: { type: string }, description: 'Los dominios conectados que puede elegir, el principal primero' }
             campanaId: { type: string, format: uuid }
             sinCambios: { type: boolean }
             endpointRegistro: { type: string }
