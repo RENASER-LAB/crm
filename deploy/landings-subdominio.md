@@ -94,6 +94,26 @@ curl -sI https://eventos.escuelarenaser.com/api/admin/eventos  # 404: la API no 
 En la consola, abre una landing aprobada (del generador o pegada), ponle su «Ruta URL», guarda y abre el link que muestra. En
 «Lista para publicar», «Copiar enlace del anuncio» ya copia ese link.
 
+## Varios dominios
+
+Además del principal se pueden conectar otros dominios. Cada landing elige el suyo en «Ruta URL» (el prefijo pasa a
+ser un selector) y solo se abre en ese: la misma ruta puede repetirse en dominios distintos (V55). Las rutas guardadas
+antes de esto siguen en el principal.
+
+1. DNS de cada dominio: un registro A a la IP elástica. Usa el dominio directo (`renaser.pe`) solo si su raíz no
+   sirve nada (ni web ni correo en la raíz); si no, un subdominio (`eventos.paraisorenaser.com`).
+   Los dominios de AQPHost (`renaser.pe`, `paraisorenaser.com`, `versointernational.org`) tienen el DNS en los
+   servidores de nombres `h*-ns*.hostinga1.com` de AQPHost: el registro va en su cPanel → Zone Editor (o en «Administrar
+   DNS» del área de clientes), no en GoDaddy. Comprobar con `dig +short <dominio>`.
+2. `.env`, solo con los que ya resuelven a la IP (Caddy pide un certificado por cada uno):
+
+   ```
+   LANDINGS_OTROS_DOMINIOS=renaser.pe, eventos.paraisorenaser.com, eventos.versointernational.org
+   LANDINGS_RAICES=eventos.paraisorenaser.com=https://paraisorenaser.com, eventos.versointernational.org=https://versointernational.org
+   ```
+
+3. `docker compose up -d app caddy` y comprobar como en el paso 4 con cada dominio.
+
 ## Volver atrás
 
 Vacía `LANDINGS_DOMINIO` y corre `docker compose up -d app caddy`. Las rutas quedan guardadas para cuando vuelva, y

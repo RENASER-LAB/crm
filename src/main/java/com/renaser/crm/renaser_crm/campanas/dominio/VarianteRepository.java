@@ -18,7 +18,8 @@ public interface VarianteRepository extends JpaRepository<Variante, UUID> {
 
     boolean existsByCodigo(String codigo);
 
-    Optional<Variante> findByRutaUrl(String rutaUrl);
+    /** Una por dominio: la misma ruta puede estar en dominios distintos. */
+    List<Variante> findAllByRutaUrl(String rutaUrl);
 
     boolean existsByCampanaIdAndNombreIgnoreCase(UUID campanaId, String nombre);
 

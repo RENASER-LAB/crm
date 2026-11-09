@@ -19,3 +19,9 @@ import crm.caddy
 {$LANDINGS_DOMINIO:http://landings.invalid} {
 	import landings_publicas
 }
+
+# Más dominios para las landings, separados por comas (renaser.pe, eventos.paraisorenaser.com): cada landing elige el
+# suyo. Caddy pide un certificado por cada uno, así que solo van los que ya apuntan aquí en el DNS.
+{$LANDINGS_OTROS_DOMINIOS:http://landings-otros.invalid} {
+	import landings_publicas
+}

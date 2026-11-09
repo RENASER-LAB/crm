@@ -7,9 +7,14 @@ import { VarianteResumen } from '../models/variante-resumen';
 export type VarianteDetalle = VarianteResumen & {
 
 /**
- * Subdominio de las landings (renaser.campanas.dominio-landings); null sin configurar
+ * El dominio donde se abre su ruta (el elegido o el principal); null si no está conectado
  */
 'dominioLandings'?: string | null;
+
+/**
+ * Los dominios conectados que puede elegir, el principal primero
+ */
+'dominiosLandings'?: Array<string>;
 'campanaId'?: string;
 'sinCambios'?: boolean;
 'endpointRegistro'?: string;

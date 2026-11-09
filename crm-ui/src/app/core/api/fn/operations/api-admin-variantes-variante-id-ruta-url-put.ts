@@ -13,6 +13,11 @@ export interface ApiAdminVariantesVarianteIdRutaUrlPut$Params {
   varianteId: string;
       body: {
 'rutaUrl'?: string | null;
+
+/**
+ * Uno de dominiosLandings; vacío conserva el que tenía (o el principal)
+ */
+'dominio'?: string | null;
 }
 }
 

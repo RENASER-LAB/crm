@@ -222,6 +222,11 @@ renaser:
     dominio-landings: ${RENASER_CAMPANAS_DOMINIO_LANDINGS:}
     # Adónde lleva la raíz de ese subdominio (https://www.escuelarenaser.com). Vacío = «Esta página no existe».
     raiz-landings: ${RENASER_CAMPANAS_RAIZ_LANDINGS:}
+    # Más dominios para las landings, separados por comas (renaser.pe, eventos.paraisorenaser.com): cada landing
+    # elige el suyo en «Ruta URL». Vacío = solo el principal.
+    otros-dominios-landings: ${RENASER_CAMPANAS_OTROS_DOMINIOS_LANDINGS:}
+    # La raíz de cada uno de esos, como dominio=url separados por comas. El que falta, «Esta página no existe».
+    raices-landings: ${RENASER_CAMPANAS_RAICES_LANDINGS:}
     # Enlaces (c:…) y búsqueda de origen: con él, la atribución del bot de conversación
     # (conversationclient.AtribucionesConversacion) reconoce el código de la campaña.
     bot: ${RENASER_CAMPANAS_BOT:false}

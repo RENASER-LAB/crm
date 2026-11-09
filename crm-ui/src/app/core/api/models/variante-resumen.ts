@@ -5,7 +5,7 @@ export interface VarianteResumen {
   codigo?: string;
 
   /**
-   * https://<dominioLandings>/<rutaUrl>, el link de los anuncios; null sin ruta o sin subdominio configurado
+   * https://<su dominio>/<rutaUrl>, el link de los anuncios; null sin ruta o si su dominio no está conectado
    */
   enlacePropio?: string | null;
   estado?: 'ACTIVA' | 'ARCHIVADA';

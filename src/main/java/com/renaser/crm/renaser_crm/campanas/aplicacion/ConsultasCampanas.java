@@ -52,7 +52,7 @@ public class ConsultasCampanas {
 
     /**
      * @param rutaUrl      su «Ruta URL» ({@link DominioLandings}), o {@code null}
-     * @param enlacePropio {@code https://<subdominio de landings>/<ruta>}: el link de los anuncios cuando hay ruta y
+     * @param enlacePropio {@code https://<su dominio de landings>/<ruta>}: el link de los anuncios cuando hay ruta y
      *                     subdominio; {@code null} si no, y vale {@code /l/<código>/} en el dominio del CRM
      */
     public record VarianteResumen(UUID id, String nombre, String codigo, String estado, String etiqueta,
@@ -61,13 +61,14 @@ public class ConsultasCampanas {
     }
 
     /**
-     * @param dominioLandings el subdominio de las landings, para mostrar la ruta entera; {@code null} sin configurar
+     * @param dominioLandings  el dominio donde se abre su ruta, para mostrarla entera; {@code null} sin configurar
+     * @param dominiosLandings los dominios conectados que puede elegir, el principal primero
      * @param medicion        la sección «Medición en Meta y en el CRM» (specs/025)
      */
     public record VarianteDetalle(UUID id, String nombre, String codigo, String estado, String etiqueta,
                                   Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
                                   String saludoWa, String rutaUrl, String enlacePropio, String dominioLandings,
-                                  UUID campanaId, boolean sinCambios, String endpointRegistro,
+                                  List<String> dominiosLandings, UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
                                   List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento,
                                   MedicionVariantes.Vista medicion) {
@@ -80,7 +81,7 @@ public class ConsultasCampanas {
 
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
-                    hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, campanaId, sinCambios,
+                    hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, dominiosLandings, campanaId, sinCambios,
                     endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion);
         }
     }
@@ -158,7 +159,8 @@ public class ConsultasCampanas {
         Variante v = s.variante();
         return new VarianteDetalle(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(), s.etiqueta(),
                 v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(), v.getRutaUrl(),
-                dominioLandings.enlace(v.getRutaUrl()), dominioLandings.dominio().orElse(null), v.getCampanaId(), false,
+                dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()), dominioLandings.conectado(v.getDominioUrl()),
+                dominioLandings.dominios(), v.getCampanaId(), false,
                 registro.endpointRegistro(),
                 s.versiones().stream()
                         .map(x -> new VersionVista(x.getNumero(), x.getBytes(), x.getSha256(), x.getSubidoPor(),
@@ -184,7 +186,7 @@ public class ConsultasCampanas {
                     Situaciones.Situacion s = situaciones.de(v, c, suyo);
                     return new VarianteResumen(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(),
                             s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(),
-                            v.getRutaUrl(), dominioLandings.enlace(v.getRutaUrl()));
+                            v.getRutaUrl(), dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()));
                 })
                 .toList();
         return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),

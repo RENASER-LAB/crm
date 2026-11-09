@@ -60,6 +60,10 @@ public class Variante extends EntidadBase {
     @Column(name = "ruta_url")
     private String rutaUrl;
 
+    /** El dominio donde se abre su ruta; {@code null} = el principal ({@code DominioLandings}). */
+    @Column(name = "dominio_url")
+    private String dominioUrl;
+
     @Column(name = "creado_por", nullable = false)
     private String creadoPor;
 
@@ -114,10 +118,14 @@ public class Variante extends EntidadBase {
         this.actualizadoEn = ahora;
     }
 
-    /** {@code null} la quita. La normaliza y la valida {@code DominioLandings}; que no se repita, la base. */
-    public void fijarRutaUrl(String ruta, Instant ahora) {
+    /**
+     * {@code null} la quita. La normaliza y la valida {@code DominioLandings}, que también elige el dominio; que no se
+     * repita en el mismo dominio, la base.
+     */
+    public void fijarRutaUrl(String ruta, String dominio, Instant ahora) {
         exigirActiva();
         this.rutaUrl = ruta;
+        this.dominioUrl = ruta == null ? null : dominio;
         this.actualizadoEn = ahora;
     }
 
@@ -125,6 +133,7 @@ public class Variante extends EntidadBase {
     public void archivar(Instant ahora) {
         this.estado = Estado.ARCHIVADA;
         this.rutaUrl = null;
+        this.dominioUrl = null;
         this.actualizadoEn = ahora;
     }
 
@@ -151,6 +160,7 @@ public class Variante extends EntidadBase {
     public String getSaludoWa() { return saludoWa; }
     public UUID getDuplicadaDe() { return duplicadaDe; }
     public String getRutaUrl() { return rutaUrl; }
+    public String getDominioUrl() { return dominioUrl; }
     public String getCreadoPor() { return creadoPor; }
     public Instant getCreadoEn() { return creadoEn; }
     public Instant getActualizadoEn() { return actualizadoEn; }

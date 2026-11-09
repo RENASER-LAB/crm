@@ -49,7 +49,8 @@ public class VariantesAdminController {
     public record Duplicar(UUID campanaId, String nombre) {
     }
 
-    public record RutaUrl(String rutaUrl) {
+    /** {@code dominio}: uno de {@code dominiosLandings}; vacío conserva el que tenía (o el principal). */
+    public record RutaUrl(String rutaUrl, String dominio) {
     }
 
     public record Descartar(String motivo) {
@@ -89,10 +90,11 @@ public class VariantesAdminController {
         return consultas.variante(varianteId);
     }
 
-    /** «Ruta URL» de la landing: {@code https://<subdominio de landings>/<ruta>}. Vacía o {@code null} la quita. */
+    /** «Ruta URL» de la landing: {@code https://<su dominio de landings>/<ruta>}. Vacía o {@code null} la quita. */
     @PutMapping("/variantes/{varianteId}/ruta-url")
     public ConsultasCampanas.VarianteDetalle rutaUrl(@PathVariable UUID varianteId, @RequestBody RutaUrl peticion) {
-        variantes.fijarRutaUrl(varianteId, peticion == null ? null : peticion.rutaUrl());
+        variantes.fijarRutaUrl(varianteId, peticion == null ? null : peticion.rutaUrl(),
+                peticion == null ? null : peticion.dominio());
         return consultas.variante(varianteId);
     }
 

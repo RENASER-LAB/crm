@@ -113,6 +113,9 @@ services:
       # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
       RENASER_CAMPANAS_DOMINIO_LANDINGS: ${LANDINGS_DOMINIO:-}
       RENASER_CAMPANAS_RAIZ_LANDINGS: ${LANDINGS_RAIZ:-}
+      # Más dominios (separados por comas) y la raíz de cada uno (dominio=url,...): cada landing elige el suyo.
+      RENASER_CAMPANAS_OTROS_DOMINIOS_LANDINGS: ${LANDINGS_OTROS_DOMINIOS:-}
+      RENASER_CAMPANAS_RAICES_LANDINGS: ${LANDINGS_RAICES:-}
       # Generador de landings (servicio `landings`, perfil `landings`): «Preparar con IA» de una landing en «Lista para
       # publicar». `http` lo pone desplegar.remoto.sh en el .env SOLO si COMPOSE_PROFILES trae `landings`; vacío =
       # apagado, y el borrador dice «El diseñador de landings no está encendido». La URL es la red interna (sin
@@ -457,6 +460,7 @@ services:
       PANEL_HASH: ${PANEL_HASH}
       # El subdominio de las landings. Sin él, la dirección que no existe del Caddyfile (no pide certificado).
       LANDINGS_DOMINIO: ${LANDINGS_DOMINIO:-http://landings.invalid}
+      LANDINGS_OTROS_DOMINIOS: ${LANDINGS_OTROS_DOMINIOS:-http://landings-otros.invalid}
     volumes:
       # CADDYFILE=Caddyfile.chatbot suma el bot; sin la línea, el Caddyfile de siempre.
       # Los dos importan las reglas del CRM de crm.caddy.

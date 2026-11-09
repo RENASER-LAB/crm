@@ -32,9 +32,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * o sin esta lista. Lo que protege el registro es el consentimiento obligatorio, la idempotencia
  * por teléfono y el cierre por fecha, no esta configuración.
  *
- * <p>El subdominio propio de las landings ({@code renaser.campanas.dominio-landings}, deploy/landings-subdominio.md)
- * se suma solo: las páginas viven ahí y registran en {@code https://<dominio del CRM>/api/intake}. Si la lista estaba
- * vacía, se suma también el origen del propio CRM ({@code renaser.campanas.api-base}): con CORS encendido, la
+ * <p>Los dominios propios de las landings ({@code renaser.campanas.dominio-landings} y
+ * {@code otros-dominios-landings}, deploy/landings-subdominio.md) se suman solos: las páginas viven ahí y registran
+ * en {@code https://<dominio del CRM>/api/intake}. Si la lista estaba vacía, se suma también el origen del propio CRM ({@code renaser.campanas.api-base}): con CORS encendido, la
  * consola manda {@code Origin} y detrás de Caddy Spring la toma por otro origen (ver {@code CorsConsolaIT}).
  *
  * <p>Sólo cubre {@code /api}. {@code /webhooks/whatsapp} queda fuera a propósito: ahí no entra un
@@ -49,18 +49,24 @@ public class CorsConfig implements WebMvcConfigurer {
 
     public CorsConfig(@Value("${renaser.cors.origenes:}") String configurados,
                       @Value("${renaser.campanas.dominio-landings:}") String dominioLandings,
+                      @Value("${renaser.campanas.otros-dominios-landings:}") String otrosDominios,
                       @Value("${renaser.campanas.api-base:}") String apiBase) {
         List<String> lista = new ArrayList<>(Arrays.stream(configurados.split(","))
                 .map(String::trim)
                 .filter(o -> !o.isEmpty())
                 .toList());
-        String landings = origen(dominioLandings);
-        if (landings != null && !lista.contains("*") && !lista.contains(landings)) {
-            String crm = origen(apiBase);
-            if (lista.isEmpty() && crm != null) {
-                lista.add(crm);
+        List<String> landings = new ArrayList<>();
+        landings.add(dominioLandings);
+        landings.addAll(Arrays.asList(otrosDominios.split(",")));
+        for (String dominio : landings) {
+            String o = origen(dominio);
+            if (o != null && !lista.contains("*") && !lista.contains(o)) {
+                String crm = origen(apiBase);
+                if (lista.isEmpty() && crm != null) {
+                    lista.add(crm);
+                }
+                lista.add(o);
             }
-            lista.add(landings);
         }
         this.origenes = List.copyOf(lista);
     }

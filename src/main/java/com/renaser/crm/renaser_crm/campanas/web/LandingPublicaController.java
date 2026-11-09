@@ -54,7 +54,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code GET /l/<código>/medicion.js?v=<n>} → el guion de medición de una landing subida (specs/025): su
  *       configuración vigente (Pixel, prefijo, etapas), cacheada como mucho 60 s. Es un {@code <script>}: sin CORS.
  *       Sin medición, o archivada, un guion vacío que no hace nada.</li>
- *   <li>{@code /l/ruta/<ruta>/…} → la versión aprobada de la landing con esa «Ruta URL» ({@link DominioLandings}).
+ *   <li>{@code /l/ruta/<ruta>/…} → la versión aprobada de la landing con esa «Ruta URL» en el dominio del pedido
+ *       ({@link DominioLandings}).
  *       En el subdominio de las landings, Caddy reescribe {@code /<ruta>/…} a esto: el visitante ve
  *       {@code https://<subdominio>/<ruta>/} y las páginas siguen pidiendo sus archivos en {@code /l/<código>/v<n>/}.
  *       {@code /l/ruta/} es la raíz del subdominio.</li>
@@ -189,10 +190,10 @@ public class LandingPublicaController {
                 "public, max-age=300", "public, max-age=31536000, immutable");
     }
 
-    /** La raíz del subdominio de las landings: adonde diga {@code raiz-landings}, o «Esta página no existe». */
+    /** La raíz de un dominio de las landings: adonde diga su raíz configurada, o «Esta página no existe». */
     @GetMapping("/l/ruta/")
-    public ResponseEntity<byte[]> raizDelDominio() {
-        return dominio.raiz()
+    public ResponseEntity<byte[]> raizDelDominio(HttpServletRequest pedido) {
+        return dominio.raiz(pedido.getServerName())
                 .map(raiz -> ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, raiz)
                         .header(HttpHeaders.CACHE_CONTROL, "no-store").<byte[]>build())
                 .orElseGet(LandingPublicaController::noExiste);
@@ -202,15 +203,23 @@ public class LandingPublicaController {
     @GetMapping("/l/ruta/{ruta}/{*resto}")
     public ResponseEntity<byte[]> porRuta(@PathVariable String ruta, @PathVariable String resto,
                                           HttpServletRequest pedido) {
+        // Por un dominio de las landings, solo la que eligió ese dominio; por el del CRM, la que tenga esa ruta.
+        String host = pedido.getServerName();
+        boolean porDominio = dominio.esUnDominio(host);
+        String suyo = DominioLandings.limpiarDominio(host);
         Optional<Variante> variante = DominioLandings.rutaValida(ruta)
-                ? variantes.findByRutaUrl(ruta).filter(v -> !v.archivada()) : Optional.empty();
+                ? variantes.findAllByRutaUrl(ruta).stream()
+                        .filter(v -> !v.archivada())
+                        .filter(v -> !porDominio || suyo.equals(dominio.deLaLanding(v.getDominioUrl())))
+                        .findFirst()
+                : Optional.empty();
         Integer numero = variante.map(Variante::getVersionAprobada).orElse(null);
         Optional<Version> publicable = numero == null ? Optional.empty() : publicable(variante.get(), numero);
         if (publicable.isEmpty()) {
             return noExiste();
         }
         // En el subdominio la ruta vive en la raíz (Caddy le quitó el /l/ruta); en el dominio del CRM, con él.
-        String base = (dominio.esElDominio(pedido.getServerName()) ? "/" : "/l/ruta/") + ruta + "/";
+        String base = (porDominio ? "/" : "/l/ruta/") + ruta + "/";
         // La misma dirección pasa a mostrar otra versión al aprobarla: aquí nada se guarda mucho tiempo.
         if (!publicable.get().esSitio()) {
             return servirPagina(variante.get(), numero, base, resto, pedido, "public, max-age=60");
