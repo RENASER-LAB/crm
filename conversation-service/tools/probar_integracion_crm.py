@@ -3823,6 +3823,27 @@ async def probar_numeros(salida):
             assert listado.status_code == 200, listado.text
             assert {n["id"] for n in listado.json()} == {str(renaser), str(kelin_id)}, listado.text
             assert "token" not in listado.text.lower().replace("tokens", "")
+            # Como quedó producción tras la migración 028: el principal sin numero_visible. Guardar (o cancelar)
+            # un evento con él daba 422 numero_desconocido; ahora el CRM usa su número configurado.
+            with store.conexion() as con:
+                con.execute(
+                    "UPDATE cuenta_canal SET numero_visible=NULL, revision=revision+1 WHERE id=%s", (renaser,)
+                )
+            for evento in (evento_kelin, evento_ambos):
+                sin_visible = httpx.put(
+                    base + f"/api/admin/eventos/{evento}",
+                    json={"nombre": "Evento con el principal", "numeros": [str(renaser)]},
+                )
+                assert sin_visible.status_code == 200, sin_visible.text
+            with store.conexion() as con:
+                con.execute(
+                    "UPDATE cuenta_canal SET numero_visible=%s, revision=revision+1 WHERE id=%s",
+                    (VISIBLE_RENASER, renaser),
+                )
+            aprobado(
+                "Principal sin numero_visible (producción tras 028): guardar un evento de pago y otro con él "
+                "da 200 con el número del CRM, no 422"
+            )
             for evento, nombre, numeros in (
                 (evento_kelin, "Retiro de finanzas de Kelin", [kelin_id]),
                 (evento_ambos, "Encuentro de los dos", [kelin_id, renaser]),

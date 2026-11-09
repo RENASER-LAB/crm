@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -30,13 +31,22 @@ public class NumerosConversacion implements NumerosWhatsApp {
 
     private final BandejaConversacion bot;
     private final Clock reloj;
+    private final String numeroDelCrm;
     private volatile Cache cache;
 
     private record Cache(Map<UUID, Numero> numeros, Instant hasta) { }
 
-    public NumerosConversacion(BandejaConversacion bot, Clock reloj) {
+    /**
+     * @param numeroDelCrm el número de WhatsApp configurado en el CRM ({@code renaser.campanas.whatsapp.numero}). La
+     *                     migración 028 del bot deja al número principal sin {@code numero_visible} hasta que alguien
+     *                     lo complete en la consola; mientras tanto el principal usa este, igual que los enlaces de
+     *                     las landings. Sin esto, guardar cualquier evento con el principal daba 422.
+     */
+    public NumerosConversacion(BandejaConversacion bot, Clock reloj,
+                               @Value("${renaser.campanas.whatsapp.numero:}") String numeroDelCrm) {
         this.bot = bot;
         this.reloj = reloj;
+        this.numeroDelCrm = numeroDelCrm == null ? "" : numeroDelCrm.replaceAll("\\D", "");
     }
 
     /** {@code GET /v1/numeros}, tal cual lo contesta el bot. */
@@ -95,7 +105,11 @@ public class NumerosConversacion implements NumerosWhatsApp {
         for (JsonNode n : r.cuerpo().path("items")) {
             if (!n.path("id").isString()) continue;
             UUID id = UUID.fromString(n.path("id").asString());
-            lista.put(id, new Numero(id, texto(n.path("nombre")), texto(n.path("numero_visible"))));
+            String visible = texto(n.path("numero_visible"));
+            if (visible == null && n.path("principal").asBoolean(false) && !numeroDelCrm.isEmpty()) {
+                visible = numeroDelCrm;
+            }
+            lista.put(id, new Numero(id, texto(n.path("nombre")), visible));
         }
         // Una lista vacía no se recuerda: sin números el bot aún no está listo y el primero que llegue se ve al instante.
         if (!lista.isEmpty()) cache = new Cache(lista, reloj.instant().plus(VIGENCIA));
