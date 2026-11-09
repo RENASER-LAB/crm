@@ -180,6 +180,31 @@ paths:
   # Desde V18 (specs/002-campanas-con-fechas-y-sede) un evento puede ser solo un nombre: las fechas,
   # el horario y la sede pueden llegar con las campañas.
   /api/admin/eventos:
+    get:
+      summary: 'Lista de eventos de la consola. Por defecto los activos; con archivados=true solo los archivados (spec 030)'
+      parameters:
+        - { name: archivados, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    slug: { type: string }
+                    nombre: { type: string }
+                    sede: { type: string, nullable: true }
+                    publicado: { type: boolean }
+                    primerDia: { type: string, format: date, nullable: true }
+                    ultimoDia: { type: string, format: date, nullable: true }
+                    dias: { type: integer }
+                    registrados: { type: integer, format: int64 }
+                    confirmados: { type: integer, format: int64 }
+                    archivado: { type: boolean }
     post:
       summary: Crear evento. Basta el nombre; sin slug sale del nombre (único), sin mensajería la de por defecto
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
@@ -195,8 +220,41 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
-        '409': { description: Publicar un evento sin días }
+        '409': { description: 'Publicar un evento sin días, o el evento está archivado ("Está archivado: restáuralo para editarlo")' }
         '422': { description: 'Plantilla elegida para un paso que no está APROBADA, no tiene las variables de ese paso, sin imagen para qr, o repetida en dos pasos (ProblemDetail, detail en español)' }
+    delete:
+      summary: 'Eliminar el evento de forma definitiva (spec 030). Solo si no tiene asistentes, pagos, entradas, escaneos, registros de intake, interesados, envíos, encuestas ni datos de campañas o del bot; si no, 409 evento_con_datos'
+      responses:
+        '204': { description: 'Eliminado, con lo que colgaba solo de él (días, campañas, flyers, números…)' }
+        '404': { description: No existe el evento }
+        '409':
+          description: 'Tiene datos de personas o de dinero: no se borra nada; conviene archivarlo'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, detalle]
+                properties:
+                  code: { type: string, enum: [evento_con_datos] }
+                  message: { type: string, description: 'Ej. "Tiene 3 inscritos y 2 pagos: archívalo en vez de eliminarlo"' }
+                  detalle:
+                    type: object
+                    description: 'Conteos por categoría: inscritos, inscripciones, pagos, entradas, escaneos, registrosDeIntake, interesados, enviosProgramados, encuestas, datosDeCampanas, datosDelBot'
+                    additionalProperties: { type: integer, format: int64 }
+  /api/admin/eventos/{eventoId}/archivar:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    post:
+      summary: 'Archivar (spec 030): siempre se puede y es reversible. Sale de /api/eventos y de la lista por defecto, no admite inscripciones, el bot deja de ofrecerlo y no se edita. Conserva todos sus datos'
+      responses:
+        '200': { description: Ficha del evento con archivado=true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '404': { description: No existe el evento }
+  /api/admin/eventos/{eventoId}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    post:
+      summary: Restaurar un evento archivado (vuelve como estaba, con su publicado de antes)
+      responses:
+        '200': { description: Ficha del evento con archivado=false, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '404': { description: No existe el evento }
   # Plantillas de WhatsApp creadas y seguidas desde la consola (V19). El CRM las manda a Meta
   # (POST /<WABA>/message_templates); el estado vuelve por el webhook message_template_status_update,
   # por POST .../sincronizar y, mientras alguna está EN_REVISION, por un seguimiento cada 30 s.
@@ -2500,6 +2558,7 @@ components:
         nombre: { type: string }
         descripcion: { type: string, nullable: true }
         publicado: { type: boolean }
+        archivado: { type: boolean, description: 'Spec 030: archivado = no se ofrece, no admite inscripciones y no se edita' }
         lugar: { $ref: '#/components/schemas/Lugar' }
         dias:
           type: array
