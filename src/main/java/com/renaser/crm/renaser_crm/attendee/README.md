@@ -23,3 +23,5 @@ El asistente, el evento, sus días y **la máquina de estados**.
   con temperatura FRIO < TIBIO < CALIENTE que solo sube. Se convierte al escuchar
   `AsistenteRegistrado`; se borra con `AsistenteSolicitoBaja` o al descartarlo (`InteresadosSink.descartar`).
   La consola lo lee en `/api/admin/interesados`.
+- `web/` (spec 027, antes en `api/`): `KpisController`, `KpisService` y `KpisLector` (`GET /api/admin/kpis`) con `KpisResponse`.
+  Pendiente de mover: `InteresadosAdminController` y `EventosAdminController` (dependen de `WhatsAppLector` y de la bandeja, que aún están en `api/`).
