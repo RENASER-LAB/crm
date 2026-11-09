@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.api.dto.EventoAdminResumen;
 import com.renaser.crm.renaser_crm.api.dto.EventoDetalle;
 import com.renaser.crm.renaser_crm.api.dto.EventoGuardar;
 import com.renaser.crm.renaser_crm.api.dto.TableroEvento;
+import com.renaser.crm.renaser_crm.attendee.EliminacionDeEventos;
 import com.renaser.crm.renaser_crm.attendee.EventoInfo;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
 import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -46,16 +48,20 @@ public class EventosAdminController {
     private final GestionEventos gestion;
     private final EventosAdminConsulta consultas;
     private final NumerosDeEvento numeros;
+    private final EliminacionDeEventos eliminacion;
 
-    public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas, NumerosDeEvento numeros) {
+    public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas, NumerosDeEvento numeros,
+                                  EliminacionDeEventos eliminacion) {
+        this.eliminacion = eliminacion;
         this.gestion = gestion;
         this.consultas = consultas;
         this.numeros = numeros;
     }
 
+    /** Los eventos activos; con {@code ?archivados=true}, solo los archivados (spec 030). */
     @GetMapping
-    public List<EventoAdminResumen> listar() {
-        return consultas.listar();
+    public List<EventoAdminResumen> listar(@RequestParam(defaultValue = "false") boolean archivados) {
+        return consultas.listar(archivados);
     }
 
     @GetMapping("/{id}")
@@ -98,6 +104,26 @@ public class EventosAdminController {
                     peticion.quienDirige() != null ? peticion.quienDirige() : actual.quienDirige(),
                     peticion.quienDirigeRol() != null ? peticion.quienDirigeRol() : actual.quienDirigeRol());
         }
+    }
+
+    /** Archivar (spec 030): siempre se puede y se deshace con {@code restaurar}. Conserva todo lo del evento. */
+    @PostMapping("/{id}/archivar")
+    public EventoDetalle archivar(@PathVariable UUID id) {
+        gestion.archivar(id);
+        return consultas.detalle(id);
+    }
+
+    @PostMapping("/{id}/restaurar")
+    public EventoDetalle restaurar(@PathVariable UUID id) {
+        gestion.restaurar(id);
+        return consultas.detalle(id);
+    }
+
+    /** Eliminar de forma definitiva, solo si no tiene datos de personas ni de dinero; si no, 409 {@code evento_con_datos}. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable UUID id) {
+        eliminacion.eliminar(id);
     }
 
     @PostMapping("/{id}/dias")

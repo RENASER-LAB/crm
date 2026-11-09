@@ -69,16 +69,19 @@ public class EventosAdminConsulta {
         this.lector = lector;
     }
 
+    /** La lista de eventos activos; con {@code archivados} (spec 030), solo los archivados. */
     @Transactional(readOnly = true)
-    public List<EventoAdminResumen> listar() {
-        return eventos.findAllByOrderByCreadoEnDesc().stream().map(evento -> {
+    public List<EventoAdminResumen> listar(boolean archivados) {
+        return eventos.findAllByOrderByCreadoEnDesc().stream()
+                .filter(evento -> evento.isArchivado() == archivados).map(evento -> {
             List<DiaEvento> suyos = dias.findByEventoIdOrderByFechaAsc(evento.getId());
             List<Asistente> gente = asistentes.findByEventoId(evento.getId());
             return new EventoAdminResumen(evento.getId(), evento.getSlug(), evento.getNombre(),
                     evento.getSede(), evento.isPublicado(),
                     suyos.isEmpty() ? null : suyos.getFirst().getFecha(),
                     suyos.isEmpty() ? null : suyos.getLast().getFecha(), suyos.size(), gente.size(),
-                    gente.stream().filter(a -> a.getEstado() == Estado.CONFIRMADO).count());
+                    gente.stream().filter(a -> a.getEstado() == Estado.CONFIRMADO).count(),
+                    evento.isArchivado());
         }).toList();
     }
 
@@ -107,7 +110,8 @@ public class EventosAdminConsulta {
                 "/pase?evento=" + evento.getSlug(), evento.isInscripcionWhatsapp(), evento.getQuienDirige(),
                 evento.getQuienDirigeRol(),
                 numeros.de(eventoId).stream()
-                        .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList());
+                        .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList(),
+                evento.isArchivado());
     }
 
     @Transactional(readOnly = true)

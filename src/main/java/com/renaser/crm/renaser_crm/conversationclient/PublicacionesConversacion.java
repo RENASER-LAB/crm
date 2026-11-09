@@ -20,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.renaser.crm.renaser_crm.shared.events.EventoEliminado;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -118,7 +120,7 @@ public class PublicacionesConversacion {
         Map<String, Vigente> vigentes = new LinkedHashMap<>();
         for (UUID eventoId : p.eventos().stream().sorted().toList()) {
             Evento e = eventos.findById(eventoId).orElse(null);
-            if (e == null || !e.isPublicado()) continue;
+            if (e == null || !e.isDisponible()) continue; // publicado y no archivado (spec 030)
             List<DiaEvento> proximos = dias.findByEventoIdOrderByFechaAsc(eventoId).stream()
                     .filter(d -> d.finEn(e.getZona()).isAfter(ahora))
                     .sorted(Comparator.comparing(DiaEvento::getFecha).thenComparing(DiaEvento::getInicio)).toList();
@@ -165,6 +167,37 @@ public class PublicacionesConversacion {
                     """).params(Uuid7.nuevo(reloj), p.ambito(), FUENTE, v.entidad(), revision, ++secuencia, v.eventoId(), retirada,
                             c.json.writeValueAsString(v.contenido()), hash, v.aprobadaPor(), JsonContrato.jdbcFecha(ahora),
                             retirada || v.validoHasta() == null ? null : JsonContrato.jdbcFecha(v.validoHasta())).update();
+        }
+    }
+
+    /**
+     * Un evento eliminado (spec 030) ya no existe para el feed, así que no podría retirar lo que publicó: se anotan aquí,
+     * en la misma transacción de quien lo borra, las retiradas de todo lo suyo (el evento, sus campañas y recorridos).
+     * Llevan {@code SIN_EVENTO} para que las vea cualquier credencial; el bot las aplica por su entidad externa.
+     */
+    @EventListener
+    public void retirarDelEventoEliminado(EventoEliminado eliminado) {
+        Instant ahora = reloj.instant();
+        var vigentes = jdbc.sql("""
+                select p.ambito, p.entidad_externa, p.revision, p.contenido_json from crm.conversacion_publicacion p
+                where p.fuente = ? and p.evento_id = ? and p.retirada = false
+                and not exists (select 1 from crm.conversacion_publicacion q where q.ambito = p.ambito and q.fuente = p.fuente
+                                and q.entidad_externa = p.entidad_externa and q.revision > p.revision)
+                """).params(FUENTE, eliminado.eventoId())
+                .query((rs, i) -> new Object[] {rs.getString(1), rs.getString(2), rs.getLong(3), rs.getString(4)}).list();
+        for (Object[] v : vigentes) {
+            ObjectNode contenido = retirada(c.json.readTree((String) v[3]));
+            ObjectNode huella = c.json.createObjectNode();
+            huella.set("content", contenido);
+            huella.put("retired", true).put("approved_by", "crm:retirada").put("valid_until", (String) null);
+            long secuencia = jdbc.sql("select coalesce(max(secuencia), 0) from crm.conversacion_publicacion where ambito = ?")
+                    .param(v[0]).query(Long.class).single() + 1;
+            jdbc.sql("""
+                    insert into crm.conversacion_publicacion (id, ambito, fuente, entidad_externa, revision, secuencia, evento_id, retirada,
+                    contenido_json, contenido_hash, aprobada_por, published_at, valid_until) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """).params(Uuid7.nuevo(reloj), v[0], FUENTE, v[1], (Long) v[2] + 1, secuencia, SIN_EVENTO, true,
+                            c.json.writeValueAsString(contenido), c.hash(huella), "crm:retirada", JsonContrato.jdbcFecha(ahora), null)
+                    .update();
         }
     }
 

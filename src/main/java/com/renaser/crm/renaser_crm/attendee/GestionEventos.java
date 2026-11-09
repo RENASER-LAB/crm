@@ -46,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GestionEventos {
 
     private static final String ACTOR = "consola";
+    public static final String ARCHIVADO_NO_SE_EDITA = "Está archivado: restáuralo para editarlo";
     static final String SIN_DIAS_NO_SE_PUBLICA = "Un evento sin días no se puede publicar: aparecería en el "
             + "registro sin ninguna fecha. Agrega un día (o una campaña con fechas) y publícalo después.";
     private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
@@ -182,6 +183,31 @@ public class GestionEventos {
         return evento;
     }
 
+    /**
+     * Archivar (spec 030): el evento deja de ofrecerse y de admitir inscripciones, y conserva todo lo suyo. Siempre se
+     * puede; sobre uno ya archivado no hace nada (ni deja otra auditoría).
+     */
+    @Transactional
+    public Evento archivar(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (!evento.isArchivado()) {
+            evento.archivar(reloj.instant());
+            auditoria.registrar(ACTOR, Acciones.EVENTO_ARCHIVADO, "EVENTO", evento.getId(), null, null);
+        }
+        return evento;
+    }
+
+    /** Lo contrario: el evento vuelve como estaba, con su {@code publicado} de antes. */
+    @Transactional
+    public Evento restaurar(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (evento.isArchivado()) {
+            evento.restaurar();
+            auditoria.registrar(ACTOR, Acciones.EVENTO_RESTAURADO, "EVENTO", evento.getId(), null, null);
+        }
+        return evento;
+    }
+
     /** Sin secuencia de mensajes ({@code mensajeria} ausente) se queda la que tenía. */
     @Transactional
     public Evento actualizar(UUID eventoId, Datos datos) {
@@ -288,7 +314,7 @@ public class GestionEventos {
     /** El día tal como está; {@code 404} si no es de ese evento. */
     @Transactional(readOnly = true)
     public DiaEvento dia(UUID eventoId, UUID diaId) {
-        return diaDe(evento(eventoId), diaId);
+        return diaDe(eventoSinGuardia(eventoId), diaId);
     }
 
     public long inscritos(UUID diaId) {
@@ -493,7 +519,16 @@ public class GestionEventos {
         }
     }
 
+    /** El evento para editarlo: uno archivado no se toca hasta restaurarlo (spec 030). */
     private Evento evento(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (evento.isArchivado()) {
+            throw new OperacionNoPermitidaException(ARCHIVADO_NO_SE_EDITA);
+        }
+        return evento;
+    }
+
+    private Evento eventoSinGuardia(UUID eventoId) {
         return eventos.findById(eventoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el evento " + eventoId));
     }

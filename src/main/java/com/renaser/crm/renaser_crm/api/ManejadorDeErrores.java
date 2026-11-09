@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.api;
 import com.renaser.crm.renaser_crm.api.dto.ErrorCodeResponse;
 import com.renaser.crm.renaser_crm.intake.IntakeRechazadoException;
 import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
+import com.renaser.crm.renaser_crm.shared.EventoConDatosException;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
@@ -60,6 +61,14 @@ public class ManejadorDeErrores {
     @ExceptionHandler(OperacionNoPermitidaException.class)
     public ProblemDetail noPermitida(OperacionNoPermitidaException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** {@code 409 {code: "evento_con_datos", message, detalle}}: eliminar un evento con datos de personas (spec 030). */
+    @ExceptionHandler(EventoConDatosException.class)
+    public ResponseEntity<java.util.Map<String, Object>> eventoConDatos(EventoConDatosException e) {
+        log.info("Eliminar evento rechazado: {}", e.getDetalle());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(java.util.Map.of(
+                "code", "evento_con_datos", "message", e.getMessage(), "detalle", e.getDetalle()));
     }
 
     /** {@code 422}: se entiende, pero incumple una regla (p. ej. una plantilla que Meta rechazaría). */

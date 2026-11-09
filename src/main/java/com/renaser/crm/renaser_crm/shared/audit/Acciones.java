@@ -33,6 +33,10 @@ public final class Acciones {
     public static final String MENSAJES_ACEPTADOS = "MENSAJES_ACEPTADOS";
     public static final String EVENTO_CREADO = "EVENTO_CREADO";
     public static final String EVENTO_ACTUALIZADO = "EVENTO_ACTUALIZADO";
+    /** Archivar, restaurar y eliminar un evento (spec 030): solo el id del evento, sin datos de personas. */
+    public static final String EVENTO_ARCHIVADO = "EVENTO_ARCHIVADO";
+    public static final String EVENTO_RESTAURADO = "EVENTO_RESTAURADO";
+    public static final String EVENTO_ELIMINADO = "EVENTO_ELIMINADO";
     public static final String DIA_EVENTO_CAMBIADO = "DIA_EVENTO_CAMBIADO";
     /** Lo que contesta el bot, editado desde la consola (/bot). */
     public static final String BOT_MENU_ACTUALIZADO = "BOT_MENU_ACTUALIZADO";
