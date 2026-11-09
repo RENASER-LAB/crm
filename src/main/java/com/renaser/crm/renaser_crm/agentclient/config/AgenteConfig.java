@@ -12,8 +12,11 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 import com.renaser.crm.renaser_crm.agentclient.fake.FakeAgentClient;
+import com.renaser.crm.renaser_crm.agentclient.fake.FakeAnalistaDeProyecto;
+import com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAnalistaDeProyecto;
 import com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAgentClient;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.AnalistaDeProyecto;
 
 /** Fake ⇄ real del agente: configuración ({@code renaser.agente.modo}), no código. */
 @Configuration
@@ -51,5 +54,26 @@ public class AgenteConfig {
 
         return new HttpAgentClient(RestClient.builder().requestFactory(consola).build(),
                 RestClient.builder().requestFactory(libres).build(), propiedades);
+    }
+
+    /** El Analista de Proyecto (spec 028) en {@code dev} y pruebas: un reporte armado con las mismas cifras, sin IA. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
+    AnalistaDeProyecto fakeAnalistaDeProyecto() {
+        return new FakeAnalistaDeProyecto();
+    }
+
+    /**
+     * El Analista de Proyecto real. Lo llama un trabajo en segundo plano, así que la lectura espera minutos
+     * ({@code renaser.agentes.timeout-min}, 15 por defecto): el modelo piensa con esfuerzo alto.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
+    AnalistaDeProyecto httpAnalistaDeProyecto(AgenteProperties propiedades,
+                                              @Value("${renaser.agentes.timeout-min:15}") int timeoutMin) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
+        return new HttpAnalistaDeProyecto(RestClient.builder().requestFactory(fabrica).build(), propiedades);
     }
 }

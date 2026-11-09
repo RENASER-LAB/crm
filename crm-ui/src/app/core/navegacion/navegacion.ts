@@ -72,6 +72,8 @@ export const SECCIONES: readonly SeccionNav[] = [
     titulo: 'Resultados',
     items: [
       { ruta: '/kpis', etiqueta: 'KPIs', icono: 'kpis' },
+      // Reporte semanal de un evento redactado por IA con las cifras del CRM (specs/028).
+      { ruta: '/reportes-ia', etiqueta: 'Reportes con IA', icono: 'chispas' },
       { ruta: '/metricas', etiqueta: 'Métricas', icono: 'metricas' },
       // Instagram del equipo (specs/006): salió de «Próximamente» al traer el Command Center al CRM.
       { ruta: '/redes', etiqueta: 'Redes sociales', icono: 'redes' },

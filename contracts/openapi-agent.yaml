@@ -250,8 +250,77 @@ paths:
                       tokensEntrada: { type: integer, nullable: true }
                       tokensEntradaCache: { type: integer, nullable: true }
                       tokensSalida: { type: integer, nullable: true }
+  /agent/analisis-proyecto:
+    post:
+      summary: >-
+        Analista de Proyecto (spec 028): redacta el reporte semanal de un alcance (hoy EVENTO; PROYECTO y CUENTA
+        llegan con la spec 029) a partir de cifras YA calculadas por Spring. No consulta la base ni otros servicios.
+        Piensa con la suscripción de ChatGPT (Codex, AGENTES_AUTH=chatgpt) y cae a la clave de API si el plan llega
+        a su límite o la sesión venció. Puede tardar minutos (AGENTES_ESFUERZO=xhigh): Spring lo llama desde un
+        trabajo en segundo plano con su propio timeout. Nunca un 500: si nada responde, disponible=false con motivo.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisProyectoRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisProyectoResult' } } } }
+        '422': { description: Entrada inválida (sin cifras, período al revés) }
 components:
   schemas:
+    AnalisisProyectoRequest:
+      type: object
+      required: [tareaId, alcance, periodo, acceso, cifras, instrucciones]
+      properties:
+        tareaId: { type: string, format: uuid, description: Idempotencia y trazas; el agente no guarda nada }
+        alcance:
+          type: object
+          required: [tipo, id, nombre]
+          properties:
+            tipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA] }
+            id: { type: string, format: uuid }
+            nombre: { type: string, maxLength: 160 }
+        periodo:
+          type: object
+          required: [desde, hasta]
+          properties:
+            desde: { type: string, format: date }
+            hasta: { type: string, format: date, description: inclusive; lunes a domingo, hora de Lima }
+        acceso: { type: string, enum: [PAGO, GRATIS, MIXTO], description: GRATIS = el reporte no habla de ingresos }
+        cifras:
+          type: object
+          description: >-
+            Nombre de la métrica -> número, calculados por Spring (registros, inscritos, pagados, ingresosPen,
+            interesados, visitasLanding, conversionPct, etc.). El agente solo puede citar estos números.
+          additionalProperties: { type: number }
+        desglose:
+          type: array
+          description: Filas por día, campaña o cuenta (opcional); cada fila con su etiqueta y sus cifras.
+          items:
+            type: object
+            required: [etiqueta, cifras]
+            properties:
+              etiqueta: { type: string, maxLength: 120 }
+              cifras: { type: object, additionalProperties: { type: number } }
+        instrucciones:
+          type: object
+          required: [texto, version]
+          properties:
+            texto: { type: string, maxLength: 8000, description: Contenido de vault/proyectos/<proyecto>.md o el genérico }
+            version: { type: string, maxLength: 64, description: huella de las instrucciones }
+    AnalisisProyectoResult:
+      type: object
+      required: [disponible, texto, cifrasCitadas, proveedor, modelo, motivo]
+      properties:
+        disponible: { type: boolean }
+        texto: { type: string, maxLength: 1200, description: Markdown corto (lo que pasó, lo que preocupa, una acción). Vacío si disponible=false }
+        cifrasCitadas:
+          type: array
+          description: Nombres de `cifras` que el texto usa (el Validador de Spring igual revisa cada número del texto)
+          items: { type: string }
+        proveedor: { type: string, enum: [SUSCRIPCION, CLAVE_API, NINGUNO, FALSO] }
+        modelo: { type: string, nullable: true, description: "p. ej. gpt-6.1-sol" }
+        esfuerzo: { type: string, nullable: true, description: "p. ej. xhigh" }
+        tokensEntrada: { type: integer, nullable: true }
+        tokensSalida: { type: integer, nullable: true }
+        costoUsd: { type: number, nullable: true, description: 0 con la suscripción; estimado con la clave }
+        motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false o por qué se usó el respaldo }
     FeedbackRequest:
       type: object
       required: [evento_slug, respuestas]

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
+    armar_analisis_proyecto,
     armar_corregir_flyer,
     armar_feedback,
     armar_flujos,
@@ -27,6 +28,7 @@ from event_agent.agents.registry import (
     modelo_disponible,
 )
 from event_agent.api.routes import router
+from event_agent.proveedores import estado_proveedor
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -43,6 +45,7 @@ def create_app(
     redactar_mensaje: CompiledStateGraph | None = None,
     redactar_flyer: CompiledStateGraph | None = None,
     corregir_flyer: CompiledStateGraph | None = None,
+    analisis_proyecto: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -63,11 +66,14 @@ def create_app(
         app.state.redactar_flyer = redactar_flyer or armar_redactar_flyer(settings)
         # El chat del flyer: una persona espera en la consola, 45 s como el redactor.
         app.state.corregir_flyer = corregir_flyer or armar_corregir_flyer(settings)
+        # Reporte semanal de un proyecto (spec 028): con la suscripción de ChatGPT, puede tardar minutos.
+        app.state.analisis_proyecto = analisis_proyecto or armar_analisis_proyecto(settings)
         app.state.info = {
             "modelo": settings.agent_llm_model,
             "modelo_disponible": modelo_disponible(settings) or "sí",
             "vault": str(settings.agent_vault_path.resolve()),
             "vault_existe": settings.agent_vault_path.is_dir(),
+            "agentes": estado_proveedor(settings),
         }
         log.info("agent-service listo: %s", app.state.info)
         yield

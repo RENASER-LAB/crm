@@ -50,6 +50,23 @@ class Settings(BaseSettings):
     # aquí 45, para que la ruta conteste «no disponible» con su motivo antes de que Spring corte.
     flyer_budget_s: float = Field(default=45.0, gt=0, alias="AGENT_FLYER_BUDGET_S")
 
+    # --- Analista de proyecto (spec 028): con qué piensa ---------------------------------------
+    # chatgpt = la suscripción de ChatGPT, ejecutando el CLI de Codex con una sesión propia en
+    # AGENTES_CODEX_HOME/auth.json; apikey = la clave del proveedor de AGENT_LLM_MODEL (DeepSeek hoy);
+    # falso = determinista y sin red (pruebas y e2e). Vacío: chatgpt si hay sesión, si no apikey.
+    agentes_auth: str = Field(default="", alias="AGENTES_AUTH")
+    agentes_codex_home: Path = Field(default=Path("./trabajo/codex"), alias="AGENTES_CODEX_HOME")
+    agentes_modelo: str = Field(default="gpt-6.1-sol", alias="AGENTES_MODELO")
+    # minimal | low | medium | high | xhigh | max
+    agentes_esfuerzo: str = Field(default="xhigh", alias="AGENTES_ESFUERZO")
+    # Tope TOTAL de una tarea (espera del candado + modelo). Con xhigh puede tardar minutos.
+    agentes_timeout_s: float = Field(default=900.0, gt=0, alias="AGENTES_TIMEOUT_S")
+    # Ejecutable del CLI de Codex (en la imagen está en el PATH).
+    agentes_codex_bin: str = Field(default="codex", alias="AGENTES_CODEX_BIN")
+    # USD por millón de tokens de la clave de API, para estimar el costo del respaldo. Sin ellos, costoUsd = null.
+    agentes_precio_entrada_usd_mtok: float | None = Field(default=None, ge=0, alias="AGENTES_PRECIO_ENTRADA_USD_MTOK")
+    agentes_precio_salida_usd_mtok: float | None = Field(default=None, ge=0, alias="AGENTES_PRECIO_SALIDA_USD_MTOK")
+
     # --- Claves de los proveedores -----------------------------------------
     # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
     # puesta en el .env encienda el modelo igual que cualquier otra variable:

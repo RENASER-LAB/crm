@@ -197,6 +197,11 @@ public final class Acciones {
     public static final String INTERESADO_CERRADO = "INTERESADO_CERRADO";
     /** La persona contestó al mensaje de interés («Sí» o «Ahora no»), informado por el bot. */
     public static final String INTERESADO_RESPUESTA = "INTERESADO_RESPUESTA";
+    /** Agentes (specs/028): cada paso de un reporte con IA. Nunca llevan datos personales ni el texto del reporte. */
+    public static final String AGENTE_TAREA_CREADA = "AGENTE_TAREA_CREADA";
+    public static final String AGENTE_PROPUESTA = "AGENTE_PROPUESTA";
+    public static final String AGENTE_VALIDACION = "AGENTE_VALIDACION";
+    public static final String AGENTE_DECISION = "AGENTE_DECISION";
 
     private Acciones() {
     }

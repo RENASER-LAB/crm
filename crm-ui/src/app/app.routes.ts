@@ -102,6 +102,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/kpis/kpis-page').then((m) => m.KpisPage),
   },
   {
+    // Reportes con IA (specs/028): el reporte semanal de un evento. Su API es /api/admin/agentes/reportes, detras del
+    // basic_auth de Caddy, y existe solo con renaser.agentes.habilitado.
+    path: 'reportes-ia',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/agentes/reportes-page').then((m) => m.ReportesPage),
+  },
+  {
     // Redes sociales (specs/006): Instagram del equipo, el pipeline de contenido, su calendario y el
     // generador de guiones. Su API es /api/admin/redes, detras del basic_auth de Caddy.
     path: 'redes',
