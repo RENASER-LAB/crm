@@ -110,6 +110,15 @@ services:
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
+      # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
+      RENASER_CAMPANAS_DOMINIO_LANDINGS: ${LANDINGS_DOMINIO:-}
+      RENASER_CAMPANAS_RAIZ_LANDINGS: ${LANDINGS_RAIZ:-}
+      # Generador de landings (servicio `landings`, perfil `landings`): «Preparar con IA» de una landing en «Lista para
+      # publicar». `http` lo pone desplegar.remoto.sh en el .env SOLO si COMPOSE_PROFILES trae `landings`; vacío =
+      # apagado, y el borrador dice «El diseñador de landings no está encendido». La URL es la red interna (sin
+      # clave), no el :8444 de Caddy. Si el servicio no corre, el CRM responde lo mismo: no hay error raro.
+      RENASER_LANDINGS_MODO: ${RENASER_LANDINGS_MODO:-}
+      RENASER_LANDINGS_URL: ${RENASER_LANDINGS_URL:-http://landings:8790}
       # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
       # Firma de los enlaces de archivos de la bienvenida (spec 019). La genera desplegar.remoto.sh una vez.
@@ -123,6 +132,12 @@ services:
       RENASER_REDES_META_TOKEN: ${RENASER_REDES_META_TOKEN:-}
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
+
+      # Lo que registró Meta de las landings (specs/025): token del usuario del sistema «Renaser Lab Backend»
+      # (`ads_read`). Solo en el servidor; vacío = todo funciona salvo la columna «En Meta» y la lista de Pixel.
+      RENASER_META_ANUNCIOS_TOKEN: ${RENASER_META_ANUNCIOS_TOKEN:-}
+      RENASER_META_ANUNCIOS_CUENTAS: ${RENASER_META_ANUNCIOS_CUENTAS:-}
+      RENASER_META_ANUNCIOS_CRON: ${RENASER_META_ANUNCIOS_CRON:-0 */30 * * * *}
 
       # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales y el portero. El CRM es el
       # único dueño de las credenciales (guarda cifrado el token de cada Página; no vence y no se renueva). Los secretos
@@ -228,12 +243,27 @@ services:
     # Que un build o el Chromium de la revisión no se coman la memoria del CRM.
     mem_limit: ${LANDINGS_MEMORIA:-1600m}
     environment:
-      # El agente diseñador (Opus) y las fotos con IA. Sin clave, el panel funciona pero no diseña.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Con qué se identifica ante OpenAI el agente diseñador (Codex) y el cuestionario (deploy/landings.md):
+      # chatgpt = la suscripción de ChatGPT (sesión en /app/codex/auth.json); apikey = la clave, que se paga por uso.
+      # Vacío: chatgpt si hay sesión en /app/codex/auth.json, si no apikey.
+      LANDINGS_AUTH: ${LANDINGS_AUTH:-}
+      # Carpeta de Codex: la sesión de ChatGPT (Codex renueva los tokens y reescribe auth.json), su configuración
+      # y la skill de diseño. Va en el volumen landings-codex, que sobrevive a una imagen nueva.
+      RN_CODEX_HOME: /app/codex
+      # La clave de OpenAI: el respaldo (modo apikey) y las fotos con IA, que usan la Images API y la necesitan
+      # siempre. Sin clave ni sesión, el panel funciona pero no diseña. Si no hay OPENAI_API_KEY, usa la de los fondos de flyers.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-${RENASER_FLYERS_FONDOS_API_KEY:-}}
+      MODELO: ${LANDINGS_MODELO:-gpt-6.1-sol}
       ESFUERZO: ${LANDINGS_ESFUERZO:-medium}
+      # Solo avisa: Codex informa el costo al terminar. El tope real es MAX_PASOS (comandos y cambios de archivos).
       PRESUPUESTO_USD: ${LANDINGS_PRESUPUESTO_USD:-2.5}
-      MAX_TURNOS: ${LANDINGS_MAX_TURNOS:-40}
+      MAX_PASOS: ${LANDINGS_MAX_PASOS:-120}
+      # Sandbox de los comandos del agente (bubblewrap): workspace-write o danger-full-access. Ver deploy/landings.md.
+      RN_SANDBOX: ${LANDINGS_SANDBOX:-workspace-write}
+      # Con molde («Que se parezca a esta»): fotos del ponente creadas con la suscripción a la manera de las fotos de
+      # personas del molde (0 = apagado) y cuántas como mucho por landing (1 a 4). Ver deploy/landings.md.
+      RN_FOTOS_MOLDE: ${LANDINGS_FOTOS_MOLDE:-1}
+      RN_FOTOS_MOLDE_MAX: ${LANDINGS_FOTOS_MOLDE_MAX:-3}
       # El CRM: su API por la red interna (sin clave) y su dirección pública, donde se publican las landings
       # (/l/<código>/) y adonde mandan el registro (mismo dominio: sin CORS).
       CRM_API: http://app:8080
@@ -244,6 +274,8 @@ services:
       - landings-trabajo:/app/trabajo
       - landings-salida:/app/salida
       - landings-marca:/app/marca
+      # La imagen corre como root: el volumen nuevo queda de root y con permiso de escritura (auth.json se reescribe).
+      - landings-codex:/app/codex
     # Sin `ports`: lo alcanza Caddy por la red interna (puerto 8444, con clave).
 
   # ---- Chatbot nuevo (specs/002) en la MISMA base `renaser`, esquema `conversacion` ----
@@ -419,6 +451,8 @@ services:
       # Hash bcrypt de la clave del panel interno (`caddy hash-password`).
       # La clave en claro no se guarda en ninguna parte.
       PANEL_HASH: ${PANEL_HASH}
+      # El subdominio de las landings. Sin él, la dirección que no existe del Caddyfile (no pide certificado).
+      LANDINGS_DOMINIO: ${LANDINGS_DOMINIO:-http://landings.invalid}
     volumes:
       # CADDYFILE=Caddyfile.chatbot suma el bot; sin la línea, el Caddyfile de siempre.
       # Los dos importan las reglas del CRM de crm.caddy.
@@ -444,3 +478,5 @@ volumes:
   landings-trabajo:
   landings-salida:
   landings-marca:
+  # La sesión de ChatGPT del generador (auth.json) y el resto de la carpeta de Codex.
+  landings-codex:

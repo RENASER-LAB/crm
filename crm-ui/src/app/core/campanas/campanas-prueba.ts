@@ -1,4 +1,4 @@
-import { Campana, VarianteDetalle } from './campanas-api';
+import { Campana, Medicion, PixelesMeta, VarianteDetalle } from './campanas-api';
 
 /** Datos de prueba de los specs de campañas (no los usa la aplicación). */
 export function varianteDePrueba(cambios: Partial<VarianteDetalle> = {}): VarianteDetalle {
@@ -52,5 +52,58 @@ export function campanaDePrueba(cambios: Partial<Campana> = {}): Campana {
       },
     ],
     ...cambios,
+  };
+}
+
+// ------------------------------------------------------------------ medición (specs/025)
+
+export const PIXELES: PixelesMeta = {
+  estado: 'OK',
+  pixeles: [
+    { id: '778440021931735', nombre: 'Pixel de Alto Rendimiento' },
+    { id: '1556298582507183', nombre: 'Pixel de Alquimia y Experience' },
+  ],
+};
+
+const disparadores = [
+  { valor: 'entro', etiqueta: 'Al entrar a la página', disponible: true },
+  { valor: 'bajo:25', etiqueta: 'Al bajar un cuarto de la página', disponible: true },
+  { valor: 'bajo:50', etiqueta: 'Al bajar a la mitad', disponible: true },
+  { valor: 'bajo:75', etiqueta: 'Al bajar tres cuartos', disponible: true },
+  { valor: 'bajo:100', etiqueta: 'Al llegar al final', disponible: true },
+  { valor: 'seccion:inicio', etiqueta: 'Al ver «Reserva tu lugar gratis»', disponible: true },
+  { valor: 'clic:registro', etiqueta: 'Al tocar un botón que lleva al formulario', disponible: true },
+  { valor: 'clic:whatsapp', etiqueta: 'Al tocar WhatsApp', disponible: true },
+  { valor: 'clic:pago', etiqueta: 'Al tocar pagar', disponible: false, motivo: 'Esta página no tiene enlace de pago: elige otro momento.' },
+  { valor: 'formulario', etiqueta: 'Al empezar a llenar el formulario', disponible: true },
+  { valor: 'registro', etiqueta: 'Al inscribirse (lo confirma el CRM)', disponible: true },
+];
+
+/** La medición de una landing subida, con el Pixel en su página y cinco etapas guardadas (la de la maqueta). */
+export function medicionDePrueba(cambios: Partial<Medicion> = {}): Medicion {
+  const e = (orden: number, nombre: string, disparador: string, clave: string, conDatos = true) =>
+    ({ nombre, disparador, orden, evento: `Etapa_Mujeres_Imperios_${clave}`, conDatos });
+  return {
+    tipo: 'SUBIDA', configurada: true, pixelesDelHtml: ['778440021931735'], eventosEstandar: ['PageView'],
+    pixelId: '778440021931735', pixelDelHtml: true, pixelNombre: 'Pixel de Alto Rendimiento', prefijo: 'Mujeres_Imperios',
+    etapas: [e(1, 'Entró', 'entro', 'Entro'), e(2, 'Bajó a la mitad', 'bajo:50', 'Bajo_A_La_Mitad'),
+      e(3, 'Empezó formulario', 'formulario', 'Empezo_Formulario'), e(4, 'Se registró', 'registro', 'Se_Registro'),
+      e(5, 'Tocó WhatsApp', 'clic:whatsapp', 'Toco_WhatsApp')],
+    disparadores, secciones: [{ id: 'inicio', titulo: 'Reserva tu lugar gratis' }],
+    enlaces: { whatsapp: 1, pago: 0, registro: 1 },
+    publicada: { dominio: 'renaser.systeme.io', ruta: '/mujeres-que-crean-imperios', pixeles: ['778440021931735'], ultimaVisita: new Date(Date.now() - 3 * 60_000).toISOString() },
+    revision: 2, version: 1, generador: null,
+    ...cambios,
+  };
+}
+
+export function generadorDePrueba(modo: 'real' | 'prueba' | null): Medicion {
+  const etapas = ['Entró', 'Vio ponentes', 'Vio precios', 'Empezó formulario', 'Se registró', 'Tocó pagar']
+    .map((nombre, i) => ({ nombre, disparador: 'entro', orden: i + 1, evento: `Etapa_Crea_Reino_${nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ /g, '_')}` }));
+  return {
+    tipo: 'GENERADOR', configurada: modo !== null, pixelesDelHtml: [], eventosEstandar: [],
+    pixelId: modo ? '778440021931735' : null, pixelDelHtml: false, pixelNombre: 'Pixel de Alto Rendimiento',
+    prefijo: modo ? 'Crea_Reino' : null, etapas: modo ? etapas : [], disparadores: [], secciones: [], publicada: null,
+    version: 1, generador: modo ? { pixelId: '778440021931735', modo, prefijo: 'Crea_Reino', etapas } : null,
   };
 }

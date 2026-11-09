@@ -236,13 +236,13 @@ En el paso 3, el botón **"✨ Crear más fotos con IA"** junto a las fotos de c
 | `POST /api/eventos/:evento/cambios` | `{ texto, pagina? }` → encola "pedir cambios" |
 | `POST /api/eventos/:evento/duplicar` | Copia el brief sin las fechas y devuelve el borrador |
 | `PUT /api/eventos/:evento/cuestionario` | Guarda las preguntas y vuelve a exportar, sin el agente |
-| `POST /api/cuestionarios/proponer` | "Que la IA lo arme": `claude-opus-5-5` con salida estructurada (`output_config.format`, con el esquema de la fase 1). Recibe el evento y las plantillas como ejemplo. El borrador siempre pasa por el editor. Nunca pregunta por salud, religión ni datos de pago |
+| `POST /api/cuestionarios/proponer` | "Que la IA lo arme": OpenAI Responses API, `gpt-6.1-sol` (`MODELO`) con esfuerzo `medium` (`ESFUERZO`) y salida estructurada (`text.format` `json_schema` estricto, con el esquema de la fase 1, validada con zod). Recibe el evento y las plantillas como ejemplo. El borrador siempre pasa por el editor. Nunca pregunta por salud, religión ni datos de pago |
 | `POST /api/fotos-ia` | Ver §3 |
 | `GET /api/eventos/:evento/descargar` | El `.zip` de `salida/<evento>/` |
 | `DELETE /api/eventos/:evento` | Borra el evento y su salida |
 | `GET/PUT /api/marca` | Lee y edita `marca.json` |
 
-**Variables:** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `PRESUPUESTO_USD`, `PUERTO` (8790).
+**Variables:** `OPENAI_API_KEY` (diseño, cuestionario y fotos), `MODELO`, `ESFUERZO`, `PRESUPUESTO_USD`, `MAX_PASOS`, `PUERTO` (8790).
 
 ## Criterios de aceptación
 

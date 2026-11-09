@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Landing 1 · Medición</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f6fb;color:#0f172a;font-family:'Geist',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:#0f172a}a:hover{color:#475569}
+input,select,button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px;border-radius:6px}
+button:disabled{opacity:.45;cursor:default}
+code{font-family:'Geist Mono',ui-monospace,monospace;font-size:14px;letter-spacing:-0.01em}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #f4f6fb; font-family: 'Geist', system-ui, sans-serif; color: #0f172a">
+
+  <aside aria-label="Menú de la consola" style="flex: 0 0 264px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 16px 12px; background: #0f1b3d; color: #cbd5e1">
+    <a href="#" style="display: flex; align-items: center; gap: 12px; padding: 8px; margin-bottom: 8px; border-radius: 6px; text-decoration: none; color: #ffffff">
+      <span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 10px; background: #1d4ed8; color: #ffffff; display: grid; place-items: center; font-weight: 650; font-size: 17px">R</span>
+      <span style="display: flex; flex-direction: column; min-width: 0; line-height: 1.2">
+        <span style="font-size: 18px; font-weight: 700">Renaser</span>
+        <span style="font-size: 14px; font-weight: 500; color: #aebbd0">CRM de eventos</span>
+      </span>
+    </a>
+    <nav aria-label="Principal" style="display: flex; flex-direction: column; gap: 16px; flex: 1">
+      <sc-for list="{{grupos}}" as="g" hint-placeholder-count="6">
+        <div>
+          <sc-if value="{{g.conTitulo}}" hint-placeholder-val="{{ true }}">
+            <p style="margin: 0 0 4px; padding: 0 8px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #aebbd0; white-space: nowrap">{{g.titulo}}</p>
+          </sc-if>
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+            <sc-for list="{{g.items}}" as="i" hint-placeholder-count="3">
+              <li>
+                <a href="#" aria-current="{{i.actual}}" style="{{i.estilo}}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; width: 20px; height: 20px; color: {{i.colorIcono}}"><path d="{{i.d}}"></path></svg>
+                  <span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{i.etiqueta}}</span>
+                </a>
+              </li>
+            </sc-for>
+          </ul>
+        </div>
+      </sc-for>
+    </nav>
+    <section aria-labelledby="t-canales" style="padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.08)">
+      <p id="t-canales" style="margin: 0 0 4px; padding: 0 8px; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #aebbd0">Canales conectados</p>
+      <ul style="list-style: none; margin: 0; padding: 0">
+        <sc-for list="{{canales}}" as="c" hint-placeholder-count="4">
+          <li style="display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 0 12px; font-size: 15px; color: #cbd5e1">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; width: 20px; height: 20px; color: {{c.color}}"><path d="{{c.d}}"></path></svg>
+            <span style="flex: 1">{{c.etiqueta}}</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: #ffffff; white-space: nowrap"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 999px; background: {{c.punto}}"></span>{{c.estado}}</span>
+          </li>
+        </sc-for>
+      </ul>
+    </section>
+    <div style="display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.08)">
+      <a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border-radius: 10px; color: #cbd5e1; font-size: 15px; font-weight: 500; text-decoration: none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; width: 20px; height: 20px"><path d="{{iconoAjustes}}"></path></svg>Ajustes</a>
+      <button type="button" style="display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 10px; background: none; color: #cbd5e1; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; width: 20px; height: 20px"><path d="{{iconoColapsar}}"></path></svg>Solo iconos</button>
+    </div>
+  </aside>
+
+  <div style="flex: 999 1 560px; min-width: 0">
+    <header style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; box-sizing: border-box; background: #ffffff; border-bottom: 1px solid #e4e8f0; flex-wrap: wrap">
+      <button type="button" aria-label="Plegar el menú a iconos" style="flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: #475569; display: grid; place-items: center; cursor: pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 21px; height: 21px"><path d="{{iconoMenu}}"></path></svg>
+      </button>
+      <p style="margin: 0; font-size: 15px; color: #475569; white-space: nowrap">Eventos<span aria-hidden="true" style="margin: 0 6px; color: #64748b">/</span>Campañas<span aria-hidden="true" style="margin: 0 6px; color: #64748b">/</span><span style="color: #0f172a; font-weight: 600">Landing 1</span></p>
+      <div role="search" style="position: relative; flex: 1 1 200px; max-width: 576px; display: flex; align-items: center; margin-left: 8px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; left: 14px; width: 18px; height: 18px; color: #64748b"><path d="{{iconoBuscar}}"></path></svg>
+        <label for="buscar-main" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Buscar contactos</label>
+        <input id="buscar-main" type="search" placeholder="Buscar por nombre, teléfono o correo" style="width: 100%; min-height: 44px; padding: 0 68px 0 42px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f4f6fb; font-size: 15px; box-sizing: border-box">
+        <kbd aria-hidden="true" style="position: absolute; right: 10px; padding: 2px 7px; border: 1px solid #e4e8f0; border-radius: 6px; background: #ffffff; color: #64748b; font: inherit; font-size: 14px">Ctrl K</kbd>
+      </div>
+      <label style="flex: none; margin-left: auto">
+        <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Evento</span>
+        <select style="max-width: 224px; min-height: 44px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-size: 15px">
+          <option>Todos los eventos</option>
+          <option>Mujeres que Crean Imperios</option>
+        </select>
+      </label>
+      <button type="button" aria-label="Avisos" style="flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: #475569; display: grid; place-items: center; cursor: pointer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 21px; height: 21px"><path d="{{iconoCampana}}"></path></svg>
+      </button>
+      <button type="button" style="flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px 0 5px; border: 0; border-radius: 999px; background: none; font-size: 15px; font-weight: 600; cursor: pointer">
+        <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 999px; background: #e8efff; color: #1e3a8a; display: grid; place-items: center; font-size: 13px; font-weight: 650">M</span>Marketing
+      </button>
+    </header>
+
+    <main style="max-width: 1200px; margin: 0 auto; padding: 32px; box-sizing: border-box">
+      <div style="max-width: 1152px">
+
+        <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px">
+          <a href="#" aria-label="Volver a las campañas" style="color: #475569; text-decoration: none; font-size: 24px; line-height: 1">‹</a>
+          <div style="flex: 1 1 224px; min-width: 0">
+            <h1 style="margin: 0; font-size: 24px; font-weight: 620; letter-spacing: -0.025em">Landing 1</h1>
+            <p style="margin: 0; color: #475569">Arequipa · octubre · código <code>chbyd0yf</code></p>
+          </div>
+          <span style="display: inline-flex; align-items: center; padding: 1.6px 9.6px; border-radius: 999px; font-size: 14px; font-weight: 650; background: #dcf5e3; color: #146c32">Aprobada</span>
+        </header>
+
+        <nav aria-label="Pasos para publicar esta landing" style="margin-bottom: 16px">
+          <ol style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none">
+            <sc-for list="{{pasos}}" as="p" hint-placeholder-count="4">
+              <li>
+                <button type="button" aria-current="{{p.actual}}" style="{{p.estilo}}">
+                  <span aria-hidden="true" style="{{p.estiloBolita}}">{{p.marca}}</span>
+                  <span style="line-height: 1.25">{{p.titulo}}</span>
+                </button>
+              </li>
+            </sc-for>
+          </ol>
+          <div role="status" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 10px; background: #e0edfe">
+            <div>
+              <p style="margin: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Lo que sigue</p>
+              <p style="margin: 3px 0 0; font-size: 16px; line-height: 1.4; font-weight: 550">Descarga la página final y pégala en Systeme.io. La medición ya está configurada.</p>
+            </div>
+            <button type="button" style="flex: none; min-height: 40px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550; cursor: pointer">Ir a descargar ↓</button>
+          </div>
+        </nav>
+
+        <section style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Paso 1</p>
+          <h2 style="margin: 0; font-size: 16.8px; font-weight: 600; letter-spacing: -0.012em">Subir una versión nueva (si diseño te mandó cambios)</h2>
+          <p style="margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+            <a href="#" style="display: inline-flex; align-items: center; min-height: 40px; padding: 7px 14px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; color: #0f172a; font-weight: 550; font-size: 15px; text-decoration: none; white-space: nowrap">Crear con el generador de landings (IA)</a>
+            <span style="color: #475569">Diseña la landing con las fechas de esta campaña y la sube aquí sola. O sube una página hecha afuera:</span>
+          </p>
+          <label style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 16px; border: 2px dashed #cfd6e3; border-radius: 10px; text-align: center; cursor: pointer">
+            <strong>Arrastra aquí el archivo de la página que entregó diseño</strong>
+            <span style="color: #475569">o toca para elegirlo · máximo 5 MB</span>
+          </label>
+        </section>
+
+        <section style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Así se verá</p>
+          <h2 style="margin: 0; font-size: 16.8px; font-weight: 600; letter-spacing: -0.012em">Vista previa en computadora y celular</h2>
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #f4f4f5"><strong>Datos de la campaña:</strong> vie, 23 oct · 18:00–21:00 · Arequipa · Gratis. <a href="#">Se cambian en la campaña</a></p>
+          <div style="display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap">
+            <div style="flex: 3 1 360px; height: 220px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc; display: grid; place-items: center; color: #64748b; font-size: 14px">Vista previa en computadora</div>
+            <div style="flex: 0 0 140px; height: 260px; border: 1px solid #e4e8f0; border-radius: 18px; background: #f8fafc; display: grid; place-items: center; color: #64748b; font-size: 14px; text-align: center">Vista previa en celular</div>
+          </div>
+        </section>
+
+        <section style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Paso 2</p>
+          <h2 style="margin: 0; font-size: 16.8px; font-weight: 600; letter-spacing: -0.012em">Revisión de la v1</h2>
+          <p role="status" style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #dcf5e3; color: #146c32">Todo cuadra con el evento.</p>
+        </section>
+
+        <section style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Paso 3 · y la descarga de la página final</p>
+          <h2 style="margin: 0; font-size: 16.8px; font-weight: 600; letter-spacing: -0.012em">Aprobar y descargar</h2>
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #dcf5e3; color: #146c32">Aprobada la v1.</p>
+          <span style="display: flex; flex-wrap: wrap; gap: 8px">
+            <button type="button" style="min-height: 40px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550; cursor: pointer">Descargar la página final (v1)</button>
+          </span>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Registro vinculado</h3>
+            <dl style="margin: 0; display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: 6px 16px; font-size: 15px">
+              <dt style="color: #475569">Evento del CRM</dt>
+              <dd style="margin: 0"><strong>Mujeres que Crean Imperios</strong></dd>
+              <dt style="color: #475569">Cada opción registra en</dt>
+              <dd style="margin: 0">«Viernes 23» <span aria-hidden="true">→</span> <strong>vie, 23 oct</strong></dd>
+              <dt style="color: #475569">Atribución</dt>
+              <dd style="margin: 0">código <code>chbyd0yf</code> · versión 1 · más las UTM del anuncio</dd>
+              <dt style="color: #475569">Medición <span style="margin-left: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; background: #e8efff; color: #1d4ed8">Nuevo</span></dt>
+              <dd style="margin: 0">La página final lleva el código de medición. Las etapas y el Pixel se leen del CRM en cada visita.</dd>
+            </dl>
+          </div>
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">Antes de ponerla en un anuncio, pide al equipo técnico que habilite el sitio donde la publiques: si no, el navegador no deja que el registro llegue al CRM</p>
+        </section>
+
+        <section aria-labelledby="t-medir" style="background: #ffffff; border: 2px solid #1d4ed8; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <p style="margin: 0 0 2px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Medición <span style="padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; letter-spacing: 0; text-transform: none; background: #e8efff; color: #1d4ed8">Nuevo</span></p>
+            <h2 id="t-medir" style="margin: 0; font-size: 16.8px; font-weight: 600; letter-spacing: -0.012em">Medición en Meta y en el CRM</h2>
+            <p style="margin: 0; font-size: 14px; color: #475569; max-width: 680px">Elige qué momentos de la página quieres medir. Cada uno llega a Meta y al CRM con el mismo nombre, así puedes comparar las cifras. Los cambios se aplican en la próxima visita, sin volver a pegar nada en Systeme.io.</p>
+          </div>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 12px">
+            <div style="flex: 1 1 300px; min-width: 0; padding: 16px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px">
+              <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Pixel de Meta</h3>
+              <sc-if value="{{pixelDelDiseno}}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <p style="margin: 0"><strong>Pixel de Alto Rendimiento</strong> <code style="color: #475569">778440021931735</code></p>
+                  <span style="align-self: flex-start; display: inline-flex; padding: 1.6px 9.6px; border-radius: 999px; font-size: 14px; font-weight: 650; background: #e0edfe; color: #1d4a8f">Viene en la página</span>
+                  <p style="margin: 0; font-size: 14px; color: #475569">Para usar otro Pixel, cámbialo en el diseño y sube una versión nueva.</p>
+                </div>
+              </sc-if>
+              <sc-if value="{{sinPixel}}" hint-placeholder-val="{{ false }}">
+                <label style="display: flex; flex-direction: column; gap: 4px">
+                  <span style="font-size: 14px; color: #475569">Esta página no tiene Pixel. Elige uno para que el CRM lo agregue:</span>
+                  <select style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff">
+                    <option>Pixel de Alto Rendimiento · 778440021931735</option>
+                    <option>Pixel de Alquimia y Experience · 1556298582507183</option>
+                    <option>Escribir el número de otro Pixel</option>
+                  </select>
+                </label>
+                <p style="margin: 0; font-size: 14px; color: #475569">La lista sale de la cuenta de Meta del CRM.</p>
+              </sc-if>
+            </div>
+            <div style="flex: 1 1 300px; min-width: 0; padding: 16px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px">
+              <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Dónde está publicada</h3>
+              <p style="margin: 0; overflow-wrap: anywhere"><code>renaser.systeme.io/mujeres-que-crean-imperios</code></p>
+              <p style="margin: 0; font-size: 14px; color: #475569">Última visita hace 3 min</p>
+              <p style="margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px">Pixel activo en la página: Alto Rendimiento <span style="display: inline-flex; padding: 1.6px 9.6px; border-radius: 999px; font-size: 14px; font-weight: 650; background: #dcf5e3; color: #146c32">Coincide</span></p>
+            </div>
+          </div>
+
+          <label style="display: flex; flex-direction: column; gap: 4px; max-width: 420px">
+            <span style="font-size: 14px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">Prefijo de los eventos</span>
+            <input value="{{prefijo}}" onChange="{{cambiarPrefijo}}" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-family: 'Geist Mono', monospace; font-size: 14px">
+            <small style="font-size: 14px; color: #475569">Distingue esta landing de las demás que usan el mismo Pixel. Letras sin tilde, números y _.</small>
+          </label>
+          <sc-if value="{{hayErrorPrefijo}}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fbe1de; color: #9b2d21">{{errorPrefijo}}</p>
+          </sc-if>
+
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px">
+              <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Etapas</h3>
+              <span style="font-size: 14px; color: #475569">{{cuenta}} de 7 · cada visita cuenta una vez por etapa</span>
+            </div>
+            <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+              <sc-for list="{{etapas}}" as="e" hint-placeholder-count="5">
+                <li style="padding: 12px; border: 1px solid {{e.borde}}; border-radius: 10px; display: flex; flex-direction: column; gap: 8px">
+                  <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px">
+                    <span aria-hidden="true" style="flex: none; display: inline-grid; place-items: center; width: 25.6px; height: 25.6px; margin-bottom: 7px; border-radius: 50%; background: #f4f4f5; color: #475569; font-weight: 700; font-size: 14px">{{e.orden}}</span>
+                    <label style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 192px; min-width: 0">
+                      <span style="font-size: 14px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">Nombre</span>
+                      <input value="{{e.nombre}}" onChange="{{e.renombrar}}" maxlength="40" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff">
+                    </label>
+                    <label style="display: flex; flex-direction: column; gap: 4px; flex: 2 1 260px; min-width: 0">
+                      <span style="font-size: 14px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">Cuándo cuenta</span>
+                      <select value="{{e.disparador}}" onChange="{{e.cambiarMomento}}" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff">
+                        <sc-for list="{{e.opciones}}" as="o" hint-placeholder-count="6">
+                          <option value="{{o.valor}}" disabled="{{o.deshabilitada}}">{{o.etiqueta}}</option>
+                        </sc-for>
+                      </select>
+                    </label>
+                    <button type="button" onClick="{{e.quitar}}" aria-label="Quitar la etapa {{e.nombre}}" style="min-height: 40px; padding: 4px; border: none; background: none; color: #475569; text-decoration: underline; font-weight: 400; cursor: pointer">Quitar</button>
+                  </div>
+                  <small style="font-size: 14px; color: #475569">En Meta: <code style="color: #0f172a">{{e.enMeta}}</code> · {{e.largo}}/50</small>
+                  <sc-if value="{{e.hayError}}" hint-placeholder-val="{{ false }}">
+                    <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fbe1de; color: #9b2d21">{{e.error}}</p>
+                  </sc-if>
+                  <sc-if value="{{e.hayAviso}}" hint-placeholder-val="{{ false }}">
+                    <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">{{e.aviso}}</p>
+                  </sc-if>
+                </li>
+              </sc-for>
+            </ol>
+            <span style="display: flex; flex-wrap: wrap; gap: 8px">
+              <button type="button" onClick="{{agregar}}" disabled="{{lleno}}" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-weight: 550; cursor: pointer">{{textoAgregar}}</button>
+            </span>
+          </div>
+
+          <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+            <button type="button" onClick="{{guardar}}" style="min-height: 40px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550; cursor: pointer">Guardar la medición</button>
+            <span aria-live="polite" style="font-size: 14px; color: {{colorMensaje}}">{{mensaje}}</span>
+          </span>
+        </section>
+
+        <section style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 24px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 12px">
+          <p style="margin: 0 0 2px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569">Paso 4 · Compartir</p>
+          <h3 style="margin: 0; font-size: 15.2px; font-weight: 700">Enlace de la landing</h3>
+          <p style="margin: 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; background: #fef3c7; color: #92400e">Esta landing se descarga como HTML para subirla afuera: la ruta solo abre las landings hechas con el generador.</p>
+          <h3 style="margin: 8px 0 0; font-size: 15.2px; font-weight: 700">Enlace de WhatsApp de esta landing</h3>
+          <label style="display: flex; flex-direction: column; gap: 4px">
+            <span style="font-size: 14px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">Saludo que llega al bot</span>
+            <span style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+              <input value="Hola, quiero reservar mi lugar en Mujeres que Crean Imperios" readonly style="flex: 1 1 320px; min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff">
+              <span style="font-size: 14px; color: #475569">+ código del anuncio</span>
+            </span>
+          </label>
+          <span style="display: flex; flex-wrap: wrap; gap: 8px">
+            <button type="button" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-weight: 550; cursor: pointer">Copiar enlace</button>
+            <button type="button" style="min-height: 40px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-weight: 550; cursor: pointer">Ver QR</button>
+          </span>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"pixelDelDiseno":{"editor":"boolean","default":true},"$preview":{"width":1440,"height":3000}}'>
+var ICONOS = {
+  inicio: 'M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z',
+  conversaciones: 'M5.5 4.5h13A1.5 1.5 0 0 1 20 6v9.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-1A1.5 1.5 0 0 1 4 15.5V6a1.5 1.5 0 0 1 1.5-1.5z M8 9h8M8 12.5h5',
+  eventos: 'M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z M4 10h16M8.5 3.5v4M15.5 3.5v4',
+  landings: 'M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5z M3 8.5h18M6 6.5h.5M8.5 6.5h.5M7 12.5h10M7 15.5h6',
+  plantillas: 'M6.5 3.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z M13.5 3.5V8H18 M8.5 12.5h7M8.5 16h4',
+  contactos: 'M6.5 3.5h11A1.5 1.5 0 0 1 19 5v14a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z M9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M8.5 16.5c.5-2 1.9-3 3.5-3s3 1 3.5 3 M3.5 7.5H5M3.5 12H5M3.5 16.5H5',
+  interesados: 'M12 3.5c.6 3 4.5 5 4.5 9.8a4.5 4.5 0 0 1-9 0c0-2.4 1.4-3.6 2-5 .8 1.2 1.3 2 2.2 2.2.3-2.2.1-4.6.3-7z',
+  asistentes: 'M5.8 8a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0 M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5 M14.1 9a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0 M16 14.6c2.3-.2 4 1.3 4.5 4.4',
+  oportunidades: 'M4.5 4.5h4v15h-4zM10 4.5h4v10h-4zM15.5 4.5h4v6h-4z',
+  escaner: 'M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3 M4 12h16',
+  kpis: 'M4 19.5h16 M5 15.5 9.5 11l3.5 3 6-6.5 M15 7.5h4v4',
+  metricas: 'M5.5 20v-8M10.5 20V5M15.5 20v-6M20 20V9 M3.5 20h17',
+  redes: 'M4.5 10v4a1 1 0 0 0 1 1H8l7 4.5v-15L8 9H5.5a1 1 0 0 0-1 1z M18 9.5a3.5 3.5 0 0 1 0 5 M9 15l1 4.5',
+  llamadas: 'M6.5 4.5h2.2l1.3 3.5-1.6 1.2a10 10 0 0 0 4.4 4.4l1.2-1.6 3.5 1.3v2.2a1.5 1.5 0 0 1-1.6 1.5A14 14 0 0 1 5 6.1a1.5 1.5 0 0 1 1.5-1.6z',
+  tickets: 'M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5v-2a2.5 2.5 0 0 0 0-5z M14.5 8v1.5M14.5 11.25v1.5M14.5 14.5V16',
+  equipo: 'M9 8a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M6.5 19.5c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8 M3.5 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M2.5 17.5c.3-1.8 1.5-2.9 3-3.1 M16.5 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M21.5 17.5c-.3-1.8-1.5-2.9-3-3.1',
+  ajustes: 'M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20 M12.7 7a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0 M6.7 17a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0',
+  colapsar: 'M5.5 4.5h13A1.5 1.5 0 0 1 20 6v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6a1.5 1.5 0 0 1 1.5-1.5z M9.5 4.5v15 M15.5 9.5 13 12l2.5 2.5',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  buscar: 'M4.5 10.5a6 6 0 1 0 12 0a6 6 0 1 0 -12 0 M15 15l5 5',
+  campana: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0',
+  whatsapp: 'M4.5 19.5l1.1-3.5A8 8 0 1 1 8.4 18.5z M9.2 8.8c.2-.6.8-.7 1.1-.2l.6 1.2c.2.4 0 .7-.3 1 .5 1 1.4 1.9 2.4 2.4.3-.3.6-.5 1-.3l1.2.6c.5.3.4.9-.2 1.1-2.9 1-6.8-2.9-5.8-5.8z',
+  facebook: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0 M14.5 8.5h-1.2a1.8 1.8 0 0 0-1.8 1.8v10.2 M9.5 13h5',
+  instagram: 'M7.5 4h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M16.2 7.4a0.4 0.4 0 1 0 0.8 0a0.4 0.4 0 1 0 -0.8 0',
+  tiktok: 'M13.5 4v10.5a3.5 3.5 0 1 1-3.5-3.5 M13.5 4c.4 2.4 2 4 4.5 4.3'
+};
+var GRUPOS = [
+  { titulo: '', items: [['inicio', 'Inicio'], ['conversaciones', 'Conversaciones']] },
+  { titulo: 'Campaña', items: [['eventos', 'Eventos', 'activo'], ['landings', 'Landings'], ['plantillas', 'Plantillas']] },
+  { titulo: 'Personas', items: [['contactos', 'Contactos'], ['interesados', 'Interesados'], ['asistentes', 'Asistentes'], ['oportunidades', 'Oportunidades']] },
+  { titulo: 'Puerta', items: [['escaner', 'Escáner', 'puerta']] },
+  { titulo: 'Resultados', items: [['kpis', 'KPIs'], ['metricas', 'Métricas'], ['redes', 'Redes sociales']] },
+  { titulo: 'Próximamente', items: [['llamadas', 'Llamadas', 'proximo'], ['tickets', 'Tickets', 'proximo'], ['equipo', 'Gestión de equipo', 'proximo']] }
+];
+var CANALES = [
+  ['whatsapp', 'WhatsApp', '#4ade80', 'Conectado', '#4ade80'],
+  ['instagram', 'Instagram', '#f472b6', 'Conectado', '#4ade80'],
+  ['facebook', 'Facebook', '#7cb3ff', 'Conectado', '#4ade80'],
+  ['tiktok', 'TikTok', '#e5e7eb', 'En prueba', '#fbbf24']
+];
+var BASE_ITEM = 'display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 5.6px 12px; border-radius: 10px; font-size: 15px; font-weight: 500; text-decoration: none; ';
+var PASOS = [
+  { n: 1, titulo: 'Subir la página', estado: 'hecho' },
+  { n: 2, titulo: 'Revisar fechas', estado: 'hecho' },
+  { n: 3, titulo: 'Aprobar', estado: 'hecho' },
+  { n: 4, titulo: 'Descargar y compartir', estado: 'actual' }
+];
+var OPCIONES = [
+  { valor: 'entro', etiqueta: 'Al entrar a la página' },
+  { valor: 'bajo:25', etiqueta: 'Al bajar un cuarto de la página' },
+  { valor: 'bajo:50', etiqueta: 'Al bajar a la mitad' },
+  { valor: 'bajo:75', etiqueta: 'Al bajar tres cuartos' },
+  { valor: 'bajo:100', etiqueta: 'Al llegar al final' },
+  { valor: 'seccion:inicio', etiqueta: 'Al ver «Reserva tu lugar gratis»' },
+  { valor: 'seccion:registro', etiqueta: 'Al ver el formulario de reserva' },
+  { valor: 'clic:registro', etiqueta: 'Al tocar el botón de reservar' },
+  { valor: 'clic:whatsapp', etiqueta: 'Al tocar WhatsApp' },
+  { valor: 'clic:pago', etiqueta: 'Al tocar pagar (esta página no tiene enlace de pago)', deshabilitada: true },
+  { valor: 'formulario', etiqueta: 'Al empezar a llenar el formulario' },
+  { valor: 'registro', etiqueta: 'Al inscribirse (lo confirma el CRM)' }
+];
+var ORIGINALES = { 1: 'Entro', 2: 'Bajo_A_La_Mitad', 3: 'Empezo_Formulario', 4: 'Se_Registro', 5: 'Toco_WhatsApp' };
+var LIBRES = ['bajo:75', 'clic:registro', 'seccion:registro', 'bajo:25', 'bajo:100', 'seccion:inicio', 'entro', 'bajo:50', 'formulario', 'registro', 'clic:whatsapp'];
+
+function clave(nombre) {
+  return nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, ' ').trim()
+    .split(' ').filter(Boolean).map(function (p) { return p[0].toUpperCase() + p.slice(1); }).join('_');
+}
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      prefijo: 'Mujeres_Imperios',
+      siguiente: 6,
+      mensaje: '',
+      bien: true,
+      etapas: [
+        { id: 1, nombre: 'Entró', disparador: 'entro' },
+        { id: 2, nombre: 'Bajó a la mitad', disparador: 'bajo:50' },
+        { id: 3, nombre: 'Empezó formulario', disparador: 'formulario' },
+        { id: 4, nombre: 'Se registró', disparador: 'registro' },
+        { id: 5, nombre: 'Tocó WhatsApp', disparador: 'clic:whatsapp' }
+      ]
+    };
+  }
+
+  cambiar(id, cambio) {
+    this.setState({
+      mensaje: '',
+      etapas: this.state.etapas.map(function (e) { return e.id === id ? Object.assign({}, e, cambio) : e; })
+    });
+  }
+
+  quitar(id) {
+    this.setState({ mensaje: '', etapas: this.state.etapas.filter(function (e) { return e.id !== id; }) });
+  }
+
+  agregar() {
+    var usados = this.state.etapas.map(function (e) { return e.disparador; });
+    var libre = LIBRES.filter(function (d) { return usados.indexOf(d) < 0; })[0] || 'bajo:75';
+    this.setState({
+      mensaje: '',
+      siguiente: this.state.siguiente + 1,
+      etapas: this.state.etapas.concat([{ id: this.state.siguiente, nombre: 'Nueva etapa', disparador: libre }])
+    });
+  }
+
+  vistaDeEtapas() {
+    var self = this;
+    var pref = this.state.prefijo;
+    var claves = this.state.etapas.map(function (e) { return clave(e.nombre); });
+    var momentos = this.state.etapas.map(function (e) { return e.disparador; });
+    return this.state.etapas.map(function (e, i) {
+      var c = claves[i];
+      var enMeta = ['Etapa', pref, c].filter(Boolean).join('_');
+      var error = '';
+      if (!c) error = 'Ponle un nombre con letras o números.';
+      else if (enMeta.length > 50) error = 'El nombre en Meta pasa de 50 letras: acórtalo o usa un prefijo más corto.';
+      else if (claves.indexOf(c) !== i) error = 'Ya hay una etapa con este nombre.';
+      else if (momentos.indexOf(e.disparador) !== i) error = 'Otra etapa ya cuenta en este momento: elige otro.';
+      var aviso = !error && ORIGINALES[e.id] && ORIGINALES[e.id] !== c
+        ? 'Esta etapa ya tiene datos. Con el nombre nuevo, Meta la contará como una etapa nueva; lo anterior queda con el nombre viejo.'
+        : '';
+      return {
+        orden: i + 1, nombre: e.nombre, disparador: e.disparador, enMeta: enMeta, largo: enMeta.length,
+        error: error, hayError: !!error, aviso: aviso, hayAviso: !!aviso,
+        borde: error ? '#e3a59c' : '#e4e8f0', opciones: OPCIONES,
+        renombrar: function (ev) { self.cambiar(e.id, { nombre: ev.target.value }); },
+        cambiarMomento: function (ev) { self.cambiar(e.id, { disparador: ev.target.value }); },
+        quitar: function () { self.quitar(e.id); }
+      };
+    });
+  }
+
+  renderVals() {
+    var self = this;
+    var grupos = GRUPOS.map(function (g) {
+      return {
+        titulo: g.titulo, conTitulo: !!g.titulo,
+        items: g.items.map(function (it) {
+          var tipo = it[2] || '';
+          var estilo = BASE_ITEM + (tipo === 'activo'
+            ? 'background: #1d4ed8; color: #ffffff; font-weight: 600; box-shadow: 0 6px 16px -6px rgb(29 78 216 / 0.6);'
+            : tipo === 'proximo' ? 'color: #aebbd0;' : 'color: #cbd5e1;');
+          return { etiqueta: it[1], d: ICONOS[it[0]], estilo: estilo, actual: tipo === 'activo' ? 'page' : null, colorIcono: tipo === 'puerta' ? '#4ade80' : 'currentColor' };
+        })
+      };
+    });
+    var etapas = this.vistaDeEtapas();
+    var errorPrefijo = /^[A-Za-z0-9_]{1,24}$/.test(this.state.prefijo) ? '' : 'Usa de 1 a 24 letras sin tilde, números o _.';
+    var hayErrores = !!errorPrefijo || etapas.some(function (e) { return e.hayError; });
+    var lleno = etapas.length >= 7;
+    var pixelDelDiseno = this.props.pixelDelDiseno ?? true;
+    return {
+      grupos: grupos,
+      canales: CANALES.map(function (c) { return { d: ICONOS[c[0]], etiqueta: c[1], color: c[2], estado: c[3], punto: c[4] }; }),
+      iconoAjustes: ICONOS.ajustes, iconoColapsar: ICONOS.colapsar, iconoMenu: ICONOS.menu,
+      iconoBuscar: ICONOS.buscar, iconoCampana: ICONOS.campana,
+      pasos: PASOS.map(function (p) {
+        var hecho = p.estado === 'hecho', actual = p.estado === 'actual';
+        return {
+          titulo: p.titulo, marca: hecho ? '✓' : String(p.n), actual: actual ? 'step' : null,
+          estilo: 'display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; background: #ffffff; font-size: 14px; text-align: left; cursor: pointer; '
+            + (actual ? 'border: 2px solid #1d4ed8; color: #0f172a; font-weight: 650;' : 'border: 1px solid #e4e8f0; color: ' + (hecho ? '#0f172a' : '#475569') + '; font-weight: 400;'),
+          estiloBolita: 'display: inline-grid; place-items: center; flex: none; width: 25.6px; height: 25.6px; border-radius: 50%; font-weight: 700; font-size: 14px; '
+            + (actual ? 'background: #1d4ed8; color: #ffffff;' : hecho ? 'background: #dcf5e3; color: #146c32;' : 'background: #f4f4f5; color: #475569;')
+        };
+      }),
+      pixelDelDiseno: pixelDelDiseno,
+      sinPixel: !pixelDelDiseno,
+      prefijo: this.state.prefijo,
+      errorPrefijo: errorPrefijo,
+      hayErrorPrefijo: !!errorPrefijo,
+      etapas: etapas,
+      cuenta: etapas.length,
+      lleno: lleno,
+      textoAgregar: lleno ? 'Ya tienes 7 etapas, el máximo' : '+ Agregar etapa',
+      mensaje: this.state.mensaje,
+      colorMensaje: this.state.bien ? '#146c32' : '#b42318',
+      cambiarPrefijo: function (ev) { self.setState({ prefijo: ev.target.value, mensaje: '' }); },
+      agregar: function () { if (!lleno) self.agregar(); },
+      guardar: function () {
+        self.setState(hayErrores
+          ? { bien: false, mensaje: 'Corrige lo marcado en rojo antes de guardar.' }
+          : { bien: true, mensaje: 'Guardado. Se aplica en la próxima visita, sin volver a pegar nada en Systeme.io.' });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -39,6 +39,7 @@ class GeneradorLandingsTest {
     private final Map<String, String> cuerpos = new ConcurrentHashMap<>();
     private final Map<String, String> respuestas = new ConcurrentHashMap<>();
     private final Map<String, Integer> codigos = new ConcurrentHashMap<>();
+    private final Map<String, Long> demoras = new ConcurrentHashMap<>();
 
     @BeforeEach
     void arrancar() throws IOException {
@@ -47,6 +48,14 @@ class GeneradorLandingsTest {
             String clave = intercambio.getRequestMethod() + " " + intercambio.getRequestURI().getPath();
             rutas.add(clave);
             cuerpos.put(clave, new String(intercambio.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            long demora = demoras.getOrDefault(clave, 0L);
+            if (demora > 0) {
+                try {
+                    Thread.sleep(demora);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             byte[] respuesta = respuestas.getOrDefault(clave, "{}").getBytes(StandardCharsets.UTF_8);
             intercambio.getResponseHeaders().add("content-type", "application/json");
             intercambio.sendResponseHeaders(codigos.getOrDefault(clave, 200), respuesta.length);
@@ -63,7 +72,7 @@ class GeneradorLandingsTest {
 
     private GeneradorLandings cliente(String url) {
         return new GeneradorLandingsHttp(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build(), JSON,
-                new GeneradorLandingsPropiedades("http", url, null, null, 2000, 0));
+                new GeneradorLandingsPropiedades("http", url, null, null, 2000, 0, null));
     }
 
     private String url() {
@@ -143,6 +152,44 @@ class GeneradorLandingsTest {
                 .hasMessageStartingWith("El diseñador de landings no está encendido");
         assertThatThrownBy(() -> cliente(null).crear(pedido("GRATIS")))
                 .isInstanceOf(GeneradorLandings.NoDisponible.class);
+    }
+
+    @Test
+    @DisplayName("con el servicio `landings` fuera del compose (nombre que no resuelve): «no está encendido»")
+    void sinServicio() {
+        assertThatThrownBy(() -> cliente("http://landings.invalid:8790").crear(pedido("GRATIS")))
+                .isInstanceOf(GeneradorLandings.NoDisponible.class)
+                .hasMessage(GeneradorLandingsHttp.APAGADO);
+    }
+
+    @Test
+    @DisplayName("publicar espera a que el panel compile y suba: su plazo es el largo, no el de una consulta")
+    void publicarConPlazoPropio() {
+        demoras.put("POST /api/eventos/alquimia-aqp/crm/publicar", 1_200L);
+        demoras.put("GET /api/trabajos/t-4", 1_200L);
+        GeneradorLandings g = new GeneradorLandingsHttp(HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(2)).build(), JSON,
+                new GeneradorLandingsPropiedades("http", url(), null, null, 400, 0, 10_000));
+
+        g.publicar(new GeneradorLandings.Trabajo("t-4", "alquimia-aqp"));
+
+        assertThat(rutas).contains("POST /api/eventos/alquimia-aqp/crm/publicar");
+        assertThatThrownBy(() -> g.avance("t-4"))
+                .isInstanceOf(GeneradorLandings.NoDisponible.class)
+                .hasMessageContaining("no respondió a tiempo");
+    }
+
+    @Test
+    @DisplayName("sin plazos en el entorno: 10 s por consulta y 5 minutos para publicar; la URL sin barra final")
+    void propiedadesPorDefecto() {
+        GeneradorLandingsPropiedades p = new GeneradorLandingsPropiedades(" HTTP ", "http://landings:8790/", null,
+                null, null, null, null);
+
+        assertThat(p.modo()).isEqualTo("http");
+        assertThat(p.url()).isEqualTo("http://landings:8790");
+        assertThat(p.timeoutMs()).isEqualTo(10_000);
+        assertThat(p.publicarTimeoutMs()).isEqualTo(300_000);
+        assertThat(new GeneradorLandingsPropiedades("", "", null, null, null, null, null).modo()).isNull();
     }
 
     @Test

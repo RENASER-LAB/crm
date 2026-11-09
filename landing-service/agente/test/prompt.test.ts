@@ -11,7 +11,7 @@ beforeEach(() => { raizTemporal(); });
 describe('prompts', () => {
   it('el prompt de sistema trae las reglas de la spec', () => {
     const s = promptSistema();
-    for (const frase of ['390 px', 'Dato', 'No inventes', 'src/kit/', 'evento.json', 'tema.css', 'data-seccion', '1 ronda', 'npm run revisar', 'terceros', 'IA nunca van en la galería', 'Cuida los turnos', 'hoja de contactos', 'nadie'])
+    for (const frase of ['390 px', 'Dato', 'No inventes', 'src/kit/', 'evento.json', 'tema.css', 'data-seccion', '1 ronda', 'npm run revisar', 'terceros', 'IA nunca van en la galería', 'Cuida los pasos', 'hoja de contactos', 'nadie'])
       expect(s).toContain(frase);
   });
   it('el prompt de sistema nombra todos los controles de la revisión', () => {

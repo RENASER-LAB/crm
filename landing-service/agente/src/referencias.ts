@@ -17,6 +17,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { chromium, type Browser, type Page } from 'playwright';
 import { SCRIPT_NAME, rutaChrome, escribirJson, rutas } from './rutas.ts';
+import { ESPIA_ANIMACIONES, leerAnimaciones, resumirAnimaciones, type AnimacionesMolde } from './animaciones.ts';
 
 export interface Referencia {
   url: string | null;
@@ -166,7 +167,7 @@ export async function mosaicoDePantallas(pantallas: string[], salidaBase: string
 export interface FichaMolde {
   url: string;
   alto_total: number;
-  secciones: { tipo: string; alto: number; titulo: string; fondo: string; columnas: number; imagenes: number; palabras: number; alineacion: string }[];
+  secciones: { tipo: string; alto: number; titulo: string; fondo: string; columnas: number; imagenes: number; palabras: number; alineacion: string; arriba?: number }[];
   escala: Record<'h1' | 'h2' | 'h3' | 'cuerpo', { tamano: string; peso: string; interlineado: string; espaciado: string; familia: string; mayusculas: boolean } | null>;
   familias: string[];
   colores_fondo: string[];
@@ -175,7 +176,28 @@ export interface FichaMolde {
   tinte_fotos: string[];
   botones: { texto: string; fondo: string; color: string; radio: string; relleno: string; borde: string }[];
   fuentes_cargadas: string[];
+  /** Las imágenes grandes del molde (escritorio), con su recorte en JPG. Las usa fotos-molde.ts. */
+  imagenes?: ImagenMolde[];
+  /** El movimiento del molde (animaciones.ts), o null si no se pudo leer. */
+  animaciones?: AnimacionesMolde | null;
 }
+
+/** Una imagen grande del molde: dónde está en la página (escritorio) y su recorte. */
+export interface ImagenMolde {
+  indice: number;
+  /** Recorte JPG tal como se ve en la página (con el fondo de la sección detrás si la imagen es un recorte). */
+  archivo: string;
+  x: number; y: number; ancho: number; alto: number;
+  /** Índice (desde 0) de la sección de la ficha donde está, o null. */
+  seccion: number | null;
+  tipo: 'img' | 'fondo';
+  alt: string;
+  /** object-fit de la imagen (o background-size del fondo). */
+  ajuste: string;
+}
+
+/** Imágenes que se recortan como mucho del molde. */
+export const MAX_IMAGENES_MOLDE = 8;
 
 export const extraerFichaMolde = (page: Page) => page.evaluate(() => {
   const vis = (el: Element) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
@@ -222,7 +244,7 @@ export const extraerFichaMolde = (page: Page) => page.evaluate(() => {
     const h = b.querySelector('h1, h2, h3');
     const alineacion = h ? getComputedStyle(h).textAlign : 'start';
     const tipo = b.querySelector('h1') ? 'portada' : horizontal ? 'carrusel horizontal' : b.querySelector('details, [aria-expanded]') ? 'acordeón' : columnas >= 3 ? `${columnas} columnas` : imagenes && columnas === 2 ? 'texto + imagen' : b.querySelectorAll('li').length >= 3 ? 'lista' : b.tagName === 'FOOTER' ? 'cierre / pie' : 'bloque de texto';
-    return { tipo, alto: Math.round(r.height), titulo: h ? txt(h).slice(0, 90) : '', fondo: fondoDe(b), columnas, imagenes, palabras: txt(b).split(' ').length, alineacion };
+    return { tipo, alto: Math.round(r.height), titulo: h ? txt(h).slice(0, 90) : '', fondo: fondoDe(b), columnas, imagenes, palabras: txt(b).split(' ').length, alineacion, arriba: Math.round(r.top + window.scrollY) };
   });
 
   const escala: Record<string, unknown> = {};
@@ -260,6 +282,71 @@ export const extraerFichaMolde = (page: Page) => page.evaluate(() => {
   };
 });
 
+/**
+ * Marca las imágenes grandes del molde (`data-rn-molde-img`) y devuelve dónde están. Deja fuera íconos, logos,
+ * SVG y lo que mide menos de 150 px de lado; si una imagen y un fondo ocupan el mismo lugar, queda una.
+ */
+export const marcarImagenesMolde = (page: Page, max = MAX_IMAGENES_MOLDE) => page.evaluate((max) => {
+  const vis = (el: Element) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05; };
+  const svg = (u: string) => /\.svg(\?|#|$)|^data:image\/svg/i.test(u);
+  type Caja = { el: Element; tipo: 'img' | 'fondo'; x: number; y: number; ancho: number; alto: number; alt: string; ajuste: string };
+  const lista: Caja[] = [];
+  const agregar = (el: Element, tipo: 'img' | 'fondo', alt: string, ajuste: string) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 150 || r.height < 150) return;
+    const caja = { x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY), ancho: Math.round(r.width), alto: Math.round(r.height) };
+    if (lista.some(o => Math.abs(o.x - caja.x) < 12 && Math.abs(o.y - caja.y) < 12 && Math.abs(o.ancho - caja.ancho) < 24 && Math.abs(o.alto - caja.alto) < 24)) return;
+    lista.push({ el, tipo, alt, ajuste, ...caja });
+  };
+  for (const img of Array.from(document.querySelectorAll('img'))) {
+    if (!vis(img) || svg(img.currentSrc || img.src)) continue;
+    agregar(img, 'img', (img.alt || '').slice(0, 120), getComputedStyle(img).objectFit);
+  }
+  for (const el of Array.from(document.querySelectorAll('body *')).slice(0, 4000)) {
+    const s = getComputedStyle(el);
+    const m = s.backgroundImage.match(/url\(["']?([^"')]+)/);
+    if (!m || svg(m[1]) || !vis(el)) continue;
+    agregar(el, 'fondo', (el.getAttribute('aria-label') ?? '').slice(0, 120), s.backgroundSize);
+  }
+  const elegidas = lista.sort((a, b) => b.ancho * b.alto - a.ancho * a.alto).slice(0, max).sort((a, b) => a.y - b.y || a.x - b.x);
+  return elegidas.map((o, i) => {
+    o.el.setAttribute('data-rn-molde-img', String(i + 1));
+    return { indice: i + 1, tipo: o.tipo, x: o.x, y: o.y, ancho: o.ancho, alto: o.alto, alt: o.alt, ajuste: o.ajuste };
+  });
+}, max);
+
+/** La sección de la ficha que contiene la mitad de la imagen. */
+export function seccionDe(secciones: { arriba?: number; alto: number }[], y: number, alto: number): number | null {
+  const medio = y + alto / 2;
+  const i = secciones.findIndex(s => s.arriba !== undefined && medio >= s.arriba && medio < s.arriba + s.alto);
+  return i >= 0 ? i : null;
+}
+
+/** Recorta cada imagen marcada tal como se ve (con lo que hay detrás). Las que fallan se saltan. */
+async function recortarImagenesMolde(page: Page, carpeta: string, secciones: { arriba?: number; alto: number }[]): Promise<ImagenMolde[]> {
+  const marcadas = await marcarImagenesMolde(page).catch(() => []);
+  const salida: ImagenMolde[] = [];
+  for (const m of marcadas) {
+    const archivo = path.join(carpeta, `imagen-molde-${m.indice}.jpg`);
+    try {
+      // Solo la imagen, sin lo que tiene encima (menús, íconos, cintas): todo lo demás queda invisible y detrás se ve
+      // el fondo de la página, así un recorte se ve como recorte.
+      await page.evaluate(i => {
+        document.getElementById('rn-aislar')?.remove();
+        const s = document.createElement('style');
+        s.id = 'rn-aislar';
+        s.textContent = `body * { visibility: hidden !important; } [data-rn-molde-img="${i}"], [data-rn-molde-img="${i}"] * { visibility: visible !important; }`;
+        document.head.appendChild(s);
+      }, m.indice);
+      const buf = await page.locator(`[data-rn-molde-img="${m.indice}"]`).first().screenshot({ timeout: 15_000, type: 'png', animations: 'disabled' });
+      await sharp(buf).resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 82 }).toFile(archivo);
+      salida.push({ ...m, archivo, seccion: seccionDe(secciones, m.y, m.alto) });
+    } catch { /* no se pudo recortar: se sigue con las demás */ }
+  }
+  await page.evaluate(() => { document.getElementById('rn-aislar')?.remove(); window.scrollTo(0, 0); }).catch(() => undefined);
+  return salida;
+}
+
 /** Captura cada link en celular y escritorio, pantalla por pantalla. Si uno falla, se avisa y se sigue. */
 export async function capturarReferencias(refs: { url: string; modo: 'inspiracion' | 'modelo' }[], destino: string, dominiosPropios: string[], avisos: string[], signal?: AbortSignal): Promise<Referencia[]> {
   if (!refs.length) return [];
@@ -283,6 +370,8 @@ export async function capturarReferencias(refs: { url: string; modo: 'inspiracio
           const vp = VIEWPORTS[modo];
           const ctx = await browser.newContext({ viewport: vp, isMobile: modo === 'movil', hasTouch: modo === 'movil', deviceScaleFactor: 1 });
           await ctx.addInitScript({ content: SCRIPT_NAME });
+          // En el molde se anota el movimiento mientras se baja (animaciones.ts).
+          if (esMolde && modo === 'escritorio') await ctx.addInitScript({ content: ESPIA_ANIMACIONES });
           const page = await ctx.newPage();
           const fuentesCargadas = new Set<string>();
           page.on('request', q => { if (q.resourceType() === 'font' || /fonts\.googleapis\.com\/css/.test(q.url())) fuentesCargadas.add(q.url()); });
@@ -301,7 +390,11 @@ export async function capturarReferencias(refs: { url: string; modo: 'inspiracio
             sueltas.forEach(f => fs.rmSync(f, { force: true }));
             await page.waitForTimeout(800);
             if (modo === 'movil') ficha = { url, propia, modo: modoRef, ...(await extraerFicha(page, propia)) };
-            if (modo === 'escritorio' && esMolde) fichaMolde = { url, ...(await extraerFichaMolde(page)), fuentes_cargadas: Array.from(fuentesCargadas).slice(0, 20) };
+            if (modo === 'escritorio' && esMolde) {
+              const f = await extraerFichaMolde(page);
+              const animaciones = await leerAnimaciones(page).then(c => resumirAnimaciones(c, f.secciones)).catch(() => null);
+              fichaMolde = { url, ...f, fuentes_cargadas: Array.from(fuentesCargadas).slice(0, 20), animaciones, imagenes: await recortarImagenesMolde(page, carpeta, f.secciones) };
+            }
           } finally { await ctx.close(); }
         }
         const fFicha = path.join(carpeta, 'ficha.json');

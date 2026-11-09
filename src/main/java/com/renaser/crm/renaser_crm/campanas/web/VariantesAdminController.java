@@ -5,7 +5,9 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.ArreglosDeHtml;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DescarteDeHallazgos;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.MapeoJson;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionDelGenerador;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +49,9 @@ public class VariantesAdminController {
     public record Duplicar(UUID campanaId, String nombre) {
     }
 
+    public record RutaUrl(String rutaUrl) {
+    }
+
     public record Descartar(String motivo) {
     }
 
@@ -84,6 +89,13 @@ public class VariantesAdminController {
         return consultas.variante(varianteId);
     }
 
+    /** «Ruta URL» de la landing: {@code https://<subdominio de landings>/<ruta>}. Vacía o {@code null} la quita. */
+    @PutMapping("/variantes/{varianteId}/ruta-url")
+    public ConsultasCampanas.VarianteDetalle rutaUrl(@PathVariable UUID varianteId, @RequestBody RutaUrl peticion) {
+        variantes.fijarRutaUrl(varianteId, peticion == null ? null : peticion.rutaUrl());
+        return consultas.variante(varianteId);
+    }
+
     @PostMapping("/variantes/{varianteId}/archivar")
     public ConsultasCampanas.VarianteDetalle archivar(@PathVariable UUID varianteId) {
         variantes.archivar(varianteId);
@@ -112,13 +124,30 @@ public class VariantesAdminController {
     /**
      * Sube un sitio del generador de landings (specs/010): el zip de la exportación, compilado con la base
      * {@code /l/<código>/v<numero>/}. 201 con la versión nueva; 409 si a la variante le toca otro número.
+     *
+     * <p>Desde la spec 025, {@code medicion} (opcional, JSON): el Pixel que usa, si se compiló con el real o el de
+     * prueba, el prefijo y las etapas, para comparar la landing con Meta. Sin ella (un generador anterior) la consola
+     * pide volver a publicarla. 422 si no cuadra (p. ej. un nombre en Meta que no es el del contrato).
      */
     @PostMapping(path = "/variantes/{varianteId}/sitios", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ConsultasCampanas.VarianteDetalle> subirSitio(@PathVariable UUID varianteId,
                                                                        @RequestParam("numero") int numero,
-                                                                       @RequestParam("archivo") MultipartFile archivo) {
-        variantes.subirSitio(varianteId, numero, bytes(archivo));
+                                                                       @RequestParam("archivo") MultipartFile archivo,
+                                                                       @RequestParam(value = "medicion", required = false)
+                                                                       String medicion) {
+        variantes.subirSitio(varianteId, numero, bytes(archivo), medicionDelGenerador(medicion));
         return ResponseEntity.status(HttpStatus.CREATED).body(consultas.variante(varianteId));
+    }
+
+    private static MedicionDelGenerador medicionDelGenerador(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return MedicionDelGenerador.leer(json);
+        } catch (RuntimeException e) {
+            throw new DatoInvalidoException("La medición que mandó el generador no se puede leer");
+        }
     }
 
     @GetMapping("/variantes/{varianteId}/versiones/{numero}/vista-previa")
@@ -175,9 +204,22 @@ public class VariantesAdminController {
         return aprobacion.aprobar(varianteId, peticion != null && Boolean.TRUE.equals(peticion.confirmoRevisionManual()));
     }
 
+    /**
+     * {@code ?formato=fragmento}: la página lista para el bloque de código de Systeme.io, sin {@code <html>},
+     * {@code <head>} ni {@code <body>}. Sin él (o {@code documento}), el documento completo de siempre.
+     */
     @GetMapping("/variantes/{varianteId}/html-final")
-    public ResponseEntity<byte[]> htmlFinal(@PathVariable UUID varianteId) {
-        Aprobacion.HtmlFinal html = aprobacion.htmlFinal(varianteId);
+    public ResponseEntity<byte[]> htmlFinal(@PathVariable UUID varianteId,
+                                            @RequestParam(name = "formato", required = false) String formato) {
+        boolean paraPegar;
+        if (formato == null || formato.isBlank() || formato.equalsIgnoreCase("documento")) {
+            paraPegar = false;
+        } else if (formato.equalsIgnoreCase("fragmento")) {
+            paraPegar = true;
+        } else {
+            throw new DatoInvalidoException("formato tiene que ser «fragmento» o «documento», no «" + formato + "»");
+        }
+        Aprobacion.HtmlFinal html = aprobacion.htmlFinal(varianteId, paraPegar);
         return ResponseEntity.ok()
                 .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION,

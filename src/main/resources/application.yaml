@@ -216,6 +216,12 @@ renaser:
     s3-region: ${RENASER_CAMPANAS_S3_REGION:us-east-1}
     # Origen del CRM que se escribe en el HTML final: el registro va a <api-base>/api/intake.
     api-base: ${RENASER_CAMPANAS_API_BASE:http://localhost:8080}
+    # Subdominio propio de las landings del generador, sin https:// (eventos.escuelarenaser.com): cada landing con
+    # «Ruta URL» se abre en https://<esto>/<ruta>, como en Systeme.io. Vacío = solo /l/<código>/ en el dominio del
+    # CRM. Su origen entra solo en CORS. Paso a paso: deploy/landings-subdominio.md.
+    dominio-landings: ${RENASER_CAMPANAS_DOMINIO_LANDINGS:}
+    # Adónde lleva la raíz de ese subdominio (https://www.escuelarenaser.com). Vacío = «Esta página no existe».
+    raiz-landings: ${RENASER_CAMPANAS_RAIZ_LANDINGS:}
     # Enlaces (c:…) y búsqueda de origen: con él, la atribución del bot de conversación
     # (conversationclient.AtribucionesConversacion) reconoce el código de la campaña.
     bot: ${RENASER_CAMPANAS_BOT:false}
@@ -260,6 +266,20 @@ renaser:
         # entrada en caché y salida de imagen. OpenAI no distingue hora pico.
         gpt-image-1-mini:
           pico: { entrada: 2.00, entrada-cache: 0.20, salida: 8.00 }
+
+  # Lo que registró Meta de las landings (specs/025): cada 30 minutos lee de la Graph API cuántas veces llegó cada
+  # etapa a cada Pixel, y la lista de Pixel de las cuentas publicitarias para el selector de la consola. Token del
+  # usuario del sistema «Renaser Lab Backend» (app «Renaser Command Center», ads_read): SOLO por variable de entorno y
+  # nunca llega al navegador. Sin él arranca igual: todo funciona salvo el bloque de Meta y la lista de Pixel.
+  meta-anuncios:
+    token: ${RENASER_META_ANUNCIOS_TOKEN:}
+    # La versión de la Graph API que ya usa el CRM.
+    graph-version: ${RENASER_META_ANUNCIOS_GRAPH_VERSION:${RENASER_REDES_META_GRAPH_VERSION:v26.0}}
+    base-url: ${RENASER_META_ANUNCIOS_BASE_URL:https://graph.facebook.com}
+    # Cuentas publicitarias (act_…) de donde sale la lista de Pixel, separadas por comas. Vacío: las que ve el token.
+    cuentas: ${RENASER_META_ANUNCIOS_CUENTAS:}
+    # Cada 30 minutos (ShedLock: una sola instancia). "-" la apaga.
+    lectura-cron: ${RENASER_META_ANUNCIOS_CRON:0 */30 * * * *}
 
   # Redes sociales (specs/006): lee de Meta las cuentas de Instagram. Es OTRA app de Meta que la de
   # WhatsApp (renaser.meta): otra clave y otros permisos. Sin clave arranca igual y la sección lo dice.

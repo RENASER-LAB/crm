@@ -1,7 +1,9 @@
 package com.renaser.crm.renaser_crm.api;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,6 +32,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * o sin esta lista. Lo que protege el registro es el consentimiento obligatorio, la idempotencia
  * por teléfono y el cierre por fecha, no esta configuración.
  *
+ * <p>El subdominio propio de las landings ({@code renaser.campanas.dominio-landings}, deploy/landings-subdominio.md)
+ * se suma solo: las páginas viven ahí y registran en {@code https://<dominio del CRM>/api/intake}. Si la lista estaba
+ * vacía, se suma también el origen del propio CRM ({@code renaser.campanas.api-base}): con CORS encendido, la
+ * consola manda {@code Origin} y detrás de Caddy Spring la toma por otro origen (ver {@code CorsConsolaIT}).
+ *
  * <p>Sólo cubre {@code /api}. {@code /webhooks/whatsapp} queda fuera a propósito: ahí no entra un
  * navegador sino Meta, y lo que lo protege es la firma {@code X-Hub-Signature-256}.
  */
@@ -40,11 +47,31 @@ public class CorsConfig implements WebMvcConfigurer {
 
     private final List<String> origenes;
 
-    public CorsConfig(@Value("${renaser.cors.origenes:}") String configurados) {
-        this.origenes = Arrays.stream(configurados.split(","))
+    public CorsConfig(@Value("${renaser.cors.origenes:}") String configurados,
+                      @Value("${renaser.campanas.dominio-landings:}") String dominioLandings,
+                      @Value("${renaser.campanas.api-base:}") String apiBase) {
+        List<String> lista = new ArrayList<>(Arrays.stream(configurados.split(","))
                 .map(String::trim)
                 .filter(o -> !o.isEmpty())
-                .toList();
+                .toList());
+        String landings = origen(dominioLandings);
+        if (landings != null && !lista.contains("*") && !lista.contains(landings)) {
+            String crm = origen(apiBase);
+            if (lista.isEmpty() && crm != null) {
+                lista.add(crm);
+            }
+            lista.add(landings);
+        }
+        this.origenes = List.copyOf(lista);
+    }
+
+    /** {@code eventos.renaser.pe} o {@code https://eventos.renaser.pe/} → {@code https://eventos.renaser.pe}. */
+    private static String origen(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        String o = valor.trim().toLowerCase(Locale.ROOT).replaceAll("/+$", "");
+        return o.startsWith("http://") || o.startsWith("https://") ? o : "https://" + o;
     }
 
     @Override

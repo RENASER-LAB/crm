@@ -9,12 +9,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.Evento;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
@@ -95,6 +100,25 @@ abstract class PruebaDeCampanas extends PruebaDeIntegracion {
     protected ResultActions subir(UUID varianteId, String nombreArchivo, byte[] contenido) throws Exception {
         return mvc.perform(multipart("/api/admin/variantes/" + varianteId + "/versiones")
                 .file(new MockMultipartFile("archivo", nombreArchivo, MediaType.TEXT_HTML_VALUE, contenido)));
+    }
+
+    /** Un sitio del generador (specs/010), como lo sube su panel: el zip compilado para la versión {@code numero}. */
+    protected ResultActions subirSitioZip(UUID variante, int numero, byte[] zip) throws Exception {
+        return mvc.perform(multipart("/api/admin/variantes/" + variante + "/sitios")
+                .file(new MockMultipartFile("archivo", "sitio.zip", "application/zip", zip))
+                .param("numero", String.valueOf(numero)));
+    }
+
+    protected static byte[] zip(Map<String, String> archivos) throws Exception {
+        ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(salida)) {
+            for (Map.Entry<String, String> a : new LinkedHashMap<>(archivos).entrySet()) {
+                z.putNextEntry(new ZipEntry(a.getKey()));
+                z.write(a.getValue().getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+        }
+        return salida.toByteArray();
     }
 
     /** Una landing mínima que registra: formulario completo y el selector con las opciones dadas. */

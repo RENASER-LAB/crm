@@ -1,6 +1,6 @@
 /**
  * generar(): del brief a las páginas del evento, revisadas y exportadas. Lo usa el panel y la CLI.
- * Recorrido: validar → medios → referencias → diseñar (Agent SDK o simulado) → revisar → exportar con Pixel real.
+ * Recorrido: validar → medios → referencias → diseñar (Codex de OpenAI o simulado) → revisar → exportar con Pixel real.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,7 @@ import { disenar, type ResultadoDiseno } from './disenar.ts';
 import { simularDiseno } from './simular.ts';
 import { buscarTemaAnterior, promptUsuario } from './prompt.ts';
 import { hojaDeFotos, type FotoHoja } from './hoja.ts';
+import { fotosDelMolde, type InformeFotosMolde, type MotorFotosMolde } from './fotos-molde.ts';
 import { copiarDiseno, eventoParecido, type Parecido } from './parecido.ts';
 import { revisar } from './revisar/revisar.ts';
 import { exportar } from './exportar.ts';
@@ -29,13 +30,18 @@ export interface OpcionesGenerarAgente extends OpcionesGenerar {
   registroUrl?: string;
   /** Para pruebas: reemplaza la sesión de diseño. */
   disenador?: (prompt: string, id: string) => Promise<ResultadoDiseno>;
+  /**
+   * Fotos del ponente al estilo del molde (fotos-molde.ts): `false` las apaga; un motor reemplaza a Codex (pruebas).
+   * Por defecto se crean con la suscripción de ChatGPT, salvo en `simular` (que no llama a modelos).
+   */
+  fotosMolde?: false | MotorFotosMolde;
 }
 
 export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 2.5;
 
 const MOTIVO_CORTE: Record<string, string> = {
-  sin_saldo: 'se acabó el saldo de Anthropic', tope: 'se llegó al tope de turnos o de presupuesto',
-  saturado: 'Anthropic dejó de responder', clave: 'Anthropic rechazó la clave',
+  sin_saldo: 'se acabó el saldo de OpenAI', tope: 'se llegó al tope de pasos del diseño',
+  saturado: 'OpenAI dejó de responder', clave: 'OpenAI rechazó la clave, la sesión de ChatGPT o el modelo',
 };
 
 const MENSAJES: Record<Etapa, string> = {
@@ -54,13 +60,14 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
   let diseno: ResultadoDiseno = { ok: false, mensaje: '', turnos: 0, revisiones: 0, tokens: tokensVacios(), costo_usd: 0, costo_sdk_usd: 0, skillCargada: false, denegaciones: [], resumen: '' };
   let version = versionActual(id);
   let parecido: (Parecido & { copiados?: string[] }) | null = null;
+  let fotosMolde: InformeFotosMolde | null = null;
   const informe = (estado: 'listo' | 'fallo', mensaje: string, extra: Partial<Informe> = {}): Informe => {
     const inf: Informe = {
       evento: id, version, estado, mensaje, controles: [], avisos, rondas: diseno.revisiones,
       tokens: diseno.tokens, costo_usd: diseno.costo_usd, capturas: [], salida: r.salida, zip: r.zip,
       ...(estado === 'fallo' ? { etapa_fallo: etapa } : {}), ...(diseno.causa ? { causa: diseno.causa } : {}), ...extra,
     };
-    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null } });
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, hilo: diseno.hilo ?? null, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null }, fotos_molde: fotosMolde });
     avance(estado, mensaje);
     return inf;
   };
@@ -82,12 +89,6 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
     avance('medios');
     const medios: Medio[] = await prepararMedios(prep.brief, path.join(r.evento, 'medios'), o.baseMedios ?? r.raiz, avisos);
     escribirJson(path.join(r.trabajo, 'medios.json'), medios);
-    const fotosHoja: FotoHoja[] = [
-      ...medios.filter(m => m.tipo === 'imagen').map(m => ({ archivo: path.join(r.evento, 'medios', m.nombre), nombre: m.nombre, detalle: m.grupo === 'ponente' ? `${m.ponente} · evento` : m.grupo === 'ia' ? 'IA · nunca en galería' : 'público' })),
-      ...medios.filter(m => m.poster).map(m => ({ archivo: path.join(r.evento, 'medios', m.poster!), nombre: m.poster!, detalle: `póster de ${m.nombre}` })),
-      ...prep.marca.ponentes.filter(p => prep.brief.ponentes.includes(p.id)).flatMap(p => p.fotos.map(f => ({ archivo: path.join(r.raiz, f), nombre: f, detalle: `${p.nombre.split(' ')[0]} · marca` }))),
-    ];
-    const hojaFotos = await hojaDeFotos(fotosHoja, path.join(r.trabajo, 'hoja-fotos.jpg')).catch(() => null);
     if (cancelado()) return informe('fallo', 'Se canceló.');
 
     avance('referencias');
@@ -108,8 +109,26 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
         : await descargarFuentesMolde(familiasDelMolde(leerJson(molde.fichaMolde!)), r.evento).catch(() => []);
       escribirJson(fFuentes, fuentesMolde);
       for (const fu of fuentesMolde.filter(x => !x.enGoogle)) avisos.push(`La fuente del molde "${fu.familia}" no está en Google Fonts: se sugirió ${fu.sugerencia}.`);
+      // Fotos del ponente con la composición de las fotos de personas del molde. Si no se puede, sigue con las reales.
+      if (o.fotosMolde !== false && (!o.simular || o.fotosMolde)) {
+        const fm = await fotosDelMolde({
+          id, prep, molde, medios, avisos, soloReutilizar: !!o.cambios, signal: o.signal,
+          ...(o.fotosMolde ? { motor: o.fotosMolde } : {}), alProgreso: t => o.alEtapa?.('referencias', t),
+        });
+        fotosMolde = fm.informe;
+        if (fm.medios.length) { medios.push(...fm.medios); escribirJson(path.join(r.trabajo, 'medios.json'), medios); }
+      }
     }
     if (cancelado()) return informe('fallo', 'Se canceló.');
+
+    // Hoja de contactos: primero las fotos del molde (para que no queden fuera del tope), después el resto.
+    const deTipo = (m: Medio) => (m.molde ? `IA · ${m.molde.rol === 'portada' ? 'portada' : 'quien dirige'} del molde` : m.grupo === 'ponente' ? `${m.ponente} · evento` : m.grupo === 'ia' ? 'IA · nunca en galería' : 'público');
+    const fotosHoja: FotoHoja[] = [
+      ...[...medios.filter(m => m.tipo === 'imagen' && m.molde), ...medios.filter(m => m.tipo === 'imagen' && !m.molde)].map(m => ({ archivo: path.join(r.evento, 'medios', m.nombre), nombre: m.nombre, detalle: deTipo(m) })),
+      ...medios.filter(m => m.poster).map(m => ({ archivo: path.join(r.evento, 'medios', m.poster!), nombre: m.poster!, detalle: `póster de ${m.nombre}` })),
+      ...prep.marca.ponentes.filter(p => prep.brief.ponentes.includes(p.id)).flatMap(p => p.fotos.map(f => ({ archivo: path.join(r.raiz, f), nombre: f, detalle: `${p.nombre.split(' ')[0]} · marca` }))),
+    ];
+    const hojaFotos = await hojaDeFotos(fotosHoja, path.join(r.trabajo, 'hoja-fotos.jpg')).catch(() => null);
 
     avance('disenando');
     // El evento anterior más parecido: con el mismo molde se copia su diseño y el agente solo lo adapta.

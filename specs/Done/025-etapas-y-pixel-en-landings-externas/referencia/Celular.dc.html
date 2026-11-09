@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Resultados en celular</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f4f6fb;color:#0f172a;font-family:'Geist',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+a{color:#0f172a}a:hover{color:#475569}
+select,button{font:inherit;color:inherit}
+code{font-family:'Geist Mono',ui-monospace,monospace;font-size:12.5px}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: #f4f6fb; font-family: 'Geist', system-ui, sans-serif; color: #0f172a">
+  <header style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 8px 12px; box-sizing: border-box; background: #ffffff; border-bottom: 1px solid #e4e8f0">
+    <a href="#" aria-label="Renaser, inicio" style="display: flex; align-items: center; text-decoration: none">
+      <span aria-hidden="true" style="width: 30.4px; height: 30.4px; border-radius: 6px; background: #1d4ed8; color: #ffffff; display: grid; place-items: center; font-weight: 650; font-size: 14px">R</span>
+    </a>
+    <label style="margin-left: auto">
+      <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Evento</span>
+      <select style="max-width: 179px; min-height: 44px; padding: 7px 11px; border: 1px solid #cfd6e3; border-radius: 6px; background: #ffffff; font-size: 15px">
+        <option>Mujeres que Crean Imperios</option>
+      </select>
+    </label>
+    <button type="button" aria-label="Avisos" style="flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: #475569; display: grid; place-items: center">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 21px; height: 21px"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0"></path></svg>
+    </button>
+    <button type="button" aria-label="Tu cuenta" style="flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: none; display: grid; place-items: center">
+      <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 999px; background: #e8efff; color: #1e3a8a; display: grid; place-items: center; font-size: 13px; font-weight: 650">M</span>
+    </button>
+  </header>
+
+  <main style="padding: 16px 16px 84px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <a href="#" aria-label="Volver al evento" style="display: inline-grid; place-items: center; width: 44px; height: 44px; color: #475569; text-decoration: none; font-size: 24px">‹</a>
+      <div style="min-width: 0">
+        <h1 style="margin: 0; font-size: 22px; font-weight: 620; letter-spacing: -0.025em">Campañas</h1>
+        <p style="margin: 0; color: #475569; font-size: 15px">Mujeres que Crean Imperios</p>
+      </div>
+    </div>
+
+    <section aria-label="Arequipa · octubre" style="background: #ffffff; border: 1px solid #e4e8f0; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 16.8px; font-weight: 600">Arequipa · octubre</h2>
+      <p style="margin: 0; font-size: 15px; font-weight: 600">Recorrido en la landing y resultados</p>
+
+      <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid #e4e8f0; border-radius: 10px; background: #f8fafc">
+        <p style="margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 550; font-size: 15px">Meta actualizado hace 12 min <span style="padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 650; background: #e8efff; color: #1d4ed8">Nuevo</span></p>
+        <p style="margin: 0; font-size: 14px; color: #475569">Cada 30 minutos · desde el 13/10</p>
+        <button type="button" style="min-height: 44px; padding: 7px 11px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: #ffffff; font-weight: 550">Actualizar ahora</button>
+      </div>
+
+      <div aria-hidden="true" style="display: flex; gap: 16px; font-size: 14px; color: #475569">
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 9.6px; border-radius: 999px; background: #1d4ed8"></span>En el CRM</span>
+        <span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 9.6px; border-radius: 999px; background: #9db8f5"></span>En Meta</span>
+      </div>
+
+      <ol aria-label="Recorrido en la landing, en el CRM y en Meta" style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+        <sc-for list="{{filas}}" as="f" hint-placeholder-count="4">
+          <li style="display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto; align-items: center; gap: 2.4px 8px">
+            <span style="grid-row: span 2; font-size: 13px; font-weight: 550; letter-spacing: 0.03em; text-transform: uppercase; color: #475569">{{f.nombre}}</span>
+            <span style="display: block; height: 9.6px; border-radius: 999px; background: #f4f4f5; overflow: hidden"><span style="display: block; height: 100%; background: #1d4ed8; width: {{f.anchoCrm}}"></span></span>
+            <span style="font-weight: 650; text-align: right; min-width: 32px; font-variant-numeric: tabular-nums">{{f.crm}}</span>
+            <span style="display: block; height: 9.6px; border-radius: 999px; background: #f4f4f5; overflow: hidden"><span style="display: block; height: 100%; background: #9db8f5; width: {{f.anchoMeta}}"></span></span>
+            <span style="font-weight: 650; text-align: right; min-width: 32px; color: #475569; font-variant-numeric: tabular-nums">{{f.meta}}</span>
+            <small style="grid-column: 1 / -1; font-size: 14px; color: #475569">Meta recibió {{f.porcentaje}}</small>
+          </li>
+        </sc-for>
+      </ol>
+    </section>
+  </main>
+
+  <nav aria-label="Accesos rápidos" style="position: absolute; left: 0; right: 0; bottom: 0; height: 60px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: #ffffff; border-top: 1px solid #e4e8f0">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+      <a href="#" aria-current="{{t.actual}}" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; color: {{t.color}}; font-size: 12px; font-weight: 550; text-decoration: none">
+        <span style="display: grid; place-items: center; width: 44px; height: 26px; border-radius: 999px; background: {{t.fondo}}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 20px; height: 20px; color: {{t.colorIcono}}"><path d="{{t.d}}"></path></svg>
+        </span>
+        <span>{{t.etiqueta}}</span>
+      </a>
+    </sc-for>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+var FILAS = [
+  { nombre: 'Entró', crm: 412, meta: 358 },
+  { nombre: 'Bajó a la mitad', crm: 268, meta: 231 },
+  { nombre: 'Empezó formulario', crm: 97, meta: 83 },
+  { nombre: 'Se registró', crm: 48, meta: 41 },
+  { nombre: 'Tocó WhatsApp', crm: 61, meta: 52 }
+];
+var TABS = [
+  ['Inicio', 'M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z', ''],
+  ['Conversaciones', 'M5.5 4.5h13A1.5 1.5 0 0 1 20 6v9.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-1A1.5 1.5 0 0 1 4 15.5V6a1.5 1.5 0 0 1 1.5-1.5z M8 9h8M8 12.5h5', ''],
+  ['Eventos', 'M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z M4 10h16M8.5 3.5v4M15.5 3.5v4', 'activo'],
+  ['Escáner', 'M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3 M4 12h16', 'puerta'],
+  ['Más', 'M5.4 12a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0 M11.4 12a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0 M17.4 12a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0', '']
+];
+
+class Component extends DCLogic {
+  renderVals() {
+    var base = FILAS[0].crm;
+    return {
+      filas: FILAS.map(function (f) {
+        return {
+          nombre: f.nombre, crm: f.crm, meta: f.meta,
+          anchoCrm: Math.round((f.crm / base) * 100) + '%',
+          anchoMeta: Math.round((f.meta / base) * 100) + '%',
+          porcentaje: Math.round((f.meta / f.crm) * 100) + ' %'
+        };
+      }),
+      tabs: TABS.map(function (t) {
+        var activo = t[2] === 'activo';
+        return {
+          etiqueta: t[0], d: t[1], actual: activo ? 'page' : null,
+          color: activo ? '#0f172a' : '#475569', fondo: activo ? '#e8efff' : 'transparent',
+          colorIcono: t[2] === 'puerta' ? '#15803d' : 'currentColor'
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

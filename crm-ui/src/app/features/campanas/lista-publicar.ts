@@ -6,9 +6,12 @@ import {
   Conflicto,
   Pieza,
   Preparacion,
+  enlaceDelAnuncio,
   errorDeArchivo,
+  errorDeCodigo,
   errorDeSubida,
   nuevaClave,
+  sinCodigoDelCrm,
 } from '../../core/campanas/campanas-api';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
 import { ConversacionBotValidacion, RecorridosApi } from '../../core/recorridos/recorridos-api';
@@ -113,6 +116,32 @@ const SONDEO_MS = 5000;
                                  [disabled]="ocupado() !== null" />
                           {{ ocupado() === pz.clave + ':subir' ? 'Subiendo…' : 'Subir landing hecha afuera' }}
                         </label>
+                        @if (pegando() !== pz.clave) {
+                          <button type="button" class="boton" (click)="abrirPegar(pz.clave)" [disabled]="ocupado() !== null">
+                            Pegar código</button>
+                        } @else {
+                          <div class="pegar">
+                            <label class="campo">
+                              <span class="etiqueta">Código de la página</span>
+                              <textarea #codigo rows="8" wrap="off" spellcheck="false" autocomplete="off"
+                                        [disabled]="ocupado() !== null"
+                                        placeholder="Pega aquí todo el código: los &lt;style&gt;, el &lt;div&gt; y los &lt;script&gt;"
+                                        (input)="hayCodigo.set(!!codigo.value.trim())"></textarea>
+                            </label>
+                            <p class="ayuda">En Systeme.io, abre el bloque de código de la página, selecciona todo (Ctrl+A),
+                              cópialo y pégalo aquí.</p>
+                            @if (aviso(); as a) {
+                              <p class="aviso-pegar" role="status" [class.error]="a.malo">{{ a.texto }}</p>
+                            }
+                            <span class="botones">
+                              <button type="button" class="boton primary" (click)="subirCodigo(pz, codigo)"
+                                      [disabled]="!hayCodigo() || ocupado() !== null">
+                                {{ ocupado() === pz.clave + ':subir' ? 'Subiendo…' : 'Subir el código' }}</button>
+                              <button type="button" class="boton" (click)="cerrarPegar()" [disabled]="ocupado() !== null">
+                                Cancelar</button>
+                            </span>
+                          </div>
+                        }
                       }
                       @if (pz.accion === 'REINTENTAR' && pz.borrador) {
                         <button type="button" (click)="reintentar(pz)" [disabled]="ocupado() === pz.clave">
@@ -124,8 +153,8 @@ const SONDEO_MS = 5000;
                       }
                       @if (pz.estado === 'LISTO') {
                         <a class="boton" [routerLink]="['/variantes', landingDe(pz)]">Ver</a>
-                        @if (codigoDe(pz); as codigo) {
-                          <button type="button" (click)="copiar('/l/' + codigo + '/', pz.clave)">
+                        @if (enlaceDe(pz); as enlace) {
+                          <button type="button" (click)="copiar(enlace, pz.clave)" [attr.title]="enlace">
                             {{ copiado() === pz.clave ? 'Copiado ✓' : 'Copiar enlace del anuncio' }}</button>
                         }
                       }
@@ -268,6 +297,11 @@ const SONDEO_MS = 5000;
     .subir { position: relative; }
     .subir input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
     .subir.ocupado { opacity: 0.7; cursor: progress; }
+    .pegar { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--e-2); }
+    .pegar textarea { width: 100%; min-height: 10rem; font-family: var(--mono, monospace); font-size: 0.8125rem; }
+    .aviso-pegar { font-size: var(--fs-sm); font-weight: 550; }
+    .aviso-pegar.error { color: var(--mal-texto); }
+    .pegar .ayuda { font-size: var(--fs-sm); color: var(--texto-sec); max-width: 65ch; }
     .enlace-wa { margin-top: var(--e-2); padding: var(--e-3); border-radius: var(--r-sm); background: var(--superficie-2); }
     .otra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-3); padding: var(--e-3);
             border: 1px dashed var(--borde-fuerte); border-radius: var(--r-md); }
@@ -318,6 +352,9 @@ export class ListaPublicar {
   protected readonly errorCarga = signal<string | null>(null);
   protected readonly ocupado = signal<string | null>(null);
   protected readonly copiado = signal<string | null>(null);
+  /** La pieza (landing) cuyo cuadro «Pegar código» está abierto. */
+  protected readonly pegando = signal<string | null>(null);
+  protected readonly hayCodigo = signal(false);
   protected readonly verEnlace = signal(false);
   protected readonly confirmando = signal(false);
   protected readonly publicando = signal(false);
@@ -380,9 +417,11 @@ export class ListaPublicar {
     return p.clave === 'flyer' || p.clave === 'enlace' || p.clave === 'grupo' ? p.clave : 'otro';
   }
 
-  protected codigoDe(p: Pieza): string | null {
+  /** El link del anuncio de la landing de una pieza: su «Ruta URL» si la tiene; si no, `/l/<código>/`. */
+  protected enlaceDe(p: Pieza): string | null {
     const id = landingDe(p);
-    return this.campana().variantes.find((v) => v.id === id)?.codigo ?? null;
+    const v = this.campana().variantes.find((x) => x.id === id);
+    return v ? enlaceDelAnuncio(v) : null;
   }
 
   async cargar(): Promise<void> {
@@ -426,21 +465,54 @@ export class ListaPublicar {
     const entrada = evento.target as HTMLInputElement;
     const archivo = entrada.files?.[0];
     entrada.value = '';
-    const id = landingDe(p);
-    if (!archivo || !id) return;
-    const problema = errorDeArchivo(archivo);
+    if (archivo) await this.subirArchivo(p, archivo);
+  }
+
+  protected abrirPegar(clave: string): void {
+    this.pegando.set(clave);
+    this.aviso.set(null);
+    this.hayCodigo.set(false);
+  }
+
+  protected cerrarPegar(): void {
+    this.pegando.set(null);
+    this.hayCodigo.set(false);
+  }
+
+  /** El código copiado de Systeme.io se sube igual que un archivo. */
+  protected async subirCodigo(p: Pieza, area: HTMLTextAreaElement): Promise<void> {
+    const problema = errorDeCodigo(area.value);
     if (problema) {
       this.aviso.set({ texto: problema, malo: true });
       return;
     }
+    const id = landingDe(p);
+    if (await this.subirArchivo(p, new File([area.value], `${id ?? 'landing'}-pegado.html`, { type: 'text/html' }))) {
+      this.cerrarPegar();
+    }
+  }
+
+  /** `true` si se subió. La página final del CRM vuelve sin su registro ni su medición (el montaje los pone). */
+  private async subirArchivo(p: Pieza, archivo: File): Promise<boolean> {
+    const id = landingDe(p);
+    if (!id) return false;
+    const problema = errorDeArchivo(archivo);
+    if (problema) {
+      this.aviso.set({ texto: problema, malo: true });
+      return false;
+    }
+    let subida = false;
     await this.hacer(p.clave + ':subir', async () => {
       try {
-        await this.api.subirVersion(id, archivo);
+        const { html, quitado } = sinCodigoDelCrm(await archivo.text());
+        await this.api.subirVersion(id, quitado ? new File([html], archivo.name, { type: 'text/html' }) : archivo);
       } catch (e) {
         throw new Error(errorDeSubida(e) ?? errorLegible(e, 'No se pudo subir la landing.'));
       }
+      subida = true;
       return 'Landing subida: se está revisando.';
     });
+    return subida;
   }
 
   protected async otraLanding(): Promise<void> {
@@ -499,8 +571,7 @@ export class ListaPublicar {
     }
   }
 
-  protected async copiar(ruta: string, clave: string): Promise<void> {
-    const texto = `${location.origin}${ruta}`;
+  protected async copiar(texto: string, clave: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(texto);
       this.copiado.set(clave);

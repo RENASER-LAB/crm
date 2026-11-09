@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.campanas.revision.PropuestasDeArreglo;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
@@ -49,16 +50,27 @@ public class ConsultasCampanas {
                                   String sede, String direccion, String mapsUrl, long inscritos) {
     }
 
+    /**
+     * @param rutaUrl      su «Ruta URL» ({@link DominioLandings}), o {@code null}
+     * @param enlacePropio {@code https://<subdominio de landings>/<ruta>}: el link de los anuncios cuando hay ruta y
+     *                     subdominio; {@code null} si no, y vale {@code /l/<código>/} en el dominio del CRM
+     */
     public record VarianteResumen(UUID id, String nombre, String codigo, String estado, String etiqueta,
                                   Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
-                                  String saludoWa) {
+                                  String saludoWa, String rutaUrl, String enlacePropio) {
     }
 
+    /**
+     * @param dominioLandings el subdominio de las landings, para mostrar la ruta entera; {@code null} sin configurar
+     * @param medicion        la sección «Medición en Meta y en el CRM» (specs/025)
+     */
     public record VarianteDetalle(UUID id, String nombre, String codigo, String estado, String etiqueta,
                                   Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
-                                  String saludoWa, UUID campanaId, boolean sinCambios, String endpointRegistro,
+                                  String saludoWa, String rutaUrl, String enlacePropio, String dominioLandings,
+                                  UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
-                                  List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento) {
+                                  List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento,
+                                  MedicionVariantes.Vista medicion) {
 
         /** Su enlace propio, el que va en el anuncio y mide de dónde vino cada inscripción (specs/011, FR-023). */
         @com.fasterxml.jackson.annotation.JsonProperty("enlace")
@@ -68,8 +80,8 @@ public class ConsultasCampanas {
 
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
-                    hallazgosAbiertos, saludoWa, campanaId, sinCambios, endpointRegistro, versiones, revision,
-                    opciones, mapeo, diasEvento);
+                    hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, campanaId, sinCambios,
+                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion);
         }
     }
 
@@ -105,11 +117,16 @@ public class ConsultasCampanas {
     private final JdbcClient jdbc;
     private final PropuestasDeArreglo propuestas;
     private final DiasDeCampana diasDeCampana;
+    private final MedicionVariantes medicion;
+    private final DominioLandings dominioLandings;
 
     public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                              EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc,
-                             PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana) {
+                             PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana, MedicionVariantes medicion,
+                             DominioLandings dominioLandings) {
         this.diasDeCampana = diasDeCampana;
+        this.medicion = medicion;
+        this.dominioLandings = dominioLandings;
         this.campanas = campanas;
         this.variantes = variantes;
         this.situaciones = situaciones;
@@ -140,7 +157,8 @@ public class ConsultasCampanas {
         Situaciones.Situacion s = situaciones.de(varianteId);
         Variante v = s.variante();
         return new VarianteDetalle(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(), s.etiqueta(),
-                v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(), v.getCampanaId(), false,
+                v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(), v.getRutaUrl(),
+                dominioLandings.enlace(v.getRutaUrl()), dominioLandings.dominio().orElse(null), v.getCampanaId(), false,
                 registro.endpointRegistro(),
                 s.versiones().stream()
                         .map(x -> new VersionVista(x.getNumero(), x.getBytes(), x.getSha256(), x.getSubidoPor(),
@@ -155,7 +173,8 @@ public class ConsultasCampanas {
                 s.evento().dias().stream()
                         .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
-                        .toList());
+                        .toList(),
+                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()));
     }
 
     private CampanaVista vista(Campana c, DatosEvento evento, boolean inscripcionWa) {
@@ -164,7 +183,8 @@ public class ConsultasCampanas {
                 .map(v -> {
                     Situaciones.Situacion s = situaciones.de(v, c, suyo);
                     return new VarianteResumen(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(),
-                            s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa());
+                            s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(),
+                            v.getRutaUrl(), dominioLandings.enlace(v.getRutaUrl()));
                 })
                 .toList();
         return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VarianteDetalle } from '../../core/campanas/campanas-api';
 import { varianteDePrueba } from '../../core/campanas/campanas-prueba';
-import { Aprobar, RECORDATORIO_CORS } from './aprobar';
+import { Aprobar } from './aprobar';
 
 describe('Aprobar', () => {
   let http: HttpTestingController;
@@ -51,7 +51,7 @@ describe('Aprobar', () => {
     expect(el.textContent).toContain('Quedan incongruencias que bloquean');
   });
 
-  it('sin IA pide «Revisé las fechas a mano» y lo manda al aprobar; luego descarga el HTML final', async () => {
+  it('sin IA pide «Revisé las fechas a mano» y lo manda al aprobar; no descarga nada: la página final va al final', async () => {
     const { f, el } = pintar(varianteDePrueba({ revision: { estado: 'NO_DISPONIBLE', version: 1, motor: 'DETERMINISTA', error: 'timeout', hallazgos: [] } }));
     expect(botonAprobar(el)?.disabled).toBe(true);
 
@@ -66,14 +66,10 @@ describe('Aprobar', () => {
     expect(req.request.body).toEqual({ confirmoRevisionManual: true });
     req.flush({ varianteId: 'v1', version: 1, endpointRegistro: 'https://crm.renaser.pe/api/intake',
       descarga: '/api/admin/variantes/v1/html-final', corsRecordatorio: 'Añade el dominio a CORS_ORIGENES' });
-    await Promise.resolve();
-    await Promise.resolve();
-    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html></html>']), {
-      headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v1.html"' },
-    });
     await f.whenStable();
     f.detectChanges();
-    expect(el.textContent).toContain('riqueza-hero-negro-v1.html');
+    expect(el.textContent).toContain('Aprobada la v1. Revisa la medición y, al terminar, copia la página final en el Paso 4.');
+    // Ninguna descarga: http.verify() del afterEach falla si se pidió la página final.
   });
 
   it('un sitio del generador se aprueba y se publica: no descarga nada y muestra su link', async () => {
@@ -106,16 +102,22 @@ describe('Aprobar', () => {
     expect(botonAprobar(el)?.disabled).toBe(true);
   });
 
-  it('aprobada: ofrece descargar, el endpoint con botón copiar y el recordatorio de CORS', () => {
+  it('aprobada una landing subida: no ofrece descargar ni copiar aquí, manda a la medición y al Paso 4', () => {
     const { el } = pintar(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }));
-    expect(el.textContent).toContain('Descargar la página final (v2)');
-    expect(el.textContent).toContain('La descarga sigue siendo la v2 hasta que apruebes la v3');
+    expect(el.querySelector('h2')?.textContent).toBe('Aprobar la versión');
+    expect(el.textContent).toContain('Aprobada la v2.');
+    expect(el.textContent).toContain('La página final sigue siendo la v2 hasta que apruebes la v3');
+    expect(el.textContent).toContain('copia la página final en el Paso 4');
+    expect(el.textContent).not.toContain('Descargar');
+    expect(el.textContent).not.toContain('Copiar la página final');
+    expect(botonAprobar(el)?.textContent?.trim()).toBe('Aprobar v3');
+  });
+
+  it('un sitio aprobado muestra su registro vinculado', () => {
+    const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: null };
+    const { el } = pintar(varianteDePrueba({ versiones: [sitio], versionAprobada: 1, opciones: [], mapeo: [] }));
     expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('POST https://crm.renaser.pe/api/intake');
-    // Registro vinculado: cada opción del formulario dice a qué día del evento registra.
-    const destinos = [...el.querySelectorAll('.destinos li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
-    expect(destinos.length).toBe(2);
-    expect(destinos[0]).toMatch(/^«Miércoles 16»→mié, 16 set/);
-    expect(el.textContent).toContain(RECORDATORIO_CORS);
+    expect(el.textContent).toContain('Registro vinculado');
   });
 
   it('el mapeo se confirma con el día elegido para cada opción', async () => {

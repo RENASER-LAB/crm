@@ -44,6 +44,10 @@ export interface VarianteResumen {
   versionAprobada: number | null;
   hallazgosAbiertos: number;
   saludoWa: string | null;
+  /** Su «Ruta URL» (V43), ya normalizada. */
+  rutaUrl?: string | null;
+  /** `https://<subdominio de landings>/<ruta>`: el link de los anuncios, si hay ruta y subdominio. */
+  enlacePropio?: string | null;
 }
 
 /**
@@ -200,8 +204,10 @@ export interface DiaEventoCampana {
 
 export interface VarianteDetalle extends VarianteResumen {
   campanaId: string;
-  /** Su enlace propio (`/l/<código>/`), el que va en el anuncio. */
+  /** Su enlace en el dominio del CRM (`/l/<código>/`); vale siempre, aunque tenga «Ruta URL». */
   enlace?: string;
+  /** El subdominio de las landings (`eventos.escuelarenaser.com`); sin configurar, no viene. */
+  dominioLandings?: string | null;
   sinCambios?: boolean;
   endpointRegistro?: string;
   versiones: VersionHtml[];
@@ -210,6 +216,75 @@ export interface VarianteDetalle extends VarianteResumen {
   opciones: string[];
   mapeo: OpcionMapeo[];
   diasEvento: DiaEventoCampana[];
+  /** La sección «Medición en Meta y en el CRM» (specs/025). Ausente en un CRM anterior. */
+  medicion?: Medicion | null;
+}
+
+/** «Cuándo cuenta» una etapa: no disponible (con el motivo) si la página no lo puede cumplir. */
+export interface OpcionDisparador {
+  valor: string;
+  etiqueta: string;
+  disponible: boolean;
+  motivo?: string | null;
+}
+
+/** Una etapa con el nombre que tendrá en Meta y si ya tiene datos (para avisar al cambiarle el nombre). */
+export interface EtapaMedicion {
+  nombre: string;
+  disparador: string;
+  orden: number;
+  evento: string;
+  conDatos?: boolean;
+}
+
+/** Dónde está publicada la landing, según la última visita que llegó con «entró». */
+export interface PublicadaEn {
+  dominio: string;
+  ruta: string;
+  pixeles: string[];
+  ultimaVisita: string;
+}
+
+/** Lo que informó el generador al publicar (specs/025): no se edita en el CRM. */
+export interface MedicionGenerador {
+  pixelId?: string | null;
+  modo: 'real' | 'prueba';
+  prefijo?: string | null;
+  etapas: EtapaMedicion[];
+}
+
+/** La medición de una landing (specs/025). */
+export interface Medicion {
+  tipo: 'SUBIDA' | 'GENERADOR';
+  /** Subida: ya tiene medición guardada (si no, lo que se ve es lo propuesto). Generador: informó su Pixel al publicar. */
+  configurada: boolean;
+  pixelesDelHtml: string[];
+  eventosEstandar: string[];
+  pixelId?: string | null;
+  /** El Pixel viene en la página y queda fijo. */
+  pixelDelHtml: boolean;
+  pixelNombre?: string | null;
+  prefijo?: string | null;
+  etapas: EtapaMedicion[];
+  disparadores: OpcionDisparador[];
+  secciones: { id: string; titulo?: string | null }[];
+  enlaces?: { whatsapp: number; pago: number; registro: number } | null;
+  publicada?: PublicadaEn | null;
+  revision?: number | null;
+  version?: number | null;
+  generador?: MedicionGenerador | null;
+}
+
+export interface MedicionGuardar {
+  pixelId: string | null;
+  prefijo: string;
+  etapas: { nombre: string; disparador: string }[];
+}
+
+/** Los Pixel que ve la cuenta de Meta del CRM. `estado`: OK o el motivo (SIN_TOKEN, SIN_ACCESO, NO_RESPONDE). */
+export interface PixelesMeta {
+  estado: string;
+  pixeles: { id: string; nombre?: string | null }[];
 }
 
 export interface Aprobacion {
@@ -243,11 +318,54 @@ export interface EtapaContada {
   orden: number;
   disparador: string;
   personas: number;
+  /** Cuántas veces la registró Meta (specs/025). Ausente: Meta no la informó o no se compara. */
+  meta?: number | null;
+  /**
+   * Solo en el total de la campaña, si junta etapas del mismo nombre de varias landings: sus nombres en Meta
+   * (`evento` es el primero).
+   */
+  eventos?: string[] | null;
+  /** Solo en el total: ninguna landing de esta etapa tiene visitas en el CRM (solo la midió Meta); su 0 no es una caída. */
+  sinVisitas?: boolean | null;
+  /**
+   * Solo en el total (QA F-06): las visitas en el CRM de las landings de la fila que se comparan con Meta (Pixel leído,
+   * sin modo de prueba ni publicada antes de guardar su Pixel), la base de «Meta recibió N %». Ausente: ninguna se compara.
+   */
+  personasComparables?: number | null;
+  /**
+   * Solo en el total (QA F-05): la fila no se compara con la anterior (no la configuran las mismas landings con visitas o
+   * su orden se contradice entre landings). No muestra caída ni puede ser «Aquí se va más gente».
+   */
+  sinCaida?: boolean | null;
 }
 
 export interface TramoRecorrido {
   visitas: number;
   etapas: EtapaContada[];
+}
+
+/**
+ * Cómo se compara una landing con Meta (specs/025): OK, SIN_MEDICION, SIN_PIXEL, PRUEBA (del generador en modo de
+ * prueba), ANTES (del generador, publicada antes de guardar su Pixel) o el de la lectura de su Pixel
+ * (SIN_LEER, SIN_TOKEN, SIN_ACCESO, NO_RESPONDE).
+ */
+export interface MetaVariante {
+  tipo: 'SUBIDA' | 'GENERADOR';
+  estado: string;
+  pixelId?: string | null;
+  pixelNombre?: string | null;
+}
+
+/** La franja de Meta de la campaña: el estado (el peor de sus Pixel), cuándo se actualizó y desde cuándo hay datos. */
+export interface MetaCampana {
+  estado: string;
+  pixelNombre?: string | null;
+  actualizadoEn?: string | null;
+  intentadoEn?: string | null;
+  desde?: string | null;
+  proximaLectura?: string | null;
+  cadaMinutos: number;
+  pixeles: { id: string; nombre?: string | null; estado: string; actualizadoEn?: string | null; desde?: string | null }[];
 }
 
 export interface RecorridoCampana extends TramoRecorrido {
@@ -256,7 +374,10 @@ export interface RecorridoCampana extends TramoRecorrido {
     nombre: string;
     versionAprobada: number | null;
     porVersion: (TramoRecorrido & { version: number })[];
+    meta?: MetaVariante | null;
   })[];
+  /** Lo que registró Meta (specs/025). Ausente en un CRM anterior. */
+  meta?: MetaCampana | null;
 }
 
 /** Resultado de subir un HTML: versión nueva o «ese ya es el vigente». */
@@ -396,6 +517,21 @@ export class CampanasApi {
   }
 
   /** Hasta dónde llega la gente en las landings del generador de la campaña, antes de registrarse. */
+  /** «Actualizar ahora» (specs/025): lee de Meta los Pixel de la campaña y devuelve el recorrido con sus cifras. */
+  actualizarMeta(id: string): Promise<RecorridoCampana> {
+    return firstValueFrom(this.http.post<RecorridoCampana>(`/api/admin/campanas/${id}/meta/actualizar`, null));
+  }
+
+  /** Guarda la medición de una landing subida; 422 con cada campo en llano (CamposInvalidos). */
+  guardarMedicion(id: string, m: MedicionGuardar): Promise<VarianteDetalle> {
+    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/medicion`, m)));
+  }
+
+  /** Los Pixel que ve la cuenta de Meta del CRM, para el selector. */
+  pixelesMeta(): Promise<PixelesMeta> {
+    return firstValueFrom(this.http.get<PixelesMeta>('/api/admin/meta/pixeles'));
+  }
+
   recorrido(id: string): Promise<RecorridoCampana> {
     return firstValueFrom(this.http.get<RecorridoCampana>(`/api/admin/campanas/${id}/recorrido`));
   }
@@ -428,6 +564,11 @@ export class CampanasApi {
 
   editarVariante(id: string, v: { nombre?: string; saludoWa?: string | null }): Promise<void> {
     return firstValueFrom(this.http.put<void>(`/api/admin/variantes/${id}`, v));
+  }
+
+  /** «Ruta URL» de la landing: el CRM la normaliza. Vacía la quita. 409 `ruta_ocupada` si es de otra landing. */
+  fijarRutaUrl(id: string, rutaUrl: string | null): Promise<VarianteDetalle> {
+    return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/ruta-url`, { rutaUrl })));
   }
 
   archivarVariante(id: string): Promise<void> {
@@ -487,10 +628,16 @@ export class CampanasApi {
     }
   }
 
-  /** El HTML final de la versión aprobada, con el nombre que manda el servidor. */
+  /**
+   * El HTML final de la versión aprobada, con el nombre que manda el servidor. Llega listo para pegar en el bloque de
+   * código de Systeme.io (`?formato=fragmento`: sin `<!doctype>`, `<html>`, `<head>` ni `<body>`, que el bloque
+   * rechaza con «El código no es válido»). La vista previa sigue siendo el documento completo.
+   */
   async htmlFinal(id: string): Promise<{ blob: Blob; nombre: string }> {
     const r: HttpResponse<Blob> = await firstValueFrom(
-      this.http.get(`/api/admin/variantes/${id}/html-final`, { responseType: 'blob', observe: 'response' }),
+      this.http.get(`/api/admin/variantes/${id}/html-final`, {
+        params: { formato: 'fragmento' }, responseType: 'blob', observe: 'response',
+      }),
     );
     const nombre = nombreDeDescarga(r.headers.get('Content-Disposition')) ?? `landing-${id}.html`;
     return { blob: r.body ?? new Blob([], { type: 'text/html' }), nombre };
@@ -655,6 +802,37 @@ export function errorDeArchivo(archivo: Pick<File, 'name' | 'size'>): string | n
   return null;
 }
 
+/** Etiquetas que delatan HTML, las mismas con las que el servidor acepta un fragmento sin `<html>` ni `<body>`. */
+const PARECE_HTML = /<(html|body|div|section|form|main|style|header|footer|article|p|h[1-6]|span|a|img|script|link|meta)\b/i;
+
+/** Antes de subir el código pegado (el bloque HTML de Systeme.io): lo mismo que con un archivo, en claro. */
+export function errorDeCodigo(codigo: string): string | null {
+  if (!codigo.trim()) return 'Pega el código de la página.';
+  const bytes = new Blob([codigo]).size;
+  if (bytes > TAMANO_MAXIMO) return `El código pesa ${(bytes / 1024 / 1024).toFixed(1)} MB; el máximo es 5 MB.`;
+  if (!PARECE_HTML.test(codigo)) {
+    return 'Eso no parece el código de una página: copia el bloque de código completo, con sus <style>, <div> y <script>.';
+  }
+  return null;
+}
+
+/**
+ * Lo que el montaje del CRM añade antes de `</body>` (MontadorLanding): el guion de registro, con sus estilos,
+ * y el de medición. Es lo único del montaje que no se puede repetir: lo demás (marcas `data-*`, viewport,
+ * documento completo) el montaje lo respeta si ya está.
+ */
+const GUION_REGISTRO = /(?:<style>[^<]*<\/style>\s*)?<script>\s*var RenaserRegistro\s*=[\s\S]*?<\/script>\n?/g;
+const GUION_MEDICION = /<script\b[^>]*\bsrc="[^"]*\/l\/[^"/]+\/medicion\.js\?v=[^"]*"[^>]*><\/script>\n?/g;
+
+/**
+ * La página final que el CRM entregó y se pegó en Systeme.io, vuelta a subir: sin el registro ni la medición que
+ * añadió el CRM, que la página final vuelve a poner. Subida tal cual, quedarían dos guiones de registro.
+ */
+export function sinCodigoDelCrm(html: string): { html: string; quitado: boolean } {
+  const limpio = html.replace(GUION_REGISTRO, '').replace(GUION_MEDICION, '');
+  return { html: limpio, quitado: limpio !== html };
+}
+
 /** Errores del servidor al subir, en claro. */
 export function errorDeSubida(e: unknown): string | null {
   if (!(e instanceof HttpErrorResponse)) return null;
@@ -708,13 +886,27 @@ const PASOS: Omit<PasoGuia, 'estado'>[] = [
   { n: 1, titulo: 'Subir la página', seccion: 'subir' },
   { n: 2, titulo: 'Revisar fechas', seccion: 'revision' },
   { n: 3, titulo: 'Aprobar', seccion: 'aprobar' },
-  { n: 4, titulo: 'Descargar y compartir', seccion: 'compartir' },
+  { n: 4, titulo: 'Compartir', seccion: 'compartir' },
 ];
 
 /**
  * En qué paso está la variante y qué hacer ahora. Es lo primero que se ve en la pantalla: con
  * cinco secciones a la vista, quien no es técnico no sabía por dónde seguir.
  */
+/**
+ * Lo mismo que hace el CRM con la «Ruta URL» (`DominioLandings.normalizar`), para mostrarla mientras se escribe:
+ * «Sistema de Alto Rendimiento» → `sistema-de-alto-rendimiento`.
+ */
+export function normalizarRutaUrl(texto: string): string {
+  return texto.trim().normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** El link de los anuncios: el de la «Ruta URL» si lo hay; si no, `/l/<código>/` en el dominio del CRM. */
+export function enlaceDelAnuncio(v: Pick<VarianteResumen, 'codigo' | 'enlacePropio'>, origen = location.origin): string {
+  return v.enlacePropio || `${origen}/l/${v.codigo}/`;
+}
+
 /** La vigente es un sitio del generador de landings (specs/010). */
 export const esSitio = (v: VarianteDetalle) => !!v.versiones.find((x) => x.numero === v.versionVigente)?.sitio;
 
@@ -748,15 +940,17 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
     siguiente = falta
       ? { texto: 'Confirma a qué día del evento va cada opción del formulario y aprueba.',
           boton: 'Confirmar y aprobar', seccion: 'aprobar', tono: 'aviso' }
-      : { texto: 'Todo cuadra con el evento. Aprueba esta versión para poder descargarla.',
+      : { texto: esSitio(v) ? 'Todo cuadra con el evento. Aprueba esta versión para publicarla.'
+            : 'Todo cuadra con el evento. Aprueba esta versión; la página final se copia al final, después de la medición.',
           boton: 'Aprobar', seccion: 'aprobar', tono: 'ok' };
   } else {
     actual = 4;
     siguiente = esSitio(v)
-      ? { texto: `¡Publicada! Pon el link /l/${v.codigo}/ en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
+      ? { texto: `¡Publicada! Pon el link ${v.enlacePropio ?? `/l/${v.codigo}/`} en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
           boton: 'Ver y compartir', seccion: 'compartir', tono: 'ok' }
-      : { texto: '¡Lista! Descarga la página final para publicarla y comparte el enlace de WhatsApp de esta landing.',
-          boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
+      : { texto: '¡Aprobada! Revisa la medición (etapas y Pixel) y, al terminar, copia la página final para Systeme.io y '
+            + 'comparte el enlace de WhatsApp de esta landing.',
+          boton: 'Ir a la página final', seccion: 'compartir', tono: 'ok' };
   }
 
   return {

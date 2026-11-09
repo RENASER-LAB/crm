@@ -8,11 +8,13 @@ import {
   CamposInvalidos,
   Conflicto,
   errorDeArchivo,
+  errorDeCodigo,
   errorDeMotivo,
   estadoDerivado,
   motivoLlano,
   motivosPendientes,
   nombreDeDescarga,
+  sinCodigoDelCrm,
   tamanoLegible,
   tonoDeEtiqueta,
 } from './campanas-api';
@@ -105,7 +107,9 @@ describe('CampanasApi', () => {
 
   it('descarga el HTML final con el nombre del Content-Disposition', async () => {
     const p = api.htmlFinal('v1');
-    const req = http.expectOne('/api/admin/variantes/v1/html-final');
+    // Listo para el bloque de código de Systeme.io: sin <html>, <head> ni <body>.
+    const req = http.expectOne('/api/admin/variantes/v1/html-final?formato=fragmento');
+    expect(req.request.params.get('formato')).toBe('fragmento');
     expect(req.request.responseType).toBe('blob');
     req.flush(new Blob(['<html></html>']), {
       headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
@@ -193,6 +197,42 @@ describe('utilidades de campañas', () => {
     expect(errorDeMotivo('ok')).not.toBeNull();
     expect(errorDeMotivo('Es la fecha de cierre')).toBeNull();
     expect(errorDeMotivo('x'.repeat(501))).not.toBeNull();
+  });
+
+  it('valida el código pegado como si fuera un archivo', () => {
+    expect(errorDeCodigo('   ')).toContain('Pega el código');
+    expect(errorDeCodigo('Hola, esto es texto')).toContain('no parece el código de una página');
+    expect(errorDeCodigo('<style>#x{}</style><div id="x">Hola</div>')).toBeNull();
+    // 5 MB contados en bytes: las tildes ocupan dos.
+    expect(errorDeCodigo('<div>' + 'á'.repeat(2.6 * 1024 * 1024))).toContain('el máximo es 5 MB');
+  });
+
+  describe('la página final del CRM pegada de vuelta', () => {
+    // El bloque de Systeme.io de diseño: con su propio guion, que el CRM no toca.
+    const diseno =
+      '<style>#renaser-week{--g:#b5f78c}</style>\n<div id="renaser-week"><section id="registro">' +
+      '<form id="rwForm"><input id="rwNombre"><button>Reservar</button></form></section></div>\n' +
+      "<script>fetch(CRM + '/api/intake', { method: 'POST' });</script>";
+    // Lo que MontadorLanding añade antes de </body>: medición (specs/025) y el guion de registro con sus estilos.
+    const delCrm =
+      '<script src="https://crm.renaser.pe/l/K7Q2/medicion.js?v=3" async></script>\n' +
+      '<style>.renaser-consentimiento{display:flex}</style>\n' +
+      '<script>var RenaserRegistro=(()=>{return {iniciarRegistro(){}}})();\n' +
+      'RenaserRegistro.iniciarRegistro({"apiBase":"https://crm.renaser.pe","modo":"FINAL"});</script>\n';
+
+    it('quita el registro y la medición del CRM y deja el diseño intacto', () => {
+      const final = `<!doctype html>\n<html lang="es">\n<head><meta charset="utf-8"></head>\n<body>\n${diseno}\n${delCrm}</body>\n</html>\n`;
+      expect(sinCodigoDelCrm(final)).toEqual({
+        html: `<!doctype html>\n<html lang="es">\n<head><meta charset="utf-8"></head>\n<body>\n${diseno}\n</body>\n</html>\n`,
+        quitado: true,
+      });
+      // Sin la medición (antes de specs/025) también.
+      expect(sinCodigoDelCrm(diseno + delCrm.slice(delCrm.indexOf('<style>')))).toEqual({ html: diseno, quitado: true });
+    });
+
+    it('un diseño sin código del CRM no cambia, aunque registre por su cuenta', () => {
+      expect(sinCodigoDelCrm(diseno)).toEqual({ html: diseno, quitado: false });
+    });
   });
 
   it('dice los tamaños como una persona', () => {

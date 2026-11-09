@@ -11,6 +11,8 @@ import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionDelGenerador;
+import com.renaser.crm.renaser_crm.campanas.medicion.MedicionVariantes;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.campanas.revision.HuellaEvento;
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -171,6 +174,28 @@ public class GestionVariantes {
         return variante;
     }
 
+    /**
+     * La «Ruta URL» de la landing ({@link DominioLandings}): vacía la quita. 409 {@code ruta_ocupada} si ya es de otra
+     * landing; si dos la piden a la vez, la restricción única de la base deja a una sola (también 409).
+     */
+    @Transactional
+    public Variante fijarRutaUrl(UUID varianteId, String escrita) {
+        String ruta = DominioLandings.normalizar(escrita);
+        Variante variante = variante(varianteId);
+        variante.exigirActiva();
+        if (Objects.equals(ruta, variante.getRutaUrl())) {
+            return variante;
+        }
+        if (ruta != null && variantes.findByRutaUrl(ruta).isPresent()) {
+            throw new ConflictoException("ruta_ocupada", "La ruta «" + ruta + "» ya la usa otra landing: elige otra");
+        }
+        variante.fijarRutaUrl(ruta, reloj.instant());
+        variantes.flush();
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_EDITADA, "VARIANTE", varianteId, null,
+                ruta == null ? "{\"rutaUrl\":null}" : "{\"rutaUrl\":\"" + ruta + "\"}");
+        return variante;
+    }
+
     /** El HTML ya desplegado sigue registrando: la atribución lo marcará «desde archivada». */
     @Transactional
     public Variante archivar(UUID varianteId) {
@@ -250,6 +275,19 @@ public class GestionVariantes {
      * la revisión es la de siempre, sobre el texto de todas las páginas.
      */
     public Subida subirSitio(UUID varianteId, int numero, byte[] zip) {
+        return subirSitio(varianteId, numero, zip, null);
+    }
+
+    /**
+     * Como {@link #subirSitio(UUID, int, byte[])}, con lo que informa el generador para compararla con Meta
+     * (specs/025, AC-19): su Pixel, si se compiló con el real o el de prueba, el prefijo y las etapas. Se guarda con
+     * la versión; {@code null} = un generador anterior, que no lo manda (la consola pide volver a publicarla).
+     */
+    public Subida subirSitio(UUID varianteId, int numero, byte[] zip, MedicionDelGenerador medicionDelGenerador) {
+        if (medicionDelGenerador != null && !medicionDelGenerador.problemas().isEmpty()) {
+            throw new DatoInvalidoException("La medición que mandó el generador no vale: "
+                    + String.join("; ", medicionDelGenerador.problemas()));
+        }
         Sitios.Desempacado sitio = Sitios.desempacar(zip);
         String sha = HuellaEvento.sha256(zip);
         Variante variante = variante(varianteId);
@@ -275,7 +313,8 @@ public class GestionVariantes {
             }
             Instant ahora = reloj.instant();
             Version version = versiones.save(new Version(Uuid7.nuevo(reloj), bloqueada.getId(), numero,
-                    prefijo + "index.html", sha, principal.length, "[]", ACTOR, ahora, manifiesto.escribir()));
+                    prefijo + "index.html", sha, principal.length, "[]", ACTOR, ahora, manifiesto.escribir(), null,
+                    medicionDelGenerador == null ? null : medicionDelGenerador.escribir()));
             bloqueada.nuevaVigente(numero, ahora);
             auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", bloqueada.getId(), "SITIO",
                     "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + zip.length
@@ -320,7 +359,8 @@ public class GestionVariantes {
         String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
-                variante.getCodigo(), numero, registro.config(campana.getEventoId())));
+                // Con las mismas marcas que la página final (siempre con medición); en vista previa el guion no mide.
+                variante.getCodigo(), numero, registro.config(campana.getEventoId()), new MontadorLanding.Medicion(campana.getEnlacePago())));
     }
 
     /** Un marco con la versión servida en {@code /l/<código>/v<n>/?rn_vista=1}: el kit no registra ni mide. */
@@ -337,9 +377,12 @@ public class GestionVariantes {
     private int registrarVersion(Variante variante, Campana campana, byte[] contenido, String sha, String clave) {
         int numero = variante.getVersionVigente() == null ? 1 : variante.getVersionVigente() + 1;
         Instant ahora = reloj.instant();
-        String opciones = json.escribir(lector.leer(new String(contenido, StandardCharsets.UTF_8)).opciones());
+        String html = new String(contenido, StandardCharsets.UTF_8);
+        String opciones = json.escribir(lector.leer(html).opciones());
+        // Lo que tiene para medirlo (specs/025): Pixel, eventos estándar, secciones y enlaces.
+        String deteccion = MedicionVariantes.detectar(html, campana.getEnlacePago()).escribir();
         Version version = versiones.save(new Version(Uuid7.nuevo(reloj), variante.getId(), numero, clave, sha,
-                contenido.length, opciones, ACTOR, ahora));
+                contenido.length, opciones, ACTOR, ahora, null, deteccion, null));
         variante.nuevaVigente(numero, ahora);
         auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", variante.getId(), null,
                 "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + contenido.length + "}");

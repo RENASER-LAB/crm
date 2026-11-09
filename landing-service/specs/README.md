@@ -36,7 +36,7 @@ Panel (formulario)                                              fase 3
   evento · sesiones · ponentes · indicaciones · secciones · planes
   registro (corto o cuestionario) · fotos · fotos IA · referencias
       ↓  brief.json + cuestionario.json
-Agente diseñador (Claude Agent SDK + Opus 5.5)                  fase 2
+Agente diseñador (Codex de OpenAI + GPT-6.1 Sol)                fase 2
   1. Mira las referencias de la marca y los links (capturas con Playwright)
   2. Define el tema del evento y escribe la landing, la cabecera del cuestionario y la página
      de gracias, usando el kit
@@ -85,7 +85,8 @@ terminal.
 | Pieza | Herramienta |
 |---|---|
 | Páginas | Astro (salida estática) + Tailwind 4, Node 22 |
-| Agente | `@anthropic-ai/claude-agent-sdk`, modelo `claude-opus-5-5`, esfuerzo `high` |
+| Agente | `@openai/codex-sdk` (Codex), modelo `gpt-6.1-sol`, esfuerzo `medium` (`MODELO`, `ESFUERZO`) |
+| Cuestionario con IA | OpenAI Responses API, `gpt-6.1-sol`, salida estructurada |
 | Revisión y referencias | Playwright (Chromium) |
 | Medición | Pixel de Meta en el navegador (un Pixel por evento) |
 | Pagos | Links de pago de Niubiz por plan (los mismos que ya usan) |
@@ -120,14 +121,13 @@ salida/<evento>/             el HTML final de cada evento, más su .zip (no se v
 | Links de los grupos de WhatsApp y el número de consultas | Fase 1 | Botón oculto |
 | Texto de la política de privacidad (Ley 29733) | Fase 1 | Texto base marcado como borrador |
 | A dónde se envían los registros (`PUBLIC_REGISTRO_URL`) | Usar las páginas de verdad | Modo demo |
-| Clave de Anthropic | Fase 2 | — |
-| Clave de OpenAI | Fase 3 (fotos IA) | Sin fotos IA |
+| Clave de OpenAI | Fase 2 (diseño), fase 3 (cuestionario y fotos IA) | Sin diseño ni IA |
 
 ## Costos estimados
 
-- Opus 5.5 (4 USD por millón de tokens de entrada, 20 de salida): entre 2 y 4 USD por evento
-  (landing, cuestionario y gracias), según las vueltas. Se mide desde el primero. Tope:
-  `maxBudgetUsd`.
+- GPT-6.1 Sol (2 USD por millón de tokens de entrada, 0,10 en caché, 10 de salida): la mitad que Opus 5.5,
+  así que se espera entre 1 y 2,5 USD por evento (landing, cuestionario y gracias), según las vueltas. Es una
+  estimación: se mide con `costo_usd` del informe desde el primero. Tope: `MAX_PASOS` (el presupuesto solo avisa).
 - Fotos IA: unos 0,33 USD por tanda de 4.
 
 ## Fuera de alcance por ahora

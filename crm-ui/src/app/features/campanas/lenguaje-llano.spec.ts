@@ -7,7 +7,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Preparacion } from '../../core/campanas/campanas-api';
-import { campanaDePrueba, varianteDePrueba } from '../../core/campanas/campanas-prueba';
+import { PIXELES, campanaDePrueba, generadorDePrueba, medicionDePrueba, varianteDePrueba } from '../../core/campanas/campanas-prueba';
 import { AltaEvento } from '../eventos/alta-evento';
 import { Aprobar } from './aprobar';
 import { CampanaForm } from './campana-form';
@@ -15,6 +15,9 @@ import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { ListaPublicar } from './lista-publicar';
 import { VarianteDetallePage } from './variante-detalle';
+import { EmbudoCampanaVista } from './embudo-campana';
+import { MedicionLanding } from './medicion-landing';
+import { PaginaFinal } from './pagina-final';
 
 /**
  * Lenguaje llano (specs/011, escenario 2.4, FR-014, T037): ninguna pantalla del alta y la publicación muestra
@@ -130,6 +133,21 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     expect(prohibidas((despues.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
   });
 
+  it('la página final, sin aprobar, aprobada con y sin la medición guardada', () => {
+    for (const v of [
+      varianteDePrueba(),
+      varianteDePrueba({ versionVigente: 2, versionAprobada: 1 }),
+      varianteDePrueba({ versionAprobada: 1, medicion: medicionDePrueba({ configurada: false }) }),
+      varianteDePrueba({ versionAprobada: 1, medicion: medicionDePrueba() }),
+    ]) {
+      const f = TestBed.createComponent(PaginaFinal);
+      f.componentRef.setInput('variante', v);
+      f.componentRef.setInput('diaCampana', 'd16');
+      f.detectChanges();
+      expect(prohibidas((f.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
+    }
+  });
+
   it('el detalle de una landing', async () => {
     const f = TestBed.createComponent(VarianteDetallePage);
     f.detectChanges();
@@ -174,6 +192,72 @@ describe('Lenguaje llano en el alta y la publicación', () => {
       el.querySelector<HTMLButtonElement>('.ver-wa')!.click();
       [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Que el bot responda como siempre')!.click();
     }))).toEqual([]);
+  });
+
+  it('la medición en Meta y en el CRM (specs/025), en todos sus estados', async () => {
+    const textoDe = async (medicion: ReturnType<typeof medicionDePrueba>) => {
+      const f = TestBed.createComponent(MedicionLanding);
+      f.componentRef.setInput('variante', varianteDePrueba({ medicion }));
+      f.detectChanges();
+      if (medicion.tipo === 'SUBIDA') http.expectOne('/api/admin/meta/pixeles').flush(PIXELES);
+      await asentar(f);
+      return (f.nativeElement as HTMLElement).textContent ?? '';
+    };
+    const m = medicionDePrueba();
+    expect(prohibidas(await textoDe(m))).toEqual([]);
+    expect(prohibidas(await textoDe({ ...m, publicada: { ...m.publicada!, pixeles: ['1556298582507183'] } }))).toEqual([]);
+    expect(prohibidas(await textoDe(medicionDePrueba({ pixelDelHtml: false, pixelesDelHtml: [], pixelId: null, configurada: false,
+      publicada: null })))).toEqual([]);
+    expect(prohibidas(await textoDe(generadorDePrueba('real')))).toEqual([]);
+    expect(prohibidas(await textoDe(generadorDePrueba('prueba')))).toEqual([]);
+    expect(prohibidas(await textoDe(generadorDePrueba(null)))).toEqual([]);
+  });
+
+  it('los resultados con lo que registró Meta, en cada estado (el título «Recorrido en la landing» lo fija la spec)', async () => {
+    const etapas = [{ evento: 'Etapa_X_Entro', nombre: 'Entró', orden: 1, disparador: 'entro', personas: 40, meta: 31 },
+      { evento: 'Etapa_X_Toco_WhatsApp', nombre: 'Tocó WhatsApp', orden: 2, disparador: 'clic:whatsapp', personas: 9, meta: null }];
+    for (const estado of ['OK', 'SIN_TOKEN', 'SIN_ACCESO', 'NO_RESPONDE', 'SIN_LEER', 'SIN_PIXEL']) {
+      const f = TestBed.createComponent(EmbudoCampanaVista);
+      f.componentRef.setInput('campanaId', 'c1');
+      f.detectChanges();
+      http.expectOne('/api/admin/campanas/c1/embudo').flush({ total: { registros: 5, pidioEntrada: 3, confirmados: 2, asistieron: 1 },
+        porVariante: [], bot: { entradas: 0, inscritosPorChat: 0 } });
+      http.expectOne('/api/admin/campanas/c1/recorrido').flush({
+        visitas: 40, etapas,
+        meta: { estado, pixelNombre: 'Pixel de Alto Rendimiento', actualizadoEn: '2026-10-20T19:30:00Z', desde: '2026-10-13T19:30:00Z',
+          proximaLectura: '2026-10-20T20:00:00Z', cadaMinutos: 30, pixeles: [{ id: '778440021931735', estado }] },
+        porVariante: [
+          { varianteId: 'va', nombre: 'Landing 1', versionAprobada: 1, visitas: 40, etapas, porVersion: [], meta: { tipo: 'SUBIDA', estado } },
+          { varianteId: 'vb', nombre: 'Landing 2', versionAprobada: 1, visitas: 0, etapas: [], porVersion: [], meta: { tipo: 'GENERADOR', estado: 'PRUEBA' } },
+          { varianteId: 'vc', nombre: 'Landing 3', versionAprobada: 1, visitas: 0, etapas: [], porVersion: [], meta: { tipo: 'GENERADOR', estado: 'ANTES' } },
+        ],
+      });
+      await new Promise((r) => setTimeout(r));
+      await asentar(f);
+      const texto = ((f.nativeElement as HTMLElement).textContent ?? '').replace('Recorrido en la landing', '');
+      expect(prohibidas(texto), estado).toEqual([]);
+    }
+  });
+
+  it('los resultados sin visitas en el CRM y con lo que registró Meta (QA F-03)', async () => {
+    const etapas = [{ evento: 'Etapa_X_Entro', nombre: 'Entró', orden: 1, disparador: 'entro', personas: 0, meta: 3, sinVisitas: true }];
+    const f = TestBed.createComponent(EmbudoCampanaVista);
+    f.componentRef.setInput('campanaId', 'c1');
+    f.detectChanges();
+    http.expectOne('/api/admin/campanas/c1/embudo').flush({ total: { registros: 0, pidioEntrada: 0, confirmados: 0, asistieron: 0 },
+      porVariante: [], bot: { entradas: 0, inscritosPorChat: 0 } });
+    http.expectOne('/api/admin/campanas/c1/recorrido').flush({
+      visitas: 0, etapas,
+      meta: { estado: 'OK', pixelNombre: 'Pixel de Alto Rendimiento', actualizadoEn: '2026-10-20T19:30:00Z', desde: '2026-10-13T19:30:00Z',
+        proximaLectura: '2026-10-20T20:00:00Z', cadaMinutos: 30, pixeles: [{ id: '778440021931735', estado: 'OK' }] },
+      porVariante: [{ varianteId: 'va', nombre: 'Landing 1', versionAprobada: 1, visitas: 0, etapas, porVersion: [],
+        meta: { tipo: 'SUBIDA', estado: 'OK' } }],
+    });
+    await new Promise((r) => setTimeout(r));
+    await asentar(f);
+    const texto = ((f.nativeElement as HTMLElement).textContent ?? '').replace('Recorrido en la landing', '');
+    expect(texto).toContain('Meta sí registró estas etapas');
+    expect(prohibidas(texto)).toEqual([]);
   });
 
   it('la regla reconoce lo prohibido y deja pasar la extensión de un archivo', () => {

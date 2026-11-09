@@ -32,8 +32,13 @@ class LandingsConfig {
             modo = perfiles.contains("dev") || perfiles.contains("test") ? "fake" : "apagado";
         }
         log.info("landings.generador modo={} url={}", modo, propiedades.url());
+        if ("http".equals(modo) && propiedades.url() == null) {
+            log.warn("landings.generador modo=http sin RENASER_LANDINGS_URL: cada borrador dirá que no está encendido");
+        }
         return switch (modo) {
+            // HTTP/1.1: el panel es Node (Fastify) sin TLS; así no se intenta el «upgrade» a h2c en cada pedido.
             case "http" -> new GeneradorLandingsHttp(HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
                     .connectTimeout(Duration.ofSeconds(3))
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build(), json, propiedades);

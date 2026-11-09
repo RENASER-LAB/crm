@@ -51,7 +51,7 @@ async function preparar(op: { falla?: () => boolean; demora?: Promise<void> } = 
 
   const exportaciones: { evento: string; registroUrl?: string | null; pixel?: string; portada: string }[] = [];
   const { app, cola } = await crearApp({
-    raiz, generar: simulador(rutasDesde(raiz), 2), claves: { anthropic: false, openai: null },
+    raiz, generar: simulador(rutasDesde(raiz), 2), claves: { openai: null },
     exportar: async (evento, o) => {
       exportaciones.push({ evento, registroUrl: o?.registroUrl, pixel: o?.pixel, portada: await fs.readFile(path.join(ev, 'secciones', 'Portada.astro'), 'utf8') });
       await op.demora;

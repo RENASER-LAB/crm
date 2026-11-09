@@ -285,7 +285,7 @@ La revisión automática del agente se apoya en esto.
 
 | `RN_GENERADOR` | Qué hace | Script |
 |---|---|---|
-| sin definir | Agente real: llama a Opus 5.5 y gasta | `npm start` |
+| sin definir | Agente real: llama a GPT-6.1 Sol (Codex) y gasta | `npm start` |
 | `agente-simulado` | Recorrido real del agente (medios, referencias, revisión y exportación), sin el modelo | `npm run sin-modelo` |
 | `simulado` | Simulador interno del panel, sin el sitio | `npm run simulado` |
 

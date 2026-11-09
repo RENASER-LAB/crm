@@ -26,7 +26,7 @@ async function preparar(op: { falla?: () => boolean } = {}) {
   await fs.writeFile(path.join(trabajo, 'panel.json'), JSON.stringify({ registro_url: 'https://ejemplo.com/registros' }));
   const exportaciones: { evento: string; registroUrl?: string | null; pixel?: string; cupos: number | null }[] = [];
   const { app, cola } = await crearApp({
-    raiz, generar: simulador(rutasDesde(raiz), 2), claves: { anthropic: false, openai: null },
+    raiz, generar: simulador(rutasDesde(raiz), 2), claves: { openai: null },
     exportar: async (evento, o) => {
       exportaciones.push({ evento, registroUrl: o?.registroUrl, pixel: o?.pixel, cupos: JSON.parse(await fs.readFile(path.join(ev, 'evento.json'), 'utf8')).acceso.cupos });
       return op.falla?.() ? { ok: false, salida: 'Error: <Dato sesion="arequipa">: no existe esa sesión en evento.json' } : { ok: true, salida: '' };

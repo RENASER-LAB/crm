@@ -88,6 +88,17 @@ secretos_crm() {
   return 0
 }
 
+# El CRM habla con el generador de landings («Preparar con IA») solo donde el generador corre: con `landings` en
+# COMPOSE_PROFILES y sin RENASER_LANDINGS_MODO puesto. Un valor ya puesto (p. ej. `apagado`) no se pisa. Sin el
+# perfil no se escribe nada: el CRM queda apagado y el borrador lo dice en llano (6 nov: modo=apagado url=null con
+# el generador sano, porque el compose no le pasaba ninguna RENASER_LANDINGS_*).
+generador_landings() {
+  case ",$(env_get COMPOSE_PROFILES)," in
+    *,landings,*) env_falta RENASER_LANDINGS_MODO && env_set RENASER_LANDINGS_MODO http ;;
+  esac
+  return 0
+}
+
 secretos_redes() {
   env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
   env_falta PORTERO_BOT_TOKEN && env_set PORTERO_BOT_TOKEN "$(openssl rand -hex 32)"
@@ -101,6 +112,10 @@ secretos_redes() {
   env_falta RENASER_REDES_AUTOMATIZACION_MODO && env_set RENASER_REDES_AUTOMATIZACION_MODO meta
   # Cubo de respaldos (no es un secreto): solo si no hay uno puesto; nunca se pisa un valor existente.
   env_falta CUBO_RESPALDO && env_set CUBO_RESPALDO "s3://s3-crm-renaser/respaldos"
+  # Las landings de las campañas van a S3 (el rol de la instancia ya puede en campanas/*). Sin esto quedaba
+  # `disco` y el contenedor (usuario sin permiso en /app) no podía guardarlas: «El almacén de archivos no respondió».
+  env_falta RENASER_CAMPANAS_ALMACEN && env_set RENASER_CAMPANAS_ALMACEN s3
+  env_falta RENASER_CAMPANAS_S3_BUCKET && env_set RENASER_CAMPANAS_S3_BUCKET s3-crm-renaser
   # El número de WhatsApp no se genera: lo pone el dueño o sale del de las campañas.
   if env_falta CONVERSATION_WHATSAPP_NUMERO && ! env_falta RENASER_CAMPANAS_WHATSAPP_NUMERO; then
     env_set CONVERSATION_WHATSAPP_NUMERO "$(env_get RENASER_CAMPANAS_WHATSAPP_NUMERO)"
@@ -139,6 +154,7 @@ archivos() {
   # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
   secretos_redes
   secretos_crm
+  generador_landings
   credencial_bot_todos_los_eventos
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"

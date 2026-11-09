@@ -73,11 +73,13 @@ public abstract class PruebaDeIntegracion {
             // Consola única (V37): el borrador con IA apunta a campana y a su variante.
             "borrador_ia", "alta_idempotencia",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
+            // Medición en Meta y en el CRM (V51): apuntan a la variante; los conteos de Meta no apuntan a nada.
+            "campana_medicion", "campana_publicada", "meta_pixel_conteo", "meta_pixel_lectura",
             "campana_atribucion", "campana_etapa", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
-            // Varios números de WhatsApp (V51): cuelgan del evento.
+            // Varios números de WhatsApp (V53): cuelgan del evento.
             "evento_numero",
             "bot_menu", "bot_estado", "evento", "supresion_global",
             // Grupos de WhatsApp (V39): campana y evento los apuntan; van después de ellos.
