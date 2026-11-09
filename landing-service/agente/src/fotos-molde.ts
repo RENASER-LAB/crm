@@ -26,6 +26,7 @@ import type { Preparado } from './brief.ts';
 import type { Medio } from './medios.ts';
 import type { FichaMolde, ImagenMolde, Referencia } from './referencias.ts';
 import type { PedidoImagen, ImagenCreada } from './imagenes.ts';
+import { bordesOcupados } from './imagenes.ts';
 import type { PedidoJson } from './texto.ts';
 import { escribirJson, leerJson, rutas } from './rutas.ts';
 
@@ -174,6 +175,9 @@ export function promptFotoMolde(d: DeteccionImagen, nIdentidad: number): string 
     d.iluminacion && `Luz: ${d.iluminacion}.`,
     d.vestuario && `Ropa: ${d.vestuario}, en el mismo estilo y colores, adaptada con naturalidad a la persona.`,
     fondo,
+    d.fondo === 'recortado'
+      ? 'Encuadre seguro: la cabeza y el pelo completos, con aire arriba (al menos un 8 % del alto libre sobre la cabeza); nada de la persona cortado por el borde de arriba ni por los lados. El cuerpo puede terminar en el borde de abajo, con un corte limpio.'
+      : 'Encuadre seguro: la cabeza y el pelo completos, con aire arriba (al menos un 8 % del alto sobre la cabeza); que el borde de arriba no corte la cabeza.',
     d.estilo && `Estilo: ${d.estilo}.`,
     'Fotografía realista y nítida. La persona aparece sola, sin texto, sin logos y sin marcas de agua.',
   ].filter(Boolean).join(' ');
@@ -187,6 +191,8 @@ export interface FotoMolde {
   rol: Rol;
   seccion: number | null;
   transparente: boolean;
+  /** Bordes a los que llega la persona (solo con fondo transparente). */
+  toca?: ('arriba' | 'abajo')[];
   ancho: number;
   alto: number;
   prompt: string;
@@ -249,7 +255,7 @@ const orientacion = (w: number, h: number): Medio['orientacion'] => (Math.abs(w 
 /** El Medio de una foto del molde. */
 const medioDe = (f: FotoMolde, ponente: string): Medio => ({
   nombre: f.nombre, tipo: 'imagen', grupo: 'ia', ponente, ancho: f.ancho, alto: f.alto, orientacion: orientacion(f.ancho, f.alto),
-  molde: { indice: f.indice, rol: f.rol, seccion: f.seccion, transparente: f.transparente },
+  molde: { indice: f.indice, rol: f.rol, seccion: f.seccion, transparente: f.transparente, ...(f.toca?.length ? { toca: f.toca } : {}) },
 });
 
 /**
@@ -353,8 +359,13 @@ export async function fotosDelMolde(o: OpcionesFotosMolde): Promise<{ medios: Me
       fs.mkdirSync(dir, { recursive: true });
       const info = await sharp(hecha.png).webp({ quality: 86, alphaQuality: 90 }).toFile(path.join(dir, archivo));
       const conAlfa = transparente && !(await sharp(path.join(dir, archivo)).stats()).isOpaque;
+      // Una persona recortada que llega al borde de arriba quedó con la cabeza cortada: se avisa y el prompt del
+      // diseño dice cómo ponerla. La que llega abajo (el busto) va apoyada en el borde inferior de su bloque.
+      const bordes = conAlfa ? await bordesOcupados(hecha.png).catch(() => null) : null;
+      const toca = bordes ? (['arriba', 'abajo'] as const).filter(b => bordes[b] > 0.02) : [];
+      if (toca.includes('arriba')) o.avisos.push(`La foto de ${nombre} para la imagen ${d.indice} del molde llega al borde de arriba (la cabeza puede verse cortada): revísala antes de publicar.`);
       fs.copyFileSync(path.join(dir, archivo), path.join(dirMedios, archivo));
-      fotos.push({ nombre: archivo, indice: d.indice, rol: d.rol, seccion: c.seccion, transparente: conAlfa, ancho: info.width, alto: info.height, prompt });
+      fotos.push({ nombre: archivo, indice: d.indice, rol: d.rol, seccion: c.seccion, transparente: conAlfa, ...(toca.length ? { toca: [...toca] } : {}), ancho: info.width, alto: info.height, prompt });
       creadas++;
       guardar(deteccion, fotos);
     } catch (e) {
@@ -380,9 +391,13 @@ export function seccionFotosMolde(medios: Medio[], ficha: Partial<FichaMolde> | 
     'Se crearon con IA, a partir de las fotos reales del ponente, con la composición, la pose, la luz y el fondo de las fotos de personas del molde. **Van en el lugar de esa foto del molde** en vez de una foto del evento:'];
   for (const m of del) {
     const s = m.molde!.seccion !== null && m.molde!.seccion !== undefined ? ficha?.secciones?.[m.molde!.seccion] : undefined;
-    L.push(`- \`${m.nombre}\` → ${ROL_TEXTO[m.molde!.rol]}: la imagen ${m.molde!.indice} del molde${s ? `, en su sección ${m.molde!.seccion! + 1} (${s.tipo}${s.titulo ? ` «${s.titulo}»` : ''})` : ''}. ${m.orientacion}, ${m.ancho}×${m.alto}${m.molde!.transparente ? ', **fondo transparente** (la persona recortada)' : ''}.`);
+    const toca = m.molde!.toca ?? [];
+    L.push(`- \`${m.nombre}\` → ${ROL_TEXTO[m.molde!.rol]}: la imagen ${m.molde!.indice} del molde${s ? `, en su sección ${m.molde!.seccion! + 1} (${s.tipo}${s.titulo ? ` «${s.titulo}»` : ''})` : ''}. ${m.orientacion}, ${m.ancho}×${m.alto}${m.molde!.transparente ? ', **fondo transparente** (la persona recortada)' : ''}.`
+      + (toca.includes('abajo') ? ' La persona llega al borde de abajo: apóyala en el borde inferior de su bloque (sin espacio debajo) para que el corte del busto no se vea.' : '')
+      + (toca.includes('arriba') ? ' **Ojo: llega al borde de arriba** (la cabeza puede verse cortada): nunca la pongas con fondo o espacio visible encima; que su borde de arriba coincida con el de la sección o cúbrelo con un degradado al color del fondo.' : ''));
   }
-  L.push('- Si tiene fondo transparente, ponla directamente sobre el fondo de la sección, como en el molde: sin marco, sin caja de color detrás y sin `object-fit: cover` que la corte de más. El velo o filtro solo si el molde lo tiene.',
+  L.push('- Si tiene fondo transparente, ponla directamente sobre el fondo de la sección, como en el molde: sin marco, sin caja de color detrás y sin `object-fit: cover` que la corte de más (usa `object-fit: contain; object-position: bottom` o su tamaño natural). El velo o filtro solo si el molde lo tiene.',
+    '- **Nunca la recortes de forma visible** (ver «Fotos de personas» en tus instrucciones): cabeza y pelo completos, con aire arriba, en celular y en escritorio. Cada foto va una sola vez por página.',
     '- Usa como `alt` el nombre del ponente (por ejemplo «Kelin Merma»). Son fotos de IA: nunca en la galería ni como foto de un evento pasado.',
     '- Las demás fotos de personas del molde (testimonios, grupos, galería) van con fotos reales del evento.', '');
   return L;

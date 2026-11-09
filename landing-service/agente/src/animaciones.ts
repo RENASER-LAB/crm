@@ -259,6 +259,19 @@ export function resumirAnimaciones(c: Partial<CrudoAnimaciones>, secciones: { ar
 export const hayMovimiento = (a: AnimacionesMolde | null | undefined) =>
   !!a && (a.movimientos.length > 0 || a.hover.length > 0 || a.librerias.length > 0 || a.revelado.clases_al_bajar > 0);
 
+/**
+ * ¿El molde tiene una marquesina (texto o logos que pasan solos en bucle)? Se ve por la librería «marquesina»
+ * (una clase *marquee*), por un bucle que mueve en horizontal (@keyframes con translateX / translate3d) o por un
+ * bucle de `transform` con JS sobre algo ancho.
+ */
+export function hayMarquesina(a: AnimacionesMolde | null | undefined): boolean {
+  if (!a) return false;
+  if (a.librerias.includes('marquesina')) return true;
+  const horizontal = (t: string) => /translateX\(|translate3d\(\s*-?[\d.]+(%|px)|translate:\s*-?[\d.]+(%|px)\s*(0|0px)?\s*[;}]/i.test(t);
+  const enBucle = a.movimientos.filter(m => m.disparo === 'en bucle');
+  return enBucle.some(m => a.keyframes.some(k => m.que === `animación «${k.nombre}»` && horizontal(k.texto)) || /marquee|marquesina|ticker/i.test(m.ejemplo));
+}
+
 /** Las líneas del prompt sobre el movimiento del molde. */
 export function lineasAnimaciones(a: AnimacionesMolde, secciones: { tipo: string; titulo: string }[] = []): string[] {
   if (!hayMovimiento(a)) return [];
@@ -275,6 +288,7 @@ export function lineasAnimaciones(a: AnimacionesMolde, secciones: { tipo: string
   }
   if (a.hover.length) L.push(`- Al pasar el mouse: ${a.hover.map(h => `${h.selector} → ${h.props.join(', ')}`).join(' | ')}`);
   if (a.transiciones_enlaces.length) L.push(`- Transiciones de enlaces y botones: ${a.transiciones_enlaces.join(' | ')}`);
+  if (hayMarquesina(a)) L.push('- **Marquesina:** el molde tiene una cinta que pasa sola. Hazla como dice «Textos grandes y marquesinas» (banda a todo el ancho sin caja, pista con el contenido repetido y `translateX(-50%)` en bucle lineal) y comprueba en la revisión que se mueve y que ningún texto queda cortado (control `texto_cortado`). Si no te sale, quítala: nunca un título gigante quieto dentro de una caja.');
   L.push('- Cómo hacerlo: ver «Movimiento con molde» en tus instrucciones (solo `transform` y `opacity`, `prefers-reduced-motion`, contenido visible sin JS, la portada y el botón de registro nunca escondidos).');
   return L;
 }

@@ -24,6 +24,8 @@ describe('revisión automática contra un sitio de prueba', () => {
     expect(res.capturas.some(c => c.endsWith('landing-movil.png'))).toBe(true);
     expect(res.capturas.some(c => /registro-escritorio-1\.jpg$/.test(c))).toBe(true);
     expect(control(res, 'ajustes'), 'sin ajustes.json no hay control').toBeUndefined();
+    for (const id of ['imagenes_repetidas', 'fotos_recortadas', 'texto_cortado', 'casillas', 'escritorio_scroll'])
+      expect(control(res, id), id).toMatchObject({ bloquea: false, ok: true });
     expect(resumenRevision(res)).toMatch(/Revisión aprobada/);
   }, 180_000);
 
