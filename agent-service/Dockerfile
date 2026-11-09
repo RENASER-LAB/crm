@@ -31,6 +31,18 @@ COPY agent-service/src/ ./src/
 COPY agent-service/app.py ./
 RUN uv sync --frozen --no-dev
 
+# ------------------------------------------------------------------------ codex
+# El CLI de Codex (suscripcion de ChatGPT, spec 028), con la MISMA version que el generador de landings. Se instala
+# aqui, con Node, y al runtime solo pasa el binario nativo (estatico, musl) que trae el paquete: sin Node, sin npm, sin apt.
+FROM node:22-bookworm-slim AS codex
+ARG CODEX_VERSION=0.167.0
+RUN npm install --prefix /opt/codex --omit=dev --no-audit --no-fund --loglevel=error "@openai/codex@${CODEX_VERSION}" \
+ && npm cache clean --force \
+ # El paquete trae el binario nativo en @openai/codex-linux-<arq>/vendor/<arq>-unknown-linux-musl (x64 o arm64).
+ && mkdir -p /opt/codex-nativo \
+ && cp -a /opt/codex/node_modules/@openai/codex-linux-*/vendor/*-unknown-linux-musl/. /opt/codex-nativo/ \
+ && /opt/codex-nativo/bin/codex --version
+
 # --------------------------------------------------------------------- runtime
 FROM python:3.12-slim AS runtime
 
@@ -46,6 +58,12 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=build /app/.venv /app/.venv
+COPY --from=codex /opt/codex-nativo /opt/codex
+RUN ln -s /opt/codex/bin/codex /usr/local/bin/codex \
+ # Si la version no corre en esta base (libc, libstdc++), el build falla aqui y no en produccion.
+ && codex --version \
+ # CODEX_HOME: la sesion de ChatGPT (auth.json) va en un volumen con escritura (compose: agentes-codex).
+ && mkdir -p /app/codex && chown agente:agente /app/codex
 COPY agent-service/app.py ./
 COPY agent-service/src/ ./src/
 # Conocimiento curado por marketing. Solo lectura para el agente.
@@ -61,6 +79,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUTF8=1 \
     PYTHONIOENCODING=utf-8 \
     AGENT_VAULT_PATH=/vault \
+    AGENTES_CODEX_HOME=/app/codex \
     # 127.0.0.1 es el default del codigo (red privada en local). Dentro de un
     # contenedor eso rechaza a `app`: aqui tiene que escuchar en todas.
     AGENT_HOST=0.0.0.0 \
