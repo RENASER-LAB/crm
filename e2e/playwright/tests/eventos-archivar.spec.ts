@@ -110,7 +110,7 @@ test('archivar un evento lo saca de la lista, se ve en Archivados y se restaura'
   await page.getByRole('button', { name: 'Archivar', exact: true }).click();
   await expect(page.getByText('Evento archivado. Se puede restaurar desde «Peligro».')).toBeVisible();
   await expect(page.getByText('Está archivado: restáuralo para editarlo (más abajo, en «Peligro»).')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true }).first()).toBeDisabled();
   await page.screenshot({ path: `${CAPTURAS}/archivar-2-archivado.png`, fullPage: true });
 
   // El CRM ya no lo deja editar ni inscribir, pero conserva a la persona inscrita.
