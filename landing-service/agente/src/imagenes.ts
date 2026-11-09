@@ -131,9 +131,37 @@ export function errorImagen(texto: string): ErrorImagen {
 
 const orientacionDe = (ancho: number, alto: number) => (Math.abs(ancho - alto) / Math.max(ancho, alto) < 0.08 ? 'cuadrada' : alto > ancho ? 'vertical' : 'horizontal');
 
-/** Recorta y escala al tamaño pedido (como `size` de la Images API) y lo deja en PNG. */
-export async function ajustarTamano(datos: Buffer, ancho: number, alto: number): Promise<Buffer> {
-  return sharp(datos).rotate().resize(ancho, alto, { fit: 'cover', position: sharp.strategy.attention }).png().toBuffer();
+/**
+ * Escala al tamaño pedido (como `size` de la Images API) y lo deja en PNG, sin cortar la cabeza de nadie:
+ * - con fondo transparente (la persona recortada) no se recorta nada: se encaja entera y el espacio que sobra queda
+ *   transparente, con la persona apoyada abajo (así el corte del busto coincide con el borde de abajo);
+ * - si la foto vino más alta que lo pedido, se recorta solo por abajo (la cabeza queda entera: antes el recorte
+ *   «de atención» podía partir la cabeza con un corte recto arriba);
+ * - si vino más ancha, se recorta a los lados, hacia donde está lo importante.
+ */
+export async function ajustarTamano(datos: Buffer, ancho: number, alto: number, o: { transparente?: boolean } = {}): Promise<Buffer> {
+  const { data, info } = await sharp(datos).rotate().png().toBuffer({ resolveWithObject: true });
+  if (o.transparente && info.channels === 4 && !(await sharp(data).stats()).isOpaque) {
+    return sharp(data).resize(ancho, alto, { fit: 'contain', position: 'south', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  }
+  const masAlta = info.width / Math.max(1, info.height) < ancho / Math.max(1, alto);
+  return sharp(data).resize(ancho, alto, { fit: 'cover', position: masAlta ? 'north' : sharp.strategy.attention }).png().toBuffer();
+}
+
+/**
+ * Qué parte de cada borde de una imagen con transparencia está ocupada (fracción de píxeles con alfa > 128 en la
+ * primera/última fila y columna). Una persona recortada que llega al borde de arriba quedó con la cabeza cortada;
+ * que llegue al de abajo es lo normal (el busto). Sin transparencia devuelve null.
+ */
+export async function bordesOcupados(datos: Buffer): Promise<{ arriba: number; abajo: number; izquierda: number; derecha: number } | null> {
+  if ((await sharp(datos).stats()).isOpaque) return null;
+  const { data, info } = await sharp(datos).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h, channels: c } = info;
+  const alfa = (x: number, y: number) => data[(y * w + x) * c + c - 1];
+  let arriba = 0, abajo = 0, izquierda = 0, derecha = 0;
+  for (let x = 0; x < w; x++) { if (alfa(x, 0) > 128) arriba++; if (alfa(x, h - 1) > 128) abajo++; }
+  for (let y = 0; y < h; y++) { if (alfa(0, y) > 128) izquierda++; if (alfa(w - 1, y) > 128) derecha++; }
+  return { arriba: arriba / w, abajo: abajo / w, izquierda: izquierda / h, derecha: derecha / h };
 }
 
 /**
@@ -177,7 +205,7 @@ ${p.prompt}`;
       throw new ErrorImagen(`La suscripción de ChatGPT no devolvió la foto${motivo && !/^LISTO$/i.test(motivo) ? `: ${lineaUtil(motivo)}` : ''}.`, undefined, false);
     }
     tomadas.add(elegida);
-    const png = await ajustarTamano(fs.readFileSync(elegida), p.ancho, p.alto);
+    const png = await ajustarTamano(fs.readFileSync(elegida), p.ancho, p.alto, { transparente: p.transparente });
     const revisado = (r.items as Record<string, unknown>[]).find(i => typeof i?.revised_prompt === 'string')?.revised_prompt as string | undefined;
     return { png, ...(revisado ? { prompt: revisado } : {}) };
   } finally {

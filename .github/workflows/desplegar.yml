@@ -22,6 +22,7 @@ concurrency:
 permissions:
   id-token: write      # para asumir el rol por OIDC, sin claves guardadas
   contents: read
+  actions: read        # para consultar el último despliegue exitoso (paso «Qué cambió»)
 
 jobs:
   desplegar:
@@ -29,7 +30,7 @@ jobs:
     # Base desechable para las pruebas del bot (conversation-service). Solo vive en el runner.
     services:
       postgres-bot:
-        image: postgres:16
+        image: postgres:16.15
         env:
           POSTGRES_DB: renaser_conversation
           POSTGRES_USER: conversation
@@ -50,16 +51,37 @@ jobs:
       - name: Qué cambió
         id: cambios
         env:
-          ANTES: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" != "push" ] || [ -z "$ANTES" ] || [ "$ANTES" = "0000000000000000000000000000000000000000" ] \
+          # La base es el commit del último despliegue EXITOSO en main, NO el push anterior (event.before): si un
+          # despliegue previo se canceló o falló, su código nunca pasó pruebas y el siguiente push, comparado solo
+          # contra ese, omitiría pruebas de algo que igual se va a desplegar. Comparando contra lo último probado
+          # y verde, todo lo acumulado desde entonces se prueba. El checkout es fetch-depth: 0 (historia completa).
+          ANTES=$(gh run list --workflow desplegar.yml --branch main --status success --limit 1 \
+                    --json headSha --jq '.[0].headSha // empty' 2>/dev/null || true)
+          # Sin base (a mano, ninguno exitoso, la consulta falla o el commit no está en el checkout) todo va completo.
+          if [ "${{ github.event_name }}" != "push" ] || [ -z "$ANTES" ] \
              || ! git cat-file -e "$ANTES^{commit}" 2>/dev/null; then
-            echo "landings=true" >> "$GITHUB_OUTPUT"; echo "sin push anterior: el generador de landings va completo"; exit 0
+            for k in landings crm agente bot; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
+            echo "sin despliegue exitoso previo comparable: todo va completo"; exit 0
           fi
-          if git diff --quiet "$ANTES" "$GITHUB_SHA" -- landing-service; then
-            echo "landings=false" >> "$GITHUB_OUTPUT"; echo "landing-service sin cambios: se omite el generador de landings"
+          CAMBIADOS=$(git diff --name-only "$ANTES" "$GITHUB_SHA")
+          echo "$CAMBIADOS"
+          # tocó(): ¿cambió algún archivo que empiece por alguno de estos prefijos?
+          toco() { echo "$CAMBIADOS" | grep -qE "$1"; }
+          # El workflow y contracts/ afectan a todos: si cambian, nada se omite.
+          COMUN='^(\.github/workflows/desplegar\.yml|contracts/)'
+          marcar() { if toco "$2"; then echo "$1=true" >> "$GITHUB_OUTPUT"; echo "$1: cambió, se prueba"; \
+                     else echo "$1=false" >> "$GITHUB_OUTPUT"; echo "$1: sin cambios, se omiten sus pruebas"; fi; }
+          marcar landings "$COMUN|^landing-service/"
+          marcar agente   "$COMUN|^(agent-service|vault)/"
+          marcar bot      "$COMUN|^(conversation-service|deploy)/"
+          # El CRM solo se omite si TODO lo que cambió vive dentro de un servicio de Python o del generador de landings.
+          # Cualquier otra cosa (src/, pom.xml, crm-ui/, Dockerfile, contracts/, deploy/, el workflow...) lo prueba.
+          if [ -z "$CAMBIADOS" ] || echo "$CAMBIADOS" | grep -qvE '^(agent-service|conversation-service|landing-service)/'; then
+            echo "crm=true" >> "$GITHUB_OUTPUT"; echo "crm: cambió algo fuera de los servicios de Python, se prueba"
           else
-            echo "landings=true" >> "$GITHUB_OUTPUT"; echo "landing-service cambió: se prueba y despliega"
+            echo "crm=false" >> "$GITHUB_OUTPUT"; echo "crm: solo cambiaron servicios aparte, se omiten sus pruebas"
           fi
 
       # Sin estas dos, el runner usa el JDK que trae por defecto y `./mvnw`
@@ -83,11 +105,23 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Pruebas
+      # Caché de uv (agente y bot): se reutilizan las ruedas de Python entre despliegues.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('agent-service/uv.lock', 'conversation-service/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+
+      - name: Pruebas del CRM
+        if: steps.cambios.outputs.crm == 'true'
         run: |
           npm --prefix crm-ui ci
           npm --prefix crm-ui test
           ./mvnw -B verify
+
+      - name: Pruebas del agente
+        if: steps.cambios.outputs.agente == 'true'
+        run: |
           # La misma version de uv que el Dockerfile del agente: lo probado es lo desplegado.
           pip install uv==0.5.11
           (cd agent-service && uv sync --frozen && uv run pytest -q)
@@ -254,6 +288,7 @@ jobs:
       # Primero sus pruebas (motor y canales falsos, base desechable del runner); si no pasan, no se construye nada.
       - name: Probar el bot y el portero
         id: bot_pruebas
+        if: steps.cambios.outputs.bot == 'true'
         continue-on-error: true
         env:
           TEST_DATABASE_URL: postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation
@@ -268,7 +303,7 @@ jobs:
 
       - name: Construir y subir el bot y el portero
         id: bot_imagen
-        if: steps.bot_pruebas.outcome == 'success'
+        if: steps.bot_pruebas.outcome == 'success' || steps.bot_pruebas.outcome == 'skipped'
         continue-on-error: true
         env:
           REGISTRO: ${{ steps.ecr.outputs.registry }}

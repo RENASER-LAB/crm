@@ -17,12 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Lee con SQL de solo lectura lo que necesita Inicio (specs/004), de tablas de varios módulos.
- * Mismo motivo y mismas reglas que {@link KpisLector}: {@code api} no importa entidades de otros
+ * Mismo motivo y mismas reglas que {@code attendee.web.KpisLector}: {@code api} no importa entidades de otros
  * módulos, los rangos son {@code [desde, hasta)} en instantes ya pasados desde Lima, y en SQL solo
  * se agrega lo que es portable entre H2 y Postgres.
  *
  * <p>Las cifras se cuentan igual que en su pantalla de detalle, para que cuadren: los inscritos
- * como {@link KpisLector#inscritos} (por fecha de alta, sin filtrar por estado) y la asistencia
+ * como {@code attendee.web.KpisLector#inscritos} (por fecha de alta, sin filtrar por estado) y la asistencia
  * como {@code MetricasService} (escaneados distintos frente a todos los registrados).
  */
 @Component

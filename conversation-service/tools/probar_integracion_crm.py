@@ -4090,8 +4090,17 @@ async def probar_numeros(salida):
                     crm, renaser, evento_gratis, dia_gratis, tel[5], "Rosa de Renaser", True
                 )
                 await salir_del_crm(correr, registro_r)
-                de_renaser = [s for s in respuestas(tel[5]) if s["contenido"].get("type") == "template"]
-                nombres = {texto_de(s["contenido"]) for s in de_renaser}
+                # El despachador puede tardar: se espera por condición (tope de 30 s), corriéndolo en cada vuelta.
+                limite = time.monotonic() + 30
+                while True:
+                    de_renaser = [s for s in respuestas(tel[5]) if s["contenido"].get("type") == "template"]
+                    nombres = {texto_de(s["contenido"]) for s in de_renaser}
+                    if {"plantilla:recordatorio_evento", "plantilla:ubicacion_evento"} <= nombres:
+                        break
+                    if time.monotonic() > limite:
+                        break
+                    await correr()
+                    await asyncio.sleep(0.5)
                 assert {
                     "plantilla:recordatorio_evento",
                     "plantilla:ubicacion_evento",

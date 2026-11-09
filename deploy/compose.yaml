@@ -9,7 +9,7 @@ name: renaser
 
 services:
   db:
-    image: postgres:16
+    image: postgres:16.15
     restart: unless-stopped
     environment:
       POSTGRES_DB: renaser
@@ -264,6 +264,10 @@ services:
       # personas del molde (0 = apagado) y cuántas como mucho por landing (1 a 4). Ver deploy/landings.md.
       RN_FOTOS_MOLDE: ${LANDINGS_FOTOS_MOLDE:-1}
       RN_FOTOS_MOLDE_MAX: ${LANDINGS_FOTOS_MOLDE_MAX:-3}
+      # QA visual al terminar el diseño: una IA (suscripción de ChatGPT) mira las capturas en celular y escritorio y,
+      # si encuentra algo, el agente hace hasta N rondas de arreglos (0 a 3). 0 = apagado. Ver deploy/landings.md.
+      RN_QA_VISUAL: ${LANDINGS_QA_VISUAL:-1}
+      RN_QA_VISUAL_RONDAS: ${LANDINGS_QA_VISUAL_RONDAS:-2}
       # El CRM: su API por la red interna (sin clave) y su dirección pública, donde se publican las landings
       # (/l/<código>/) y adonde mandan el registro (mismo dominio: sin CORS).
       CRM_API: http://app:8080
@@ -285,7 +289,7 @@ services:
   # Crea (o pone al día) el rol `conversation` y su esquema con el usuario dueño de la base.
   conversation-db-init:
     profiles: ["chatbot"]
-    image: postgres:16
+    image: postgres:16.15
     depends_on:
       db:
         condition: service_healthy
@@ -439,7 +443,7 @@ services:
     # Sin `ports`: solo Caddy lo alcanza, por la red interna.
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     depends_on: [app]
     # 8444: el generador de landings (specs/010; con el perfil `landings`, si no responde 502).

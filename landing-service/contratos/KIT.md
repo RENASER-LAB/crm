@@ -80,7 +80,7 @@ que la revisión busca.
 | `VideoLigero.astro` | `src`, `poster`, `controles?`, `titulo?` | `<video muted playsinline preload="none">` que se carga al entrar en pantalla. |
 | `CuentaRegresiva.astro` | — | Hasta la próxima sesión; se oculta al pasar. |
 | `AgregarCalendario.astro` | `sesion?` | Descarga un `.ics`. |
-| `registro/Registro.astro` | — | El motor (`data-kit="registro"`). Tiene tres modos:<br>• **corto:** formulario de un paso en línea, con `id="registro"`. Va en landings con modo `corto`, y en variantes de eventos con cuestionario sin filtro.<br>• **enlace:** botón a `registro/`, sin `id`. Va en landings de eventos con cuestionario y filtro.<br>• **pasos:** el cuestionario completo, en `/registro/`. |
+| `registro/Registro.astro` | — | El motor (`data-kit="registro"`). Tiene tres modos:<br>• **corto:** formulario de un paso en línea, con `id="registro"`. Va en landings con modo `corto`, y en variantes de eventos con cuestionario sin filtro.<br>• **enlace:** botón a `registro/`, sin `id`. Va en landings de eventos con cuestionario y filtro.<br>• **pasos:** el cuestionario completo, en `/registro/`.<br>Las casillas (opciones y privacidad) quedan centradas con la primera línea de su texto a cualquier ancho: el evento no les cambia el tamaño, el margen ni el interlineado (`.rn-op input`, `.rn-op > span`); la letra se cambia en `.rn-reg` o en la etiqueta. |
 | `registro/CabeceraBase.astro` | — | Cabecera por defecto del cuestionario: etiqueta, título e intro. |
 | `GraciasBase.astro` | — | Gracias por defecto: título, grupo de WhatsApp, video opcional, `AgregarCalendario` y redes. Con `?r=nc`, el mensaje amable para quien no calificó. |
 

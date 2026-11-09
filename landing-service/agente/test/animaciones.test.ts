@@ -5,7 +5,7 @@ import http from 'node:http';
 import sharp from 'sharp';
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hayMovimiento, lineasAnimaciones, ms, resumirAnimaciones, type CrudoAnimaciones } from '../src/animaciones.ts';
+import { hayMarquesina, hayMovimiento, lineasAnimaciones, ms, resumirAnimaciones, type CrudoAnimaciones } from '../src/animaciones.ts';
 import { capturarReferencias, type FichaMolde } from '../src/referencias.ts';
 import { prepararBrief } from '../src/brief.ts';
 import { promptUsuario } from '../src/prompt.ts';
@@ -136,4 +136,26 @@ describe('captura del movimiento y de las imágenes del molde', () => {
       expect(await ocultoSinJs(browser, `${url}sin-js-bien`)).toEqual([]);
     } finally { await browser?.close(); }
   }, 60_000);
+});
+
+describe('marquesinas del molde', () => {
+  it('reconoce un bucle que mueve en horizontal y pide hacerla de verdad o quitarla', () => {
+    const a = resumirAnimaciones({
+      activas: [{ tipo: 'CSSAnimation', nombre: 'cinta', el: 'div.track «DA EL PRIMER PASO»', y: 3000, w: 2800, h: 160, duracion: '20000ms', curva: 'linear', veces: 'Infinity', props: ['transform'] }],
+      keyframes: [{ nombre: 'cinta', props: ['transform'], texto: '0%{transform: translateX(0%);} 100%{transform: translateX(-50%);}' }],
+    }, []);
+    expect(hayMarquesina(a)).toBe(true);
+    const L = lineasAnimaciones(a).join('\n');
+    expect(L).toContain('**Marquesina:**');
+    expect(L).toContain('Si no te sale, quítala');
+  });
+
+  it('un anillo que gira no es marquesina', () => {
+    const a = resumirAnimaciones({
+      activas: [{ tipo: 'CSSAnimation', nombre: 'girar', el: 'div.anillo', y: 100, w: 300, h: 300, duracion: '8000ms', curva: 'linear', veces: 'Infinity', props: ['transform'] }],
+      keyframes: [{ nombre: 'girar', props: ['transform'], texto: '100%{transform: rotate(360deg);}' }],
+    }, []);
+    expect(hayMarquesina(a)).toBe(false);
+    expect(hayMarquesina(resumirAnimaciones({ librerias: ['marquesina'] }, []))).toBe(true);
+  });
 });

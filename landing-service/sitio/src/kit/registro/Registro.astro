@@ -227,7 +227,12 @@ const entrada = (q: Pregunta) => ({
   }
   .rn-op:has(input:checked) { border-color: var(--_acento); background: color-mix(in srgb, var(--_acento) 12%, var(--_fondo)); }
   .rn-op:has(input:focus-visible) { outline: 2px solid var(--_acento); outline-offset: 2px; }
-  .rn-op input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--_acento); }
+  .rn-op input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--_acento); font: inherit; line-height: inherit; }
+  /* La casilla va centrada con la PRIMERA línea del texto, con cualquier letra y en cualquier ancho:
+     el texto hereda la letra y el interlineado de la etiqueta, y la casilla baja (o sube) la mitad de lo que
+     el alto de esa línea (1lh) le saca a sus 20 px. Sin soporte de lh queda el margen fijo de arriba. */
+  .rn-op > span { min-width: 0; font: inherit; line-height: inherit; }
+  @supports (margin-top: 1lh) { .rn-op input { margin-top: calc((1lh - 20px) / 2); } }
   .rn-casilla { background: transparent; border: 0; padding: 4px 0; min-height: 0; font-size: 0.92rem; }
   .rn-casilla a { color: var(--_acento); }
   .rn-err { margin: 0; min-height: 0; color: var(--rn-error, #ff7a7a); font-size: 0.88rem; }

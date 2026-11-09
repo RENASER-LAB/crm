@@ -16,3 +16,24 @@ Controllers REST de `contracts/openapi-crm.yaml` (consumen P3 y la landing).
 
 `ManejadorDeErrores` traduce los errores de dominio: `422` con `{code, message}` para el intake,
 `400` para teléfono o cuerpo inválido, `404` para lo que no existe.
+
+## Qué ya no está aquí (spec 027)
+
+Cada controlador va al `web/` del módulo dueño del dato (`docs/21-convenciones-de-carpetas.md`). Las URLs no cambiaron.
+
+| Controlador | Ahora en |
+|---|---|
+| `KpisController`, `KpisService`, `KpisLector` | `attendee/web` |
+| `CheckinController` | `ticketing/web` |
+| `EventoController`, `MetricasService` | `ticketing/web` |
+| `IntakeController` | `intake/web` |
+| `NumerosWhatsAppController`, `IntegracionConversacionController` | `conversationclient/web` |
+
+## Qué sigue aquí y por qué
+
+- **Transversales:** `ManejadorDeErrores`, `CorsConfig`, `SpaFallbackConfig`, `DocumentacionController`.
+- **Cluster de conversaciones y contactos** (`BandejaController`, `ConversacionesController`, `ContactosAdminController`,
+  `OportunidadesAdminController`, `EtapaOportunidad`, `RecorridosAdminController`, `InteresadosAdminController`,
+  `PanelAdminController`, `WhatsAppLector`, `ContactosService`, `ConversacionConsultaService`...): se usan entre sí y
+  mover uno solo crearía un ciclo entre módulos. Hay que moverlos juntos en la próxima tanda.
+- `AsistenteController`, `EventosAdminController`, `ResumenIaController` y sus servicios, por la misma razón.

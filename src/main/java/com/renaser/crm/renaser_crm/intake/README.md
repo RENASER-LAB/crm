@@ -17,3 +17,4 @@
   `conversationclient.OperacionesConversacion` a `IntakeService`. La inscripción por chat del bot
   de Spring (`InscripcionPorWhatsApp`, `RecordatorioInscripcion`, tabla `inscripcion_chat`) se quitó:
   ver `docs/limpieza-bot-antiguo.md`. La tabla queda con su historia; `KpisLector` la sigue leyendo.
+- `web/`: `IntakeController` (`POST /api/intake`) con `IntakeRequest`, `IntakeResponse` y `TicketEmitidoDto` (spec 027: antes en `api/`).

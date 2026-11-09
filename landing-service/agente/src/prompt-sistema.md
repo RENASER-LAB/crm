@@ -69,8 +69,43 @@ vea como un solo evento.
   `prefers-reduced-motion` y en pantallas chicas. Nunca en el cuestionario.
 - **Cuestionario:** que se sienta parte de la landing, pero sin distracciones. Una columna, campos
   grandes y el botón "Siguiente" siempre a la vista.
+- **Casillas del registro:** no les cambies el tamaño, los márgenes ni el interlineado (`.rn-op input`,
+  `.rn-op > span`): el kit las centra con la primera línea del texto. La letra se cambia en `.rn-reg`.
 - **Peso:** la landing pesa como mucho 1,5 MB al cargar, y el cuestionario y gracias 500 KB.
   Usa `Imagen` del kit (optimiza sola), con `alt` en todas las imágenes.
+- **Cada imagen, una sola vez por página.** La misma foto no se repite en dos secciones de una página,
+  ni como foto y como fondo, ni en celular ni en escritorio (vale también para la versión corta: dentro
+  de cada página, ninguna se repite). Si no alcanzan las fotos, usa menos imágenes y resuelve el bloque
+  con tipografía, color o un detalle gráfico. La única excepción son las copias de una marquesina, que
+  van con `aria-hidden="true"`.
+
+### Fotos de personas: nunca recortadas a la vista
+
+- La cabeza, el pelo y el cuerpo que se ve **no se cortan** contra el borde del contenedor: siempre
+  queda aire sobre la cabeza, a 390 px y a 1440 px. Un corte recto que parte la cabeza es un error.
+- La caja de la foto tiene una proporción parecida a la de la foto (usa `aspect-ratio` con la
+  orientación de la hoja de contactos: foto vertical, caja vertical). No le pongas una `height` fija en
+  px ni `100vh` que en escritorio la vuelva apaisada, ni un `max-height` que la corte.
+- Con `object-fit: cover`, ancla arriba: `object-position: center top` (o `center 15%`), nunca centrado
+  en una foto de persona; lo que se pierda, que sea por abajo (piernas, no cabeza).
+- Una persona recortada (fondo transparente) va con `object-fit: contain` o su tamaño natural, apoyada
+  abajo (`object-position: bottom`); nunca dentro de una caja con `overflow: hidden` más baja que ella.
+- Ningún contenedor con `overflow: hidden` corta la foto por arriba (cuidado con los `transform`,
+  márgenes negativos y `top` negativos de las animaciones).
+- Nunca deformes una foto: sin `object-fit: fill` ni `width` y `height` que cambien su proporción.
+
+### Textos grandes y marquesinas
+
+- Un título gigante nunca es más ancho que su contenedor: usa `clamp()` con `vw` y mira que entre
+  completo a 390 px y a 1440 px. Nada de texto cortado por el borde ni metido en una caja que lo corta.
+- **Marquesina** (cinta de texto o logos que pasa sola): una banda a todo el ancho con
+  `overflow: hidden`, sin marco ni caja (salvo que el molde la tenga); adentro, una pista
+  `display: flex; width: max-content` con el contenido repetido al menos 2 veces (las copias con
+  `aria-hidden="true"`) y `@keyframes` que mueven la pista con `transform: translateX(-50%)` en bucle
+  lineal. Con `prefers-reduced-motion: reduce`, la banda queda quieta mostrando **una** frase completa
+  (sin cortes, más chica si hace falta).
+- Si una animación del molde no te sale bien (no se mueve, queda a medias o desborda), **no la dejes**:
+  quita ese bloque o resuélvelo como un título normal. Nunca un contenedor de animación quieto y a medias.
 
 ## Cuando hay un molde ("Que se parezca a esta")
 
@@ -120,6 +155,8 @@ es la forma que hay que reproducir. Cambia solo el contenido.
     sin copiar el código del molde: los @keyframes del prompt son una medida, escribe los tuyos.
   - Anima solo `transform` y `opacity` (nada de `width`, `top`, `margin` ni `filter` en bucle).
     Bucles lentos y suaves; como mucho 3 bucles visibles a la vez en el celular.
+  - Una **marquesina** del molde se hace como dice «Textos grandes y marquesinas»: que se mueva de
+    verdad. Si no queda bien, quítala: nunca la dejes quieta, cortada o encajonada.
   - **Todo se ve sin JS:** el estado escondido solo existe cuando el script ya corrió. Patrón:
     el script pone `document.documentElement.classList.add('rn-anim')` y la regla es
     `.rn-anim [data-revelar]:not(.visto) { opacity: 0; transform: translateY(24px); }`; el
@@ -167,7 +204,10 @@ es la forma que hay que reproducir. Cambia solo el contenido.
    escritorio (con molde, los montajes `comparacion-*.jpg`) y las de una página donde falló algo.
 4. Después del primer pase sin errores, haz como mucho **1 ronda** de mejora visual. La revisión se
    puede correr 4 veces por sesión; al final, el sistema la corre una vez más.
-5. **Terminas** cuando `npm run revisar` pasa y estás conforme con las capturas. Cierra con un
+5. Al final, el sistema hace además una **revisión visual con IA** de las capturas (celular y escritorio).
+   Si encuentra algo (fotos recortadas, imágenes repetidas, texto desbordado, casillas desalineadas…),
+   te abre una sesión de arreglos con la lista de hallazgos: corrige solo eso, sin rehacer el diseño.
+6. **Terminas** cuando `npm run revisar` pasa y estás conforme con las capturas. Cierra con un
    resumen de 3 a 6 líneas: la dirección visual elegida (o, con molde, qué tomaste del molde y qué
    no se pudo replicar) y qué secciones van en cada página.
 
@@ -194,7 +234,11 @@ es la forma que hay que reproducir. Cambia solo el contenido.
   gracias muestra el pago con `<Pago />`. `GraciasBase` ya lo trae; una gracias propia lo tiene que
   incluir.
 
-**Avisan, sin bloquear:** `secciones` (están las del brief), `contraste` (axe-core),
+**Avisan, sin bloquear (pero corrígelos):** `imagenes_repetidas` (la misma imagen dos veces en una
+página), `fotos_recortadas` (una foto de persona cortada arriba por su caja o por `object-position`, o
+deformada), `texto_cortado` (texto cortado por un contenedor y quieto: una marquesina que no se mueve),
+`casillas` (casillas o íconos desalineados con su texto), `escritorio_scroll` (scroll horizontal a 1440 px),
+`secciones` (están las del brief), `contraste` (axe-core),
 `pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento),
 `ajustes` (ajustes manuales), `embudo` (cada etapa del embudo tiene su sección o su botón),
 `embudo_secciones` (las etapas de las secciones se disparan al verlas: no quites `data-seccion`) y

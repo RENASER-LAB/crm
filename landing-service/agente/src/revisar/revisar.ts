@@ -13,6 +13,7 @@ import { exportar } from '../exportar.ts';
 import { bajarYVolver, mosaicos } from '../referencias.ts';
 import { compararConMolde, moldeDelEvento } from './molde.ts';
 import { servir, type Servidor } from './servidor.ts';
+import { controlesVisuales, revisarVisual } from './visual.ts';
 
 export interface Pagina { pagina: string; ruta: string }
 export interface ResultadoRevision {
@@ -521,6 +522,21 @@ async function flujoPasado(browser: Browser, s: Servidor, evento: Evento, cs: Co
   } finally { await ctx.close(); }
 }
 
+/**
+ * Los nombres (sin extensión) de las fotos de personas del evento: las del ponente, las del público, las de IA y las
+ * de la marca de sus ponentes. La revisión visual solo mira el recorte de estas.
+ */
+export function fotosDePersonas(id: string, marca: Marca | null): Set<string> {
+  const r = rutas(id);
+  const nombres = new Set<string>();
+  try {
+    for (const m of leerJson<{ nombre: string; tipo: string; grupo: string }[]>(path.join(r.trabajo, 'medios.json')))
+      if (m.tipo === 'imagen' && ['ponente', 'grupal', 'ia'].includes(m.grupo)) nombres.add(m.nombre.replace(/\.[a-z0-9]+$/i, ''));
+  } catch { /* sin medios.json: se miran todas */ }
+  for (const p of marca?.ponentes ?? []) for (const f of p.fotos) nombres.add(path.basename(f).replace(/\.[a-z0-9]+$/i, ''));
+  return nombres;
+}
+
 /** Aviso si el tema repite el acento y la tipografía del último evento. */
 function parecidoConUltimo(id: string): string | null {
   const r = rutas(id);
@@ -607,6 +623,12 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
       if (enLinea) await flujoCorto(browser, s, p, evento, cs);
     }
     await ctxTmp.close();
+    // Lo visual en celular y escritorio: imágenes repetidas, fotos recortadas, texto cortado, casillas. Avisa.
+    log('Revisando lo visual (celular y escritorio)…');
+    try {
+      const visuales = await revisarVisual(browser, s.url, paginas, fotosDePersonas(id, laMarca));
+      for (const c of controlesVisuales(visuales)) cs.agregar(c.id, c.nombre, false, c.ok, c.detalle);
+    } catch (e) { avisos.push(`No se pudo hacer la revisión visual (${(e as Error).message.split('\n')[0]}).`); }
     await flujoPago(browser, s, paginas, evento, cs);
     await flujoPasado(browser, s, evento, cs);
     // Ajustes manuales del editor visual: avisa los que la IA dejó sin elemento (no bloquea).

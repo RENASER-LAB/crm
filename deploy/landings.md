@@ -154,6 +154,26 @@ el movimiento de la página (`ficha-molde.json`: `imagenes` y `animaciones`). An
 - El movimiento (bucles, entradas, aparecer al bajar, hover) pasa al prompt del diseño, que lo rehace con CSS propio
   e IntersectionObserver, con `prefers-reduced-motion` y sin esconder contenido sin JS (control `sin_js`, avisa).
 
+#### QA visual al terminar el diseño
+
+Cuando las páginas pasan la revisión automática, una pasada de QA visual las mira como lo haría una persona:
+
+- La revisión ya trae controles visuales deterministas (avisan, no bloquean), en celular (390 px) y escritorio
+  (1440 px): `imagenes_repetidas` (la misma imagen dos veces en una página), `fotos_recortadas` (foto de persona
+  cortada arriba o deformada), `texto_cortado` (texto cortado por su caja y quieto: la marquesina que quedó a medias),
+  `casillas` (casillas desalineadas con su texto) y `escritorio_scroll`.
+- Codex con visión y la suscripción de ChatGPT (solo lectura, salida estructurada, ~1 llamada por ronda) mira las
+  capturas de cada página en las dos vistas y devuelve hallazgos: imágenes recortadas, deformadas o repetidas, texto
+  desbordado, elementos desalineados, contraste ilegible, secciones vacías, animaciones rotas, solapamientos, scroll
+  horizontal.
+- Si hay hallazgos que se ven, el agente de diseño hace una ronda de arreglos con esa lista y se vuelve a revisar,
+  hasta `LANDINGS_QA_VISUAL_RONDAS` rondas (2 por defecto; 0 = solo avisa). Si una ronda rompe un control que
+  bloquea, se vuelve al diseño anterior. Lo que queda va a los avisos; el detalle, en `trabajo/<evento>/qa-visual.json`
+  y en `qa_visual` de `informe.json`.
+- Sin la sesión de ChatGPT (o con `LANDINGS_AUTH=apikey`) la parte con IA se salta con un aviso y solo quedan los
+  controles deterministas (sus hallazgos también abren la ronda de arreglos, que con la clave se paga como el diseño).
+  Nunca hace fallar la generación. `LANDINGS_QA_VISUAL=0` lo apaga entero.
+
 **El sandbox del agente (`LANDINGS_SANDBOX`).** Codex corre los comandos del diseño (compilar, revisar, leer
 archivos) dentro de su sandbox (bubblewrap, `workspace-write`): solo puede escribir en `sitio/`, `trabajo/<evento>/` y
 `salida/`, y al terminar el agente deshace lo que haya escrito fuera de la carpeta del evento (`agente/src/guardia.ts`).
