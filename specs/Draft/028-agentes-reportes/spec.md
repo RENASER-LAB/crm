@@ -78,5 +78,5 @@ la landing.
 
 ## Datos
 
-Migración `V55__agentes.sql` (apta para H2 y Postgres): `agente_tarea`, `agente_contexto`, `agente_propuesta`,
+Migración `V56__agentes.sql` (apta para H2 y Postgres): `agente_tarea`, `agente_contexto`, `agente_propuesta`,
 `agente_validacion`, `agente_decision`. El detalle va en `plan.md`.

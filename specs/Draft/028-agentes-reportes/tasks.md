@@ -8,7 +8,7 @@
 ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/pesado.sh`.
 
 ## CRM
-- [x] T001 `V55__agentes.sql`: tablas `agente_tarea` (tipo, proyecto, período, clave única, estado), `agente_contexto`
+- [x] T001 `V56__agentes.sql`: tablas `agente_tarea` (tipo, proyecto, período, clave única, estado), `agente_contexto`
   (JSON + huella), `agente_propuesta` (texto, modelo, versión de instrucciones, tokens, costo), `agente_validacion`
   (resultado, regla), `agente_decision` (quién, texto final, huella). Limpieza en `PruebaDeIntegracion`.
 - [x] T002 Módulo `agentes/` con `dominio` (estados, `Validador` con reglas puras y pruebas unitarias),
