@@ -16,6 +16,7 @@ class Proveedor(str, Enum):
     SUSCRIPCION = "SUSCRIPCION"
     CLAVE_API = "CLAVE_API"
     NINGUNO = "NINGUNO"
+    FALSO = "FALSO"
 
 
 class Motivo(str, Enum):

@@ -136,6 +136,7 @@ async def test_el_proveedor_falso_cita_solo_cifras_del_pedido():
     graph = build_analisis_proyecto_graph(AnalisisProyectoDeps(ProveedorFalso(), 5))
     salida = await graph.ainvoke({"peticion": r.model_dump(mode="json")})
     assert salida["resultado"]["disponible"] is True
+    assert (resp.proveedor, salida["resultado"]["proveedor"]) == (Proveedor.FALSO, "FALSO")  # nunca se hace pasar por la clave
 
 
 # ---- Guardarraíl de números ---------------------------------------------------------------------

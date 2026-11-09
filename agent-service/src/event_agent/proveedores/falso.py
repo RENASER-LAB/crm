@@ -31,4 +31,4 @@ class ProveedorFalso:
             "**Lo que preocupa:** conviene vigilar que el ritmo no baje.\n\n"
             "**Acción sugerida:** revisar con el equipo qué canal trajo más gente y repetirlo."
         )
-        return RespuestaIA(texto=texto, proveedor=Proveedor.CLAVE_API, modelo="falso", costo_usd=0.0)
+        return RespuestaIA(texto=texto, proveedor=Proveedor.FALSO, modelo="falso", costo_usd=0.0)

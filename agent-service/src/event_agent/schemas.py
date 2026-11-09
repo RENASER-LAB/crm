@@ -523,6 +523,7 @@ class ProveedorAnalisis(str, Enum):
     SUSCRIPCION = "SUSCRIPCION"
     CLAVE_API = "CLAVE_API"
     NINGUNO = "NINGUNO"
+    FALSO = "FALSO"
 
 
 class MotivoAnalisis(str, Enum):

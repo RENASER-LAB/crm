@@ -314,7 +314,7 @@ components:
           type: array
           description: Nombres de `cifras` que el texto usa (el Validador de Spring igual revisa cada número del texto)
           items: { type: string }
-        proveedor: { type: string, enum: [SUSCRIPCION, CLAVE_API, NINGUNO] }
+        proveedor: { type: string, enum: [SUSCRIPCION, CLAVE_API, NINGUNO, FALSO] }
         modelo: { type: string, nullable: true, description: "p. ej. gpt-6.1-sol" }
         esfuerzo: { type: string, nullable: true, description: "p. ej. xhigh" }
         tokensEntrada: { type: integer, nullable: true }
