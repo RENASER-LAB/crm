@@ -15,7 +15,7 @@ import com.renaser.crm.renaser_crm.api.dto.PanelPeriodo;
  * Lo que necesita el panel rediseñado (specs/004-rediseno-panel-crm): solo lectura.
  *
  * <p>Bajo {@code /api/admin} porque ya va en el {@code basic_auth} de Caddy, y se enciende con
- * {@code RENASER_GESTION_EVENTOS}, como {@link KpisController}. El estado del canal se lee de la
+ * {@code RENASER_GESTION_EVENTOS}, como {@code KpisController}. El estado del canal se lee de la
  * configuración, sin importar nada del paquete {@code whatsapp}, que tiene su propio dueño.
  */
 @RestController

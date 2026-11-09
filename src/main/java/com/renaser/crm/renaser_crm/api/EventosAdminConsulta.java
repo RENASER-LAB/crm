@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.api;
 
+import com.renaser.crm.renaser_crm.shared.EtiquetaMensaje;
 import com.renaser.crm.renaser_crm.api.dto.EventoAdminResumen;
 import com.renaser.crm.renaser_crm.api.dto.EventoDetalle;
 import com.renaser.crm.renaser_crm.api.dto.TableroEvento;

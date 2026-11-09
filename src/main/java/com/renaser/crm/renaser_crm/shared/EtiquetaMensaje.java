@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.shared;
 
 import java.util.Locale;
 import java.util.Map;
@@ -14,7 +14,7 @@ import java.util.Map;
  * inventado: es preferible leer {@code encuesta_post_evento} que una etiqueta bonita que oculte
  * que llegó algo que no esperábamos.
  */
-final class EtiquetaMensaje {
+public final class EtiquetaMensaje {
 
     private static final Map<String, String> PLANTILLAS = Map.ofEntries(
             Map.entry("confirmacion_registro", "Confirmación de registro"),
@@ -48,14 +48,14 @@ final class EtiquetaMensaje {
     private EtiquetaMensaje() {
     }
 
-    static String dePlantilla(String plantilla) {
+    public static String dePlantilla(String plantilla) {
         if (plantilla == null || plantilla.isBlank()) {
             return null;
         }
         return PLANTILLAS.getOrDefault(plantilla.toLowerCase(Locale.ROOT), plantilla);
     }
 
-    static String deEstado(String estado) {
+    public static String deEstado(String estado) {
         if (estado == null || estado.isBlank()) {
             return null;
         }
