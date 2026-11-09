@@ -30,6 +30,10 @@ renaser:
       habilitado: true
     secreto-simulador-prueba: secreto-de-prueba-del-simulador
   gestion-eventos: true
+  # Agentes (specs/028): encendidos, pero el trabajo no corre solo: las pruebas llaman a ProcesarTareas a mano.
+  agentes:
+    habilitado: true
+    intervalo: 1h
   campanas:
     almacen: disco
     disco-dir: target/campanas-test

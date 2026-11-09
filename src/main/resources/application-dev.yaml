@@ -19,6 +19,9 @@ renaser:
     proveedor: fake
   agente:
     modo: fake
+  # Reportes con IA (specs/028): encendidos en dev con el analista falso.
+  agentes:
+    habilitado: true
   # Redes sociales (specs/006): cuentas de prueba ficticias, sin llamar a Meta.
   redes:
     modo: fake

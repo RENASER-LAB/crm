@@ -6,7 +6,6 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,8 +29,6 @@ import com.renaser.crm.renaser_crm.shared.ports.AnalistaDeProyecto;
 public class HttpAnalistaDeProyecto implements AnalistaDeProyecto {
 
     private static final Logger log = LoggerFactory.getLogger(HttpAnalistaDeProyecto.class);
-    private static final Set<String> MOTIVOS = Set.of("sin_sesion", "sesion_vencida", "limite_plan", "sin_clave",
-            "timeout", "salida_invalida", "error");
 
     private final RestClient cliente;
     private final AgenteProperties propiedades;
@@ -62,7 +59,8 @@ public class HttpAnalistaDeProyecto implements AnalistaDeProyecto {
                 log.warn("agent.analisis.sin_cuerpo ms={}", ms);
                 return Resultado.noDisponible("salida_invalida");
             }
-            String motivo = r.motivo() != null && MOTIVOS.contains(r.motivo()) ? r.motivo() : null;
+            // El motivo y el proveedor se guardan como texto: un valor nuevo del contrato (FALSO, modelo_no_disponible) no rompe nada.
+            String motivo = r.motivo() == null || r.motivo().isBlank() ? null : r.motivo();
             if (!r.disponible()) {
                 log.warn("agent.analisis.no_disponible motivo={} ms={}", motivo, ms);
                 return Resultado.noDisponible(motivo != null ? motivo : "error");
