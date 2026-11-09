@@ -29,7 +29,7 @@ jobs:
     # Base desechable para las pruebas del bot (conversation-service). Solo vive en el runner.
     services:
       postgres-bot:
-        image: postgres:16
+        image: postgres:16.15
         env:
           POSTGRES_DB: renaser_conversation
           POSTGRES_USER: conversation

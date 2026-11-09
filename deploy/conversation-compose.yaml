@@ -2,7 +2,7 @@ name: renaser-conversation-dev
 services:
   crm-postgres:
     profiles: [crm-test]
-    image: postgres:16
+    image: postgres:16.15
     environment:
       POSTGRES_DB: renaser_conversation_crm
       POSTGRES_USER: conversation_crm
@@ -17,7 +17,7 @@ services:
     volumes:
       - conversation_crm_pgdata:/var/lib/postgresql/data
   postgres:
-    image: postgres:16
+    image: postgres:16.15
     environment:
       POSTGRES_DB: renaser_conversation
       POSTGRES_USER: conversation

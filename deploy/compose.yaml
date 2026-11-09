@@ -9,7 +9,7 @@ name: renaser
 
 services:
   db:
-    image: postgres:16
+    image: postgres:16.15
     restart: unless-stopped
     environment:
       POSTGRES_DB: renaser
@@ -285,7 +285,7 @@ services:
   # Crea (o pone al día) el rol `conversation` y su esquema con el usuario dueño de la base.
   conversation-db-init:
     profiles: ["chatbot"]
-    image: postgres:16
+    image: postgres:16.15
     depends_on:
       db:
         condition: service_healthy
@@ -439,7 +439,7 @@ services:
     # Sin `ports`: solo Caddy lo alcanza, por la red interna.
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     depends_on: [app]
     # 8444: el generador de landings (specs/010; con el perfil `landings`, si no responde 502).
