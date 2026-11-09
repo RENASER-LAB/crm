@@ -1,7 +1,5 @@
-package com.renaser.crm.renaser_crm.api;
+package com.renaser.crm.renaser_crm.ticketing.web;
 
-import com.renaser.crm.renaser_crm.api.dto.EventoResumen;
-import com.renaser.crm.renaser_crm.api.dto.MetricasResponse;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;

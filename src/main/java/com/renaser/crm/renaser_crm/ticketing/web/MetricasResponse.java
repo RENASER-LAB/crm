@@ -1,4 +1,4 @@
-package com.renaser.crm.renaser_crm.api.dto;
+package com.renaser.crm.renaser_crm.ticketing.web;
 
 import java.time.LocalDate;
 import java.util.List;
