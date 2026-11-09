@@ -2040,9 +2040,9 @@ paths:
               required: [eventoId, semana]
               properties:
                 eventoId: { type: string, format: uuid }
-                semana: { type: string, format: date, description: El lunes de la semana (lunes a domingo, hora de Lima) }
+                semana: { type: string, format: date, description: "El lunes de la semana (lunes a domingo, hora de Lima)" }
       responses:
-        '202': { description: La tarea, en la cola, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '202': { description: "La tarea, en la cola", content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '400': { description: La semana no empieza lunes }
         '404': { description: Ese evento no existe }
     get:
@@ -2064,7 +2064,7 @@ paths:
     post:
       summary: Una propuesta nueva dentro de la misma tarea (la IA corre de nuevo aunque las cifras no hayan cambiado)
       responses:
-        '202': { description: La tarea, de vuelta en la cola, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
+        '202': { description: "La tarea, de vuelta en la cola", content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '404': { description: Ese reporte no existe }
         '409': { description: Sigue en la cola o en curso }
   /api/admin/agentes/reportes/{id}/decision:
@@ -2075,7 +2075,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '404': { description: Ese reporte no existe }
-        '409': { description: Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar }
+        '409': { description: "Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar" }
 components:
   parameters:
     Periodo:
@@ -2108,7 +2108,7 @@ components:
         desde: { type: string, format: date, description: Lunes }
         hasta: { type: string, format: date, description: Domingo }
         estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTA, FALLIDA, PAUSADA_POR_TOPE] }
-        motivo: { type: string, nullable: true, description: Por qué quedó FALLIDA o PAUSADA_POR_TOPE, dicho para personas }
+        motivo: { type: string, nullable: true, description: "Por qué quedó FALLIDA o PAUSADA_POR_TOPE, dicho para personas" }
         intentos: { type: integer }
         creadaEn: { type: string, format: date-time }
         actualizadaEn: { type: string, format: date-time }
@@ -2118,13 +2118,13 @@ components:
           description: La última propuesta; ausente mientras la tarea no produjo ninguna
           properties:
             id: { type: string, format: uuid }
-            texto: { type: string, description: Markdown corto, máximo 1200 caracteres si el Validador lo dejó pasar }
+            texto: { type: string, description: "Markdown corto, máximo 1200 caracteres si el Validador lo dejó pasar" }
             proveedor: { type: string, description: 'SUSCRIPCION, CLAVE_API, NINGUNO, FALSO… (texto libre: el contrato del agente puede sumar valores)' }
             modelo: { type: string, nullable: true }
             esfuerzo: { type: string, nullable: true }
             tokensEntrada: { type: integer, nullable: true }
             tokensSalida: { type: integer, nullable: true }
-            costoUsd: { type: number, description: 0 con la suscripción; con la clave de API, el informado o el estimado con los tokens }
+            costoUsd: { type: number, description: "0 con la suscripción; con la clave de API, el informado o el estimado con los tokens" }
             creadaEn: { type: string, format: date-time }
             validacion:
               type: object
