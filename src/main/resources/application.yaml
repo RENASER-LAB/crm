@@ -351,6 +351,20 @@ renaser:
     # llega, sale el texto de respaldo con los mismos datos.
     mensaje-libre-timeout-ms: ${AGENT_MENSAJE_LIBRE_TIMEOUT_MS:4000}
 
+  # Marcas y cuentas de Meta (specs/029-marcas, fase 1). La carga automática del portafolio comercial está APAGADA por
+  # defecto: se enciende (habilitado=true y modo=meta) cuando la app de Meta tenga los permisos aprobados. El token es el del
+  # usuario del sistema del portafolio y solo va por variable de entorno; sin él, cae al de Redes si es el mismo usuario.
+  marcas:
+    meta:
+      habilitado: ${RENASER_MARCAS_META_HABILITADO:false}
+      # fake | meta
+      modo: ${RENASER_MARCAS_META_MODO:meta}
+      token: ${RENASER_MARCAS_META_TOKEN:${RENASER_REDES_META_TOKEN:}}
+      graph-version: ${RENASER_MARCAS_META_GRAPH_VERSION:v26.0}
+      portafolio-id: ${RENASER_MARCAS_META_PORTAFOLIO:1528892082259280}
+      # Una vez al día. "-" la apaga.
+      cron: ${RENASER_MARCAS_META_CRON:0 30 4 * * *}
+
   # Agentes del CRM, Sprint 1 (specs/028-agentes-reportes): reporte semanal por evento redactado por IA, con cifras que
   # calcula el CRM. Apagado por defecto: se enciende en dev y cuando el agente tiene su sesión de ChatGPT (AGENTES_AUTH=chatgpt).
   agentes:

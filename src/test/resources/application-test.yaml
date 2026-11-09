@@ -30,6 +30,13 @@ renaser:
       habilitado: true
     secreto-simulador-prueba: secreto-de-prueba-del-simulador
   gestion-eventos: true
+  # Marcas (specs/029): el portafolio falso, con ads_read «faltante»; sin tarea diaria.
+  marcas:
+    meta:
+      habilitado: true
+      modo: fake
+      falso-permiso-faltante: ads_read
+      cron: "-"
   # Agentes (specs/028): encendidos, pero el trabajo no corre solo: las pruebas llaman a ProcesarTareas a mano.
   agentes:
     habilitado: true
