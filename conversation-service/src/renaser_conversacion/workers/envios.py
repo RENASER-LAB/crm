@@ -7,6 +7,7 @@ from renaser_conversacion.dominio.contratos import AutorizacionRef
 from renaser_conversacion.dominio.modelos import ahora
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
+from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
 from renaser_conversacion.infraestructura.meta import RechazoCanal, id_medio
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 from renaser_conversacion.infraestructura.remoto import remoto_configurado
@@ -31,6 +32,34 @@ class Despachador:
         self.almacen, self.canal = almacen, canal
         # Redes sociales (spec 014): el portero ejecuta lo que el bot decide. Sin él, solo WhatsApp.
         self.remoto = remoto if remoto is not None else remoto_configurado()
+
+    FALTA_PLANTILLA = "Falta la plantilla en la cuenta de {nombre}"
+
+    def _token(self, cuenta: dict) -> str | None:
+        """El token propio del número (spec 025); None usa el global del canal. Si el guardado no se puede
+        descifrar el mensaje no sale: es un rechazo seguro, jamás se manda con el token de otro número."""
+        try:
+            return token_propio(cuenta, self.almacen.settings)
+        except ErrorCifrado:
+            raise RechazoCanal("token_no_descifrable") from None
+
+    @classmethod
+    def _plantilla_faltante(cls, conn, envio: dict, cuenta: dict) -> str | None:
+        """«Falta la plantilla en la cuenta de X» cuando la plantilla existe en otro número del ámbito pero
+        no en este. Solo para números con nombre (los de la spec 025); los demás conservan su motivo."""
+        if not cuenta["nombre"]:
+            return None
+        existe = conn.execute(
+            """SELECT 1 FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id<>%s AND nombre=%s
+            AND idioma=%s AND estado='APROBADA' LIMIT 1""",
+            (
+                envio["ambito"],
+                envio["cuenta_id"],
+                envio["contenido"].get("name"),
+                envio["contenido"].get("language"),
+            ),
+        ).fetchone()
+        return cls.FALTA_PLANTILLA.format(nombre=cuenta["nombre"]) if existe else None
 
     def una_vez(self) -> bool:
         with self.almacen.conexion() as conn:
@@ -123,6 +152,7 @@ class Despachador:
                 | ({"ultima_entrada": inicio_ventana_humana(convo)} if envio["origen"] == "MANUAL" else {})
                 | {
                     "fase": cuenta["fase"],
+                    "estado_cuenta": cuenta["estado"],
                     "bot_pausado": cuenta["bot_pausado"],
                     "suprimido": suprimido,
                     "envios_hora": enviados,
@@ -133,6 +163,8 @@ class Despachador:
                 },
                 momento,
             )
+            if razon == "plantilla_no_aprobada" and plantilla is None:
+                razon = self._plantilla_faltante(conn, envio, cuenta) or razon
             if str(envio["idempotency_key"]).startswith("exr:"):
                 razon = motivo_aviso_final(razon, aut, momento, self.almacen.settings.ex_version)
             medio = None
@@ -180,6 +212,8 @@ class Despachador:
                 self.remoto.enviar(salida)
                 provider_id, estado, motivo, encolado = None, "DESPACHANDO", None, True
             else:
+                if propio := self._token(cuenta):
+                    salida["token"] = propio
                 if medio is not None:
                     salida["medio"] = {
                         "id": medio["id"],
@@ -191,6 +225,9 @@ class Despachador:
                 estado, motivo = "ACEPTADO", None
         except RechazoCanal as rechazo:
             provider_id, estado, motivo = None, "RECHAZADO", rechazo.motivo
+            if rechazo.motivo == "plantilla_inexistente" and cuenta["nombre"]:
+                # Meta no la tiene en ESTA cuenta de WhatsApp. No se reintenta por otro número (spec 025).
+                motivo = self.FALTA_PLANTILLA.format(nombre=cuenta["nombre"])
         except Exception:
             provider_id, estado, motivo = None, "INCIERTO", "resultado_externo_desconocido"
         with self.almacen.conexion() as conn:

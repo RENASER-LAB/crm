@@ -121,6 +121,26 @@ public interface BandejaConversacion {
     Respuesta contactos(String cursor);
 
     /**
+     * {@code GET /v1/contactos?account_id=<cuenta>&solo_cuenta=true}: solo quienes le escribieron a ese número, sin
+     * juntar los demás del ámbito (spec 025). Sin {@code cuentaId} es la de siempre.
+     */
+    default Respuesta contactos(String cursor, UUID cuentaId) {
+        return contactos(cursor);
+    }
+
+    /** {@code GET /v1/numeros}: los números de WhatsApp del bot (spec 025). El token nunca viene. */
+    Respuesta numeros();
+
+    /** {@code POST /v1/numeros/conectar} con {@code Idempotency-Key}: pasa el code del registro integrado de Meta. */
+    Respuesta conectarNumero(JsonNode cuerpo, String clave);
+
+    /** {@code PATCH /v1/numeros/{id}} con {@code If-Match: <revision>}. */
+    Respuesta cambiarNumero(UUID id, long revision, JsonNode cambio);
+
+    /** {@code POST /v1/numeros/{id}/comprobar}: revisa en Meta, solo leyendo, si el número está bien conectado. */
+    Respuesta comprobarNumero(UUID id);
+
+    /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
      * (la consola) repite la misma {@code Idempotency-Key} con el mismo cuerpo.
@@ -286,20 +306,52 @@ public interface BandejaConversacion {
 
         @Override
         public Respuesta contactos(String cursor) {
+            return contactos(cursor, null);
+        }
+
+        @Override
+        public Respuesta contactos(String cursor, UUID cuentaId) {
             var q = new LinkedHashMap<String, String>();
-            q.put("account_id", cuenta().toString());
+            q.put("account_id", (cuentaId != null ? cuentaId : cuenta()).toString());
+            if (cuentaId != null) q.put("solo_cuenta", "true");
             q.put("limit", "1000");
             if (cursor != null) q.put("cursor", cursor);
             return llamar("GET", "/v1/contactos", q, null, null);
         }
 
+        @Override
+        public Respuesta numeros() {
+            return llamar("GET", "/v1/numeros", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta conectarNumero(JsonNode cuerpo, String clave) {
+            return llamar("POST", "/v1/numeros/conectar", Map.of(), cuerpo, clave);
+        }
+
+        @Override
+        public Respuesta cambiarNumero(UUID id, long revision, JsonNode cambio) {
+            return llamar("PATCH", "/v1/numeros/" + id, Map.of(), cambio, null, Map.of("If-Match", Long.toString(revision)));
+        }
+
+        @Override
+        public Respuesta comprobarNumero(UUID id) {
+            return llamar("POST", "/v1/numeros/" + id + "/comprobar", Map.of(), null, null);
+        }
+
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {
+            return llamar(metodo, ruta, query, cuerpo, clave, Map.of());
+        }
+
+        private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave,
+                                 Map<String, String> cabeceras) {
             StringJoiner qs = new StringJoiner("&", "?", "").setEmptyValue("");
             query.forEach((k, v) -> qs.add(k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8)));
             var peticion = HttpRequest.newBuilder(base.resolve(ruta + qs)).timeout(timeout)
                     .header("Authorization", "Bearer " + token)
                     .header("Accept", "application/json");
             if (clave != null) peticion.header("Idempotency-Key", clave);
+            cabeceras.forEach(peticion::header);
             if (cuerpo != null) {
                 peticion.header("Content-Type", "application/json").method(metodo,
                         HttpRequest.BodyPublishers.ofString(json.writeValueAsString(cuerpo), StandardCharsets.UTF_8));
@@ -338,6 +390,11 @@ public interface BandejaConversacion {
 
     /** Las mismas reglas para el cliente real y para el falso: qué es credencial, qué es caída, qué es dominio. */
     static Respuesta clasificar(Respuesta r) {
+        // Meta no contestó al bot al conectar o comprobar un número (spec 025): es un error de dominio con su código, no
+        // una caída del bot.
+        if (r.status() == 503 && "meta_no_disponible".equals(r.codigo())) {
+            return r;
+        }
         if (r.status() >= 500 || (r.status() >= 300 && r.status() < 400)) {
             throw new NoDisponible("el bot respondió " + r.status());
         }
@@ -407,5 +464,9 @@ public interface BandejaConversacion {
         @Override public Respuesta cambiarCalendario(UUID cuenta, JsonNode cambio, String clave) { throw no(); }
         @Override public Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor) { throw no(); }
         @Override public Respuesta contactos(String cursor) { throw no(); }
+        @Override public Respuesta numeros() { throw no(); }
+        @Override public Respuesta conectarNumero(JsonNode cuerpo, String clave) { throw no(); }
+        @Override public Respuesta cambiarNumero(UUID id, long revision, JsonNode cambio) { throw no(); }
+        @Override public Respuesta comprobarNumero(UUID id) { throw no(); }
     }
 }

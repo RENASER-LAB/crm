@@ -255,4 +255,44 @@ describe('armar una respuesta para el bot', () => {
     expect(falloDe(new TypeError('Failed to fetch'))).toMatchObject({ status: 0, incierto: true });
     expect(mensajePorEstado(429)).toContain('Espera un momento');
   });
+describe('BandejaApi · números de WhatsApp (spec 025)', () => {
+  let api: BandejaApi;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([sesionInterceptor])),
+        provideHttpClientTesting(),
+        { provide: Sesion, useValue: { cabecera: () => 'Basic cHVlcnRhOng=', expirada: vi.fn() } },
+      ],
+    });
+    api = TestBed.inject(BandejaApi);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('listar con un número manda cuenta=<id> y, sin él, no manda cuenta', async () => {
+    const r = api.listar({ numero: 'k1' });
+    const req = http.expectOne((q) => q.url === '/api/bandeja/conversaciones');
+    expect(req.request.params.get('cuenta')).toBe('k1');
+    expect(req.request.params.has('red')).toBe(false);
+    req.flush({ items: [] });
+    await r;
+    const s = api.listar({});
+    const req2 = http.expectOne((q) => q.url === '/api/bandeja/conversaciones');
+    expect(req2.request.params.has('cuenta')).toBe(false);
+    req2.flush({ items: [] });
+    await s;
+  });
+
+  it('exportarContactos con cuentaId lo manda junto al evento', async () => {
+    const r = api.exportarContactos('e1', 'k1');
+    const req = http.expectOne((q) => q.url === '/api/bandeja/contactos/excel');
+    expect(req.request.params.get('eventoId')).toBe('e1');
+    expect(req.request.params.get('cuentaId')).toBe('k1');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await r).toBeNull();
+  });
+});
 });

@@ -22,4 +22,12 @@ public interface MessagingContextSource {
 
     /** Resolución inversa para el inbound. {@code empty} = número desconocido. */
     Optional<MessagingContext> porTelefono(String telefonoE164);
+
+    /**
+     * El número de WhatsApp por el que debe salir lo que se le manda a esta persona (spec 025): la cuenta del bot por
+     * la que se inscribió o, si no, la del primer número de su evento. Vacío = el principal de siempre.
+     */
+    default Optional<UUID> cuentaWhatsapp(UUID asistenteId) {
+        return Optional.empty();
+    }
 }

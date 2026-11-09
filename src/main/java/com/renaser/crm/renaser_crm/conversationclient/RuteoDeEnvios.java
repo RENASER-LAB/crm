@@ -29,8 +29,11 @@ import tools.jackson.databind.ObjectMapper;
  * renaser.conversacion.envios.numeros=[{"phone_number_id":"111","account_id":"&lt;uuidv7&gt;","fase":"SOMBRA"}]
  * </pre>
  *
- * <p>El número que sale es el configurado para Meta ({@code renaser.meta.phone-number-id}): hoy
- * el CRM tiene uno solo. Varias cuentas por número quedan fuera hasta que el CRM las tenga.
+ * <p>El número que sale por defecto es el configurado para Meta ({@code renaser.meta.phone-number-id}): el principal.
+ * Desde la spec 025 cada petición puede traer su cuenta ({@link PeticionEnvio#cuenta()}) y la fase se elige por ella:
+ * una cuenta de la lista sale con su fase; una cuenta que no está en la lista es un número que solo existe en el bot
+ * (se conecta desde la consola) y sale como {@code NUEVO} (R12), porque así hay un único despachador por número;
+ * sin cuenta, el principal de siempre.
  */
 @Component
 @ConditionalOnProperty(name = "renaser.conversacion.envios.habilitado", havingValue = "true")
@@ -41,7 +44,10 @@ public class RuteoDeEnvios implements RutaDeSalida {
 
     private final SolicitudesEnvio traductor;
     private final ConversationClient cliente;
+    /** El principal: el de {@code renaser.meta.phone-number-id}, o LEGADO si no está en la lista. */
     private final Numero numero;
+    /** Los números de la lista, por su cuenta del bot. */
+    private final Map<UUID, Numero> porCuenta = new HashMap<>();
 
     public RuteoDeEnvios(SolicitudesEnvio traductor, JsonContrato c, ObjectMapper json, Clock reloj,
             @Value("${renaser.meta.phone-number-id:}") String phoneNumberId,
@@ -57,17 +63,29 @@ public class RuteoDeEnvios implements RutaDeSalida {
             if (!lista.isArray()) throw new IllegalArgumentException();
             for (JsonNode n : lista) {
                 c.campos(n, Set.of("phone_number_id", "account_id", "fase"), Set.of());
-                porNumero.put(c.texto(n, "phone_number_id", 64),
-                        new Numero(c.id(n, "account_id", true), Fase.valueOf(c.texto(n, "fase", 16))));
+                Numero listado = new Numero(c.id(n, "account_id", true), Fase.valueOf(c.texto(n, "fase", 16)));
+                porNumero.put(c.texto(n, "phone_number_id", 64), listado);
+                porCuenta.put(listado.cuenta(), listado);
             }
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("renaser.conversacion.envios.numeros inválido: phone_number_id, account_id (UUIDv7) y fase");
         }
         this.numero = porNumero.getOrDefault(phoneNumberId == null ? "" : phoneNumberId, new Numero(null, Fase.LEGADO));
-        boolean necesitaCliente = numero.fase() != Fase.LEGADO && numero.fase() != Fase.RETORNO;
-        this.cliente = necesitaCliente
-                ? new ConversationClient(baseUrl, token, Duration.ofMillis(timeoutMs), permitirHttpLocal, json, reloj)
-                : null;
+        // El principal fuera de LEGADO/RETORNO exige la conexión con el bot: si está mal configurada, el CRM no arranca.
+        boolean exigeCliente = numero.fase() != Fase.LEGADO && numero.fase() != Fase.RETORNO;
+        ConversationClient conexion = null;
+        if (exigeCliente) {
+            conexion = new ConversationClient(baseUrl, token, Duration.ofMillis(timeoutMs), permitirHttpLocal, json, reloj);
+        } else if (baseUrl != null && !baseUrl.isBlank() && token != null && !token.isBlank()) {
+            // Los números nuevos (spec 025) salen siempre por el bot, aunque el principal siga en LEGADO. Si esa conexión
+            // está mal escrita no se impide el arranque (el principal no la usa): sus envíos quedan pendientes.
+            try {
+                conexion = new ConversationClient(baseUrl, token, Duration.ofMillis(timeoutMs), permitirHttpLocal, json, reloj);
+            } catch (RuntimeException e) {
+                log.warn("conversacion.envios sin conexion para numeros nuevos: {}", e.getMessage());
+            }
+        }
+        this.cliente = conexion;
         log.info("conversacion.envios fase={} numero=***{}", numero.fase(),
                 phoneNumberId == null || phoneNumberId.length() < 4 ? "" : phoneNumberId.substring(phoneNumberId.length() - 4));
     }
@@ -76,13 +94,23 @@ public class RuteoDeEnvios implements RutaDeSalida {
     public Fase fase() { return numero.fase(); }
 
     @Override
+    public Fase fase(UUID cuenta) { return de(cuenta).fase(); }
+
+    /** El número de una petición: el principal sin cuenta; el listado; o, si no está listado, uno nuevo (NUEVO). */
+    private Numero de(UUID cuenta) {
+        if (cuenta == null) return numero;
+        Numero listado = porCuenta.get(cuenta);
+        return listado != null ? listado : new Numero(cuenta, Fase.NUEVO);
+    }
+
+    @Override
     public boolean listo() { return cliente != null && cliente.listo(); }
 
     @Override
     public Delegado delegar(PeticionEnvio peticion) {
         List<SolicitudesEnvio.Solicitud> solicitudes;
         try {
-            solicitudes = traductor.traducir(peticion, numero.cuenta());
+            solicitudes = traductor.traducir(peticion, de(peticion.cuenta()).cuenta());
         } catch (SolicitudesEnvio.NoTraducible e) {
             return new Delegado(ResultadoEnvio.Estado.FALLIDO, null, "no_traducible:" + e.motivo);
         }
@@ -106,7 +134,7 @@ public class RuteoDeEnvios implements RutaDeSalida {
     @Override
     public void reflejar(PeticionEnvio peticion) {
         try {
-            for (SolicitudesEnvio.Solicitud s : traductor.traducir(peticion, numero.cuenta())) {
+            for (SolicitudesEnvio.Solicitud s : traductor.traducir(peticion, de(peticion.cuenta()).cuenta())) {
                 Delegado d = entregar(s, true);
                 log.info("conversacion.sombra clave={} estado={} motivo={}", s.clave(), d.estado(), d.motivo());
             }
@@ -118,6 +146,10 @@ public class RuteoDeEnvios implements RutaDeSalida {
     }
 
     private Delegado entregar(SolicitudesEnvio.Solicitud s, boolean sombra) {
+        if (cliente == null) {
+            // Un número nuevo y sin conexión con el bot configurada: nunca sale por otro número, queda pendiente.
+            return new Delegado(ResultadoEnvio.Estado.DIFERIDO, null, "conversacion_no_configurada");
+        }
         ConversationClient.Respuesta r;
         try {
             r = cliente.enviar(s.cuerpo(), s.requestId(), sombra);

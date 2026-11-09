@@ -14,7 +14,9 @@ from renaser_conversacion.api import (
     conversaciones,
     ex,
     integracion,
+    interes,
     metricas,
+    numeros,
     plantillas,
     publicaciones,
     recorridos,
@@ -25,6 +27,7 @@ from renaser_conversacion.api import (
 )
 from renaser_conversacion.api.esquemas import ErrorEstandar
 from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.infraestructura.meta_registro import registro_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
 
@@ -49,6 +52,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
         responses={str(code): {"model": ErrorEstandar} for code in (401, 403, 409, 413, 422, 429, 503)},
     )
     app.state.settings, app.state.almacen = settings, store
+    # Alta y revisión de números en Meta (spec 025): el de ensayo salvo channel_mode=meta.
+    app.state.registro = registro_configurado(settings)
 
     @app.middleware("http")
     async def correlacion(request: Request, call_next):
@@ -101,8 +106,10 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(sesion.router)
     app.include_router(conversaciones.router)
     app.include_router(contactos.router)
+    app.include_router(numeros.router)
     app.include_router(consola.router)
     app.include_router(integracion.router)
+    app.include_router(interes.router)
     app.include_router(publicaciones.router)
     app.include_router(seguimientos.router)
     app.include_router(metricas.router)

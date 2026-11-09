@@ -7,10 +7,11 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
-from renaser_conversacion.dominio.campanas import sin_codigo
+from renaser_conversacion.dominio.campanas import codigo_en, sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
@@ -27,11 +28,20 @@ class Cola:
     def tomar(self) -> dict | None:
         with self.almacen.conexion() as conn:
             turno = conn.execute(
-                """SELECT c.*, i.interlocutor, a.proveedor FROM conversacion c
+                """SELECT c.*, i.interlocutor, a.proveedor, a.principal AS cuenta_principal,
+                a.nombre AS cuenta_nombre, a.proposito AS cuenta_proposito,
+                a.bienvenida AS cuenta_bienvenida, a.guia AS cuenta_guia,
+                (SELECT count(*) FROM cuenta_canal x
+                 WHERE x.ambito=c.ambito AND x.proveedor='whatsapp') AS cuentas_whatsapp,
+                (SELECT jsonb_build_object('numero',p.numero_visible,'nombre',p.nombre)
+                 FROM cuenta_canal p WHERE p.ambito=c.ambito AND p.proveedor='whatsapp'
+                 AND p.principal) AS principal_datos
+                FROM conversacion c
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
-                AND NOT a.bot_pausado AND (c.lease_until IS NULL OR c.lease_until<now())
+                AND NOT a.bot_pausado AND a.estado='ACTIVO' AND (c.lease_until IS NULL OR c.lease_until<now())
+                AND (c.celular_hasta IS NULL OR c.celular_hasta<=now())
                 AND NOT EXISTS(SELECT 1 FROM supresion s
                                WHERE s.ambito=c.ambito AND s.interlocutor=i.interlocutor)
                 AND NOT EXISTS(SELECT 1 FROM supresion s WHERE s.ambito=c.ambito
@@ -81,6 +91,11 @@ class Cola:
             enriquecer_mensajes(conn, turno["entradas"])
             # El enlace (c:…) ya quedó como atribución al ingresar: modelo, herramientas y
             # validadores leen solo lo que la persona escribió.
+            # Los códigos de campaña de lo que acaba de escribir (spec 025): sirven para redirigir al número
+            # que atiende esa campaña, antes de quitarlos del texto.
+            turno["codigos"] = [
+                c for m in turno["entradas"] if m["direccion"] == "ENTRANTE" and (c := codigo_en(m["texto"]))
+            ]
             for m in turno["historial"] + turno["entradas"]:
                 if m["direccion"] == "ENTRANTE" and m["texto"]:
                     m["texto"] = sin_codigo(m["texto"])
@@ -88,6 +103,18 @@ class Cola:
                 if m["direccion"] == "ENTRANTE" and es_formulario(m["tipo"], m["contenido"]):
                     m["contenido"], m["texto"] = CONTENIDO_NEUTRO, ""
             turno["publicaciones"] = publicaciones(conn, turno["ambito"])
+            if turno["proveedor"] == "whatsapp" and turno["cuentas_whatsapp"] > 1:
+                # Varios números (spec 025): cada uno ve solo los eventos que atiende. El mapa de redirección
+                # se arma antes de recortar, con lo que se va a quitar.
+                cuenta = {
+                    "id": turno["cuenta_id"],
+                    "principal": turno["cuenta_principal"],
+                    "cuentas_whatsapp": turno["cuentas_whatsapp"],
+                }
+                turno["redireccion"] = mapa_redireccion(
+                    turno["publicaciones"], cuenta, turno["principal_datos"]
+                )
+                turno["publicaciones"] = recortar_a_numero(turno["publicaciones"], cuenta)
             return turno
 
     def devolver_sin_atender(self, minutos: int) -> int:

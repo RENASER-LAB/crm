@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.esquemas import Ingreso
-from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio
+from renaser_conversacion.dominio.modelos import CicloCuenta, Eco, Entrada, ErrorDominio
 from renaser_conversacion.portero.canales.historia import nombre_publico
 
 router = APIRouter()
@@ -89,6 +89,53 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
     return entradas, acuses, cuentas
 
 
+CICLOS = {
+    "ACCOUNT_OFFBOARDED": "OFFBOARDED",
+    "ACCOUNT_RECONNECTED": "RECONNECTED",
+    "PARTNER_REMOVED": "PARTNER_REMOVED",
+}
+
+
+def interpretar_avisos(data: dict) -> tuple[list[Eco], list[CicloCuenta]]:
+    """Los avisos de coexistencia (spec 025): los ecos del celular del dueño (`smb_message_echoes`) y el ciclo
+    de vida de la cuenta (`account_update`). `interpretar` sigue devolviendo solo mensajes y acuses.
+
+    La cuenta de WhatsApp está en `entry[].id`, salvo en `PARTNER_REMOVED`, que la trae en
+    `value.waba_info.waba_id`. Un `account_update` de otro tipo (plantillas, límites…) se ignora."""
+    ecos, ciclos = [], []
+    if data.get("object") != "whatsapp_business_account" or not isinstance(data.get("entry"), list):
+        raise ValueError("Objeto del webhook inválido")
+    for entry in data["entry"]:
+        for change in entry["changes"]:
+            value = change["value"]
+            if change["field"] == "smb_message_echoes":
+                cuenta = value["metadata"]["phone_number_id"]
+                for eco in value.get("message_echoes", []):
+                    tipo = eco["type"]
+                    texto = eco.get("text", {}).get("body", "") if tipo == "text" else ""
+                    ecos.append(
+                        Eco(
+                            cuenta_externa=cuenta,
+                            provider_message_id=eco["id"],
+                            destinatario=eco["to"],
+                            tipo=tipo,
+                            texto=texto,
+                            timestamp=datetime.fromtimestamp(int(eco["timestamp"]), UTC),
+                            contenido=eco,
+                        )
+                    )
+            elif change["field"] == "account_update" and value.get("event") in CICLOS:
+                evento = CICLOS[value["event"]]
+                waba = value["waba_info"]["waba_id"] if evento == "PARTNER_REMOVED" else entry["id"]
+                motivo = (value.get("disconnection_info") or {}).get("reason")
+                ciclos.append(
+                    CicloCuenta(
+                        evento=evento, waba_id=str(waba), motivo=str(motivo)[:100] if motivo else None
+                    )
+                )
+    return ecos, ciclos
+
+
 @router.post("/webhooks/whatsapp", response_model=Ingreso)
 async def recibir(request: Request):
     chunks, length = [], 0
@@ -103,8 +150,12 @@ async def recibir(request: Request):
     if not hmac.compare_digest(request.headers.get("x-hub-signature-256", ""), firma):
         raise ErrorDominio("firma_invalida", "Firma del canal inválida", 401)
     try:
-        entradas, acuses, cuentas = interpretar(json.loads(raw))
+        datos = json.loads(raw)
+        entradas, acuses, cuentas = interpretar(datos)
+        ecos, ciclos = interpretar_avisos(datos)
     except (ValueError, TypeError, KeyError, OverflowError, AttributeError, ValidationError):
         raise ErrorDominio("webhook_invalido", "Contenido del webhook inválido", 422) from None
     # El retorno solo ocurre después del commit. No se usa BackgroundTasks para ingreso durable.
-    return await run_in_threadpool(request.app.state.almacen.ingresar, entradas, acuses, cuentas)
+    return await run_in_threadpool(
+        request.app.state.almacen.ingresar, entradas, acuses, cuentas, ecos, ciclos
+    )

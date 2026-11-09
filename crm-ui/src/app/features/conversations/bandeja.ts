@@ -36,6 +36,7 @@ import {
 import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
 import { Etiqueta } from '../../shared/ui/etiqueta';
+import { Numero, NumerosApi, etiquetaNumero, numeroLegible } from '../../core/numeros/numeros-api';
 import { RedesAutoApi } from '../../core/redes-auto/redes-auto-api';
 import type { Regla } from '../../core/redes-auto/tipos';
 import {
@@ -53,7 +54,9 @@ import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { Responder } from './responder';
 import {
+  atendidaDesdeCelular,
   autorMensaje,
+  esEco,
   esImportado,
   cuerpoMensaje,
   estadoConversacion,
@@ -124,6 +127,17 @@ type Lector = { get(nombre: string): string | null };
               </select>
             </label>
           }
+          @if (numeros().length > 1 && (!redFiltro() || redFiltro() === 'whatsapp')) {
+            <label class="filtro-red">
+              <span class="sr-only">Número de WhatsApp</span>
+              <select aria-label="Número de WhatsApp" (change)="elegirNumero($any($event.target).value)">
+                <option value="" [selected]="!numeroFiltro()">Todos los números</option>
+                @for (n of numeros(); track n.id) {
+                  <option [value]="n.id" [selected]="n.id === numeroFiltro()">{{ etiquetaDe(n) }}</option>
+                }
+              </select>
+            </label>
+          }
           @if (digitosBuscados(); as d) {
             <p class="buscando">Buscando «{{ d }}» en todas las conversaciones.</p>
           }
@@ -157,6 +171,8 @@ type Lector = { get(nombre: string): string | null };
                 <span class="cv-fila-pie">
                   @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
+                  @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
+                  @if (numeroDe(c); as nd) { <app-etiqueta class="numero-chat" [texto]="nd" tono="neutro" /> }
                   @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
                   @if (esDemorada(c)) { <span class="demorada">Espera hace {{ espera(c) }}</span> }
                   @if (c.contacto?.nombre) { <span class="tel">{{ telefono(c) }}</span> }
@@ -182,6 +198,8 @@ type Lector = { get(nombre: string): string | null };
               <h2 class="cv-hilo-titulo">{{ nombre(c) }}</h2>
               @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
               <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
+              @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
+              @if (numeroDe(c); as nd) { <app-etiqueta [texto]="nd" tono="neutro" /> }
               @if (responsable(c); as r) { <span class="responsable">{{ r }}</span> }
             </div>
             @if (origen(c); as o) {
@@ -223,7 +241,7 @@ type Lector = { get(nombre: string): string | null };
             @for (m of abierta.mensajes(); track m.message_id) {
               <li [class.saliente]="m.direction === 'SALIENTE'" [class.problema]="entrega(m)?.problema">
                 <div class="cv-burbuja">
-                  <span class="autor">{{ autor(m) }}</span>
+                  <span class="autor">{{ autor(m) }}@if (eco(m)) { <app-etiqueta class="eco" texto="desde el celular" tono="info" /> }</span>
                   <p class="cv-texto">{{ cuerpo(m) }}</p>
                   @if (opciones(m); as o) {
                     @if (o.length) { <p class="opciones">{{ o.join(' · ') }}</p> }
@@ -301,6 +319,7 @@ type Lector = { get(nombre: string): string | null };
     .anteriores button { font-size: var(--fs-sm); }
     .autor { font-size: var(--fs-xs); font-weight: 650; color: var(--texto-sec); }
     .importado { font-style: italic; color: var(--texto-sec); }
+    .eco { margin-left: 0.35rem; }
     .opciones { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
     .problema .cv-burbuja { outline: 1px solid var(--mal-texto); }
     .entrega[data-entrega='no-salio'] { color: var(--mal-texto); font-weight: 650; }
@@ -327,6 +346,7 @@ export class BandejaConversaciones implements OnInit {
   protected readonly atencionPendiente = inject(AtencionPendiente);
   private readonly bandeja = inject(BandejaApi);
   private readonly redesAuto = inject(RedesAutoApi);
+  private readonly numerosApi = inject(NumerosApi);
   /** Las reglas de redes, para ponerle nombre a «Vino de». Se piden una vez, la primera vez que hace falta. */
   protected readonly reglasDeRed = signal<Regla[]>([]);
   private reglasPedidas = false;
@@ -345,6 +365,10 @@ export class BandejaConversaciones implements OnInit {
   protected readonly nuevos = signal(0);
   protected readonly redes = FILTRO_RED;
   protected readonly redFiltro = signal('');
+  /** Los números de WhatsApp (spec 025). Hay filtro y etiqueta por chat solo si hay más de uno. */
+  protected readonly numeros = signal<Numero[]>([]);
+  /** El `id` del número elegido en «Número de WhatsApp», o '' = todos. */
+  protected readonly numeroFiltro = signal('');
   /** Las cuentas de Instagram y Facebook conectadas. Se piden una vez, la primera vez que se elige una red. */
   protected readonly cuentasDeRedes = signal<CuentaDeRed[]>([]);
   private cuentasPedidas = false;
@@ -406,6 +430,12 @@ export class BandejaConversaciones implements OnInit {
       );
     }
     if (c.responsable === 'OTRA_PERSONA') return lista;
+    if (atendidaDesdeCelular(c, ahora)) {
+      lista.push({
+        texto: `Atendida desde el celular: el bot no contesta hasta las ${formatoHora(c.celular_hasta)}. Pulsa «Devolver al bot» para que vuelva a contestar antes.`,
+        tono: 'info',
+      });
+    }
     if (ventanaAbierta(c.window_until, ahora)) {
       lista.push({ texto: `Se le puede escribir hasta las ${formatoHora(c.window_until)} (ventana de 24 horas).`, tono: 'ok' });
     } else if (c.window_until && !esDeRed(c)) {
@@ -422,6 +452,8 @@ export class BandejaConversaciones implements OnInit {
   private ultimoCambio = 0;
 
   ngOnInit(): void {
+    // Sin la lista (bot caído) no hay filtro por número: la bandeja sigue igual.
+    void this.numerosApi.listar().then((n) => this.numeros.set(n)).catch(() => undefined);
     const consulta = this.consulta();
     if (!consulta) return;
     this.filtro.set(filtroBandejaDesdeQuery(consulta));
@@ -468,14 +500,26 @@ export class BandejaConversaciones implements OnInit {
   private pedidoDeLista() {
     const red = this.redFiltro();
     const cuenta = this.cuentaFiltro();
-    return { ...consultaBandeja(this.filtro()), ...(red ? { red } : {}), ...(red && cuenta ? { cuenta } : {}) };
+    const numero = this.numeroFiltro();
+    return {
+      ...consultaBandeja(this.filtro()),
+      ...(red ? { red } : {}),
+      ...(red && cuenta ? { cuenta } : {}),
+      ...(numero && (!red || red === 'whatsapp') ? { numero } : {}),
+    };
   }
 
   protected elegirRed(valor: string): void {
     this.redFiltro.set(valor);
     // Otra red, otras cuentas: se vuelve a «Todas las cuentas».
     this.cuentaFiltro.set('');
+    if (valor === 'instagram' || valor === 'facebook' || valor === 'messenger') this.numeroFiltro.set('');
     if (valor === 'instagram' || valor === 'facebook') this.traerCuentasDeRedes();
+    void this.cargarLista();
+  }
+
+  protected elegirNumero(id: string): void {
+    this.numeroFiltro.set(id);
     void this.cargarLista();
   }
 
@@ -682,6 +726,21 @@ export class BandejaConversaciones implements OnInit {
   }
   protected opciones(m: MensajeBandeja): string[] {
     return opcionesMensaje(m);
+  }
+  protected eco(m: MensajeBandeja): boolean {
+    return esEco(m);
+  }
+  protected desdeCelular(c: ConversacionBandejaApi): boolean {
+    return atendidaDesdeCelular(c, this.ahora());
+  }
+  protected etiquetaDe(n: Numero): string {
+    return etiquetaNumero(n);
+  }
+  /** A qué número llegó el chat: solo se dice si hay más de uno (con uno solo sería ruido). */
+  protected numeroDe(c: ConversacionBandejaApi): string | null {
+    if (esDeRed(c) || !c.numeroVisible || this.numeros().length === 1) return null;
+    const propio = this.numeros().find((n) => n.id === c.cuentaId)?.nombre?.trim();
+    return propio || numeroLegible(c.numeroVisible);
   }
   protected autor(m: MensajeBandeja): string {
     return autorMensaje(m);

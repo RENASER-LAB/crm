@@ -205,4 +205,26 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
     await f.componentInstance.ejecutar('DEVOLVER');
     http.expectNone(atencion);
   });
+  it('atendida desde el celular ofrece «Devolver al bot» (sin Resolver) y al devolver deja de esperar al celular (spec 025)', async () => {
+    await montar(conversacion({
+      state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() + 10 * 3_600_000).toISOString(),
+    }));
+    expect(botones()).toEqual(['Tomar', 'Devolver al bot']);
+    boton('Devolver al bot')!.click();
+    f.detectChanges();
+    const req = await pedido(atencion);
+    expect(req.request.body.action).toBe('DEVOLVER');
+    req.flush({ conversation_id: ID, state: 'AUTOMATICA', revision: 4 });
+    (await pedido(hilo)).flush({ items: [], next_cursor: null });
+    await paso();
+    expect(abierta.conversacion()?.celular_hasta).toBeNull();
+    expect(botones()).toEqual(['Tomar']);
+  });
+
+  it('con el plazo del celular vencido no ofrece «Devolver al bot»', async () => {
+    await montar(conversacion({
+      state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() - 60_000).toISOString(),
+    }));
+    expect(botones()).toEqual(['Tomar']);
+  });
 });

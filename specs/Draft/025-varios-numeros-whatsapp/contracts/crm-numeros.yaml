@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: CRM, números de WhatsApp (spec 025, propuesto)
+  version: 0.25.0
+  description: >
+    Propuesto: se copia a contracts/openapi-crm.yaml al implementarlo. La consola habla con el CRM, y el CRM con el bot
+    (/v1/numeros) con la credencial de la consola. Sesión de la consola, como el resto de /api/admin.
+paths:
+  /api/admin/numeros-whatsapp:
+    get:
+      summary: Lista los números (del bot) para Ajustes y para las casillas del evento
+      responses:
+        '200': {description: Lista, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Numero'}}}}}
+        '503': {description: bot_no_disponible}
+  /api/admin/numeros-whatsapp/registro-integrado:
+    get:
+      summary: Datos públicos para abrir la ventana de Meta (sin secretos)
+      responses:
+        '200':
+          description: Configuración
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [habilitado]
+                properties:
+                  habilitado: {type: boolean, description: 'false si falta app_id o config_id; la consola muestra qué falta.'}
+                  appId: {type: string}
+                  configId: {type: string}
+                  graphVersion: {type: string, example: v23.0}
+                  falso: {type: boolean, description: 'true en el perfil dev: la consola no carga el SDK y usa un code falso.'}
+  /api/admin/numeros-whatsapp/conectar:
+    post:
+      summary: Pasa el code del registro integrado al bot (auditado NUMERO_WHATSAPP_CONECTADO)
+      parameters: [{name: Idempotency-Key, in: header, required: true, schema: {type: string}}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [code, wabaId], properties: {code: {type: string}, wabaId: {type: string}, phoneNumberId: {type: string}}}}}
+      responses:
+        '201': {description: Conectado, content: {application/json: {schema: {$ref: '#/components/schemas/Numero'}}}}
+        '409': {description: 'varios_numeros_en_la_cuenta | numero_de_otro_ambito'}
+        '422': {description: 'code_invalido | sin_numeros | meta_rechazo'}
+        '503': {description: 'bot_no_disponible | meta_no_disponible'}
+  /api/admin/numeros-whatsapp/{id}:
+    patch:
+      summary: Edita el número (auditado NUMERO_WHATSAPP_ACTUALIZADO)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: If-Match, in: header, required: true, schema: {type: integer}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, description: 'Mismos campos que PATCH /v1/numeros/{id} en camelCase.'}}}}
+      responses:
+        '200': {description: OK}
+        '409': {description: revision_desactualizada}
+        '422': {description: 'marca_sin_guia | no_se_puede_activar'}
+  /api/admin/numeros-whatsapp/{id}/comprobar:
+    post:
+      summary: Comprobar conexión (solo lectura en Meta)
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: 'Igual que /v1/numeros/{id}/comprobar'}
+  /api/admin/eventos/{id}:
+    put:
+      summary: (existente) + campo opcional numeros
+      description: >
+        `numeros`: lista ordenada de cuentaId. Ausente = sin cambios; vacía = 400 evento_sin_numeros. Cada id debe
+        existir en /v1/numeros; si no, 422 numero_desconocido. Auditado EVENTO_NUMEROS_CAMBIADOS. Lo mismo en
+        POST /api/admin/eventos y en `evento.numeros` de POST /api/admin/altas. La respuesta (EventoDetalle) trae
+        `numeros: [{cuentaId, nombre, numeroVisible}]`.
+  /api/bandeja/conversaciones:
+    get:
+      summary: (existente) + parámetro cuenta
+      parameters:
+        - {name: cuenta, in: query, required: false, schema: {type: string, format: uuid}, description: 'Ausente = todos los números. Cada conversación trae cuentaId y numeroVisible.'}
+  /api/bandeja/contactos/excel:
+    get:
+      summary: (spec 024) + parámetro cuentaId
+      parameters:
+        - {name: cuentaId, in: query, required: false, schema: {type: string, format: uuid}, description: 'Solo quienes escribieron a ese número (bot: solo_cuenta=true). Se combina con eventoId.'}
+components:
+  schemas:
+    Numero:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        nombre: {type: [string, 'null']}
+        numeroVisible: {type: [string, 'null']}
+        proposito: {enum: [EVENTOS, MARCA]}
+        bienvenida: {type: [string, 'null']}
+        guia: {type: [string, 'null']}
+        estado: {enum: [POR_CONECTAR, ACTIVO, PAUSADO, DESCONECTADO]}
+        principal: {type: boolean}
+        coexistencia: {type: boolean}
+        ultimoAviso: {type: [string, 'null'], format: date-time}
+        revision: {type: integer}

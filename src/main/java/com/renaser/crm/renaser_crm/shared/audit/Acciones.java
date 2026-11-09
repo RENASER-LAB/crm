@@ -176,6 +176,28 @@ public final class Acciones {
     public static final String RED_CONTACTO_UNIDO = "RED_CONTACTO_UNIDO";
     public static final String RED_CONTACTO_UNION_DESHECHA = "RED_CONTACTO_UNION_DESHECHA";
 
+    // Varios números de WhatsApp (specs/025-varios-numeros-whatsapp). Ninguna lleva tokens.
+    /** Se conectó un número con el registro integrado de Meta; el detalle lleva cuenta_id y numero_visible. */
+    public static final String NUMERO_WHATSAPP_CONECTADO = "NUMERO_WHATSAPP_CONECTADO";
+    /** Se editó o se pausó un número; el detalle lleva cuenta_id, los campos cambiados y el estado. */
+    public static final String NUMERO_WHATSAPP_ACTUALIZADO = "NUMERO_WHATSAPP_ACTUALIZADO";
+    /** Se cambiaron los números que atienden un evento; el detalle lleva evento_id, antes y despues. */
+    public static final String EVENTO_NUMEROS_CAMBIADOS = "EVENTO_NUMEROS_CAMBIADOS";
+
+    // Interesados de la landing (specs/026-interesados-landing). Ninguna lleva el celular en claro: solo su huella.
+    /** Alguien dejó o actualizó sus datos en la landing con la casilla marcada; el detalle lleva evento, etapa y consentimiento. */
+    public static final String INTERESADO_GUARDADO = "INTERESADO_GUARDADO";
+    /** La persona desmarcó la casilla (o cambió de celular): lo suyo que nunca se ofreció queda retirado. */
+    public static final String INTERESADO_RETIRADO = "INTERESADO_RETIRADO";
+    /** Se le pidió al bot un mensaje de interés; el detalle lleva el mensaje, la cuenta y los eventos. */
+    public static final String INTERESADO_MENSAJE_PEDIDO = "INTERESADO_MENSAJE_PEDIDO";
+    /** El bot contestó la petición (plantilla, mensaje normal, omitido, suprimido o rechazado). */
+    public static final String INTERESADO_MENSAJE_RESUELTO = "INTERESADO_MENSAJE_RESUELTO";
+    /** Un interesado salió del camino sin mensaje: inscrito, suprimido, vencido o descartado; el motivo dice cuál. */
+    public static final String INTERESADO_CERRADO = "INTERESADO_CERRADO";
+    /** La persona contestó al mensaje de interés («Sí» o «Ahora no»), informado por el bot. */
+    public static final String INTERESADO_RESPUESTA = "INTERESADO_RESPUESTA";
+
     private Acciones() {
     }
 }

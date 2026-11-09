@@ -20,6 +20,7 @@ import { enlaceEntradaPorWhatsApp } from '../../shared/whatsapp';
 import { PlantillaWa, PlantillasApi } from '../../core/plantillas/plantillas-api';
 import { SelectorGrupo } from '../campanas/selector-grupo';
 import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
+import { SelectorNumeros } from './selector-numeros';
 import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
 
 /**
@@ -53,6 +54,8 @@ export interface Borrador {
   /** Quién dirige y su rol (V37). Vacío en un evento antiguo; el rol vacío = «Facilitador». */
   quienDirige?: string;
   quienDirigeRol?: string;
+  /** Los `cuentaId` de los números de WhatsApp que lo atienden, en orden (spec 025). */
+  numeros?: string[];
 }
 
 /** «hasta 3 h después de empezar», «30 min antes de empezar», «al empezar». */
@@ -62,7 +65,7 @@ export function textoCierre(minutos: number): string {
 }
 
 /** Lo que impide guardar, en el orden en que aparece en pantalla. */
-export function validarBorrador(b: Borrador, esNuevo: boolean): string[] {
+export function validarBorrador(b: Borrador, esNuevo: boolean, exigeNumeros = false): string[] {
   const errores: string[] = [];
   if (!b.nombre.trim()) errores.push('El evento necesita un nombre.');
   if (esNuevo) {
@@ -77,6 +80,7 @@ export function validarBorrador(b: Borrador, esNuevo: boolean): string[] {
     errores.push('Latitud y longitud van juntas: las dos o ninguna.');
   }
   if (b.mensajeria.topeMensajesDia < 1) errores.push('El tope diario tiene que ser al menos 1.');
+  if (exigeNumeros && !(b.numeros ?? []).length) errores.push('Elige al menos un número de WhatsApp que atienda el evento.');
   return errores;
 }
 
@@ -108,6 +112,7 @@ function borradorVacio(): Borrador {
     horario: '',
     quienDirige: '',
     quienDirigeRol: '',
+    numeros: [],
   };
 }
 
@@ -131,6 +136,7 @@ function borradorDe(d: EventoDetalle): Borrador {
     ...textosDesdeInfo(d.info),
     quienDirige: d.quienDirige ?? '',
     quienDirigeRol: d.quienDirigeRol ?? '',
+    numeros: (d.numeros ?? []).map((n) => n.cuentaId),
   };
 }
 
@@ -151,7 +157,7 @@ function nulo(texto: string | null): string | null {
 
 @Component({
   selector: 'app-evento-editor',
-  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor],
+  imports: [RouterLink, FlujoMensajes, SelectorGrupo, BienvenidaEditor, SelectorNumeros],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el evento…</p>
@@ -243,6 +249,14 @@ function nulo(texto: string | null): string | null {
             }
           </div>
         </div>
+      </section>
+
+      <!-- ============================== Números de WhatsApp (spec 025) -->
+      <section class="card seccion" aria-labelledby="t-numeros">
+        <h2 id="t-numeros">Números de WhatsApp</h2>
+        <p class="muted ayuda">La gente se inscribe por estos números: la landing, el flyer y el botón de Instagram llevan a ellos.</p>
+        <app-selector-numeros [seleccion]="borrador().numeros ?? []" (seleccionChange)="cambiarNumeros($event)"
+                              [predeterminar]="esNuevo()" (disponibles)="hayNumeros.set($event)" />
       </section>
 
       <!-- ============================== Bot -->
@@ -476,6 +490,8 @@ export class EventoEditor {
   /** Las plantillas de WhatsApp para elegir en el flujo. `null` mientras llegan. */
   protected readonly catalogo = signal<PlantillaWa[] | null>(null);
   protected readonly rolPorDefecto = ROL_POR_DEFECTO;
+  /** Cuántos números de WhatsApp hay para elegir: sin ninguno cargado no se exige elegir. */
+  protected readonly hayNumeros = signal(0);
   /** El flujo de mensajes se abre con «Mensajes automáticos · Cambiar». */
   protected readonly verFlujo = signal(false);
   protected readonly abiertos = signal<ReadonlySet<string>>(new Set());
@@ -579,6 +595,10 @@ export class EventoEditor {
     this.borrador.update((b) => ({ ...b, [campo]: valor }));
   }
 
+  protected cambiarNumeros(numeros: string[]): void {
+    this.borrador.update((b) => ({ ...b, numeros }));
+  }
+
   protected cambiarRecordarSinConfirmar(encendido: boolean): void {
     this.borrador.update((b) => ({ ...b, mensajeria: { ...b.mensajeria, recordarSinConfirmar: encendido } }));
   }
@@ -625,7 +645,7 @@ export class EventoEditor {
 
   protected async guardar(): Promise<void> {
     const b = this.borrador();
-    const errores = validarBorrador(b, this.esNuevo());
+    const errores = validarBorrador(b, this.esNuevo(), this.hayNumeros() > 0);
     this.errores.set(errores);
     if (errores.length > 0) return;
 
@@ -649,6 +669,9 @@ export class EventoEditor {
     };
     const plantillas = plantillasSiCambiaron(b.plantillas, this.guardado().plantillas);
     if (plantillas) cuerpo.plantillas = plantillas;
+    // Ausente = sin cambios: solo viajan si el evento es nuevo o si se cambió la selección.
+    const numeros = b.numeros ?? [];
+    if (numeros.length && (this.esNuevo() || numeros.join() !== (this.guardado().numeros ?? []).join())) cuerpo.numeros = numeros;
 
     this.guardando.set(true);
     try {

@@ -70,6 +70,9 @@ def ventana_privada_abierta(contexto_envio: dict | None, ahora: datetime) -> boo
 def rechazar(contexto: dict, ahora: datetime) -> str | None:
     if contexto["fase"] != "NUEVO":
         return "otro_dueno"
+    # Varios números (spec 025): solo un número ACTIVO envía; pausado, por conectar o desconectado no.
+    if contexto.get("estado_cuenta", "ACTIVO") != "ACTIVO":
+        return "numero_no_activo"
     if contexto["bot_pausado"] and contexto["origen"] == "RESPUESTA":
         return "cuenta_pausada"
     if contexto["suprimido"]:

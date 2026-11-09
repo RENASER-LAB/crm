@@ -265,3 +265,32 @@ def test_plantilla_con_cabecera_sube_la_imagen_y_la_referencia_por_id():
     # Sin el medio resuelto no se manda la plantilla a medias.
     with pytest.raises(RechazoCanal):
         canal(manejador).enviar(envio(contenido))
+
+
+def test_cada_envio_usa_el_token_de_su_numero_o_el_global():
+    autorizaciones = []
+
+    def manejador(request: httpx.Request):
+        autorizaciones.append(request.headers["authorization"])
+        return httpx.Response(200, json={"messages": [{"id": "wamid.1"}]})
+
+    meta = canal(manejador)
+    meta.enviar(envio({"type": "text", "body": "Hola"}))
+    meta.enviar(envio({"type": "text", "body": "Hola"}, token="token-de-kelin"))
+    assert autorizaciones == ["Bearer token-de-prueba", "Bearer token-de-kelin"]
+
+
+def test_la_imagen_se_sube_con_el_token_del_numero():
+    autorizaciones = []
+
+    def manejador(request: httpx.Request):
+        autorizaciones.append((request.url.path, request.headers["authorization"]))
+        if request.url.path.endswith("/media"):
+            return httpx.Response(200, json={"id": "MEDIA1"})
+        return httpx.Response(200, json={"messages": [{"id": "wamid.1"}]})
+
+    medio = {"id": "m1", "mime": "image/png", "contenido": b"png"}
+    canal(manejador).enviar(
+        envio({"type": "image", "private_media_id": "m1"}, token="token-de-kelin", medio=medio)
+    )
+    assert {a for _, a in autorizaciones} == {"Bearer token-de-kelin"}

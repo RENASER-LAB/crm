@@ -79,6 +79,8 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
 
   afterEach(() => {
     f?.destroy();
+    // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
+    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
     http.verify();
     vi.unstubAllGlobals();
   });

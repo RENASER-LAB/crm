@@ -58,7 +58,12 @@ public class ConversationClient {
 
     /** @throws IOException si no hubo respuesta (red, timeout): el resultado es desconocido. */
     public Respuesta enviar(JsonNode solicitud, UUID requestId, boolean sombra) throws IOException {
-        var peticion = HttpRequest.newBuilder(base.resolve("/v1/envios")).timeout(timeout)
+        return publicar("/v1/envios", solicitud, requestId, sombra);
+    }
+
+    /** {@code POST <ruta>} con la misma credencial y {@code Idempotency-Key}; lo usan {@code /v1/envios} y {@code /v1/interes}. */
+    public Respuesta publicar(String ruta, JsonNode solicitud, UUID requestId, boolean sombra) throws IOException {
+        var peticion = HttpRequest.newBuilder(base.resolve(ruta)).timeout(timeout)
                 .header("Authorization", "Bearer " + token)
                 .header("Idempotency-Key", requestId.toString())
                 .header("Content-Type", "application/json").header("Accept", "application/json")

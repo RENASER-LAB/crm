@@ -188,6 +188,13 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(enviado.path("content").path("body").asString()).isEqualTo("Hola");
         assertThat(ultima().clave()).isEqualTo("clave-envio");
 
+        // Spec 025: sin la conversación en memoria (tras un reinicio), sale por la cuenta del sujeto que dio el bot.
+        mvc.perform(post("/api/bandeja/conversaciones/" + CONV + "/mensajes").header("Idempotency-Key", "clave-envio-2")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"subject_ref\":{\"account_id\":\"" + OTRO + "\"},\"content\":{\"type\":\"text\",\"body\":\"Hola\"}}"))
+                .andExpect(status().isAccepted());
+        assertThat(json.readTree(ultima().cuerpo()).path("account_id").asString()).isEqualTo(OTRO.toString());
+
         mvc.perform(get("/api/bandeja/conversaciones").param("search", "+51 999-000 101").param("postulantes", "solo")
                         .param("cursor", "abc").param("pending", "true"))
                 .andExpect(status().isOk());
@@ -491,6 +498,33 @@ class BandejaControllerIT extends PruebaDeIntegracion {
 
     /** El filtro «Cuenta»: viaja al bot como cuenta_red, solo con Instagram o Facebook, y los totales vuelven a la consola. */
     @Test
+    void filtraPorNumeroDeWhatsAppYEtiquetaCadaChatConSuNumero() throws Exception {
+        UUID kelin = UUID.fromString("0199aabc-0000-7000-8000-0000000000d9");
+        responde("GET /v1/numeros", 200, """
+                {"items":[{"id":"%s","nombre":"Renaser","numero_visible":"51928439930","proposito":"EVENTOS","estado":"ACTIVO","principal":true,"coexistencia":false,"revision":1},
+                          {"id":"%s","nombre":"Kelin Merma","numero_visible":"51969485100","proposito":"EVENTOS","estado":"ACTIVO","principal":false,"coexistencia":true,"revision":2}]}
+                """.formatted(CUENTA, kelin));
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + resumen("51999000201", "AUTOMATICA", null) + ","
+                + resumen("51999000202", "AUTOMATICA", null).replace(CUENTA.toString(), kelin.toString())
+                + "],\"next_cursor\":null}");
+
+        // Sin cuenta: todos los números, y cada chat dice a cuál le escribieron.
+        JsonNode todos = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk()));
+        assertThat(todos.path("items").get(0).path("cuentaId").asString()).isEqualTo(CUENTA.toString());
+        assertThat(todos.path("items").get(0).path("numeroVisible").asString()).isEqualTo("51928439930");
+        assertThat(todos.path("items").get(1).path("cuentaId").asString()).isEqualTo(kelin.toString());
+        assertThat(todos.path("items").get(1).path("numeroVisible").asString()).isEqualTo("51969485100");
+        assertThat(ultima().query()).containsEntry("canal", "todos").doesNotContainKey("cuenta_red");
+
+        // Con cuenta: el bot filtra por ese número; el CRM solo pasa el id.
+        mvc.perform(get("/api/bandeja/conversaciones").param("cuenta", kelin.toString())).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "whatsapp").containsEntry("cuenta_red", kelin.toString());
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "WHATSAPP").param("cuenta", kelin.toString()))
+                .andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "whatsapp").containsEntry("cuenta_red", kelin.toString());
+    }
+
+    @Test
     void elFiltroPorCuentaViajaAlBotYLosTotalesVuelven() throws Exception {
         UUID ig = UUID.fromString("0199aabc-0000-7000-8000-0000000000f1");
         responde("GET /v1/conversaciones", 200,
@@ -503,11 +537,10 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         mvc.perform(get("/api/bandeja/conversaciones").param("red", "facebook").param("cuenta", ig.toString()))
                 .andExpect(status().isOk());
         assertThat(ultima().query()).containsEntry("canal", "messenger").containsEntry("cuenta_red", ig.toString());
-        // Sin red, o con WhatsApp, una cuenta no tiene sentido: se dice en llano y no se llama al bot.
+        // Con otra red (TikTok no tiene cuentas), una cuenta no tiene sentido: se dice en llano y no se llama al bot.
+        // Sin red o con WhatsApp, la cuenta es un número de WhatsApp (spec 025): ver filtraPorNumeroDeWhatsAppYEtiquetaCadaChatConSuNumero.
         RECIBIDAS.clear();
-        mvc.perform(get("/api/bandeja/conversaciones").param("cuenta", ig.toString()))
-                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("cuenta_sin_red"));
-        mvc.perform(get("/api/bandeja/conversaciones").param("red", "WHATSAPP").param("cuenta", ig.toString()))
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "TIKTOK").param("cuenta", ig.toString()))
                 .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("cuenta_sin_red"));
         mvc.perform(get("/api/bandeja/conversaciones").param("red", "INSTAGRAM").param("cuenta", "no-es-uuid"))
                 .andExpect(status().isBadRequest());

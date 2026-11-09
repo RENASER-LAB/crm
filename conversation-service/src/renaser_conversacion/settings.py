@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     # (spec 022/023). Sin ella se deriva del secreto de la app de Meta, que el API y el worker ya comparten.
     pagos_yape_clave: SecretStr = SecretStr("")
     meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")
+    # Varios números (spec 025). `meta_app_id` es el client_id con el que se cambia el code del registro
+    # integrado; el client_secret es `meta_app_secret`. `clave_tokens` (base64 de 32 bytes) cifra el token de
+    # cada número en la base (AES-GCM): sin ella no se pueden conectar números nuevos.
+    meta_app_id: str = Field(default="", pattern=r"^([0-9]{5,20})?$")
+    clave_tokens: SecretStr = SecretStr("")
+    # Cuánto tiempo calla el bot en un chat después de que el dueño escribe desde su celular (coexistencia).
+    celular_pausa_min: int = Field(default=720, ge=1, le=10080)
     # Canal real (T047): apagado salvo channel_mode=meta con token y versión explícitos.
     meta_token: SecretStr = SecretStr("")
     meta_api_version: str = Field(default="v21.0", pattern=r"^v\d{1,3}\.\d$")
@@ -133,6 +140,18 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "CONVERSATION_PAGOS_YAPE_CLAVE debe ser base64 de 16, 24 o 32 bytes "
                     "(`openssl rand -base64 32`)"
+                ) from exc
+        if self.clave_tokens.get_secret_value():
+            from renaser_conversacion.infraestructura.cifrado import (  # noqa: PLC0415
+                ErrorCifrado,
+                validar_clave,
+            )
+
+            try:
+                validar_clave(self.clave_tokens.get_secret_value())
+            except ErrorCifrado as exc:
+                raise ValueError(
+                    "CONVERSATION_CLAVE_TOKENS debe ser base64 de 32 bytes (`openssl rand -base64 32`)"
                 ) from exc
         if self.channel_mode == "meta":
             if not self.meta_token.get_secret_value():

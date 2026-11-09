@@ -6,7 +6,10 @@ from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
+from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
+from renaser_conversacion.dominio.numero_catalogo import redirigir
 from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, sin_afirmar_pago
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
@@ -55,6 +58,8 @@ class Turnos:
         # Elegir cómo pagar (spec 022): los botones «pago:…» y los datos de Yape, antes de todo lo demás y
         # sin IA.
         self.pagos = MetodosDePago(almacen, herramientas)
+        # Respuesta a un ofrecimiento de la landing (spec 026): «Sí», «Ahora no» o la fila de la lista.
+        self.interes = RespuestaInteres(almacen)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -69,6 +74,12 @@ class Turnos:
         if not numero or not token:
             return None
         return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
+
+    @staticmethod
+    def _es_marca(turno: dict) -> bool:
+        """Un número de WhatsApp con propósito MARCA, escrito sin código de campaña. Quien trae un código o
+        tiene un recorrido abierto sigue el camino de siempre: los recorridos corrieron antes de este paso."""
+        return turno.get("cuenta_proposito") == "MARCA" and not turno.get("codigos")
 
     @staticmethod
     def _boton_de_recorrido(turno: dict) -> bool:
@@ -168,6 +179,9 @@ class Turnos:
             if captura is not None:
                 propuesta, modelo, consumo = captura, MetodosDePago.MODELO, SIN_PROVEEDOR
         efectos = config_version = None
+        if not propuesta and not red:
+            propuesta = await asyncio.to_thread(self.interes.atender, turno)
+            modelo = RespuestaInteres.MODELO if propuesta else modelo
         if not propuesta:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
@@ -175,6 +189,11 @@ class Turnos:
         if not propuesta and not red:
             propuesta = await self.pagos.atender(turno)
             modelo = MetodosDePago.MODELO if propuesta else modelo
+        if not propuesta and not red:
+            # Varios números (spec 025): quien escribe con el código de una campaña que este número no atiende
+            # recibe el enlace al número que sí, y ningún dato del evento. Antes de captación y recorridos.
+            propuesta = redirigir(turno)
+            modelo = MODELO_REDIRECCION if propuesta else modelo
         if not propuesta and red and proposito_del_turno(turno):
             # La cuenta responde solo con su guía: nada de eventos, menú, captación ni IA libre.
             propuesta, modelo = await self.guias.atender(turno), Guias.MODELO
@@ -203,6 +222,11 @@ class Turnos:
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
+        if not propuesta and not red and self._es_marca(turno):
+            # Número de marca (spec 025): sin código ni recorrido abierto, solo responde con su guía (la
+            # elige la IA entre opciones cerradas; no redacta) y, si no sabe, deriva a una persona.
+            guia = {"tipo": "GENERICO", "guia": turno.get("cuenta_guia") or "", "preguntas": []}
+            propuesta, modelo = await self.guias.atender(turno, guia), Guias.MODELO
         if not propuesta:
             # Mudanza, «quiero unirme al grupo», «reenvíame el enlace» y la bienvenida de una campaña
             # con grupo.
@@ -236,6 +260,8 @@ class Turnos:
                 propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:
             modelo = self.coordinador.nombre
+            if not red:
+                contexto["eventos_ofrecidos"] = await asyncio.to_thread(self.interes.ofrecidos, turno)
             medir = getattr(self.coordinador, "responder_medido", None)
             if medir:
                 referencia = (
@@ -262,6 +288,7 @@ class Turnos:
             propuesta = menu.no_lo_se(propuesta.motivo)
         # Spec 022: solo el código, con el hecho del CRM, puede decir que el pago ya llegó; la IA nunca.
         propuesta = sin_afirmar_pago(propuesta)
+        propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
         await asyncio.to_thread(

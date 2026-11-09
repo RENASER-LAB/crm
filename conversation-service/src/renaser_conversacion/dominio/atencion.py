@@ -151,7 +151,15 @@ class Atencion:
                     "TOMADA" if c["atencion"] == "TOMADA" else ("PENDIENTE_HUMANO" if en_vuelo else "TOMADA")
                 )
             else:
-                if c["operador_id"] != operador_id:
+                # Devolver un chat que el dueño atendió desde su celular (spec 025) no necesita responsable:
+                # nadie lo había tomado en la consola, solo calla el bot por el eco.
+                desde_celular = (
+                    body.action == "DEVOLVER"
+                    and c["atencion"] == "AUTOMATICA"
+                    and c["operador_id"] is None
+                    and c["celular_hasta"] is not None
+                )
+                if c["operador_id"] != operador_id and not desde_celular:
                     raise ErrorDominio("responsable_requerido", "Primero tome la conversación")
                 if en_vuelo:
                     raise ErrorDominio("despacho_pendiente", "Debe conciliar el envío en curso")
@@ -167,9 +175,10 @@ class Atencion:
                 )
                 actualizado = conn.execute(
                     """UPDATE conversacion SET atencion=%s,operador_id=%s,revision=revision+1,
-                    worker_token=NULL,lease_until=NULL,procesada_hasta=ultima_entrada_secuencia
+                    worker_token=NULL,lease_until=NULL,procesada_hasta=ultima_entrada_secuencia,
+                    celular_hasta=CASE WHEN %s THEN NULL ELSE celular_hasta END
                     WHERE id=%s RETURNING *""",
-                    (estado, responsable, c["id"]),
+                    (estado, responsable, body.action == "DEVOLVER", c["id"]),
                 ).fetchone()
             ventana = ventana_humana(c)
             result = EstadoAtencion(

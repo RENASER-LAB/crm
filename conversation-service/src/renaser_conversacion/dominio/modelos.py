@@ -119,3 +119,24 @@ class Entrada(BaseModel):
     timestamp: datetime
     contenido: dict[str, Any]
     nombre_perfil: str | None = Field(default=None, max_length=80)  # perfil de WhatsApp (spec 024)
+
+
+class Eco(BaseModel):
+    """Lo que el dueño escribió desde la app WhatsApp Business de su celular (coexistencia, spec 025). Llega
+    como `smb_message_echoes`: `de` es el número del negocio y `destinatario`, la persona."""
+
+    cuenta_externa: str = Field(min_length=1)
+    provider_message_id: str = Field(min_length=1)
+    destinatario: str = Field(pattern=r"^[0-9]{5,20}$")
+    tipo: str
+    texto: str = Field(default="", max_length=4096)
+    timestamp: datetime
+    contenido: dict[str, Any]
+
+
+class CicloCuenta(BaseModel):
+    """Aviso `account_update` sobre la cuenta de WhatsApp (WABA) de un número: Meta lo desconectó o volvió."""
+
+    evento: Literal["OFFBOARDED", "RECONNECTED", "PARTNER_REMOVED"]
+    waba_id: str = Field(pattern=r"^[0-9]{5,20}$")
+    motivo: str | None = Field(default=None, max_length=100)

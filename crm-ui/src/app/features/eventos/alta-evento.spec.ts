@@ -82,6 +82,8 @@ describe('AltaEvento', () => {
   });
 
   afterEach(() => {
+    // El selector «Números que lo atienden» pide la lista al abrirse; los tests que no la usan la dejan vacía.
+    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
     http.verify();
     localStorage.clear();
   });
@@ -209,5 +211,39 @@ describe('AltaEvento', () => {
     expect(req.request.body.campana).toMatchObject({ cupos: 40, acceso: 'PAGO', precio: 150, comoLlegar: 'Puerta lateral' });
     req.flush({ eventoId: 'e1', campanaId: 'c2', varianteId: 'v2' }, { status: 201, statusText: 'Created' });
     await asentar(f);
+  });
+  it('un evento nuevo trae marcado el número principal y manda numeros en el alta (spec 025)', async () => {
+    const { f, el } = pintar();
+    http.expectOne('/api/admin/numeros-whatsapp').flush([
+      { id: 'k1', nombre: 'Kelin Merma', numeroVisible: '51969485100', principal: false, estado: 'ACTIVO' },
+      { id: 'r1', nombre: 'Renaser', numeroVisible: '51900000001', principal: true, estado: 'ACTIVO' },
+    ]);
+    await asentar(f);
+    const casillas = [...el.querySelectorAll<HTMLInputElement>('app-selector-numeros input[type=checkbox]')];
+    expect(casillas.map((c) => c.checked)).toEqual([false, true]);
+    // Marca también a Kelin: el orden es el de las marcas.
+    casillas[0].click();
+    f.detectChanges();
+    llenar(f, el);
+    crear(el).click();
+    const req = http.expectOne('/api/admin/altas');
+    expect(req.request.body.evento.numeros).toEqual(['r1', 'k1']);
+    req.flush({ eventoId: 'e9', campanaId: 'c9', varianteId: 'v9', borradores: [] }, { status: 201, statusText: 'Created' });
+    await asentar(f);
+  });
+
+  it('sin ningún número marcado no se crea y lo dice', async () => {
+    const { f, el } = pintar();
+    http.expectOne('/api/admin/numeros-whatsapp').flush([
+      { id: 'r1', nombre: 'Renaser', numeroVisible: '51900000001', principal: true, estado: 'ACTIVO' },
+    ]);
+    await asentar(f);
+    el.querySelector<HTMLInputElement>('app-selector-numeros input[type=checkbox]')!.click();
+    f.detectChanges();
+    llenar(f, el);
+    crear(el).click();
+    f.detectChanges();
+    http.expectNone('/api/admin/altas');
+    expect(el.textContent).toContain('Elige al menos un número de WhatsApp');
   });
 });

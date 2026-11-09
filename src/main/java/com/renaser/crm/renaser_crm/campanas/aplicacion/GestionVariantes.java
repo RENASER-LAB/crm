@@ -360,7 +360,7 @@ public class GestionVariantes {
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
                 // Con las mismas marcas que la página final (siempre con medición); en vista previa el guion no mide.
-                variante.getCodigo(), numero, registro.config(), new MontadorLanding.Medicion(campana.getEnlacePago())));
+                variante.getCodigo(), numero, registro.config(campana.getEventoId()), new MontadorLanding.Medicion(campana.getEnlacePago())));
     }
 
     /** Un marco con la versión servida en {@code /l/<código>/v<n>/?rn_vista=1}: el kit no registra ni mide. */

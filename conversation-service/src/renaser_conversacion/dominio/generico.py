@@ -93,10 +93,11 @@ class Guias:
     def __init__(self, coordinador):
         self.coordinador = coordinador
 
-    async def atender(self, turno: dict) -> Propuesta:
+    async def atender(self, turno: dict, datos: dict | None = None) -> Propuesta:
         """La respuesta para una cuenta GENERICO. Siempre devuelve una propuesta: nunca deja a la persona
-        sin nada."""
-        datos = proposito_del_turno(turno) or {}
+        sin nada. `datos` (`guia` y `preguntas`) viene de un número de WhatsApp con propósito MARCA
+        (spec 025); sin él, de la cuenta de red del último mensaje."""
+        datos = datos if datos is not None else proposito_del_turno(turno) or {}
         guia = str(datos.get("guia") or "")
         preguntas = [
             {"pregunta": str(q.get("pregunta") or ""), "respuesta": str(q.get("respuesta") or "")}

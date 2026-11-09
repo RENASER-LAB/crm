@@ -202,10 +202,10 @@ class MetaCloud:
             raise RuntimeError(f"Respuesta de canal no concluyente: HTTP {respuesta.status_code}")
         return datos
 
-    def _subir(self, phone_number_id: str, medio: dict) -> str:
+    def _subir(self, phone_number_id: str, medio: dict, token: str) -> str:
         respuesta = self.http.post(
             self._url(phone_number_id, "media"),
-            headers={"Authorization": f"Bearer {self.token}"},
+            headers={"Authorization": f"Bearer {token}"},
             data={"messaging_product": "whatsapp", "type": medio["mime"]},
             files={"file": ("entrada.png", medio["contenido"], medio["mime"])},
             timeout=self.timeout,
@@ -217,6 +217,8 @@ class MetaCloud:
 
     def enviar(self, envio: dict) -> str:
         phone_number_id = envio["cuenta_externa"]
+        # Cada número puede traer su propio token (spec 025); sin él, el global.
+        token = envio.get("token") or self.token
         media_id = None
         if id_medio(envio["contenido"]):
             medio = envio.get("medio") or {}
@@ -224,14 +226,14 @@ class MetaCloud:
                 raise RechazoCanal("medio_no_disponible")
             # Si la subida falla aún no se envió nada: el error es definitivo para este intento.
             try:
-                media_id = self._subir(phone_number_id, medio)
+                media_id = self._subir(phone_number_id, medio, token)
             except RechazoCanal:
                 raise
             except Exception as exc:
                 raise RechazoCanal("subida_medio_fallida") from exc
         respuesta = self.http.post(
             self._url(phone_number_id, "messages"),
-            headers={"Authorization": f"Bearer {self.token}"},
+            headers={"Authorization": f"Bearer {token}"},
             json=cuerpo_mensaje(envio, media_id),
             timeout=self.timeout,
         )

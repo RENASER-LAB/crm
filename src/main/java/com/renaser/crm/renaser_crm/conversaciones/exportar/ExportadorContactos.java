@@ -40,13 +40,20 @@ public class ExportadorContactos {
      * @throws NoDisponible si el bot no responde o contesta algo fuera de contrato
      */
     public List<ExcelContactos.Fila> filas(UUID eventoId) {
+        return filas(eventoId, null);
+    }
+
+    /**
+     * @param cuentaId un número de WhatsApp (spec 025): solo quienes le escribieron a ese número; null, a todos los números
+     */
+    public List<ExcelContactos.Fila> filas(UUID eventoId, UUID cuentaId) {
         ContactosDelEvento.Relacion delEvento = eventoId != null ? relacion.deEvento(eventoId) : null;
         Map<String, String> inscripciones = eventoId != null ? delEvento.nombres() : relacion.nombresRecientes();
         List<ExcelContactos.Fila> filas = new ArrayList<>();
         Set<String> vistos = new HashSet<>();
         String cursor = null;
         for (int pagina = 0; pagina < MAX_PAGINAS; pagina++) {
-            Respuesta r = bot.contactos(cursor);
+            Respuesta r = cuentaId == null ? bot.contactos(cursor) : bot.contactos(cursor, cuentaId);
             if (!r.ok() || !r.cuerpo().path("items").isArray()) {
                 throw new NoDisponible("el bot no pudo listar los contactos (" + r.status() + ")");
             }
@@ -74,9 +81,15 @@ public class ExportadorContactos {
 
     /** Una fila en {@code auditoria}: alcance y cantidad, nunca teléfonos ni nombres. */
     public void auditar(UUID eventoId, int filas) {
+        auditar(eventoId, null, filas);
+    }
+
+    /** Con un número elegido (spec 025), el detalle dice también cuál: {@code cuenta_id}. */
+    public void auditar(UUID eventoId, UUID cuentaId, int filas) {
         String alcance = eventoId != null ? "evento" : "todos";
         auditoria.registrarSiempre("CONSOLA", "EXPORTAR_CONTACTOS_BOT", eventoId != null ? "evento" : null, eventoId, null,
-                "{\"alcance\":\"" + alcance + "\",\"filas\":" + filas + "}");
+                "{\"alcance\":\"" + alcance + "\",\"filas\":" + filas
+                        + (cuentaId == null ? "" : ",\"cuenta_id\":\"" + cuentaId + "\"") + "}");
     }
 
     private static String texto(JsonNode n) {

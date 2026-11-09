@@ -52,7 +52,11 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify({ ignoreCancelled: true }));
+  afterEach(() => {
+    // El alta pide la lista de números de WhatsApp (spec 025); aquí no importa.
+    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    http.verify({ ignoreCancelled: true });
+  });
 
   async function asentar(f: { detectChanges(): void; whenStable(): Promise<unknown> }) {
     await f.whenStable();

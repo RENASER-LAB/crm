@@ -10,14 +10,30 @@ import java.util.UUID;
 public record EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado,
                             Lugar lugar, List<Dia> dias, Mensajeria mensajeria, List<Info> info,
                             Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp,
-                            String quienDirige, String quienDirigeRol) {
+                            String quienDirige, String quienDirigeRol, List<Numero> numeros) {
+
+    /** Sin números: la forma de antes de V51. */
+    public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
+                         List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
+                         String enlaceRegistro, boolean inscripcionWhatsapp, String quienDirige,
+                         String quienDirigeRol) {
+        this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
+                inscripcionWhatsapp, quienDirige, quienDirigeRol, List.of());
+    }
+
+    /**
+     * Un número de WhatsApp que atiende el evento (V51, specs/025), en su orden; el primero es el de los enlaces. Sin
+     * ninguno, el evento es del principal.
+     */
+    public record Numero(UUID cuentaId, String nombre, String numeroVisible) {
+    }
 
     /** Sin quién dirige: la forma de antes de V37 (specs/011). */
     public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
                          List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
                          String enlaceRegistro, boolean inscripcionWhatsapp) {
         this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
-                inscripcionWhatsapp, null, null);
+                inscripcionWhatsapp, null, null, List.of());
     }
 
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {

@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.api.dto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Alta o edición de un evento. Para crear basta el {@code nombre}: sin {@code slug} sale del nombre,
@@ -20,11 +21,24 @@ import java.util.List;
  * conoce el campo no puede apagarla sin querer, ni recibir un 400 al guardar.
  *
  * <p>{@code quienDirige} y {@code quienDirigeRol} (V37, specs/011): ausentes, como estaban.
+ *
+ * <p>{@code numeros} (V51, specs/025): los números de WhatsApp que atienden el evento, el primero es el de los
+ * enlaces. Ausente deja los que había (una consola vieja no los borra sin querer); vacía es 400
+ * {@code evento_sin_numeros}; un id que el bot no conoce, 422 {@code numero_desconocido}.
  */
 public record EventoGuardar(String slug, @NotBlank String nombre, String descripcion, Boolean publicado,
                             @Valid Lugar lugar, @Valid Mensajeria mensajeria,
                             List<Info> info, @Valid List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
-                            Plantillas plantillas, String quienDirige, String quienDirigeRol) {
+                            Plantillas plantillas, String quienDirige, String quienDirigeRol,
+                            List<UUID> numeros) {
+
+    /** Sin números: la forma de antes de V51. */
+    public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
+                         Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
+                         Plantillas plantillas, String quienDirige, String quienDirigeRol) {
+        this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, plantillas,
+                quienDirige, quienDirigeRol, null);
+    }
 
     /** Las cinco de antes, para quien construye la petición sin plantillas. */
     public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
@@ -37,7 +51,7 @@ public record EventoGuardar(String slug, @NotBlank String nombre, String descrip
                          Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
                          Plantillas plantillas) {
         this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, plantillas,
-                null, null);
+                null, null, null);
     }
 
     /**

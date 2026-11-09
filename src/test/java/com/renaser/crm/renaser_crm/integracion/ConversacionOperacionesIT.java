@@ -140,6 +140,23 @@ class ConversacionOperacionesIT extends PruebaDeIntegracion {
     }
 
     @Test
+    void inscribirGuardaElNumeroDeWhatsAppPorElQueEscribioYUnaRepeticionNoLoCambia() throws Exception {
+        ObjectNode n = inscribir("51999999026");
+        JsonNode alta = aplicar(n);
+        UUID registro = UUID.fromString(alta.path("crm_ids").path("registro_id").asString());
+        // Spec 025: la cuenta del bot por la que escribió queda en la persona; de ahí saldrán su pase y sus recordatorios.
+        assertThat(jdbc.sql("select cuenta_whatsapp_id from crm.asistente where id = ?").param(registro)
+                .query(UUID.class).single()).isEqualTo(CUENTA);
+        // Una inscripción repetida (otra operación sobre la misma persona) no cambia el número guardado.
+        UUID otro = Uuid7.nuevo();
+        jdbc.sql("update crm.asistente set cuenta_whatsapp_id = ? where id = ?").params(otro, registro).update();
+        ObjectNode repetida = inscribir("51999999026");
+        aplicar(repetida);
+        assertThat(jdbc.sql("select cuenta_whatsapp_id from crm.asistente where id = ?").param(registro)
+                .query(UUID.class).single()).isEqualTo(otro);
+    }
+
+    @Test
     void cienReintentosYRecuperacionesNoRepitenNegocioNiConsentimiento() throws Exception {
         ObjectNode n = inscribir("51999999021");
         JsonNode original = aplicar(n);

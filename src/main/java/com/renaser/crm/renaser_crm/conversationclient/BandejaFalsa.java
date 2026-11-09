@@ -31,6 +31,8 @@ public final class BandejaFalsa implements BandejaConversacion {
     static final UUID OPERADOR = UUID.fromString("0199f000-0000-7000-8000-00000000c0a2");
     /** Alguien que no es la consola: la «otra persona» de la bandeja aparte. */
     static final UUID OTRA_PERSONA = UUID.fromString("0199f000-0000-7000-8000-00000000c0a3");
+    /** El número de Kelin Merma del dev (spec 025): el segundo número, conectado por coexistencia. */
+    public static final UUID CUENTA_KELIN = UUID.fromString("0199f000-0000-7000-8000-00000000c0a4");
     private static final Set<String> ABIERTOS = Set.of("PENDIENTE", "ASIGNADA");
 
     private final UUID cuenta;
@@ -42,6 +44,8 @@ public final class BandejaFalsa implements BandejaConversacion {
     private final Map<UUID, ObjectNode> seguimientos = new LinkedHashMap<>();
     /** Calendario de contacto de la cuenta (spec 012), con los valores de fábrica del bot. */
     private ObjectNode calendario;
+    /** Los números de WhatsApp del dev (spec 025): «Renaser» (principal) y «Kelin Merma». */
+    private final Map<UUID, ObjectNode> numeros = new LinkedHashMap<>();
 
     private static final class Conv {
         UUID id;
@@ -68,9 +72,19 @@ public final class BandejaFalsa implements BandejaConversacion {
                 "¿Me pueden llamar para lo del taller?");
         sembrar("51999000103", "AUTOMATICA", null, ahora.minus(Duration.ofMinutes(40)), "¿A qué hora empieza?");
         sembrar("51999000104", "TOMADA", OTRA_PERSONA, ahora.minus(Duration.ofMinutes(20)), "Gracias, espero");
+        numero(cuenta, "Renaser", "51928439930", "EVENTOS", true);
+        numero(CUENTA_KELIN, "Kelin Merma", "51969485100", "EVENTOS", false);
         calendario = json.createObjectNode().put("zona", "America/Lima").put("hora_inicio", "08:00").put("hora_fin", "20:00")
                 .put("tope_comercial_dia", 1).put("tope_comercial_semana", 3).put("tope_transaccional_dia", 3)
                 .put("revision", 1).putNull("actualizado_por").putNull("actualizado_en");
+    }
+
+    private void numero(UUID id, String nombre, String visible, String proposito, boolean principal) {
+        ObjectNode n = json.createObjectNode().put("id", id.toString()).put("phone_number_id", "fake-" + visible)
+                .put("nombre", nombre).put("numero_visible", visible).put("proposito", proposito).putNull("bienvenida")
+                .putNull("guia").put("estado", "ACTIVO").put("principal", principal).put("coexistencia", !principal)
+                .putNull("ultimo_aviso").put("revision", 1);
+        numeros.put(id, n);
     }
 
     private void sembrar(String telefono, String estado, UUID responsable, Instant cuando, String texto) {
@@ -134,9 +148,67 @@ public final class BandejaFalsa implements BandejaConversacion {
     }
 
     @Override
+    public synchronized Respuesta contactos(String cursor, UUID cuentaId) {
+        // Todas las conversaciones del dev son del número principal: otro número no tiene a nadie.
+        return cuentaId == null || cuenta.equals(cuentaId) ? contactos(cursor) : ok(pagina(List.of(), null));
+    }
+
+    @Override
+    public synchronized Respuesta numeros() {
+        ObjectNode r = json.createObjectNode();
+        ArrayNode items = r.putArray("items");
+        numeros.values().forEach(n -> items.add(n.deepCopy()));
+        return ok(r);
+    }
+
+    /** El registro integrado falso: el code «invalido» se rechaza; cualquier otro conecta (o reconecta) a Kelin. */
+    @Override
+    public synchronized Respuesta conectarNumero(JsonNode b, String clave) {
+        Respuesta repetida = repetida("numero:conectar", b, clave);
+        if (repetida != null) return repetida;
+        String code = b.path("code").asString("");
+        if (code.length() < 8 || code.equals("invalidoinvalido")) {
+            return error(422, "code_invalido", "Meta no aceptó el permiso. Vuelve a abrir la ventana de Meta.");
+        }
+        return guardar("numero:conectar", b, clave, new Respuesta(201, numeros.get(CUENTA_KELIN).deepCopy()));
+    }
+
+    @Override
+    public synchronized Respuesta cambiarNumero(UUID id, long revision, JsonNode cambio) {
+        ObjectNode n = numeros.get(id);
+        if (n == null) return error(404, "numero_no_disponible", "Número no disponible");
+        if (n.path("revision").asLong() != revision) {
+            return error(409, "revision_desactualizada", "El número cambió; actualiza la lista");
+        }
+        if ("MARCA".equals(cambio.path("proposito").asString("")) && !cambio.path("guia").isString()
+                && !n.path("guia").isString()) {
+            return error(422, "marca_sin_guia", "Un número de marca necesita su guía");
+        }
+        for (String campo : List.of("nombre", "numero_visible", "proposito", "bienvenida", "guia", "estado")) {
+            if (cambio.has(campo)) n.set(campo, cambio.get(campo));
+        }
+        n.put("revision", revision + 1);
+        return ok(n.deepCopy());
+    }
+
+    @Override
+    public synchronized Respuesta comprobarNumero(UUID id) {
+        ObjectNode n = numeros.get(id);
+        if (n == null) return error(404, "numero_no_disponible", "Número no disponible");
+        ObjectNode r = json.createObjectNode().put("listo", true);
+        ArrayNode puntos = r.putArray("puntos");
+        for (String clave : List.of("token", "app_suscrita", "conectado", "coexistencia", "calidad", "plantillas", "ultimo_aviso")) {
+            puntos.addObject().put("clave", clave).put("ok", true).put("detalle", "Todo bien (falso de desarrollo).");
+        }
+        return ok(r);
+    }
+
+    @Override
     public synchronized Respuesta conversaciones(UUID cuentaPedida, Map<String, String> f) {
         if (!cuenta.equals(cuentaPedida)) return error(403, "fuera_de_ambito", "Permiso o cuenta no autorizados");
         if ("solo".equals(f.get("postulantes"))) return ok(pagina(List.of(), null));
+        // Filtrar por un número (spec 025): todas las conversaciones del dev son del principal.
+        if (f.get("cuenta_red") != null && !cuenta.toString().equals(f.get("cuenta_red"))) return ok(pagina(List.of(), null));
         int limit = entero(f.get("limit"), 50);
         UUID desde = f.get("cursor") == null ? null : UUID.fromString(new String(Base64.getUrlDecoder().decode(f.get("cursor"))));
         List<Conv> todas = conversaciones.values().stream()

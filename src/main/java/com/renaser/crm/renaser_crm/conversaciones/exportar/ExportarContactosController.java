@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.conversaciones.exportar;
 
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.CredencialRechazada;
+import com.renaser.crm.renaser_crm.conversationclient.NumerosConversacion;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.NoDisponible;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -45,32 +46,49 @@ public class ExportarContactosController {
             MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
     private final ExportadorContactos exportador;
+    private final NumerosConversacion numeros;
     private final ContactosDelEvento eventos;
     private final ObjectMapper json;
     private final Clock reloj;
 
-    public ExportarContactosController(ExportadorContactos exportador, ContactosDelEvento eventos, ObjectMapper json,
-                                       Clock reloj) {
+    public ExportarContactosController(ExportadorContactos exportador, NumerosConversacion numeros,
+                                       ContactosDelEvento eventos, ObjectMapper json, Clock reloj) {
         this.exportador = exportador;
+        this.numeros = numeros;
         this.eventos = eventos;
         this.json = json;
         this.reloj = reloj;
     }
 
+    /**
+     * {@code cuentaId} (spec 025): solo quienes le escribieron a ese número de WhatsApp; se combina con {@code eventoId}.
+     * Sin él, a todos los números, como antes.
+     */
     @GetMapping("/api/bandeja/contactos/excel")
-    public ResponseEntity<?> excel(@RequestParam(required = false) UUID eventoId) throws IOException {
+    public ResponseEntity<?> excel(@RequestParam(required = false) UUID eventoId,
+                                   @RequestParam(required = false) UUID cuentaId) throws IOException {
         String slug = "todos";
+        String delNumero = "";
+        if (cuentaId != null) {
+            var conocidos = numeros.porCuentaSiHay();
+            // Si el bot no contesta la lista, él decide al pedir los contactos; si contesta y no está, no existe.
+            if (!conocidos.isEmpty() && !conocidos.containsKey(cuentaId)) {
+                return rechazo(404, "numero_no_encontrado", "Ese número de WhatsApp no existe.");
+            }
+            var numero = conocidos.get(cuentaId);
+            if (numero != null && numero.nombre() != null) delNumero = "-" + slug(numero.nombre());
+        }
         if (eventoId != null) {
             Optional<String> nombre = eventos.nombreDelEvento(eventoId);
             if (nombre.isEmpty()) return rechazo(404, "evento_no_encontrado", "Ese evento no existe.");
             slug = slug(nombre.get());
         }
-        List<ExcelContactos.Fila> filas = exportador.filas(eventoId);
+        List<ExcelContactos.Fila> filas = exportador.filas(eventoId, cuentaId);
         if (filas.isEmpty()) return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
         var salida = new ByteArrayOutputStream(Math.max(4096, filas.size() * 40));
         ExcelContactos.escribir(filas, salida);
-        exportador.auditar(eventoId, filas.size());
-        String archivo = "contactos-bot-" + slug + "-" + LocalDate.now(reloj.withZone(LIMA)) + ".xlsx";
+        exportador.auditar(eventoId, cuentaId, filas.size());
+        String archivo = "contactos-bot-" + slug + delNumero + "-" + LocalDate.now(reloj.withZone(LIMA)) + ".xlsx";
         return ResponseEntity.ok().contentType(XLSX).cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(archivo, StandardCharsets.UTF_8).build().toString())

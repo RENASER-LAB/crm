@@ -252,7 +252,7 @@ public class Aprobacion {
             String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
             return Optional.of(montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                     Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), false),
-                    p.variante().getCodigo(), numero, registro.config(),
+                    p.variante().getCodigo(), numero, registro.config(p.campana().getEventoId()),
                     new MontadorLanding.Medicion(p.campana().getEnlacePago()))));
         }
         return Optional.of(montarFinal(p));
@@ -262,7 +262,7 @@ public class Aprobacion {
         String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
                 Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
-                p.variante().getCodigo(), p.version().getNumero(), registro.config(),
+                p.variante().getCodigo(), p.version().getNumero(), registro.config(p.campana().getEventoId()),
                 // Siempre con medición (specs/025): las marcas y un solo <script src=…/medicion.js?v=<n>>, esté o no
                 // guardada. El Pixel y las etapas no van en el HTML (el guion los lee del CRM en cada visita), así que
                 // guardarlos o cambiarlos después de pegar la página no pide volver a copiarla. Sin medición guardada,

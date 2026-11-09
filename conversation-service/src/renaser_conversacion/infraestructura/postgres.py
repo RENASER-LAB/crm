@@ -7,7 +7,17 @@ from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio.campanas import registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
-from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
+from renaser_conversacion.dominio.interes_ingreso import registrar_respuesta as registrar_interes
+from renaser_conversacion.dominio.modelos import (
+    CicloCuenta,
+    Eco,
+    Entrada,
+    ErrorDominio,
+    ahora,
+    digest,
+    nuevo_id,
+)
 from renaser_conversacion.dominio.pagos_metodos import enmascarar_entrada
 from renaser_conversacion.dominio.politica import es_baja, es_baja_de_lista
 from renaser_conversacion.settings import Settings
@@ -73,8 +83,7 @@ class Almacen:
         with self.conexion() as conn:
             return bool(
                 conn.execute(
-                    "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='026_postulantes_hacia_eventos.sql') AS listo"
+                    "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='029_interes.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -91,6 +100,8 @@ class Almacen:
         entradas: list[Entrada],
         acuses: list[dict] | None = None,
         cuentas_externas: list[str] | None = None,
+        ecos: list[Eco] | None = None,
+        ciclos: list[CicloCuenta] | None = None,
     ) -> dict:
         if not self.settings.database_url.get_secret_value():
             raise ErrorDominio("persistencia_no_disponible", "Base propia no configurada", 503, True)
@@ -101,6 +112,7 @@ class Almacen:
                 set(cuentas_externas or [])
                 | {e.cuenta_externa for e in entradas}
                 | {a["cuenta_externa"] for a in (acuses or [])}
+                | {e.cuenta_externa for e in (ecos or [])}
             )
             cuentas = {}
             for externa in externas:
@@ -113,6 +125,7 @@ class Almacen:
                 cuentas[externa] = rows[0]
             for ambito, interlocutor in sorted(
                 {(cuentas[e.cuenta_externa]["ambito"], e.remitente) for e in entradas}
+                | {(cuentas[e.cuenta_externa]["ambito"], e.destinatario) for e in (ecos or [])}
             ):
                 bloquear_sujeto(conn, ambito, interlocutor)
             for externa in externas:
@@ -199,10 +212,16 @@ class Almacen:
                     "occurred_at": entrada.timestamp,
                     "payload_hash": huella,
                 }
+                # Spec 026: el toque de «Sí» o «Ahora no» de un ofrecimiento de la landing. Con un solo evento
+                # (o la fila elegida) es el enlace de su campaña, como si hubiera escrito `(c:<código>)`.
+                interes = leer_interes(conn, cuenta, guardado)
+                elegido = interes.evento["campana_codigo"] if interes and interes.evento else None
                 # Enlace (c:…) de una campaña: se conserva y se informa al CRM (PAR-06).
-                registrar_atribucion(conn, self, cuenta, convo, guardado)
+                registrar_atribucion(conn, self, cuenta, convo, guardado, codigo_dado=elegido)
                 # Respuesta de un WhatsApp Flow (encuesta, días): la aplica el CRM (PAR-04).
                 registrar_flujo(conn, self, cuenta, convo, guardado)
+                if interes:
+                    registrar_interes(conn, self, cuenta, convo, guardado, interes)
                 if convo["atencion"] == "CERRADA":
                     operador = conn.execute(
                         """SELECT id FROM operador WHERE id=%s AND activo AND ambito=%s
@@ -295,4 +314,114 @@ class Almacen:
                     < array_position(ARRAY['sent','delivered','read','failed'],%s))""",
                     (acuse["estado"], cuenta["id"], acuse["provider_id"], acuse["estado"]),
                 )
+            for eco in ecos or []:
+                self._ingresar_eco(conn, cuentas[eco.cuenta_externa], eco, resultado)
+            for ciclo in ciclos or []:
+                self._ciclo_de_cuenta(conn, ciclo)
+            # Un aviso válido de Meta prueba que el número está recibiendo: lo muestra «Comprobar conexión» y,
+            # con la revisión en verde, activa al número recién conectado. Cada 10 min como mucho, porque
+            # cada escritura sube la revisión de la cuenta.
+            conn.execute(
+                """UPDATE cuenta_canal SET ultimo_aviso=now(),revision=revision+1
+                WHERE id=ANY(%s::uuid[])
+                AND (ultimo_aviso IS NULL OR ultimo_aviso<now()-interval '10 minutes')""",
+                ([cuentas[e]["id"] for e in externas],),
+            )
         return resultado
+
+    def _ingresar_eco(self, conn, cuenta: dict, eco: Eco, resultado: dict) -> None:
+        """Lo que el dueño escribió desde su celular (spec 025, R11): se guarda como mensaje SALIENTE VIVO con
+        `eco: true` (sin envío ni autorización: salió por la app, no por el bot) y el bot calla en ese chat
+        mientras dure `celular_pausa_min`. Un eco repetido se descarta por su id."""
+        huella = digest(eco.model_dump(mode="json"))
+        if conn.execute(
+            "SELECT 1 FROM inbox WHERE cuenta_id=%s AND provider_message_id=%s",
+            (cuenta["id"], eco.provider_message_id),
+        ).fetchone():
+            resultado["duplicados"] += 1
+            return
+        if eliminado_despues(conn, cuenta["ambito"], eco.destinatario, eco.timestamp):
+            resultado["descartados"] = resultado.get("descartados", 0) + 1
+            return
+        identidad = (
+            conn.execute(
+                """INSERT INTO identidad_canal(id,ambito,cuenta_id,interlocutor)
+            VALUES(%s,%s,%s,%s) ON CONFLICT(ambito,cuenta_id,interlocutor) DO NOTHING RETURNING *""",
+                (nuevo_id(), cuenta["ambito"], cuenta["id"], eco.destinatario),
+            ).fetchone()
+            or conn.execute(
+                "SELECT * FROM identidad_canal WHERE cuenta_id=%s AND interlocutor=%s",
+                (cuenta["id"], eco.destinatario),
+            ).fetchone()
+        )
+        conn.execute(
+            """INSERT INTO conversacion(id,ambito,cuenta_id,identidad_id) VALUES(%s,%s,%s,%s)
+            ON CONFLICT(ambito,cuenta_id,identidad_id) DO NOTHING""",
+            (nuevo_id(), cuenta["ambito"], cuenta["id"], identidad["id"]),
+        )
+        convo = conn.execute(
+            "SELECT * FROM conversacion WHERE identidad_id=%s FOR UPDATE", (identidad["id"],)
+        ).fetchone()
+        secuencia = convo["secuencia"] + 1
+        mid = nuevo_id()
+        conn.execute(
+            """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,
+            provider_message_id,tipo,texto,contenido,payload_hash,occurred_at)
+            VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s,%s)""",
+            (
+                mid,
+                cuenta["ambito"],
+                cuenta["id"],
+                convo["id"],
+                secuencia,
+                eco.provider_message_id,
+                eco.tipo,
+                eco.texto,
+                Jsonb(eco.contenido | {"eco": True}),
+                huella,
+                min(eco.timestamp, ahora()),
+            ),
+        )
+        conn.execute(
+            """INSERT INTO inbox(id,ambito,cuenta_id,provider_message_id,payload_hash,mensaje_id)
+            VALUES(%s,%s,%s,%s,%s,%s)""",
+            (nuevo_id(), cuenta["ambito"], cuenta["id"], eco.provider_message_id, huella, mid),
+        )
+        # Lo que la persona había escrito y esperaba respuesta ya lo atendió el dueño: el bot no lo contesta
+        # cuando venza la pausa. La revisión sube, así que un turno en vuelo se descarta al completarse.
+        conn.execute(
+            """UPDATE conversacion SET secuencia=%s,procesada_hasta=ultima_entrada_secuencia,
+            celular_hasta=now()+(%s * interval '1 minute'),worker_token=NULL,lease_until=NULL,
+            revision=revision+1 WHERE id=%s""",
+            (secuencia, self.settings.celular_pausa_min, convo["id"]),
+        )
+        resultado["aceptados"] += 1
+
+    @staticmethod
+    def _ciclo_de_cuenta(conn, ciclo: CicloCuenta) -> None:
+        """Meta desconectó (o reconectó) la cuenta de WhatsApp: los números de esa WABA cambian de estado.
+        Una WABA que el bot no conoce se ignora: puede ser de otra integración de la misma app."""
+        cuentas = conn.execute(
+            "SELECT * FROM cuenta_canal WHERE waba_id=%s AND proveedor='whatsapp' ORDER BY id FOR UPDATE",
+            (ciclo.waba_id,),
+        ).fetchall()
+        for cuenta in cuentas:
+            if ciclo.evento == "RECONNECTED":
+                nuevo = "ACTIVO" if cuenta["estado"] == "DESCONECTADO" else None
+            else:
+                nuevo = "DESCONECTADO" if cuenta["estado"] != "DESCONECTADO" else None
+            if nuevo is None:
+                continue
+            conn.execute(
+                "UPDATE cuenta_canal SET estado=%s,revision=revision+1 WHERE id=%s", (nuevo, cuenta["id"])
+            )
+            conn.execute(
+                "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,'canal',%s,%s,%s)",
+                (
+                    nuevo_id(),
+                    cuenta["ambito"],
+                    "numero:" + ("reconectado" if nuevo == "ACTIVO" else "desconectado"),
+                    str(cuenta["id"]),
+                    Jsonb({"evento": ciclo.evento, "anterior": cuenta["estado"], "motivo": ciclo.motivo}),
+                ),
+            )

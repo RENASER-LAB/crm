@@ -1,0 +1,303 @@
+"""Números de WhatsApp: alta por el registro integrado, edición y revisión (spec 025: T001 a T006)."""
+
+import base64
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from renaser_conversacion.api.app import crear_app
+from renaser_conversacion.dominio.modelos import nuevo_id
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.cifrado import cifrar, descifrar
+from renaser_conversacion.infraestructura.consola import aprovisionar
+from renaser_conversacion.infraestructura.meta_registro import RegistroMetaFake
+
+CLAVE_TOKENS = base64.b64encode(os.urandom(32)).decode()
+WABA = "1895731004722615"
+KELIN = {
+    "id": "5551234567",
+    "display_phone_number": "+51 969 485 100",
+    "verified_name": "Kelin Merma",
+    "is_on_biz_app": True,
+    "platform_type": "CLOUD_API",
+    "quality_rating": "GREEN",
+    "status": "CONNECTED",
+}
+
+
+def cab(token, clave=None, revision=None):
+    h = {"Authorization": f"Bearer {token}"}
+    if clave:
+        h["Idempotency-Key"] = clave
+    if revision is not None:
+        h["If-Match"] = str(revision)
+    return h
+
+
+@pytest.fixture
+def principal(almacen, cuenta):
+    with almacen.conexion() as conn:
+        return conn.execute(
+            "UPDATE cuenta_canal SET principal=true,nombre='Renaser',revision=revision+1 "
+            "WHERE id=%s RETURNING *",
+            (cuenta["id"],),
+        ).fetchone()
+
+
+@pytest.fixture
+def registro():
+    return RegistroMetaFake(numeros={WABA: [KELIN]})
+
+
+@pytest.fixture
+def token(almacen, principal):
+    return Autenticacion(almacen).alta_servicio(
+        principal["ambito"], ["numeros:admin", "chat:read"], [principal["id"]]
+    )
+
+
+@pytest.fixture
+def cliente(almacen, principal, registro, token):
+    ajustes = almacen.settings.model_copy(update={"clave_tokens": SecretStr(CLAVE_TOKENS)})
+    app = crear_app(ajustes, almacen)
+    with TestClient(app) as c:
+        app.state.registro = registro
+        yield c
+
+
+def conectar(cliente, token, clave="k1", **extra):
+    cuerpo = {"code": "codigo-del-registro", "waba_id": WABA} | extra
+    return cliente.post("/v1/numeros/conectar", json=cuerpo, headers=cab(token, clave))
+
+
+def test_el_numero_de_hoy_queda_principal_y_activo(almacen, cliente, token, principal):
+    r = cliente.get("/v1/numeros", headers=cab(token))
+    assert r.status_code == 200, r.text
+    [uno] = r.json()["items"]
+    assert (uno["principal"], uno["estado"], uno["proposito"]) == (True, "ACTIVO", "EVENTOS")
+    assert uno["phone_number_id"] == "111" and "token" not in str(uno)
+
+
+def test_la_migracion_deja_principal_a_la_unica_cuenta_nueva(almacen):
+    # El relleno corre al migrar; aquí se comprueba la regla con una cuenta creada antes de 028.
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM cuenta_canal WHERE principal").fetchone()["n"] == 0
+        a = nuevo_id()
+        conn.execute(
+            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,'x','1','NUEVO')", (a,)
+        )
+        conn.execute("UPDATE cuenta_canal SET principal=true,revision=revision+1 WHERE id=%s", (a,))
+        with pytest.raises(Exception, match="cuenta_canal_principal"):
+            conn.execute(
+                "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,principal) VALUES(%s,'x','2',true)",
+                (nuevo_id(),),
+            )
+
+
+def test_conectar_da_de_alta_el_numero_cifra_el_token_y_suscribe_la_app(
+    almacen, cliente, token, registro, principal
+):
+    r = conectar(cliente, token)
+    assert r.status_code == 201, r.text
+    numero = r.json()
+    assert (numero["estado"], numero["principal"], numero["coexistencia"]) == ("POR_CONECTAR", False, True)
+    assert (numero["nombre"], numero["numero_visible"]) == ("Kelin Merma", "51969485100")
+    assert numero["phone_number_id"] == KELIN["id"]
+    assert registro.suscritas == [WABA]
+    with almacen.conexion() as conn:
+        fila = conn.execute("SELECT * FROM cuenta_canal WHERE cuenta_externa=%s", (KELIN["id"],)).fetchone()
+        assert (fila["fase"], fila["ambito"], fila["waba_id"]) == ("NUEVO", principal["ambito"], WABA)
+        assert descifrar(CLAVE_TOKENS, fila["token_cifrado"]).startswith("token-de-ensayo-")
+        auditoria = conn.execute(
+            "SELECT datos::text AS d FROM auditoria WHERE accion='numero:conectar'"
+        ).fetchall()
+    # El token no aparece en ninguna respuesta, ni en la auditoría.
+    secreto = descifrar(CLAVE_TOKENS, fila["token_cifrado"])
+    assert secreto not in r.text and secreto not in cliente.get("/v1/numeros", headers=cab(token)).text
+    assert auditoria and all(secreto not in a["d"] for a in auditoria)
+
+
+def test_conectar_es_idempotente_por_phone_number_id(almacen, cliente, token, registro):
+    primero = conectar(cliente, token, "a").json()
+    segundo = conectar(cliente, token, "b")
+    assert segundo.status_code == 201
+    assert segundo.json()["id"] == primero["id"]
+    with almacen.conexion() as conn:
+        assert (
+            conn.execute(
+                "SELECT count(*) AS n FROM cuenta_canal WHERE cuenta_externa=%s", (KELIN["id"],)
+            ).fetchone()["n"]
+            == 1
+        )
+
+
+def test_conectar_suma_el_numero_a_la_credencial_y_a_la_consola(almacen, cliente, token, principal):
+    Autenticacion(almacen).alta_operador(
+        principal["ambito"], "consola", "clave-ficticia-1234", ["chat:read"], [principal["id"]]
+    )
+    numero = conectar(cliente, token).json()
+    with almacen.conexion() as conn:
+        cred = conn.execute("SELECT cuentas FROM credencial_servicio WHERE NOT revocada").fetchall()
+        consola = conn.execute("SELECT cuentas FROM operador WHERE login='consola'").fetchone()
+    assert any(str(numero["id"]) in map(str, c["cuentas"]) for c in cred)
+    assert str(numero["id"]) in map(str, consola["cuentas"])
+    # Y ya puede editarlo sin esperar al aprovisionamiento.
+    assert cliente.get("/v1/numeros", headers=cab(token)).json()["items"][1]["id"] == numero["id"]
+
+
+@pytest.mark.parametrize(
+    ("cuerpo", "estado", "codigo"),
+    [
+        ({"code": "malo-no-sirve"}, 422, "code_invalido"),
+        ({"phone_number_id": "99999"}, 422, "sin_numeros"),
+    ],
+)
+def test_errores_de_meta_al_conectar(cliente, token, cuerpo, estado, codigo):
+    r = conectar(cliente, token, **cuerpo)
+    assert r.status_code == estado
+    assert r.json()["code"] == codigo
+
+
+def test_la_cuenta_con_varios_numeros_exige_elegir(cliente, token, registro):
+    otro = KELIN | {"id": "5559999999", "display_phone_number": "+51 900 000 111"}
+    registro.numeros[WABA] = [KELIN, otro]
+    r = conectar(cliente, token)
+    assert (r.status_code, r.json()["code"]) == (409, "varios_numeros_en_la_cuenta")
+    ok = conectar(cliente, token, "k2", phone_number_id="5559999999")
+    assert ok.status_code == 201 and ok.json()["numero_visible"] == "51900000111"
+
+
+def test_conectar_exige_scope_clave_y_clave_de_tokens(almacen, principal, token, cliente):
+    sin_scope = Autenticacion(almacen).alta_servicio(principal["ambito"], ["chat:read"], [principal["id"]])
+    assert conectar(cliente, sin_scope).status_code == 403
+    assert (
+        cliente.post(
+            "/v1/numeros/conectar", json={"code": "codigo-del-registro", "waba_id": WABA}, headers=cab(token)
+        ).status_code
+        == 422
+    )
+    ajustes = almacen.settings
+    with TestClient(crear_app(ajustes, almacen)) as sin_clave:
+        r = conectar(sin_clave, token)
+        assert (r.status_code, r.json()["code"]) == (503, "clave_tokens_no_configurada")
+
+
+def test_un_numero_de_otro_ambito_no_se_toma(almacen, cliente, token):
+    with almacen.conexion() as conn:
+        conn.execute(
+            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,'otro',%s,'NUEVO')",
+            (nuevo_id(), KELIN["id"]),
+        )
+    r = conectar(cliente, token)
+    assert (r.status_code, r.json()["code"]) == (409, "numero_de_otro_ambito")
+
+
+def test_editar_con_revision_marca_y_guia(cliente, token):
+    numero = conectar(cliente, token).json()
+    url = f"/v1/numeros/{numero['id']}"
+    r = cliente.patch(url, json={"proposito": "MARCA"}, headers=cab(token, revision=numero["revision"]))
+    assert (r.status_code, r.json()["code"]) == (422, "marca_sin_guia")
+    r = cliente.patch(
+        url,
+        json={"proposito": "MARCA", "guia": "Kelin Merma ofrece acompañamiento.", "nombre": "Kelin"},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    editado = r.json()
+    assert (editado["proposito"], editado["nombre"], editado["revision"]) == (
+        "MARCA",
+        "Kelin",
+        numero["revision"] + 1,
+    )
+    # Una revisión vieja se rechaza; borrar la guía de una marca también.
+    viejo = cliente.patch(url, json={"nombre": "Otra"}, headers=cab(token, revision=numero["revision"]))
+    assert (viejo.status_code, viejo.json()["code"]) == (409, "revision_desactualizada")
+    sin_guia = cliente.patch(url, json={"guia": None}, headers=cab(token, revision=editado["revision"]))
+    assert (sin_guia.status_code, sin_guia.json()["code"]) == (422, "marca_sin_guia")
+    assert cliente.patch(url, json={"nombre": "x"}, headers=cab(token)).status_code == 422
+
+
+def test_pausar_y_reanudar_exigen_la_revision_en_verde(almacen, cliente, token, registro, principal):
+    [uno] = cliente.get("/v1/numeros", headers=cab(token)).json()["items"]
+    url = f"/v1/numeros/{uno['id']}"
+    pausado = cliente.patch(url, json={"estado": "PAUSADO"}, headers=cab(token, revision=uno["revision"]))
+    assert pausado.status_code == 200 and pausado.json()["estado"] == "PAUSADO"
+    # Con «conectado» en rojo no se reanuda.
+    registro.rojo = {"conectado"}
+    rojo = cliente.patch(
+        url, json={"estado": "ACTIVO"}, headers=cab(token, revision=pausado.json()["revision"])
+    )
+    assert (rojo.status_code, rojo.json()["code"]) == (422, "no_se_puede_activar")
+    registro.rojo = set()
+    # El principal usa el token global; en ensayo no hay ninguno, así que se le pone uno propio.
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET token_cifrado=%s,revision=revision+1 WHERE id=%s",
+            (cifrar(CLAVE_TOKENS, "token-del-principal"), principal["id"]),
+        )
+    revision = pausado.json()["revision"] + 1
+    ok = cliente.patch(url, json={"estado": "ACTIVO"}, headers=cab(token, revision=revision))
+    assert ok.status_code == 200 and ok.json()["estado"] == "ACTIVO", ok.text
+
+
+def test_los_estados_del_sistema_no_se_fijan_a_mano(cliente, token):
+    numero = conectar(cliente, token).json()
+    url = f"/v1/numeros/{numero['id']}"
+    r = cliente.patch(url, json={"estado": "DESCONECTADO"}, headers=cab(token, revision=numero["revision"]))
+    assert r.status_code == 422
+    r = cliente.patch(url, json={"estado": "PAUSADO"}, headers=cab(token, revision=numero["revision"]))
+    assert (r.status_code, r.json()["code"]) == (422, "estado_no_editable")
+
+
+def test_comprobar_y_la_activacion_con_el_primer_aviso(almacen, cliente, token, registro):
+    numero = conectar(cliente, token).json()
+    url = f"/v1/numeros/{numero['id']}/comprobar"
+    r = cliente.post(url, headers=cab(token))
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["listo"] is True
+    assert [p["clave"] for p in cuerpo["puntos"]][0] == "token"
+    assert {p["clave"]: p["ok"] for p in cuerpo["puntos"]}["ultimo_aviso"] is False
+    # Sin aviso de Meta todavía, sigue POR_CONECTAR aunque la revisión esté en verde.
+    assert cliente.get("/v1/numeros", headers=cab(token)).json()["items"][1]["estado"] == "POR_CONECTAR"
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET ultimo_aviso=now(),revision=revision+1 WHERE id=%s", (numero["id"],)
+        )
+    assert cliente.post(url, headers=cab(token)).json()["listo"] is True
+    assert cliente.get("/v1/numeros", headers=cab(token)).json()["items"][1]["estado"] == "ACTIVO"
+
+
+def test_comprobar_en_rojo_no_activa_y_nombra_el_punto(almacen, cliente, token, registro):
+    numero = conectar(cliente, token).json()
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET ultimo_aviso=now(),revision=revision+1 WHERE id=%s", (numero["id"],)
+        )
+    registro.rojo = {"app_suscrita"}
+    cuerpo = cliente.post(f"/v1/numeros/{numero['id']}/comprobar", headers=cab(token)).json()
+    assert cuerpo["listo"] is False
+    assert "app_suscrita" in [p["clave"] for p in cuerpo["puntos"] if not p["ok"]]
+    assert cliente.get("/v1/numeros", headers=cab(token)).json()["items"][1]["estado"] == "POR_CONECTAR"
+
+
+def test_comprobar_un_numero_ajeno_o_inexistente(cliente, token):
+    assert cliente.post(f"/v1/numeros/{nuevo_id()}/comprobar", headers=cab(token)).status_code == 404
+
+
+def test_la_consola_recibe_el_scope_y_los_demas_numeros_del_ambito(almacen, cliente, token, principal):
+    """`aprovisionar` agrega numeros:admin a la credencial y los números nuevos al operador «consola»."""
+    numero = conectar(cliente, token).json()
+    ajustes = almacen.settings.model_copy(
+        update={"crm_cuentas": frozenset({principal["id"]}), "consola_token": SecretStr("t" * 40)}
+    )
+    resultado = aprovisionar(almacen, ajustes)
+    assert resultado is not None
+    assert str(numero["id"]) in map(str, resultado["cuentas"])
+    with almacen.conexion() as conn:
+        cred = conn.execute(
+            "SELECT scopes FROM credencial_servicio WHERE id=%s", (resultado["credencial_id"],)
+        ).fetchone()
+    assert "numeros:admin" in cred["scopes"]

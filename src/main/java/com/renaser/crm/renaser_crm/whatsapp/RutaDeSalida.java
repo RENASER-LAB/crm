@@ -23,10 +23,19 @@ public interface RutaDeSalida {
         RETORNO
     }
 
-    /** Fase del número configurado para salir ({@code renaser.meta.phone-number-id}). */
+    /** Fase del número configurado para salir ({@code renaser.meta.phone-number-id}): el principal. */
     Fase fase();
 
-    /** NUEVO: entrega al servicio de conversación. Nunca lanza: los fallos vuelven como resultado. */
+    /**
+     * Fase de la cuenta (el número de WhatsApp) por la que sale una petición (spec 025, R12). {@code null} es el
+     * principal ({@link #fase()}); una cuenta que no está configurada es un número que solo existe en el bot y sale
+     * como {@link Fase#NUEVO}, así hay un único despachador por número.
+     */
+    default Fase fase(java.util.UUID cuenta) {
+        return fase();
+    }
+
+    /** NUEVO: entrega al servicio de conversación por la cuenta de la petición. Nunca lanza: los fallos vuelven como resultado. */
     Delegado delegar(PeticionEnvio peticion);
 
     /** SOMBRA: refleja lo que Java acaba de mandar. Nunca lanza ni altera el envío real. */

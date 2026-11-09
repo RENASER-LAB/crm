@@ -376,6 +376,63 @@ class FlujoCRM(Contrato):
     datos: DatosFlujo
 
 
+class InteresRespuestaCRM(Contrato):
+    """La persona tocó «Sí» o «Ahora no» en un ofrecimiento de la landing (spec 026). `evento_id` solo viene
+    cuando eligió un evento concreto (un solo evento, o la fila de la lista)."""
+
+    subject_ref: SujetoCanal
+    interes_mensaje_id: IdNuevo
+    respuesta: Literal["SI", "NO"]
+    evento_id: UUID | None = None
+
+
+class EventoInteres(Contrato):
+    evento_id: UUID
+    campana_codigo: str = Field(pattern=r"^[0-9a-hjkmnp-tv-z]{8}$")
+    nombre: str = Field(min_length=1, max_length=120)
+    dia: str | None = Field(default=None, min_length=1, max_length=60)
+    precio: str | None = Field(default=None, min_length=1, max_length=30, description="null si es gratuito")
+    etapa: Literal["DATOS", "DIA"]
+
+
+class PlantillaInteres(Contrato):
+    name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
+    language: str = Field(pattern=r"^[a-z]{2,3}(?:_[A-Z]{2})?$")
+    variables: dict[str, str] = Field(default_factory=dict, max_length=30)
+
+
+class ConsentimientoInteres(Contrato):
+    """La casilla que marcó la persona en la landing (constitución I): el CRM la guarda y la manda tal
+    cual, para que la autorización del bot cite el texto y la versión que aceptó."""
+
+    version: str = Field(min_length=1, max_length=40)
+    texto: str = Field(min_length=1, max_length=600)
+    aceptado_en: FechaUTC
+    origen: Literal["LANDING"]
+
+
+class SolicitudInteres(Contrato):
+    """Lo que el CRM le pide al bot ofrecer a quien dejó sus datos en la landing y no se registró (spec
+    026)."""
+
+    account_id: IdNuevo
+    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    nombre: str = Field(min_length=1, max_length=120)
+    interes_mensaje_id: IdNuevo
+    eventos: list[EventoInteres] = Field(min_length=1, max_length=50)
+    plantilla: PlantillaInteres
+    texto_normal: str = Field(min_length=1, max_length=1024)
+    consentimiento: ConsentimientoInteres
+
+
+class ResultadoInteres(Contrato):
+    resultado: Literal["PLANTILLA", "MENSAJE", "OMITIDO_YA_CONVERSA", "SUPRIMIDO", "RECHAZADO"]
+    motivo: str | None = None
+    envio_id: IdNuevo | None = None
+    # Con un rechazo del calendario de contacto: el siguiente momento en que sí se permite.
+    retry_after: FechaUTC | None = None
+
+
 class ResolverIdentidad(Contrato):
     subject_ref: SujetoCanal
     proposito: Literal["CONSULTAR_REGISTRO", "CONSULTAR_ASISTENCIA", "OPERACION"]
@@ -740,6 +797,8 @@ class ResumenConversacion(Contrato):
     nombre: Annotated[str, Field(max_length=80)] | None = None
     # Traída de Meta y sin tráfico en vivo: el bot no la atiende. La consola la muestra como «Importada».
     importada: bool = False
+    # Coexistencia (spec 025): el dueño escribió desde su celular y el bot calla en este chat hasta esta hora.
+    celular_hasta: FechaUTC | None = None
 
 
 class MensajeListado(Contrato):
@@ -751,6 +810,8 @@ class MensajeListado(Contrato):
     source: Texto
     execution: str | None = None
     delivery: str | None = None
+    # Spec 025: lo escribió el dueño desde la app WhatsApp Business de su celular, no el bot ni la consola.
+    eco: bool = False
 
 
 Conteo = Annotated[int, Field(ge=0)]

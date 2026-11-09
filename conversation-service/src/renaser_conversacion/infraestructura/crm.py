@@ -15,6 +15,7 @@ from renaser_conversacion.dominio.contratos import (
     EntradasQR,
     FlujoCRM,
     IdentidadResuelta,
+    InteresRespuestaCRM,
     PagoMetodoCRM,
     RegistroCRM,
     ResolverIdentidad,
@@ -201,6 +202,12 @@ class ClienteCRM:
     EVENTOS = {
         "atribucion.campana": ("atribucion", AtribucionCRM, "atribucion_id", "/atribuciones"),
         "flujo.respondido": ("flujo", FlujoCRM, "flujo_id", "/flujos"),
+        "interes.respuesta": (
+            "interes_mensaje",
+            InteresRespuestaCRM,
+            "interes_mensaje_id",
+            "/interes-respuestas",
+        ),
     }
 
     def _evento(self, sobre: SobreIntegracion):

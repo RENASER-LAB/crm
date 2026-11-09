@@ -28,6 +28,8 @@ import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
  * @param botonesRapidos sólo con plantillas con botones de respuesta rápida: el {@code payload} de cada botón, en su
  *                  orden. Es lo que vuelve cuando la persona lo toca (specs/021: {@code CONFIRMO_DIA:<día>}). Vacío =
  *                  la plantilla manda el texto del botón, como siempre.
+ * @param cuenta    la cuenta del bot (el número de WhatsApp) por la que sale (spec 025); {@code null} = el principal de
+ *                  siempre. No entra en la clave: reintentar por otra cuenta no es otro envío lógico.
  * @param medio     sólo con {@link Tipo#MEDIO} y {@link Tipo#PLANTILLA_CON_MEDIO}: el archivo por enlace
  *                  (specs/019). En {@code MEDIO}, {@code texto} es el pie.
  */
@@ -45,10 +47,20 @@ public record PeticionEnvio(
         String clave,
         java.time.Instant momento,
         MedioPorEnlace medio,
-        List<String> botonesRapidos) {
+        List<String> botonesRapidos,
+        UUID cuenta) {
 
     public PeticionEnvio {
         botonesRapidos = botonesRapidos == null ? List.of() : List.copyOf(botonesRapidos);
+    }
+
+    /** Sin cuenta: la forma de antes de la spec 025; sale por el número principal de siempre. */
+    public PeticionEnvio(UUID asistenteId, String telefono, Tipo tipo, String plantilla, List<String> params,
+                         MediaAdjunto imagen, Ubicacion ubicacion, String texto, MensajeInteractivo interactivo,
+                         OrigenEnvio origen, String clave, java.time.Instant momento, MedioPorEnlace medio,
+                         List<String> botonesRapidos) {
+        this(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo, origen, clave,
+                momento, medio, botonesRapidos, null);
     }
 
     /** Sin botones de respuesta rápida con payload: la forma de antes de la spec 021. */
@@ -62,13 +74,19 @@ public record PeticionEnvio(
     /** La misma petición con su clave lógica estable y el instante del que derivan sus fechas. */
     public PeticionEnvio conClave(String nueva, java.time.Instant instante) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, nueva, instante, medio, botonesRapidos);
+                origen, nueva, instante, medio, botonesRapidos, cuenta);
+    }
+
+    /** La misma petición saliendo por la cuenta (el número de WhatsApp) dada; {@code null} = el principal. */
+    public PeticionEnvio conCuenta(UUID nueva) {
+        return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
+                origen, clave, momento, medio, botonesRapidos, nueva);
     }
 
     /** La misma petición con el payload de cada botón de respuesta rápida de su plantilla. */
     public PeticionEnvio conBotones(List<String> payloads) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, payloads);
+                origen, clave, momento, medio, payloads, cuenta);
     }
 
     public enum Tipo {

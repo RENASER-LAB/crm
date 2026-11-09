@@ -114,6 +114,7 @@ def test_corredor_omite_lo_que_el_bot_aun_no_tiene():
     assert corredor.capacidades(FakeStore()) == set()
     assert corredor.capacidades(FakeStore({"recorrido_version"}), real=True) == {"recorridos", "modelo_real"}
     assert corredor.capacidades(FakeStore({"recorrido_version"})) == {"recorridos"}
+    assert corredor.capacidades(FakeStore({"cuenta_canal.principal"})) == {"numeros"}  # migración 028
     assert corredor.consultar_estado(FakeStore(), "519", {}) == {}
     assert corredor.consultar_envios(FakeStore(), "519", None) == []
 

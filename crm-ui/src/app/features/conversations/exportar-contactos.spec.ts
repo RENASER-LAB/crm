@@ -133,4 +133,60 @@ describe('ExportarContactos · panel «Exportar a Excel» (spec 024)', () => {
     expect(guardados).toEqual([]);
     expect(boton().disabled).toBe(false);
   });
+  describe('por número de WhatsApp (spec 025, AC-10)', () => {
+    const NUMEROS = [
+      { id: 'r1', nombre: 'Renaser', numeroVisible: '51900000001', principal: true, estado: 'ACTIVO' },
+      { id: 'k1', nombre: 'Kelin Merma', numeroVisible: '51969485100', principal: false, estado: 'ACTIVO' },
+    ];
+    const selects = () => el().querySelectorAll<HTMLSelectElement>('select');
+
+    it('con un solo número (o ninguno) no hay opción de número', async () => {
+      http.expectOne('/api/admin/numeros-whatsapp').flush([NUMEROS[0]]);
+      await paso();
+      expect(selects()).toHaveLength(1);
+    });
+
+    it('con varios, «De qué número» manda cuentaId, solo o junto al evento', async () => {
+      http.expectOne('/api/admin/numeros-whatsapp').flush(NUMEROS);
+      await paso();
+      expect(selects()).toHaveLength(2);
+      const numero = selects()[1];
+      expect([...numero.options].map((o) => o.textContent?.trim())).toEqual([
+        'Todos los números', 'Renaser · +51 900 000 001', 'Kelin Merma · +51 969 485 100',
+      ]);
+      numero.value = 'k1';
+      numero.dispatchEvent(new Event('change'));
+      boton().click();
+      await paso();
+      let req = http.expectOne((r) => r.url === EXCEL);
+      expect(req.request.params.get('cuentaId')).toBe('k1');
+      expect(req.request.params.has('eventoId')).toBe(false);
+      req.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="k.xlsx"' } });
+      await paso();
+
+      select().value = 'e3';
+      select().dispatchEvent(new Event('change'));
+      boton().click();
+      await paso();
+      req = http.expectOne((r) => r.url === EXCEL);
+      expect(req.request.params.get('cuentaId')).toBe('k1');
+      expect(req.request.params.get('eventoId')).toBe('e3');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      await paso();
+      expect(el().querySelector('[aria-live="polite"]')?.textContent).toContain(
+        'Nadie de este evento le ha escrito a este número todavía',
+      );
+    });
+
+    it('sin elegir número no manda cuentaId', async () => {
+      http.expectOne('/api/admin/numeros-whatsapp').flush(NUMEROS);
+      await paso();
+      boton().click();
+      await paso();
+      const req = http.expectOne((r) => r.url === EXCEL);
+      expect(req.request.params.has('cuentaId')).toBe(false);
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      await paso();
+    });
+  });
 });

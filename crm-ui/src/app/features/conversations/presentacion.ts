@@ -120,14 +120,26 @@ export function opcionesMensaje(m: Pick<MensajeBandeja, 'content'>): string[] {
   return lista.map((b) => texto(objeto(b)?.['title'])).filter((t): t is string => t !== null);
 }
 
+/** ¿Lo escribió el dueño del número desde su celular (eco, spec 025)? */
+export function esEco(m: Partial<Pick<MensajeBandeja, 'content' | 'eco'>>): boolean {
+  return m.eco === true || objeto(m.content)?.['eco'] === true;
+}
+
+/** ¿Está «atendida desde el celular»: el dueño escribió y el bot no contesta todavía (`celular_hasta`)? */
+export function atendidaDesdeCelular(c: Pick<ConversacionBandejaApi, 'celular_hasta'>, ahora: number): boolean {
+  const hasta = c.celular_hasta ? Date.parse(c.celular_hasta) : Number.NaN;
+  return Number.isFinite(hasta) && hasta > ahora;
+}
+
 /** ¿Viene del historial que se trajo de Meta (no es un mensaje nuevo)? */
 export function esImportado(m: Partial<Pick<MensajeBandeja, 'content'>>): boolean {
   return objeto(m.content)?.['importado'] === true;
 }
 
 /** Quién escribió: la persona, la cuenta (en lo importado), el bot o el equipo. */
-export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & Partial<Pick<MensajeBandeja, 'content'>>): string {
+export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & Partial<Pick<MensajeBandeja, 'content' | 'eco'>>): string {
   if (m.direction === 'ENTRANTE') return 'La persona';
+  if (esEco(m)) return 'Equipo del número';
   if (esImportado(m)) return 'La cuenta';
   switch (m.source) {
     case 'MANUAL':

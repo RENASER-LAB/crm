@@ -859,6 +859,17 @@ paths:
             maxLength: 2048
           - type: 'null'
           title: Cursor
+      - name: solo_cuenta
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: true = solo el número de `account_id`, sin juntar las demás
+            cuentas (spec 025).
+          default: false
+          title: Solo Cuenta
+        description: true = solo el número de `account_id`, sin juntar las demás cuentas
+          (spec 025).
       responses:
         '200':
           description: Successful Response
@@ -866,6 +877,283 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginaContactos'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/numeros:
+    get:
+      summary: Listar Numeros
+      description: Los números de WhatsApp de las cuentas del actor (scope `chat:read`).
+      operationId: listar_numeros_v1_numeros_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaNumeros'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/numeros/conectar:
+    post:
+      summary: Conectar Numero
+      description: 'Cambia el `code` del registro integrado por el token del negocio
+        y da de alta el número.
+
+
+        Idempotente por `phone_number_id`: si el número ya existe, actualiza el token
+        y devuelve el mismo número.
+
+        Suscribe la app a la WABA. No llama `/register` (coexistencia). Scope `numeros:admin`.'
+      operationId: conectar_numero_v1_numeros_conectar_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Conexion'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Numero'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/numeros/{numero_id}:
+    patch:
+      summary: Editar Numero
+      description: 'Edita nombre, número visible, propósito, bienvenida, guía o pausa/reanuda
+        (scope `numeros:admin`).
+
+        `If-Match` lleva la `revision` leída.'
+      operationId: editar_numero_v1_numeros__numero_id__patch
+      parameters:
+      - name: numero_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Numero Id
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: If-Match
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioNumero'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Numero'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/numeros/{numero_id}/comprobar:
+    post:
+      summary: Comprobar Numero
+      description: Revisa en Meta (solo lectura) si el número está bien conectado
+        (scope `chat:read`).
+      operationId: comprobar_numero_v1_numeros__numero_id__comprobar_post
+      parameters:
+      - name: numero_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Numero Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoComprobacion'
         '401':
           content:
             application/json:
@@ -1213,6 +1501,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResultadoAcuse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/interes:
+    post:
+      summary: Ofrecer Interes
+      description: 'El CRM pide ofrecer los eventos que una persona dejó a medias.
+        El bot decide: plantilla comercial
+
+        (con el calendario de contacto y sus topes), mensaje normal dentro de la ventana
+        de 24 h, o nada.
+
+        `Idempotency-Key` es el `interes_mensaje_id`; repetir la petición devuelve
+        lo ya decidido.'
+      operationId: ofrecer_interes_v1_interes_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudInteres'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoInteres'
         '401':
           description: Unauthorized
           content:
@@ -2928,6 +3284,54 @@ components:
       title: CalendarioContacto
       description: Horario y topes de contacto proactivo de una cuenta (lo lee y escribe
         F2 en `/v1/calendario`).
+    CambioNumero:
+      properties:
+        nombre:
+          anyOf:
+          - type: string
+            maxLength: 60
+            minLength: 1
+          - type: 'null'
+          title: Nombre
+        numero_visible:
+          anyOf:
+          - type: string
+            pattern: ^[1-9][0-9]{7,14}$
+          - type: 'null'
+          title: Numero Visible
+        proposito:
+          anyOf:
+          - type: string
+            enum:
+            - EVENTOS
+            - MARCA
+          - type: 'null'
+          title: Proposito
+        bienvenida:
+          anyOf:
+          - type: string
+            maxLength: 600
+          - type: 'null'
+          title: Bienvenida
+        guia:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Guia
+        estado:
+          anyOf:
+          - type: string
+            enum:
+            - ACTIVO
+            - PAUSADO
+          - type: 'null'
+          title: Estado
+          description: Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija
+            el sistema.
+      additionalProperties: false
+      type: object
+      title: CambioNumero
     ComandoAtencion:
       properties:
         expected_revision:
@@ -2954,6 +3358,62 @@ components:
       - expected_revision
       - action
       title: ComandoAtencion
+    Conexion:
+      properties:
+        code:
+          type: string
+          maxLength: 1024
+          minLength: 8
+          title: Code
+        waba_id:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Waba Id
+        phone_number_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9]{5,20}$
+          - type: 'null'
+          title: Phone Number Id
+          description: Opcional; si la WABA tiene varios números, cuál conectar.
+      additionalProperties: false
+      type: object
+      required:
+      - code
+      - waba_id
+      title: Conexion
+    ConsentimientoInteres:
+      properties:
+        version:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Version
+        texto:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Texto
+        aceptado_en:
+          type: string
+          format: date-time
+          title: Aceptado En
+        origen:
+          type: string
+          const: LANDING
+          title: Origen
+      additionalProperties: false
+      type: object
+      required:
+      - version
+      - texto
+      - aceptado_en
+      - origen
+      title: ConsentimientoInteres
+      description: 'La casilla que marcó la persona en la landing (constitución I):
+        el CRM la guarda y la manda tal
+
+        cual, para que la autorización del bot cite el texto y la versión que aceptó.'
     ConsolaDelEquipo:
       properties:
         operador_id:
@@ -3556,6 +4016,50 @@ components:
       required:
       - eventoId
       title: EventoAceptado
+    EventoInteres:
+      properties:
+        evento_id:
+          type: string
+          format: uuid
+          title: Evento Id
+        campana_codigo:
+          type: string
+          pattern: ^[0-9a-hjkmnp-tv-z]{8}$
+          title: Campana Codigo
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nombre
+        dia:
+          anyOf:
+          - type: string
+            maxLength: 60
+            minLength: 1
+          - type: 'null'
+          title: Dia
+        precio:
+          anyOf:
+          - type: string
+            maxLength: 30
+            minLength: 1
+          - type: 'null'
+          title: Precio
+          description: null si es gratuito
+        etapa:
+          type: string
+          enum:
+          - DATOS
+          - DIA
+          title: Etapa
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - campana_codigo
+      - nombre
+      - etapa
+      title: EventoInteres
     Fila:
       properties:
         id:
@@ -3837,6 +4341,10 @@ components:
           - type: string
           - type: 'null'
           title: Delivery
+        eco:
+          type: boolean
+          title: Eco
+          default: false
       additionalProperties: false
       type: object
       required:
@@ -4046,6 +4554,77 @@ components:
       - unknown_cost_executions
       - as_of
       title: Metricas
+    Numero:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        phone_number_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone Number Id
+        nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nombre
+        numero_visible:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Numero Visible
+        proposito:
+          type: string
+          enum:
+          - EVENTOS
+          - MARCA
+          title: Proposito
+        bienvenida:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Bienvenida
+        guia:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Guia
+        estado:
+          type: string
+          enum:
+          - POR_CONECTAR
+          - ACTIVO
+          - PAUSADO
+          - DESCONECTADO
+          title: Estado
+        principal:
+          type: boolean
+          title: Principal
+        coexistencia:
+          type: boolean
+          title: Coexistencia
+        ultimo_aviso:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Ultimo Aviso
+        revision:
+          type: integer
+          title: Revision
+      type: object
+      required:
+      - id
+      - nombre
+      - numero_visible
+      - proposito
+      - estado
+      - principal
+      - coexistencia
+      - revision
+      title: Numero
     PaginaContactos:
       properties:
         items:
@@ -4141,6 +4720,17 @@ components:
       required:
       - items
       title: PaginaMensajes
+    PaginaNumeros:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Numero'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: PaginaNumeros
     PaginaPlantillas:
       properties:
         items:
@@ -4245,6 +4835,28 @@ components:
       title: PlantillaDisponible
       description: Plantilla aprobada de servicio con la que la consola responde fuera
         de la ventana (spec 011).
+    PlantillaInteres:
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z0-9_]{1,512}$
+          title: Name
+        language:
+          type: string
+          pattern: ^[a-z]{2,3}(?:_[A-Z]{2})?$
+          title: Language
+        variables:
+          additionalProperties:
+            type: string
+          type: object
+          maxProperties: 30
+          title: Variables
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - language
+      title: PlantillaInteres
     PreguntaRed:
       properties:
         pregunta:
@@ -4334,6 +4946,33 @@ components:
       title: PropositoRed
       description: 'La guía de una cuenta GENERICO (spec 016): lo único que el bot
         puede responder en esa cuenta.'
+    PuntoComprobacion:
+      properties:
+        clave:
+          type: string
+          enum:
+          - token
+          - app_suscrita
+          - conectado
+          - coexistencia
+          - calidad
+          - plantillas
+          - ultimo_aviso
+          title: Clave
+        ok:
+          type: boolean
+          title: Ok
+        detalle:
+          type: string
+          maxLength: 300
+          title: Detalle
+          description: Qué falta, en español; sin secretos.
+      type: object
+      required:
+      - clave
+      - ok
+      - detalle
+      title: PuntoComprobacion
     RecorridoConversacion:
       properties:
         recorrido_id:
@@ -4467,6 +5106,22 @@ components:
       - estado
       - revision
       title: ResultadoAplicacion
+    ResultadoComprobacion:
+      properties:
+        listo:
+          type: boolean
+          title: Listo
+          description: token, app_suscrita y conectado en verde
+        puntos:
+          items:
+            $ref: '#/components/schemas/PuntoComprobacion'
+          type: array
+          title: Puntos
+      type: object
+      required:
+      - listo
+      - puntos
+      title: ResultadoComprobacion
     ResultadoEnvio:
       properties:
         envio_id:
@@ -4551,6 +5206,40 @@ components:
       - omitidas_con_trafico
       - descartados
       title: ResultadoHistorial
+    ResultadoInteres:
+      properties:
+        resultado:
+          type: string
+          enum:
+          - PLANTILLA
+          - MENSAJE
+          - OMITIDO_YA_CONVERSA
+          - SUPRIMIDO
+          - RECHAZADO
+          title: Resultado
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+        envio_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          - type: 'null'
+          title: Envio Id
+        retry_after:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Retry After
+      additionalProperties: false
+      type: object
+      required:
+      - resultado
+      title: ResultadoInteres
     ResumenConversacion:
       properties:
         conversation_id:
@@ -4633,6 +5322,12 @@ components:
           type: boolean
           title: Importada
           default: false
+        celular_hasta:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Celular Hasta
       additionalProperties: false
       type: object
       required:
@@ -4987,6 +5682,59 @@ components:
       - conversation_id
       - expected_revision
       title: SolicitudEnvio
+    SolicitudInteres:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nombre
+        interes_mensaje_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Interes Mensaje Id
+        eventos:
+          items:
+            $ref: '#/components/schemas/EventoInteres'
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Eventos
+        plantilla:
+          $ref: '#/components/schemas/PlantillaInteres'
+        texto_normal:
+          type: string
+          maxLength: 1024
+          minLength: 1
+          title: Texto Normal
+        consentimiento:
+          $ref: '#/components/schemas/ConsentimientoInteres'
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - interlocutor
+      - nombre
+      - interes_mensaje_id
+      - eventos
+      - plantilla
+      - texto_normal
+      - consentimiento
+      title: SolicitudInteres
+      description: 'Lo que el CRM le pide al bot ofrecer a quien dejó sus datos en
+        la landing y no se registró (spec
+
+        026).'
     SujetoCanal:
       properties:
         account_id:

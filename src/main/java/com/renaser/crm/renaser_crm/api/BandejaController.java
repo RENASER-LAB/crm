@@ -4,6 +4,8 @@ import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.CredencialRechazada;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.NoDisponible;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.Respuesta;
+import com.renaser.crm.renaser_crm.conversationclient.NumerosConversacion;
+import com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -67,6 +69,7 @@ public class BandejaController {
     private static final String CONSOLA = "CONSOLA";
 
     private final BandejaConversacion bot;
+    private final NumerosConversacion numeros;
     private final IndiceContactos indice;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
@@ -83,9 +86,10 @@ public class BandejaController {
 
     private record Estado(ObjectNode cuerpo, Instant hasta) { }
 
-    public BandejaController(BandejaConversacion bot, IndiceContactos indice, JdbcClient jdbc, ObjectMapper json,
-                             Clock reloj) {
+    public BandejaController(BandejaConversacion bot, NumerosConversacion numeros, IndiceContactos indice,
+                             JdbcClient jdbc, ObjectMapper json, Clock reloj) {
         this.bot = bot;
+        this.numeros = numeros;
         this.indice = indice;
         this.jdbc = jdbc;
         this.json = json;
@@ -116,6 +120,7 @@ public class BandejaController {
     /** Contador del menú, la campana, el título e Inicio: las que esperan a una persona (como máximo 100). */
     @GetMapping("/pendientes")
     public ResponseEntity<JsonNode> pendientes(@RequestParam(defaultValue = "5") int muestra) {
+        var etiquetas = numeros.porCuentaSiHay();
         Respuesta r = bot.conversaciones(bot.cuenta(),
                 Map.of("pending", "true", "limit", String.valueOf(TOPE_PENDIENTES), "canal", "todos"));
         if (!r.ok()) return error(r);
@@ -124,11 +129,16 @@ public class BandejaController {
         items.forEach(i -> { if (primeras.size() < Math.clamp(muestra, 0, 10)) primeras.add(i); });
         ObjectNode cuerpo = json.createObjectNode().put("total", items.size())
                 .put("hayMas", r.cuerpo().path("next_cursor").isString());
-        cuerpo.set("items", enriquecer(primeras));
+        cuerpo.set("items", enriquecer(primeras, etiquetas));
         return sinCache(200, cuerpo);
     }
 
-    /** La lista de la pestaña «Bandeja», con «Cargar más» por cursor. */
+    /**
+     * La lista de la pestaña «Bandeja», con «Cargar más» por cursor. {@code cuenta} acota a una sola cuenta del bot: la de
+     * Instagram o Facebook elegida (con {@code red=INSTAGRAM|FACEBOOK}) o, desde la spec 025, un número de WhatsApp (sin
+     * {@code red} o con {@code red=WHATSAPP}); ausente, todos los números y todas las redes. Cada conversación trae
+     * {@code cuentaId} y {@code numeroVisible}: a qué número le escribieron.
+     */
     @GetMapping("/conversaciones")
     public ResponseEntity<JsonNode> conversaciones(@RequestParam(required = false) String state,
             @RequestParam(required = false) Boolean pending, @RequestParam(required = false) String postulantes,
@@ -137,8 +147,11 @@ public class BandejaController {
             @RequestParam(defaultValue = "30") int limit) {
         String canal = canalDeLaRed(red);
         if (canal == null) return rechazo(422, "red_invalida", "Esa red no existe. Usa Instagram, Facebook o WhatsApp.");
-        if (cuenta != null && !Set.of("instagram", "messenger").contains(canal)) {
-            return rechazo(422, "cuenta_sin_red", "Elige Instagram o Facebook para filtrar por cuenta.");
+        if (cuenta != null && Set.of("todos", "whatsapp").contains(canal)) {
+            // Un número de WhatsApp (spec 025): el bot comprueba que sea de la credencial.
+            canal = "whatsapp";
+        } else if (cuenta != null && !Set.of("instagram", "messenger").contains(canal)) {
+            return rechazo(422, "cuenta_sin_red", "Elige WhatsApp, Instagram o Facebook para filtrar por cuenta.");
         }
         var filtros = new HashMap<String, String>();
         filtros.put("canal", canal);
@@ -150,12 +163,13 @@ public class BandejaController {
         filtros.put("search", telefonoBuscado(search));
         filtros.put("cursor", cursor);
         filtros.put("limit", String.valueOf(limit));
+        var etiquetas = numeros.porCuentaSiHay();
         Respuesta r = bot.conversaciones(bot.cuenta(), filtros);
         if (!r.ok()) return error(r);
         List<JsonNode> items = new ArrayList<>();
         r.cuerpo().path("items").forEach(items::add);
         ObjectNode cuerpo = json.createObjectNode();
-        cuerpo.set("items", enriquecer(items));
+        cuerpo.set("items", enriquecer(items, etiquetas));
         cuerpo.set("next_cursor", r.cuerpo().path("next_cursor").isString() ? r.cuerpo().get("next_cursor") : json.nullNode());
         // Cuántas hay en esta vista y cuántas en «Todas»: la consola avisa si el filtro de estado esconde chats.
         for (String total : List.of("total", "total_en_todas")) {
@@ -300,10 +314,23 @@ public class BandejaController {
             @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
         if (!cuerpo.isObject()) return rechazo(422, "peticion_invalida", "Revisa los datos de la respuesta.");
         ObjectNode solicitud = ((ObjectNode) cuerpo).deepCopy();
-        // Una conversación de una red se contesta desde SU cuenta (la del bot), no desde la de WhatsApp.
-        solicitud.put("account_id", cuentaDeLaConversacion.getOrDefault(id, bot.cuenta()).toString());
+        // Una conversación se contesta desde SU cuenta (una red o otro número de WhatsApp, spec 025). Si el CRM no la
+        // tiene en memoria (por ejemplo, tras un reinicio), usa la del sujeto que el bot le dio a la consola al tomarla;
+        // el bot igual rechaza (403) una cuenta que no sea la de la conversación, así que nunca sale por otro número.
+        UUID cuenta = cuentaDeLaConversacion.get(id);
+        if (cuenta == null) cuenta = cuentaDelSujeto(cuerpo).orElse(bot.cuenta());
+        solicitud.put("account_id", cuenta.toString());
         solicitud.put("origin", "MANUAL");
         return pasar(bot.enviar(id, solicitud, clave));
+    }
+
+    private static Optional<UUID> cuentaDelSujeto(JsonNode cuerpo) {
+        try {
+            String texto = cuerpo.path("subject_ref").path("account_id").asString("");
+            return texto.isEmpty() ? Optional.empty() : Optional.of(UUID.fromString(texto));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     /** Tomar, devolver al bot o resolver, siempre en nombre de la consola. */
@@ -450,7 +477,7 @@ public class BandejaController {
     }
 
     /** Cada conversación del bot con quién la atiende y, si su teléfono está en el CRM, el contacto. */
-    private ArrayNode enriquecer(List<JsonNode> conversaciones) {
+    private ArrayNode enriquecer(List<JsonNode> conversaciones, Map<UUID, NumerosWhatsApp.Numero> etiquetas) {
         Set<String> telefonos = new LinkedHashSet<>();
         // Una persona de una red se identifica como «instagram:123»: no es un teléfono y no busca contacto.
         conversaciones.forEach(c -> {
@@ -465,6 +492,12 @@ public class BandejaController {
         ArrayNode salida = json.createArrayNode();
         for (JsonNode c : conversaciones) {
             ObjectNode n = ((ObjectNode) c).deepCopy();
+            // A qué número le escribieron (spec 025): la cuenta del bot y, si es un número de WhatsApp, el que ve la gente.
+            UUID cuentaDelChat = c.path("account_id").isString() ? UUID.fromString(c.path("account_id").asString()) : null;
+            if (cuentaDelChat == null) n.putNull("cuentaId"); else n.put("cuentaId", cuentaDelChat.toString());
+            NumerosWhatsApp.Numero deEsteNumero = cuentaDelChat == null ? null : etiquetas.get(cuentaDelChat);
+            if (deEsteNumero == null || deEsteNumero.numeroVisible() == null) n.putNull("numeroVisible");
+            else n.put("numeroVisible", deEsteNumero.numeroVisible());
             ponerRedYOrigen(n, c, origenes.get("+" + c.path("interlocutor").asString()));
             String responsable = quien(c.path("operador_id"));
             if (responsable == null) n.putNull("responsable"); else n.put("responsable", responsable);
