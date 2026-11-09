@@ -27,7 +27,17 @@ Diseño completo, con el porqué de cada decisión: documento «Diseño del sist
 
 ## Reglas
 
-**Depende de la spec 029 (Proyectos):** el reporte es por proyecto y suma sus eventos y campañas, incluida la gente
+**Alcance mientras llega la spec 029:** la tarea es genérica (`alcance_tipo` + `alcance_id`). En este sprint solo
+existe `EVENTO`; `PROYECTO` y `CUENTA` se activan con la 029 sin cambiar tablas ni contrato.
+
+**Cerebro (decisión de Ricardo, 09/11):** la **suscripción de ChatGPT** con una sola sesión de Codex en el servidor,
+como el generador de landings: `AGENTES_AUTH=chatgpt`, `AGENTES_MODELO=gpt-6.1-sol`, `AGENTES_ESFUERZO=xhigh`, sesión en
+el volumen `agentes-codex` (aparte de la del generador). Respaldo automático con clave de API (DeepSeek) cuando el plan
+llega a su límite o la sesión vence. Ninguna clave en el entorno de Codex en modo suscripción. Las tareas de IA corren
+**una a la vez** (cola) y en segundo plano: `POST /api/agentes/reportes` responde 202 con la tarea; un trabajo la
+procesa con timeout de 15 min.
+
+**Cuando exista la spec 029 (Proyectos):** el reporte es por proyecto y suma sus eventos y campañas, incluida la gente
 que trajeron anuncios desde cuentas de otros proyectos. El agente es uno solo (Analista de Proyecto, grafo
 `analisis_proyecto`) y corre una vez por proyecto con `vault/proyectos/<proyecto>.md`.
 
