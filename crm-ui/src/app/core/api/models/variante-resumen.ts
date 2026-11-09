@@ -3,6 +3,11 @@
 
 export interface VarianteResumen {
   codigo?: string;
+
+  /**
+   * https://<dominioLandings>/<rutaUrl>, el link de los anuncios; null sin ruta o sin subdominio configurado
+   */
+  enlacePropio?: string | null;
   estado?: 'ACTIVA' | 'ARCHIVADA';
 
   /**
@@ -12,6 +17,11 @@ export interface VarianteResumen {
   hallazgosAbiertos?: number;
   id?: string;
   nombre?: string;
+
+  /**
+   * «Ruta URL» (V43), ya normalizada
+   */
+  rutaUrl?: string | null;
   saludoWa?: string | null;
   versionAprobada?: number | null;
   versionVigente?: number | null;

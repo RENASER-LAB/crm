@@ -3,7 +3,9 @@ import {
   AVISO_VISTA_PREVIA,
   ConfigRegistro,
   correoValido,
+  cuerpoHoja,
   cuerpoIntake,
+  hojasDelDiseno,
   iniciarRegistro,
   normalizarTelefono,
   telefonoValido,
@@ -213,7 +215,7 @@ describe('modo vista previa', () => {
  * formulario por pasos con ids propios, sesión en radios, nombre y apellido separados y sin correo.
  */
 describe('formulario detectado por el CRM', () => {
-  const ventana = window as unknown as { __renaserVigila?: boolean };
+  const ventana = window as unknown as { __renaserVigila?: boolean; __renaserFetch?: typeof fetch };
 
   const config: ConfigRegistro = {
     apiBase: 'https://crm.example',
@@ -256,6 +258,8 @@ describe('formulario detectado por el CRM', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     delete ventana.__renaserVigila;
+    delete ventana.__renaserFetch;
+    window.history.replaceState({}, '', '/');
   });
 
   it('«Siguiente» sigue siendo de diseño: no registra', () => {
@@ -290,6 +294,24 @@ describe('formulario detectado por el CRM', () => {
     expect(cuerpo.eventoSlug).toBe('ar-cusco');
     expect(cuerpo.dias).toEqual(['2026-10-02']);
     expect(cuerpo.origen.campana).toBe('q1zyfqm2');
+  });
+
+  it('cuando el CRM confirma la inscripción avisa a la medición (specs/025), sin datos de la persona', async () => {
+    vi.stubGlobal('fetch', responder());
+    const avisos: unknown[] = [];
+    const oyente = (e: Event) => avisos.push((e as CustomEvent).detail);
+    window.addEventListener('renaser:registro', oyente);
+    try {
+      pintar();
+      iniciarRegistro(config);
+      document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+      (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+      document.getElementById('fin')!.click();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(avisos).toEqual([{ campana: 'q1zyfqm2' }]);
+    } finally {
+      window.removeEventListener('renaser:registro', oyente);
+    }
   });
 
   it('después de registrar ofrece abrir el chat del bot con el mensaje ya escrito', async () => {
@@ -338,6 +360,61 @@ describe('formulario detectado por el CRM', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('sigue llenando las hojas de Google del guion de diseño, además de registrar en el CRM', async () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    window.history.replaceState({}, '', '/?utm_campaign=aqp&utm_content=video-1');
+    pintar();
+    const diseno = document.createElement('script');
+    diseno.type = 'text/x-no-ejecutar'; // jsdom lo ejecutaría; aquí solo importa que se lea
+    diseno.textContent = GUION_DE_DISENO;
+    document.body.append(diseno);
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const urls = fetch.mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual([HOJA_1, HOJA_2, 'https://crm.example/api/intake']);
+    const [, init] = fetch.mock.calls[0];
+    expect(init.mode).toBe('no-cors');
+    expect(init.keepalive).toBe(true);
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+      nombre: 'Ana', apellido: 'Quispe Mamani', nombre_completo: 'Ana Quispe Mamani', email: '', correo: '',
+      telefono: '+51999888777', sesion: 'Viernes 2 · 6:00 p. m.',
+      origen: 'landing cusco · AR sábado 24 | aqp | video-1', hoja: 'Alto Rendimiento 26',
+    });
+  });
+
+  it('si el CRM falla y la persona reintenta, la hoja recibe una sola copia', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 0 })
+      .mockResolvedValueOnce({ ok: true, status: 0 })
+      .mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.resolve(null) })
+      .mockResolvedValue({ ok: true, status: 201, json: () => Promise.resolve({ asistenteId: 'a1', tickets: [] }) });
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    const diseno = document.createElement('script');
+    diseno.type = 'text/x-no-ejecutar'; // jsdom lo ejecutaría; aquí solo importa que se lea
+    diseno.textContent = GUION_DE_DISENO;
+    document.body.append(diseno);
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector('.renaser-aviso')?.textContent).toContain('No pudimos completar el registro');
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const urls = fetch.mock.calls.map(([url]) => String(url));
+    expect(urls.filter((u) => u.includes('script.google'))).toEqual([HOJA_1, HOJA_2]);
+    expect(urls.filter((u) => u.endsWith('/api/intake')).length).toBe(2);
+  });
+
   it('en la vista previa no sale ningún envío, ni siquiera los de diseño', async () => {
     const fetch = responder();
     vi.stubGlobal('fetch', fetch);
@@ -346,5 +423,41 @@ describe('formulario detectado por el CRM', () => {
 
     await window.fetch('https://cualquier.sitio/x');
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+// El guion de diseño de las landings (`rwHandler v4`), en lo que importa: a qué hojas manda y qué fijo.
+const HOJA_1 = 'https://script.google.com/macros/s/AKfycbzidmm-Ob4fyT_x/exec';
+const HOJA_2 = 'https://script.google.com/macros/s/AKfycbzO2WdD-ThBZAA/exec';
+const GUION_DE_DISENO = `
+  var ENDPOINT = '${HOJA_1}';
+  var d = new URLSearchParams();
+  d.append('nombre', nom); d.append('telefono', tel);
+  d.append('origen', 'landing cusco · AR sábado 24' + (ORIGEN_AD ? ' | ' + ORIGEN_AD : '')); d.append('hoja', 'Alto Rendimiento 26');
+  tareas.push(fetch(ENDPOINT, { method:'POST', mode:'no-cors', body:d, keepalive:true }).catch(function(){}));
+  tareas.push(fetch('${HOJA_2}', { method:'POST', mode:'no-cors', body:d, keepalive:true }).catch(function(){}));
+  tareas.push(fetch(ENDPOINT, { method:'POST', body:d }));`;
+
+describe('las hojas de Google del guion de diseño', () => {
+  it('lee a qué hojas mandaba, sin repetir, y lo fijo que les mandaba', () => {
+    expect(hojasDelDiseno(['var x = 1;', GUION_DE_DISENO])).toEqual({
+      urls: [HOJA_1, HOJA_2],
+      hoja: 'Alto Rendimiento 26',
+      origen: 'landing cusco · AR sábado 24',
+    });
+  });
+
+  it('sin hojas en la página no hay nada que copiar', () => {
+    expect(hojasDelDiseno(["fetch('https://crm.example/api/intake')"])).toBeNull();
+  });
+
+  it('los campos de siempre, con las UTM y el destino del anuncio en origen', () => {
+    const hojas = { urls: [HOJA_1], hoja: null, origen: null };
+    const datos = { nombre: 'Luz', correo: 'luz@correo.pe', telefono: '+51999888777', sesion: 'Sábado 24' };
+    const cuerpo = Object.fromEntries(cuerpoHoja(hojas, datos, '?utm_campaign=c1&destino=Grupo'));
+    expect(cuerpo).toEqual({
+      nombre: 'Luz', apellido: '', nombre_completo: 'Luz', email: 'luz@correo.pe', correo: 'luz@correo.pe',
+      telefono: '+51999888777', sesion: 'Sábado 24', origen: 'landing | c1 | destino=grupo',
+    });
   });
 });

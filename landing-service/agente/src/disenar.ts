@@ -1,27 +1,56 @@
-/** Sesión del Claude Agent SDK que diseña las páginas del evento. */
+/**
+ * Sesión de Codex (OpenAI, @openai/codex-sdk) que diseña las páginas del evento.
+ *
+ * Codex corre como un agente con su propio sandbox: lee y escribe archivos y corre comandos en el sitio.
+ * Lo que el SDK de Claude resolvía con `canUseTool` aquí se reparte así (ver specs/fase-2-agente-disenador.md §3):
+ * - el sandbox `workspace-write` solo deja escribir en sitio/, trabajo/<id>/ y salida/;
+ * - guardia.ts deshace al final lo que permisos.ts no permite (kit, otros eventos, datos del evento);
+ * - la revisión cuenta sus rondas (revisar/cli.ts) y la sesión se corta al pasar el tope de pasos.
+ * Se identifica con la suscripción de ChatGPT o con la clave de la API: ver autenticacion.ts (LANDINGS_AUTH).
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { query, type Options, type SDKAssistantMessageError, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { Codex, type CodexOptions, type ThreadEvent, type ThreadItem, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import type { CausaCorte } from '@rn/contratos';
-import { decidir, type Registro } from './permisos.ts';
+import { MAX_REVISIONES } from './permisos.ts';
 import { rutas } from './rutas.ts';
-import { costoUsd, sumarTokens, tokensDeUso, tokensVacios, type Tokens, type UsoApi } from './costo.ts';
+import { costoUsd, tokensDeUso, tokensVacios, type Tokens } from './costo.ts';
+import { fotografiar, revisarGuardia } from './guardia.ts';
+import { LIMITE_SUSCRIPCION, SESION_VENCIDA, SIN_SESION_CHATGPT, claveApi, codexHome, haySesionChatGPT, modoAuth, type ModoAuth } from './autenticacion.ts';
 
-export const MODELO = 'claude-opus-5-5';
+export { codexHome } from './autenticacion.ts';
+
+export const MODELO_POR_DEFECTO = 'gpt-6.1-sol';
+/** Modelo de OpenAI del diseño (MODELO). */
+export const modelo = (valor = process.env.MODELO) => valor?.trim() || MODELO_POR_DEFECTO;
 export const SKILL = 'impeccable';
 
-/** Cuánto razona el modelo. El razonamiento se cobra como salida, así que más alto es más caro. */
-export const ESFUERZOS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+/**
+ * Cuánto razona el modelo (ESFUERZO). El razonamiento se cobra como salida, así que más alto es más caro.
+ * No se ofrecen `ultra` ni `persistent`: delegan en subagentes y el costo se dispara.
+ */
+export const ESFUERZOS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type Esfuerzo = (typeof ESFUERZOS)[number];
 export const esfuerzo = (valor = process.env.ESFUERZO): Esfuerzo =>
   (ESFUERZOS as readonly string[]).includes(valor ?? '') ? (valor as Esfuerzo) : 'medium';
 
-/** Tope de turnos de la sesión (MAX_TURNOS). Cada turno vuelve a leer todo el contexto, así que pesa en el costo. */
-export const maxTurnos = (valor = process.env.MAX_TURNOS) => {
+/**
+ * Tope de pasos de la sesión (MAX_PASOS): cada comando que corre o cada cambio de archivos que hace el agente.
+ * Codex no tiene un tope de turnos como el SDK de Claude: al pasarlo, la sesión se corta.
+ */
+export const maxPasos = (valor = process.env.MAX_PASOS) => {
   const n = Number(valor);
-  return Number.isInteger(n) && n >= 10 && n <= 200 ? n : 40;
+  return Number.isInteger(n) && n >= 20 && n <= 400 ? n : 120;
 };
+
+/**
+ * Sandbox de los comandos (RN_SANDBOX). `workspace-write` (por defecto) usa bubblewrap; si el contenedor no lo
+ * deja (Docker sin espacios de nombres de usuario), `danger-full-access`: el contenedor hace de sandbox y la
+ * guardia de archivos sigue deshaciendo lo que no se permite.
+ */
+export const sandbox = (valor = process.env.RN_SANDBOX): NonNullable<ThreadOptions['sandboxMode']> =>
+  valor === 'danger-full-access' ? 'danger-full-access' : 'workspace-write';
 
 /** Secciones de KIT.md que el agente no necesita (son de coordinación, del panel o del editor). */
 const KIT_SIN = ['Quién toca qué', 'Modos de generación del panel', 'Editor visual'];
@@ -33,7 +62,8 @@ export function kitParaAgente(texto: string): string {
 
 /**
  * Instrucciones fijas de la sesión: prompt-sistema.md, el contrato del kit y el contexto de la marca
- * (marca/PRODUCT.md y marca/DESIGN.md). Van ya leídos para que el agente no gaste turnos abriéndolos.
+ * (marca/PRODUCT.md y marca/DESIGN.md). Van ya leídos para que el agente no gaste pasos abriéndolos.
+ * Codex las recibe como `developer_instructions` (se suman a las suyas, como el `append` del SDK de Claude).
  */
 export function promptSistema(): string {
   const r = rutas('x');
@@ -48,49 +78,110 @@ export function promptSistema(): string {
   return partes.join('\n\n---\n\n') + '\n';
 }
 
-/** Errores de la API de Anthropic, en palabras simples. */
-const ERRORES_API: Partial<Record<SDKAssistantMessageError, { causa: CausaCorte; mensaje: string }>> = {
-  billing_error: { causa: 'sin_saldo', mensaje: 'Sin saldo en Anthropic: la cuenta se quedó sin créditos. Recarga en console.anthropic.com (Billing) y toca «Intentar de nuevo»: se sigue desde donde quedó.' },
-  authentication_failed: { causa: 'clave', mensaje: 'La clave de Anthropic no funciona: revisa ANTHROPIC_API_KEY en el .env del servidor.' },
-  account_on_hold: { causa: 'clave', mensaje: 'La cuenta de Anthropic está suspendida: revísala en console.anthropic.com.' },
-  oauth_org_not_allowed: { causa: 'clave', mensaje: 'Esta cuenta de Anthropic no tiene permiso para usar la API: revisa la clave del .env.' },
-  model_not_found: { causa: 'clave', mensaje: `El modelo ${MODELO} no está disponible para esta cuenta de Anthropic.` },
-  rate_limit: { causa: 'saturado', mensaje: 'Anthropic frenó las llamadas por el límite de uso de la cuenta. Espera unos minutos y toca «Intentar de nuevo».' },
-  overloaded: { causa: 'saturado', mensaje: 'Anthropic está saturado en este momento. Espera unos minutos y toca «Intentar de nuevo».' },
-  server_error: { causa: 'saturado', mensaje: 'Anthropic tuvo un error de su lado. Espera unos minutos y toca «Intentar de nuevo».' },
-};
+type Corte = { causa: CausaCorte; mensaje: string };
+const REINTENTAR = 'Espera unos minutos y toca «Intentar de nuevo»: se sigue desde donde quedó.';
 
-/** Lo mismo, a partir del texto de un error (cuando el SDK no trae el tipo). */
-export function errorDeTexto(texto: string): { causa: CausaCorte; mensaje: string } | null {
-  if (/credit balance|insufficient.?(credit|fund)|billing/i.test(texto)) return ERRORES_API.billing_error!;
-  if (/authentication|invalid.{0,10}api.?key|x-api-key|\b401\b/i.test(texto)) return ERRORES_API.authentication_failed!;
-  if (/rate.?limit|\b429\b/i.test(texto)) return ERRORES_API.rate_limit!;
-  if (/overloaded|\b529\b/i.test(texto)) return ERRORES_API.overloaded!;
+/** Errores de la API de OpenAI, en palabras simples. */
+export const ERRORES_API = {
+  sin_saldo: { causa: 'sin_saldo', mensaje: 'Sin saldo en OpenAI: la cuenta se quedó sin créditos o llegó a su tope de gasto. Recarga en platform.openai.com (Billing) y toca «Intentar de nuevo»: se sigue desde donde quedó.' },
+  clave: { causa: 'clave', mensaje: 'La clave de OpenAI no funciona: revisa OPENAI_API_KEY en el .env del servidor.' },
+  sin_clave: { causa: 'clave', mensaje: 'Falta la clave de OpenAI: pon OPENAI_API_KEY en el .env del servidor o inicia sesión con ChatGPT en el generador (deploy/landings.md).' },
+  sin_sesion: { causa: 'clave', mensaje: SIN_SESION_CHATGPT },
+  sesion_vencida: { causa: 'clave', mensaje: SESION_VENCIDA },
+  limite_suscripcion: { causa: 'saturado', mensaje: LIMITE_SUSCRIPCION },
+  cuenta: { causa: 'clave', mensaje: 'La cuenta u organización de OpenAI está desactivada o no tiene permiso: revísala en platform.openai.com.' },
+  limite: { causa: 'saturado', mensaje: `OpenAI frenó las llamadas por el límite de uso de la cuenta. ${REINTENTAR}` },
+  saturado: { causa: 'saturado', mensaje: `OpenAI está saturado o tuvo un error de su lado. ${REINTENTAR}` },
+} satisfies Record<string, Corte>;
+
+/** Un error de OpenAI (por su texto: Codex no trae el tipo) en palabras simples, o null si no es de la API. */
+export function errorDeTexto(texto: string, nombreModelo = modelo(), modo: ModoAuth = 'apikey'): Corte | null {
+  if (modo === 'chatgpt') {
+    // Con la suscripción: la sesión de ChatGPT venció o no está, o se llegó al límite del plan.
+    if (/could not be refreshed|refresh token|sign in again|log ?out and sign in|not logged in|token_expired|token.{0,20}(expired|revoked|invalid)/i.test(texto)) return ERRORES_API.sesion_vencida;
+    if (/usage limit|usage_limit_reached|hit your usage/i.test(texto)) return ERRORES_API.limite_suscripcion;
+    if (/\b401\b|unauthori[sz]ed/i.test(texto)) return ERRORES_API.sesion_vencida;
+  }
+  if (/insufficient_quota|exceeded your current quota|quota exceeded|billing_hard_limit|check your plan and billing|billing details/i.test(texto)) return ERRORES_API.sin_saldo;
+  if (/model.{0,60}(does not exist|not found|not supported|do not have access|not available)|model_not_found|unsupported model/i.test(texto))
+    return { causa: 'clave', mensaje: `El modelo ${nombreModelo} no está disponible para esta cuenta de OpenAI. Revisa MODELO en el .env del servidor.` };
+  if (/account.{0,30}(deactivated|disabled|suspended)|organization.{0,30}(deactivated|disabled|suspended)|\b403\b|forbidden/i.test(texto)) return ERRORES_API.cuenta;
+  if (/\b401\b|unauthori[sz]ed|invalid.{0,20}api.?key|incorrect api key|invalid_api_key|missing.{0,20}api.?key|no api key/i.test(texto)) return ERRORES_API.clave;
+  if (/rate.?limit|\b429\b|too many requests/i.test(texto)) return ERRORES_API.limite;
+  if (/overloaded|server_error|service unavailable|internal server error|bad gateway|gateway time-?out|\b(500|502|503|504)\b/i.test(texto)) return ERRORES_API.saturado;
   return null;
 }
-export const errorDeApi = (e: SDKAssistantMessageError | undefined) => (e ? ERRORES_API[e] ?? null : null);
 
-/** Opciones de query(): ver specs/fase-2-agente-disenador.md §3. */
-export function opcionesSesion(id: string, presupuestoUsd: number, reg: Registro, abortController?: AbortController): Options {
+/** Variables que no pasan al agente: claves y contraseñas (OPENAI_API_KEY va aparte, como CODEX_API_KEY). */
+const SECRETO = /KEY|SECRET|TOKEN|PASSWORD|PASS\b|CLAVE|CREDENCIAL/i;
+
+/** Copia la skill de diseño (.claude/skills/impeccable) a CODEX_HOME/skills, donde Codex la busca. */
+export function prepararSkill(home = codexHome()): boolean {
+  const origen = path.join(rutas('x').raiz, '.claude/skills', SKILL);
+  const destino = path.join(home, 'skills', SKILL);
+  // Codex no arranca si CODEX_HOME no existe.
+  fs.mkdirSync(home, { recursive: true });
+  if (!fs.existsSync(path.join(origen, 'SKILL.md'))) return false;
+  try {
+    fs.rmSync(destino, { recursive: true, force: true });
+    fs.cpSync(origen, destino, { recursive: true, dereference: true });
+    return fs.existsSync(path.join(destino, 'SKILL.md'));
+  } catch { return false; }
+}
+
+export interface ConfigSesion { codex: CodexOptions; hilo: ThreadOptions }
+
+/**
+ * El entorno de `codex exec`: el del proceso sin claves ni contraseñas, con CODEX_HOME. El SDK no hereda nada más,
+ * así que ni OPENAI_API_KEY ni CODEX_API_KEY llegan a Codex: la clave solo va si se pasa `apiKey` (modo apikey).
+ */
+export function entornoCodex(home = codexHome(), extra: Record<string, string> = {}): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !SECRETO.test(k)) env[k] = v;
+  return Object.assign(env, { CODEX_HOME: home }, extra);
+}
+
+/** Configuración de Codex común al diseño y al cuestionario. */
+export const configBaseCodex = () => ({
+  // La sesión de ChatGPT va en CODEX_HOME/auth.json (en el contenedor no hay llavero del sistema).
+  cli_auth_credentials_store: 'file',
+  // Nada de subagentes, imágenes generadas, navegador ni plugins: cuestan y no hacen falta.
+  features: { multi_agent: false, image_generation: false, browser_use: false, computer_use: false, in_app_browser: false, apps: false, plugins: false, hooks: false, memories: false },
+});
+
+/** Opciones de Codex y del hilo: ver specs/fase-2-agente-disenador.md §3. En modo chatgpt, `apiKey` no se pasa. */
+export function opcionesSesion(id: string, extra: { apiKey?: string; contadorRevisiones?: string } = {}): ConfigSesion {
   const r = rutas(id);
-  return {
-    model: MODELO,
-    effort: esfuerzo(),
+  const env = entornoCodex(codexHome(), {
     // La skill de diseño busca PRODUCT.md y DESIGN.md: están en marca/.
-    env: { ...process.env, IMPECCABLE_CONTEXT_DIR: r.marca },
-    cwd: r.sitio,
-    additionalDirectories: [r.trabajo, r.marca, r.contratos],
-    // Herramientas disponibles. Ninguna va en allowedTools: así toda escritura y todo Bash pasan por canUseTool.
-    tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'],
-    disallowedTools: ['WebFetch', 'WebSearch', 'Task'],
-    canUseTool: async (herramienta, input) => decidir(herramienta, input, { raiz: r.raiz, sitio: r.sitio, id }, reg),
-    permissionMode: 'default',
-    skills: [SKILL],
-    settingSources: ['project'],
-    systemPrompt: { type: 'preset', preset: 'claude_code', append: promptSistema() },
-    maxTurns: maxTurnos(),
-    maxBudgetUsd: presupuestoUsd,
-    ...(abortController ? { abortController } : {}),
+    IMPECCABLE_CONTEXT_DIR: r.marca,
+    RN_MAX_REVISIONES: String(MAX_REVISIONES),
+    ...(extra.contadorRevisiones ? { RN_REVISIONES_ARCHIVO: extra.contadorRevisiones } : {}),
+  });
+  return {
+    codex: {
+      ...(extra.apiKey ? { apiKey: extra.apiKey } : {}),
+      env,
+      config: {
+        ...configBaseCodex(),
+        developer_instructions: promptSistema(),
+        // Las instrucciones ya van completas: sin AGENTS.md del sitio (son de desarrollo de Astro).
+        project_doc_max_bytes: 0,
+      },
+    },
+    hilo: {
+      model: modelo(),
+      modelReasoningEffort: esfuerzo(),
+      workingDirectory: r.sitio,
+      skipGitRepoCheck: true,
+      sandboxMode: sandbox(),
+      // Escribe en el sitio (cwd) y en estas carpetas: la revisión deja capturas en trabajo/<id>/ y exportar, salida/.
+      additionalDirectories: [r.trabajo, path.dirname(r.salida)],
+      // La revisión levanta un servidor local y Chromium pide Google Fonts: los comandos necesitan red.
+      networkAccessEnabled: true,
+      webSearchMode: 'disabled',
+      approvalPolicy: 'never',
+    },
   };
 }
 
@@ -98,22 +189,29 @@ export interface ResultadoDiseno {
   ok: boolean;
   /** En palabras simples. */
   mensaje: string;
+  /** Pasos de la sesión (comandos y cambios de archivos). */
   turnos: number;
   revisiones: number;
-  /** Si se cortó por algo de afuera: saldo, clave, Anthropic saturado o un tope. */
+  /** Si se cortó por algo de afuera: saldo, clave, OpenAI saturado o un tope. */
   causa?: CausaCorte;
-  /** Archivos que escribió o editó el agente. */
+  /** Archivos que escribió o editó el agente en la carpeta del evento. */
   escrituras?: number;
   tokens: Tokens;
+  /** Estimado con los precios de costo.ts (Codex no informa el costo). 0 con la suscripción de ChatGPT. */
   costo_usd: number;
-  /** Estimación del propio SDK, para comparar. */
+  /** Costo informado por el SDK. Codex no lo da: queda en 0. */
   costo_sdk_usd: number;
   skillCargada: boolean;
+  /** Lo que el agente hizo y no podía (se deshizo) o que se le negó. */
   denegaciones: string[];
   resumen: string;
+  /** Id del hilo de Codex (para buscarlo en CODEX_HOME/sessions). */
+  hilo?: string;
 }
 
-type Consulta = (p: { prompt: string; options: Options }) => AsyncIterable<SDKMessage>;
+/** Lo que hace falta de un hilo de Codex. Las pruebas lo reemplazan. */
+export interface HiloDiseno { runStreamed(input: string, opciones?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }> }
+export type CrearHilo = (c: ConfigSesion) => HiloDiseno;
 
 export interface OpcionesDiseno {
   id: string;
@@ -121,61 +219,122 @@ export interface OpcionesDiseno {
   presupuestoUsd: number;
   signal?: AbortSignal;
   alProgreso?: (texto: string) => void;
-  /** Para pruebas: reemplaza query() del SDK. */
-  consulta?: Consulta;
+  /** Para pruebas: reemplaza a Codex. */
+  crearHilo?: CrearHilo;
+  /** Para pruebas: la clave (por defecto, OPENAI_API_KEY). Solo se usa en modo apikey. */
+  apiKey?: string;
+  /** Para pruebas: el modo de autenticación (por defecto, modoAuth()). */
+  modo?: ModoAuth;
 }
 
-const describirHerramienta = (nombre: string, input: Record<string, unknown>) => {
-  const f = String(input.file_path ?? '').split('/src/eventos/')[1];
-  if (nombre === 'Write') return `Escribiendo ${f ?? 'un archivo'}`;
-  if (nombre === 'Edit') return `Ajustando ${f ?? 'un archivo'}`;
-  if (nombre === 'Bash') return /revisar/.test(String(input.command)) ? 'Revisando que todo funcione' : /exportar/.test(String(input.command)) ? 'Compilando las páginas' : 'Corriendo un comando';
-  if (nombre === 'Read' && /capturas|referencias|mosaico/.test(String(input.file_path))) return 'Mirando capturas';
+const enEvento = (ruta: string) => ruta.split('/src/eventos/')[1]?.split('/').slice(1).join('/') || null;
+
+/** Qué está haciendo el agente, para el panel. */
+export function describir(item: ThreadItem): string | null {
+  if (item.type === 'file_change') {
+    const c = item.changes[0];
+    if (!c) return null;
+    const f = enEvento(c.path);
+    return c.kind === 'add' ? `Escribiendo ${f ?? 'un archivo'}` : c.kind === 'update' ? `Ajustando ${f ?? 'un archivo'}` : null;
+  }
+  if (item.type === 'command_execution') {
+    const cmd = item.command;
+    if (/npm run revisar\b/.test(cmd)) return 'Revisando que todo funcione';
+    if (/npm run exportar\b/.test(cmd)) return 'Compilando las páginas';
+    if (/npm run capturar\b/.test(cmd)) return 'Mirando capturas';
+    if (/impeccable/.test(cmd)) return 'Usando la skill de diseño';
+    return null;
+  }
   return null;
-};
+}
+
+/** La primera línea que dice algo de un error de Codex (sin sus avisos «WARNING:» ni el prefijo del SDK). */
+export const lineaUtil = (texto: string) =>
+  texto.replace(/^Codex Exec exited with [^:]*:\s*/, '').split('\n').map(l => l.trim()).find(l => l && !/^WARNING:/i.test(l)) ?? '';
+
+const crearHiloCodex: CrearHilo = c => new Codex(c.codex).startThread(c.hilo);
 
 export async function disenar(o: OpcionesDiseno): Promise<ResultadoDiseno> {
-  const reg: Registro = { revisiones: 0, denegaciones: [], escrituras: 0 };
-  const ac = new AbortController();
-  o.signal?.addEventListener('abort', () => ac.abort(), { once: true });
-  const consulta: Consulta = o.consulta ?? (p => query(p));
-  const vistos = new Set<string>();
-  let tokens = tokensVacios(), turnos = 0, costoSdk = 0, skillCargada = false, ok = false, resumen = '';
+  const r = rutas(o.id);
+  const modo = o.modo ?? modoAuth();
+  // Con la suscripción de ChatGPT no se pasa ninguna clave: CODEX_API_KEY ganaría sobre la sesión de auth.json.
+  const apiKey = modo === 'apikey' ? o.apiKey ?? claveApi() : undefined;
+  let tokens = tokensVacios(), pasos = 0, ok = false, resumen = '', hilo: string | undefined;
   let mensaje = 'La sesión de diseño terminó sin resultado.';
   let causa: CausaCorte | undefined;
-  let errorApi: SDKAssistantMessageError | undefined;
-  const cortar = (e: { causa: CausaCorte; mensaje: string } | null) => { if (e) { causa = e.causa; mensaje = e.mensaje; } return !!e; };
+  let porTope = false;
+  const denegaciones: string[] = [];
+  const base = { revisiones: 0, escrituras: 0, costo_sdk_usd: 0, skillCargada: false, denegaciones, resumen: '', turnos: 0, tokens, costo_usd: 0 };
+  if (!o.crearHilo) {
+    if (modo === 'apikey' && !apiKey) return { ...base, ok: false, ...ERRORES_API.sin_clave };
+    if (modo === 'chatgpt' && !haySesionChatGPT()) return { ...base, ok: false, ...ERRORES_API.sin_sesion };
+  }
+
+  const skillCargada = prepararSkill();
+  if (!skillCargada) o.alProgreso?.('Aviso: la skill de diseño no se cargó en la sesión.');
+  const contador = path.join(r.trabajo, 'revisiones-sesion.txt');
+  fs.mkdirSync(r.trabajo, { recursive: true });
+  fs.writeFileSync(contador, '0');
+  const foto = fotografiar(o.id);
+  const tope = maxPasos();
+
+  const ac = new AbortController();
+  const alAbortar = () => ac.abort();
+  o.signal?.addEventListener('abort', alAbortar, { once: true });
+  const cortar = (e: Corte | null) => { if (e) { causa = e.causa; mensaje = e.mensaje; } return !!e; };
+  let yaFallo = false;
+  const fallo = (texto: string, prefijo: string) => {
+    if (yaFallo) return;
+    yaFallo = true;
+    if (!cortar(errorDeTexto(texto, modelo(), modo))) mensaje = `${prefijo}: ${lineaUtil(texto) || 'error desconocido'}.`;
+  };
   try {
-    for await (const m of consulta({ prompt: o.prompt, options: opcionesSesion(o.id, o.presupuestoUsd, reg, ac) })) {
-      if (m.type === 'system' && m.subtype === 'init') {
-        skillCargada = (m.skills ?? []).some(s => s === SKILL || s.endsWith(`:${SKILL}`));
-        if (!skillCargada) o.alProgreso?.('Aviso: la skill de diseño no se cargó en la sesión.');
-      } else if (m.type === 'assistant') {
-        if (m.error) errorApi = m.error;
-        const id = m.message.id;
-        if (id && !vistos.has(id)) { vistos.add(id); tokens = sumarTokens(tokens, tokensDeUso(m.message.usage as UsoApi)); }
-        for (const b of m.message.content ?? []) {
-          if (b.type === 'tool_use') { const t = describirHerramienta(b.name, b.input as Record<string, unknown>); if (t) o.alProgreso?.(t); }
+    const t = (o.crearHilo ?? crearHiloCodex)(opcionesSesion(o.id, { apiKey, contadorRevisiones: contador }));
+    const { events } = await t.runStreamed(o.prompt, { signal: ac.signal });
+    for await (const ev of events) {
+      if (ev.type === 'thread.started') hilo = ev.thread_id;
+      else if (ev.type === 'item.started') {
+        const txt = describir(ev.item);
+        if (txt) o.alProgreso?.(txt);
+      } else if (ev.type === 'item.completed') {
+        const it = ev.item;
+        if (it.type === 'agent_message') resumen = it.text;
+        if (it.type === 'file_change' && it.status === 'completed') { const txt = describir(it); if (txt) o.alProgreso?.(txt); }
+        if (it.type === 'command_execution' || it.type === 'file_change' || it.type === 'mcp_tool_call' || it.type === 'web_search') {
+          pasos++;
+          if (pasos >= tope) { porTope = true; ac.abort(); break; }
         }
-      } else if (m.type === 'result') {
-        turnos = m.num_turns;
-        costoSdk = m.total_cost_usd ?? 0;
-        if (m.usage) tokens = tokensDeUso(m.usage as UsoApi);
-        if (m.subtype === 'success' && !m.is_error) { ok = true; resumen = m.result; mensaje = 'Diseño terminado.'; }
-        else if (m.subtype === 'error_max_budget_usd') { causa = 'tope'; mensaje = `Se llegó al tope de ${o.presupuestoUsd} USD antes de terminar.`; }
-        else if (m.subtype === 'error_max_turns') { causa = 'tope'; mensaje = 'El diseño se quedó sin turnos antes de terminar.'; }
-        else {
-          const texto = m.subtype === 'success' ? m.result : (m.errors ?? []).join(' ');
-          if (!cortar(errorDeApi(errorApi)) && !cortar(errorDeTexto(texto ?? '')))
-            mensaje = `La sesión de diseño falló: ${texto?.trim() || 'error desconocido'}.`;
-        }
-      }
+      } else if (ev.type === 'turn.completed') {
+        tokens = tokensDeUso(ev.usage);
+        ok = true;
+        mensaje = 'Diseño terminado.';
+      } else if (ev.type === 'turn.failed') { fallo(ev.error.message, 'La sesión de diseño falló'); }
+      else if (ev.type === 'error') { fallo(ev.message, 'La sesión de diseño falló'); }
     }
   } catch (e) {
     const texto = (e as Error).message ?? String(e);
-    if (o.signal?.aborted) mensaje = 'Se canceló el diseño.';
-    else if (!cortar(errorDeApi(errorApi)) && !cortar(errorDeTexto(texto))) mensaje = `No se pudo correr el diseño: ${texto.split('\n')[0]}`;
+    if (!porTope && o.signal?.aborted) mensaje = 'Se canceló el diseño.';
+    // Si Codex ya dijo por qué falló (turn.failed), su salida con código 1 no agrega nada.
+    else if (!porTope) fallo(texto, 'No se pudo correr el diseño');
     ok = false;
+  } finally {
+    o.signal?.removeEventListener('abort', alAbortar);
   }
-  return { ok, mensaje, turnos, revisiones: reg.revisiones, escrituras: reg.escrituras ?? 0, ...(ok || !causa ? {} : { causa }), tokens, costo_usd: costoUsd(tokens), costo_sdk_usd: costoSdk, skillCargada, denegaciones: reg.denegaciones, resumen };
+  if (porTope) { ok = false; causa = 'tope'; mensaje = `El diseño llegó al tope de ${tope} pasos antes de terminar.`; }
+
+  // Lo que el agente no podía tocar se deshace, terminara bien o no.
+  const g = revisarGuardia(o.id, foto);
+  denegaciones.push(...g.revertidos.map(f => `Se deshizo un cambio fuera de su carpeta: ${f}`));
+  denegaciones.push(...g.sinRevertir.map(f => `Cambió un archivo fuera de su carpeta y no se pudo deshacer: ${f}`));
+  const revisiones = Number(fs.readFileSync(contador, 'utf8')) || 0;
+  fs.rmSync(contador, { force: true });
+
+  // Con la suscripción de ChatGPT no se paga por uso: el costo queda en 0 (los tokens sí se informan).
+  const costo = modo === 'chatgpt' ? 0 : costoUsd(tokens);
+  // Codex solo informa el uso al final del turno: el presupuesto no puede cortar a mitad. Se avisa si se pasó.
+  if (ok && costo > o.presupuestoUsd) denegaciones.push(`El diseño costó ~${costo} USD, más que el presupuesto de ${o.presupuestoUsd} USD.`);
+  return {
+    ok, mensaje, turnos: pasos, revisiones, escrituras: g.escrituras, ...(ok || !causa ? {} : { causa }),
+    tokens, costo_usd: costo, costo_sdk_usd: 0, skillCargada, denegaciones, resumen, ...(hilo ? { hilo } : {}),
+  };
 }

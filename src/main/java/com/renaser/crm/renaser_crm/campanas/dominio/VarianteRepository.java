@@ -18,6 +18,8 @@ public interface VarianteRepository extends JpaRepository<Variante, UUID> {
 
     boolean existsByCodigo(String codigo);
 
+    Optional<Variante> findByRutaUrl(String rutaUrl);
+
     boolean existsByCampanaIdAndNombreIgnoreCase(UUID campanaId, String nombre);
 
     /** Serializa las subidas a una misma variante: el número de versión sale sin huecos ni choques. */

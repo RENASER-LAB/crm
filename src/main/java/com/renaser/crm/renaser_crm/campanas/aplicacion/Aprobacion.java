@@ -9,6 +9,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+import com.renaser.crm.renaser_crm.campanas.montaje.FragmentoHtml;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -188,6 +190,14 @@ public class Aprobacion {
      * modifica nunca (FR-018): esto se genera en cada descarga, igual cada vez.
      */
     public HtmlFinal htmlFinal(UUID varianteId) {
+        return htmlFinal(varianteId, false);
+    }
+
+    /**
+     * Como {@link #htmlFinal(UUID)}; con {@code paraPegar} sale sin {@code <!doctype>}, {@code <html>}, {@code <head>}
+     * ni {@code <body>} ({@link FragmentoHtml}): el bloque de código de Systeme.io rechaza un documento completo.
+     */
+    public HtmlFinal htmlFinal(UUID varianteId, boolean paraPegar) {
         Preparado p = lectura.execute(estado -> {
             Variante variante = variantes.findById(varianteId)
                     .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
@@ -205,14 +215,59 @@ public class Aprobacion {
             throw new OperacionNoPermitidaException("Esta variante es un sitio del generador: no se descarga, se publica en /l/"
                     + p.variante().getCodigo() + "/");
         }
-        String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
-        String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
-                Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
-                p.variante().getCodigo(), p.version().getNumero(), registro.config(p.campana().getEventoId())));
+        String montado = montarFinal(p);
+        if (paraPegar) {
+            montado = FragmentoHtml.paraPegar(montado);
+        }
         auditoria.registrar(ACTOR, Acciones.VARIANTE_HTML_DESCARGADO, "VARIANTE", varianteId, null,
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"
                 + p.version().getNumero() + ".html", montado.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Una landing pegada o subida como un solo archivo, servida por el CRM en {@code /l/<código>/v<n>/} y en su «Ruta
+     * URL» (deploy/landings-subdominio.md). La aprobada sale igual que {@link #htmlFinal(UUID)}: documento completo, con
+     * la medición y el registro, sin dejar rastro en la auditoría (la pide cada visitante). Otra versión sale en modo
+     * vista previa: se ve, pero no registra ni mide. Vacío si la versión no existe o es un sitio del generador.
+     */
+    public Optional<String> paginaPublica(UUID varianteId, int numero) {
+        Preparado p = lectura.execute(estado -> {
+            Variante variante = variantes.findById(varianteId).orElse(null);
+            Version version = variante == null ? null
+                    : versiones.findByVarianteIdAndNumero(varianteId, numero).orElse(null);
+            if (version == null || version.esSitio() || version.getClaveObjeto() == null) {
+                return null;
+            }
+            boolean aprobada = Integer.valueOf(numero).equals(variante.getVersionAprobada());
+            Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
+            return new Preparado(version, variante, campana, eventos.datos(campana),
+                    json.mapeo(aprobada && variante.getMapeoAprobado() != null ? variante.getMapeoAprobado()
+                            : variante.getMapeo()));
+        });
+        if (p == null) {
+            return Optional.empty();
+        }
+        if (!Integer.valueOf(numero).equals(p.variante().getVersionAprobada())) {
+            String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
+            return Optional.of(montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
+                    Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), false),
+                    p.variante().getCodigo(), numero, registro.config(p.campana().getEventoId()),
+                    new MontadorLanding.Medicion(p.campana().getEnlacePago()))));
+        }
+        return Optional.of(montarFinal(p));
+    }
+
+    private String montarFinal(Preparado p) {
+        String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
+        return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
+                Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
+                p.variante().getCodigo(), p.version().getNumero(), registro.config(p.campana().getEventoId()),
+                // Siempre con medición (specs/025): las marcas y un solo <script src=…/medicion.js?v=<n>>, esté o no
+                // guardada. El Pixel y las etapas no van en el HTML (el guion los lee del CRM en cada visita), así que
+                // guardarlos o cambiarlos después de pegar la página no pide volver a copiarla. Sin medición guardada,
+                // medicion.js no hace nada.
+                new MontadorLanding.Medicion(p.campana().getEnlacePago())));
     }
 
     /** El día es de la campaña; una campaña de todo el evento (sin días propios) admite cualquiera del evento. */

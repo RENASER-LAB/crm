@@ -125,6 +125,47 @@ export async function llenarCuestionario(page: Page, c: Cuestionario, o: { desca
   return /\/gracias\//.test(page.url());
 }
 
+/**
+ * Espera (como mucho `max` ms) a que terminen las animaciones que no son bucles: las entradas y lo que aparece al
+ * bajar. Así las capturas y las medidas (el botón en la primera pantalla) no se toman a mitad de un movimiento.
+ */
+export async function esperarAnimaciones(page: Page, max = 2500): Promise<void> {
+  await page.evaluate(max => Promise.race([
+    Promise.all((document.getAnimations?.() ?? [])
+      .filter(a => { const t = a.effect?.getComputedTiming(); return t && t.iterations !== Infinity && Number(t.endTime) < 20_000; })
+      .map(a => a.finished.catch(() => undefined))),
+    new Promise(ok => setTimeout(ok, max)),
+  ]), max).catch(() => undefined);
+}
+
+/**
+ * Texto que no se ve sin JavaScript: titulares, párrafos, enlaces y botones con tamaño pero transparentes o
+ * escondidos (opacidad acumulada < 0,05 o visibility hidden). Pasa cuando un efecto de aparecer al bajar deja el
+ * contenido en opacity 0 y espera a un script.
+ */
+export async function ocultoSinJs(browser: Browser, url: string): Promise<string[]> {
+  const ctx = await browser.newContext({ ...MOVIL, javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(url, { waitUntil: 'load', timeout: 30_000 }).catch(() => undefined);
+    await page.waitForTimeout(300);
+    return await page.evaluate(() => {
+      const opacidad = (el: Element | null): number => { let o = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+      const malos: string[] = [];
+      for (const el of Array.from(document.querySelectorAll('[data-seccion] h1, [data-seccion] h2, [data-seccion] h3, [data-seccion] p, [data-seccion] a, [data-seccion] button, h1'))) {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || !(el as HTMLElement).innerText?.trim()) continue;
+        if (el.closest('noscript, [aria-hidden="true"], details:not([open]) > :not(summary), [hidden]')) continue;
+        if (opacidad(el) < 0.05 || getComputedStyle(el).visibility === 'hidden') {
+          const txt = (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim().slice(0, 40);
+          if (!malos.includes(txt)) malos.push(txt);
+        }
+      }
+      return malos;
+    });
+  } catch { return []; } finally { await ctx.close(); }
+}
+
 async function capturar(browser: Browser, url: string, base: string, eventos?: (ctx: BrowserContext) => Promise<void>): Promise<string[]> {
   const salida: string[] = [];
   for (const [modo, opts] of [['movil', MOVIL], ['escritorio', ESCRITORIO]] as const) {
@@ -134,12 +175,15 @@ async function capturar(browser: Browser, url: string, base: string, eventos?: (
     const page = await ctx.newPage();
     try {
       await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 }).catch(() => undefined);
+      await esperarAnimaciones(page);
       const vista = `${base}-${modo}.png`;
-      await page.screenshot({ path: vista });
+      // Con animations: 'disabled' los bucles quedan quietos y las entradas, terminadas: capturas estables.
+      await page.screenshot({ path: vista, animations: 'disabled' });
       salida.push(vista);
       await bajarYVolver(page);
+      await esperarAnimaciones(page);
       const completa = `${base}-${modo}-completa.png`;
-      await page.screenshot({ path: completa, fullPage: true, timeout: 30_000 });
+      await page.screenshot({ path: completa, fullPage: true, timeout: 30_000, animations: 'disabled' });
       salida.push(...await mosaicos(completa, `${base}-${modo}`, modo === 'escritorio' ? { ancho: 720, porFila: 3 } : {}));
       fs.rmSync(completa);
     } finally { await ctx.close(); }
@@ -219,6 +263,7 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
     const resp = await page.goto(s.url + p.ruta, { waitUntil: 'networkidle', timeout: 30_000 });
     if (!resp || resp.status() >= 400) { cs.agregar('consola', 'Sin errores en consola ni recursos rotos', true, false, `${p.pagina}: la página no abre (${resp?.status() ?? 'sin respuesta'})`); return; }
     await page.waitForTimeout(400);
+    await esperarAnimaciones(page);
     await Promise.all(medidas);
     const d = await page.evaluate(() => {
       const visible = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -266,6 +311,11 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
     const accOk = d.sinAlt.length === 0 && d.h1 === 1 && d.lang === 'es';
     cs.agregar('accesibilidad', 'Imágenes con alt, un solo h1 y lang="es"', true, accOk,
       accOk ? undefined : `${P}: ${[d.sinAlt.length ? `sin alt: ${d.sinAlt.join(', ')}` : '', d.h1 !== 1 ? `${d.h1} h1` : '', d.lang !== 'es' ? `lang="${d.lang}"` : ''].filter(Boolean).join(', ')}`);
+    if (esLanding) {
+      const ocultos = await ocultoSinJs(browser, s.url + p.ruta);
+      cs.agregar('sin_js', 'Se ve sin JavaScript (nada queda transparente esperando una animación)', false, !ocultos.length,
+        ocultos.length ? `${P}: sin JS no se ven ${ocultos.length} textos (${ocultos.slice(0, 3).map(t => `«${t}»`).join(', ')}): esconde solo cuando el script ya corrió` : undefined);
+    }
     const relleno = d.texto.match(RELLENO)?.[0];
     cs.agregar('relleno', 'Sin textos de relleno', true, !relleno, relleno ? `${P}: aparece "${relleno}"` : undefined);
     if (secciones && esLanding) {

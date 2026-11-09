@@ -40,7 +40,7 @@ No se agregan dependencias nuevas.
 - **Bot**, migración `028_numeros_whatsapp.sql`:
   - columnas nuevas en `cuenta_canal`;
   - `conversacion.celular_hasta`.
-- **CRM**, migración `V51__numeros_whatsapp.sql`:
+- **CRM**, migración `V53__numeros_whatsapp.sql`:
   - tabla `evento_numero`;
   - `asistente.cuenta_whatsapp_id`.
 
@@ -125,7 +125,7 @@ conversation-service/
     └── dominio/postulantes.py                          # cuenta_ex → AND principal (SOLO con OK de Ricardo)
 
 src/main/java/com/renaser/crm/renaser_crm/
-├── db/migration/V51__numeros_whatsapp.sql              # evento_numero, asistente.cuenta_whatsapp_id
+├── db/migration/V53__numeros_whatsapp.sql              # evento_numero, asistente.cuenta_whatsapp_id
 ├── attendee/ (Evento, GestionEventos.Datos, NumerosDelEvento)   # números del evento; inscripción guarda la cuenta
 ├── api/dto/EventoGuardar, EventoDetalle; api/EventosAdminController
 ├── campanas/aplicacion/AltaCampana (EventoAlta.numeros)
@@ -179,7 +179,7 @@ contratos están fijos.
    - `solo_cuenta`;
    - `cuenta_ex` con `principal`, bloqueado hasta el OK de Ricardo.
 6. **CRM, eventos:**
-   - V51 y `evento_numero`;
+   - V53 y `evento_numero`;
    - los DTO del evento y del alta;
    - `facts.numeros` en las publicaciones.
 7. **CRM, envíos:** la inscripción guarda la cuenta; luego `MessagingContext`, `PeticionEnvio` y `RuteoDeEnvios` por

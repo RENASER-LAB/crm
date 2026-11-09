@@ -5,6 +5,11 @@ import { Hallazgo } from '../models/hallazgo';
 import { OpcionMapeo } from '../models/opcion-mapeo';
 import { VarianteResumen } from '../models/variante-resumen';
 export type VarianteDetalle = VarianteResumen & {
+
+/**
+ * Subdominio de las landings (renaser.campanas.dominio-landings); null sin configurar
+ */
+'dominioLandings'?: string | null;
 'campanaId'?: string;
 'sinCambios'?: boolean;
 'endpointRegistro'?: string;

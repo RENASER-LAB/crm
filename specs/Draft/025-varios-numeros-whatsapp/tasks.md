@@ -71,7 +71,7 @@
 
 ## Fase 5: CRM, eventos y publicación (AC-01, AC-08, AC-11)
 
-- [x] T018 `V51__numeros_whatsapp.sql`: tabla `evento_numero` y `asistente.cuenta_whatsapp_id`.
+- [x] T018 `V53__numeros_whatsapp.sql`: tabla `evento_numero` y `asistente.cuenta_whatsapp_id`.
 - [x] T019 `conversationclient/NumerosConversacion`: cliente de `/v1/numeros`, más su falso en `dev` con «Renaser» y
   «Kelin Merma».
 - [x] T020 Evento:

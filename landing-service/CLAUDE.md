@@ -9,7 +9,7 @@ gracias) como HTML estático. **Proyecto aparte de Uhgo** (`piloto-marketing`): 
 Todo en español: código, comentarios y textos.
 
 - Spec funcional: `specs/` (README + 3 fases). Contrato técnico entre paquetes: `contratos/KIT.md`.
-- Paquetes: `contratos/` (zod), `sitio/` (Astro + kit), `agente/` (Claude Agent SDK + revisión),
+- Paquetes: `contratos/` (zod), `sitio/` (Astro + kit), `agente/` (Codex de OpenAI + revisión),
   `panel/` (servidor Fastify + frontend).
 - Referencias de la cliente: `marca/referencias/`. Datos de marca aprobados: `marca/marca.json`.
 

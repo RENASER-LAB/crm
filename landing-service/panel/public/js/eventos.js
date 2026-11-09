@@ -6,8 +6,8 @@ import { bloque as bloqueCrm } from './crm.js';
 
 const EN_CURSO = ['en_cola', 'validando', 'medios', 'referencias', 'disenando', 'revisando', 'exportando'];
 /** Por qué se cortó el diseño (informe.causa), para decirlo claro. */
-const TITULO_CAUSA = { sin_saldo: 'Sin saldo en Anthropic.', clave: 'Problema con la cuenta de Anthropic.', saturado: 'Anthropic no respondió.', tope: 'Se llegó al tope del diseño.' };
-/** El mensaje sin repetir el título ("Sin saldo en Anthropic: …" → "…"). */
+const TITULO_CAUSA = { sin_saldo: 'Sin saldo en OpenAI.', clave: 'Problema con la cuenta de OpenAI.', saturado: 'OpenAI no respondió.', tope: 'Se llegó al tope del diseño.' };
+/** El mensaje sin repetir el título ("Sin saldo en OpenAI: …" → "…"). */
 const sinTitulo = d => { const t = TITULO_CAUSA[d.causa]?.slice(0, -1); return t && d.mensaje.startsWith(t) ? d.mensaje.slice(t.length).replace(/^[:.]\s*/, '').replace(/^./, c => c.toUpperCase()) : d.mensaje; };
 export const enCurso = e => EN_CURSO.includes(e.etapa);
 
@@ -16,7 +16,7 @@ function estado(e) {
   if (enCurso(e)) return `<span class="estado e-dis"><i></i>${e.etapa === 'en_cola' ? 'Esperando su turno' : `Diseñando… ${e.avance}%`}</span>`;
   if (e.etapa === 'listo') return `<span class="estado e-listo"><i></i>Listo · versión ${e.version}</span>`;
   if (e.etapa === 'interrumpido') return '<span class="estado e-mal"><i></i>Se interrumpió</span>';
-  return `<span class="estado e-mal"><i></i>${e.causa === 'sin_saldo' ? 'Sin saldo en Anthropic' : 'Algo falló'}</span>`;
+  return `<span class="estado e-mal"><i></i>${e.causa === 'sin_saldo' ? 'Sin saldo en OpenAI' : 'Algo falló'}</span>`;
 }
 function menu(e) {
   if (S.confirmar) return `<div class="menu" role="menu"><p class="small" style="padding:8px 12px">¿Borrar "${esc(e.campana)}"? Se borran sus páginas y sus fotos. No se puede deshacer.</p>
@@ -43,6 +43,7 @@ export function vInicio() {
     <div style="display:grid;gap:6px"><p class="eyebrow">Mis eventos</p><h1>Crea las páginas de tu próximo evento</h1>
       <p class="muted">Llenas los datos, la IA diseña la landing y el cuestionario, y descargas el HTML.</p></div>
     ${S.config.simulado ? '<p class="banda">El panel está en simulación: recorre las etapas y deja páginas de muestra, sin llamar a la IA.</p>' : ''}
+    ${!S.config.simulado && S.config.ia && !S.config.ia.lista ? `<p class="banda" role="alert">${esc(S.config.ia.modo === 'chatgpt' ? 'Falta iniciar sesión con ChatGPT en el generador. Sin eso la IA no diseña ni arma cuestionarios: pídeselo a quien administra el panel.' : S.config.ia.mensaje)}</p>` : ''}
     <button class="btn btn-primary btn-big" data-a="nuevo">${ICO.mas}${S.b.campana ? 'Seguir con el borrador' : 'Nuevo evento'}</button>
     ${S.b.campana ? `<p class="small muted" style="text-align:center">Borrador: "${esc(S.b.campana)}" · <button class="btn-link" data-a="descartar-borrador">Empezar uno nuevo</button></p>` : ''}
     ${S.eventos.length ? S.eventos.map(tarjeta).join('') : `<div class="card vacio"><h2>Todavía no hay eventos</h2><p class="muted">Empieza por el primero: solo necesitas el nombre, la fecha y el lugar.</p><button class="btn btn-primary" data-a="nuevo">Crear mi primer evento</button></div>`}

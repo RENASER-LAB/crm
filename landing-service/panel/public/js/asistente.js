@@ -117,7 +117,12 @@ function tiras(clave, etiqueta) {
 }
 function cajaIA(p) {
   const ia = S.ia, nombre = p.nombre.split(' ')[0];
-  if (!S.config.claves.openai) return `<div class="ia-box"><p><strong>Falta la clave de OpenAI en el servidor.</strong></p><p class="small muted">Sin ella no se pueden crear fotos con IA. Pídela a quien administra el panel.</p></div>`;
+  // Fotos con la suscripción de ChatGPT (modo chatgpt) o con la clave de la API (modo apikey).
+  const fotos = S.config.fotos ?? { modo: 'apikey', lista: S.config.claves.openai };
+  const conSuscripcion = fotos.modo === 'chatgpt';
+  if (!fotos.lista) return conSuscripcion
+    ? `<div class="ia-box"><p><strong>Falta iniciar sesión con ChatGPT en el generador.</strong></p><p class="small muted">Sin eso no se pueden crear fotos con IA. Pídeselo a quien administra el panel.</p></div>`
+    : `<div class="ia-box"><p><strong>Falta la clave de OpenAI en el servidor.</strong></p><p class="small muted">Sin ella (o sin iniciar sesión con ChatGPT en el generador) no se pueden crear fotos con IA. Pídela a quien administra el panel.</p></div>`;
   if (!p.ia_autorizada) return `<div class="ia-box"><p><strong>${esc(p.nombre)} no autorizó fotos con IA.</strong></p><p class="small muted">Se activa en Marca, cuando dé su permiso.</p></div>`;
   const reales = (ARCH.ponentes[p.id]?.length ?? 0) + p.fotos.length;
   const cambios = ['Ropa', 'Pose', 'Fondo', 'Encuadre'];
@@ -128,11 +133,12 @@ function cajaIA(p) {
     <input class="in-txt" id="ia-txt" placeholder="Algo más (opcional): blazer claro, con micrófono…" value="${esc(ia.txt)}" aria-label="Indicaciones para las fotos">
     <label class="check" style="border:0;padding:0"><input type="checkbox" data-a="ia-ok" ${ia.ok ? 'checked' : ''}><span class="tx small">${esc(p.nombre)} aprobó que se creen fotos suyas con IA</span></label>
     ${ia.error ? `<p class="small" style="color:var(--bad)">${esc(ia.error)}</p>` : ''}
-    ${ia.estado === 'creando' ? '<p class="small">Creando 4 fotos… (cerca de un minuto)</p><div class="barra"><b style="width:55%"></b></div>'
+    ${ia.aviso ? `<p class="small" style="color:var(--warn)">${esc(ia.aviso)}</p>` : ''}
+    ${ia.estado === 'creando' ? `<p class="small">Creando 4 fotos… (${conSuscripcion ? 'unos minutos' : 'cerca de un minuto'})</p><div class="barra"><b style="width:55%"></b></div>`
       : ia.fotos?.length ? `<div class="thumbs ia-res">${ia.fotos.map((f, i) => `<div class="thumb ${f.estado === 'usada' ? 'usada' : ''}"><img src="${esc(f.url)}" alt="Foto creada con IA ${i + 1}">
         ${f.estado === 'nueva' ? `<div class="ia-acc"><button class="u" data-a="ia-usar" data-i="${i}">Usar</button><button class="d" data-a="ia-descartar" data-i="${i}">Descartar</button></div>` : '<span class="tag">Agregada</span>'}</div>`).join('')}</div>
         <button class="btn-link" data-a="ia-otra" style="justify-self:start">Crear otras 4</button>`
-      : `<button class="btn btn-primary" data-a="ia-crear" ${ia.ok && reales >= 2 ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'}>Crear 4 fotos · ≈ 0,33 USD</button>`}
+      : `<button class="btn btn-primary" data-a="ia-crear" ${ia.ok && reales >= 2 ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'}>Crear 4 fotos · ${conSuscripcion ? 'con la suscripción de ChatGPT' : '≈ 0,33 USD'}</button>`}
   </div>`;
 }
 function paso3() {
@@ -294,8 +300,8 @@ export const acciones = {
     form.append('cambios', ia.chips.join(',')); form.append('texto', ia.txt);
     (ARCH.ponentes[p.id] ?? []).slice(0, 4).forEach(a => form.append('referencias', a.file, a.file.name));
     p.fotos.slice(0, 4).forEach(rel => form.append('referencias_marca', rel));
-    ia.estado = 'creando'; ia.error = null; ctx.render();
-    try { const r = await api('/api/fotos-ia', { method: 'POST', form }); ia.fotos = r.fotos.map(f => ({ ...f, estado: 'nueva' })); }
+    ia.estado = 'creando'; ia.error = null; ia.aviso = null; ctx.render();
+    try { const r = await api('/api/fotos-ia', { method: 'POST', form }); ia.fotos = r.fotos.map(f => ({ ...f, estado: 'nueva' })); ia.aviso = r.aviso ?? null; }
     catch (e) { ia.error = e.message; }
     ia.estado = null; ctx.render();
   },

@@ -51,7 +51,7 @@ Un mensaje del dueño desde su celular se guarda en `mensaje` así:
 
 Si no había conversación con esa persona, se crea en el número del eco.
 
-## CRM: `V51__numeros_whatsapp.sql`
+## CRM: `V53__numeros_whatsapp.sql`
 
 ### `evento_numero`
 

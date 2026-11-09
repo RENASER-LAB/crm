@@ -6,6 +6,8 @@
  *   atribución del registro y el `(c:código)` de WhatsApp) y el número del bot.
  * - Publica: compila la landing para /l/<código>/v<n>/ y sube el zip como versión nueva de la variante. Después
  *   se revisa y se aprueba en la consola del CRM, como cualquier landing; aprobada, el CRM la sirve en /l/<código>/.
+ *   Con el zip va su medición (specs/025 del CRM): el Pixel, si se compiló con el real o el de prueba, el prefijo y las
+ *   etapas con su nombre en Meta, para que el CRM compare lo que midió con lo que registró Meta.
  *
  * El CRM se llama por su API de administración (CRM_API). Dentro del servidor es http://app:8080, sin clave; desde
  * otra máquina, la URL pública con CRM_USUARIO y CRM_CLAVE (la clave del panel del CRM).
@@ -16,7 +18,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { Brief, Marca, SECCIONES, eventoDesdeBrief, sugerirSlug, type Sesion } from '@rn/contratos';
+import { Brief, Evento, Marca, SECCIONES, embudoDelEvento, eventoDesdeBrief, pixelPorDefecto, sugerirSlug, type Sesion } from '@rn/contratos';
 import { ErrorPanel } from './errores.ts';
 import { escribirJSON, esSlug, existe, leerJSON, type Rutas } from './rutas.ts';
 import type { Cola } from './cola.ts';
@@ -29,8 +31,32 @@ export interface ClienteCrm {
   base: string;
   get<T = any>(ruta: string): Promise<T>;
   post<T = any>(ruta: string, json?: unknown, cabeceras?: Record<string, string>): Promise<T>;
-  /** POST /api/admin/variantes/{id}/sitios (multipart: archivo + numero). */
-  subirSitio<T = any>(varianteId: string, numero: number, zip: Buffer): Promise<T>;
+  /** POST /api/admin/variantes/{id}/sitios (multipart: archivo + numero y, desde la spec 025 del CRM, medicion). */
+  subirSitio<T = any>(varianteId: string, numero: number, zip: Buffer, medicion?: MedicionCrm | null): Promise<T>;
+}
+
+/**
+ * La medición que el CRM guarda con cada versión publicada (specs/025 del CRM): el Pixel que usa la landing
+ * (`seguimiento.pixel_id` o el de la marca por defecto), si se compiló con el Pixel real o con el de prueba
+ * (PUBLIC_PIXEL_MODO), el prefijo y las etapas resueltas, con el mismo nombre que reciben el Pixel y el CRM.
+ */
+export interface MedicionCrm {
+  pixelId: string | null;
+  modo: 'real' | 'prueba';
+  prefijo: string | null;
+  etapas: { nombre: string; disparador: string; orden: number; evento: string }[];
+}
+
+/** Lo que se manda al CRM al publicar, igual a lo que compila el kit (Seguimiento.astro). */
+export function medicionParaCrm(e: Evento, marca: Marca, pixel: 'real' | 'stub'): MedicionCrm {
+  const pixelId = e.seguimiento.pixel_id ?? pixelPorDefecto(marca);
+  return {
+    pixelId,
+    // Sin Pixel, el kit compila con el de prueba aunque se pida el real.
+    modo: pixel === 'real' && pixelId ? 'real' : 'prueba',
+    prefijo: e.seguimiento.prefijo_eventos,
+    etapas: embudoDelEvento(e, marca).map(x => ({ nombre: x.nombre, disparador: x.disparador, orden: x.orden, evento: x.evento })),
+  };
 }
 
 export class ErrorCrm extends Error {
@@ -55,9 +81,10 @@ export function clienteCrm(base: string, op: { usuario?: string; clave?: string;
     base: raiz,
     get: ruta => pedir(ruta, { method: 'GET' }),
     post: (ruta, json, cabeceras = {}) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json', ...cabeceras }, body: JSON.stringify(json ?? {}) }),
-    subirSitio: (varianteId, numero, zip) => {
+    subirSitio: (varianteId, numero, zip, medicion) => {
       const form = new FormData();
       form.append('numero', String(numero));
+      if (medicion) form.append('medicion', JSON.stringify(medicion));
       form.append('archivo', new Blob([new Uint8Array(zip)], { type: 'application/zip' }), 'sitio.zip');
       return pedir(`/api/admin/variantes/${encodeURIComponent(varianteId)}/sitios`, { method: 'POST', body: form });
     },
@@ -69,7 +96,8 @@ export function clienteCrm(base: string, op: { usuario?: string; clave?: string;
 export interface EventoCrm { id: string; slug: string; nombre: string; sede?: string | null; lugar?: { sede?: string | null; direccion?: string | null; mapsUrl?: string | null } | null; dias: DiaCrm[] }
 export interface DiaCrm { id: string; fecha: string; inicio: string; fin?: string | null; sede?: string | null; direccion?: string | null; mapsUrl?: string | null }
 export interface CampanaCrm { id: string; eventoId: string; nombre: string; codigo: string; saludoWa?: string | null; dias?: DiaCrm[]; variantes?: VarianteCrm[] }
-export interface VarianteCrm { id: string; nombre: string; codigo: string; etiqueta?: string; saludoWa?: string | null; versionVigente?: number | null; versionAprobada?: number | null; hallazgosAbiertos?: number; campanaId: string }
+/** `enlacePropio`: `https://<subdominio de landings>/<ruta>`, si la variante tiene «Ruta URL» (deploy/landings-subdominio.md del CRM). */
+export interface VarianteCrm { id: string; nombre: string; codigo: string; etiqueta?: string; saludoWa?: string | null; versionVigente?: number | null; versionAprobada?: number | null; hallazgosAbiertos?: number; campanaId: string; enlacePropio?: string | null }
 
 const hora = (h?: string | null) => (h ?? '').slice(0, 5);
 const sumar3 = (h: string) => { const [a, b] = h.split(':').map(Number); const t = Math.min(23 * 60 + 59, a * 60 + b + 180); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
@@ -226,6 +254,16 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
     return nb.data;
   };
 
+  /** La medición del evento tal como se compila: su evento.json o, si no se puede leer, el de su brief. */
+  const medicionDe = async (id: string, pixel: 'real' | 'stub'): Promise<MedicionCrm | null> => {
+    const marca = Marca.safeParse(await leerJSON(r.marca));
+    if (!marca.success) return null;
+    const e = Evento.safeParse(await leerJSON(archivos(id).evento));
+    if (e.success) return medicionParaCrm(e.data, marca.data, pixel);
+    const b = Brief.safeParse(await leerJSON(archivos(id).brief));
+    return b.success ? medicionParaCrm(eventoDesdeBrief(b.data), marca.data, pixel) : null;
+  };
+
   app.get('/api/crm', async () => ({ conectado: !!c.crm, publico: c.publico || null }));
 
   /**
@@ -310,7 +348,7 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
       variante: estado && { etiqueta: estado.etiqueta, versionVigente: estado.versionVigente ?? null, versionAprobada: estado.versionAprobada ?? null, hallazgos: estado.hallazgosAbiertos ?? 0 },
       urls: {
         consola: c.publico ? `${c.publico}/variantes/${v.varianteId}` : null,
-        publica: estado?.versionAprobada && c.publico ? `${c.publico}/l/${v.codigo}/` : null,
+        publica: estado?.versionAprobada ? estado.enlacePropio || (c.publico ? `${c.publico}/l/${v.codigo}/` : null) : null,
         vista: estado?.versionVigente && c.publico ? `${c.publico}/l/${v.codigo}/v${estado.versionVigente}/?rn_vista=1` : null,
       },
     };
@@ -342,6 +380,7 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
     if (!c.publico) throw new ErrorPanel(503, 'Falta RN_CRM_URL: la dirección pública del CRM, donde se publica la landing.');
     if (!(await existe(archivos(id).evento))) throw new ErrorPanel(409, 'Este evento todavía no tiene páginas. Créalas primero.');
     const res = await cola.conBloqueo(id, async () => {
+      const medicion = await medicionDe(id, 'real');
       for (let intento = 0; intento < 2; intento++) {
         const actual = await variante(v.varianteId);
         const numero = (actual.versionVigente ?? 0) + 1;
@@ -354,8 +393,8 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
           if (!exp.ok) throw new ErrorPanel(422, 'La landing no compiló para el CRM.', [exp.salida.slice(-1500)]);
           const zip = await fs.readFile(path.join(tmp, `${id}.zip`));
           try {
-            const subida = await crm().subirSitio<VarianteCrm>(v.varianteId, numero, zip);
-            return { numero, variante: { etiqueta: subida.etiqueta, hallazgos: subida.hallazgosAbiertos ?? 0 } };
+            const subida = await crm().subirSitio<VarianteCrm>(v.varianteId, numero, zip, medicion);
+            return { numero, enlacePropio: subida.enlacePropio ?? null, variante: { etiqueta: subida.etiqueta, hallazgos: subida.hallazgosAbiertos ?? 0 } };
           } catch (e) {
             // Otra versión se subió entre medio: se vuelve a compilar con el número nuevo.
             if (e instanceof ErrorCrm && e.status === 409 && intento === 0) continue;
@@ -369,10 +408,13 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
       throw new ErrorPanel(409, 'Otra versión se subió a la vez. Vuelve a intentarlo.');
     });
     if (!res) throw new ErrorPanel(409, 'Este evento se está creando o guardando. Espera a que termine.');
+    // Con «Ruta URL» en el CRM, el link de los anuncios es el del subdominio de las landings.
+    const { enlacePropio, ...resto } = res;
+    const publica = enlacePropio || `${c.publico}/l/${v.codigo}/`;
     return {
-      ok: true, ...res,
-      mensaje: `Subida como v${res.numero}. Revísala y apruébala en el CRM; aprobada, queda publicada en /l/${v.codigo}/.`,
-      urls: { consola: `${c.publico}/variantes/${v.varianteId}`, vista: `${c.publico}/l/${v.codigo}/v${res.numero}/?rn_vista=1`, publica: `${c.publico}/l/${v.codigo}/` },
+      ok: true, ...resto,
+      mensaje: `Subida como v${res.numero}. Revísala y apruébala en el CRM; aprobada, queda publicada en ${enlacePropio || `/l/${v.codigo}/`}.`,
+      urls: { consola: `${c.publico}/variantes/${v.varianteId}`, vista: `${c.publico}/l/${v.codigo}/v${res.numero}/?rn_vista=1`, publica },
     };
   });
 }

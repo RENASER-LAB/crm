@@ -156,6 +156,43 @@ describe('ListaPublicar', () => {
     expect(el.textContent).toContain('Todavía falta: Flyer.');
   });
 
+  it('«Pegar código» sube lo copiado de Systeme.io como la página de esa landing', async () => {
+    const { f, el } = await pintar(lista({
+      piezas: [
+        { clave: 'landing:v1', titulo: 'Landing 1', estado: 'FALLIDO', motivo: 'El diseñador de landings no está encendido.',
+          accion: 'REINTENTAR', borrador: { id: 'b1', tipo: 'LANDING', estado: 'FALLIDO' } },
+      ],
+    }));
+    boton(el, 'Pegar código').click();
+    f.detectChanges();
+    const area = el.querySelector<HTMLTextAreaElement>('.pegar textarea')!;
+    expect(boton(el, 'Subir el código').disabled).toBe(true);
+
+    area.value = 'solo texto';
+    area.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton(el, 'Subir el código').click();
+    f.detectChanges();
+    expect(el.querySelector('.pegar .aviso-pegar')?.textContent).toContain('Eso no parece el código de una página');
+
+    area.value = '<style>.a{}</style><div class="a">Hola</div>';
+    area.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton(el, 'Subir el código').click();
+    await vi.waitFor(() => http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/versiones' }), { timeout: 2000 })
+      .then(async (req) => {
+        const archivo = (req.request.body as FormData).get('archivo') as File;
+        expect(archivo.name).toBe('v1-pegado.html');
+        expect(await archivo.text()).toContain('<div class="a">Hola</div>');
+        req.flush({ id: 'v1' }, { status: 201, statusText: 'Created' });
+      });
+    await asentar(f);
+    http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista());
+    await asentar(f);
+    expect(el.textContent).toContain('Landing subida: se está revisando.');
+    expect(el.querySelector('.pegar')).toBeNull();
+  });
+
   it('«Otra landing para otro anuncio» la crea con su nombre y la IA, y la fila aparece al instante', async () => {
     const { f, el } = await pintar(lista());
     const entrada = el.querySelector<HTMLInputElement>('.otra input:not([type])')!;
