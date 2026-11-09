@@ -41,6 +41,8 @@ async function generarYEsperar(page: import('@playwright/test').Page, eventoId: 
   // El evento de la barra superior es el que la pantalla toma al abrirse.
   await page.addInitScript((id) => localStorage.setItem('crm.eventoId', id), eventoId);
   await page.goto('/reportes-ia');
+  // El selector muestra el evento elegido aunque la lista de eventos llegue después.
+  await expect(page.getByLabel('Evento', { exact: true })).toHaveValue(eventoId);
   await page.getByRole('button', { name: 'Generar reporte' }).click();
   // Una tarea de IA corre en segundo plano: la pantalla se actualiza sola hasta que queda lista.
   await expect(page.getByText('Listo', { exact: true })).toBeVisible({ timeout: 90_000 });
@@ -55,7 +57,7 @@ test('evento de pago: el reporte aparece solo, habla de ingresos y muestra su va
     await entrarEnLaConsola(page);
     await generarYEsperar(page, eventoId);
 
-    await expect(page.locator('[data-texto]')).toContainText('Ingresos');
+    await expect(page.locator('[data-texto]')).toContainText(/ingresos/i);
     await expect(page.locator('[data-validador]')).toContainText('Pasó el Validador');
     await expect(page.locator('[data-meta]')).toContainText('US$ 0.00');
     await page.screenshot({ path: `${CAPTURAS}/reporte-ia-pago.png`, fullPage: true });

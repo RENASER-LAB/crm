@@ -104,7 +104,9 @@ def main() -> None:
          "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
          "--spring.datasource.username=conversation_crm", "--spring.datasource.password=solo-desarrollo",
          "--renaser.seed.enabled=false", "--renaser.gestion-eventos=true", "--renaser.canal.proveedor=fake",
-         "--renaser.agente.modo=fake", "--renaser.correo.habilitado=false",
+         # Modo del agente: fake salvo que la prueba pida http (correr-agentes.sh). Repetir la bandera en E2E_CRM_EXTRA no
+         # sirve: Spring junta los dos valores («fake,http») y no arranca.
+         f"--renaser.agente.modo={os.environ.get('E2E_AGENTE_MODO', 'fake')}", "--renaser.correo.habilitado=false",
          "--management.health.mail.enabled=false", "--renaser.campanas.almacen=disco",
          f"--renaser.ticket.private-key={llaves['privateKey']}",
          f"--renaser.ticket.public-key={llaves['publicKey']}", "--renaser.noshow.cron=-",
