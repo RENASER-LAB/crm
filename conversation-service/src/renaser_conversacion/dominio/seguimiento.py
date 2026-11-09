@@ -3,12 +3,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from psycopg.types.json import Jsonb
-
 from renaser_conversacion.dominio.atencion import auditar, cargar_conversacion
 from renaser_conversacion.dominio.bandeja import Bandeja
 from renaser_conversacion.dominio.contratos import Seguimiento, SeguimientoCambio, SeguimientoNuevo
-from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest
+from renaser_conversacion.infraestructura import seguimientos as repo
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 
 ABIERTOS = frozenset({"PENDIENTE", "ASIGNADA"})
@@ -52,9 +51,7 @@ class Seguimientos:
 
     @staticmethod
     def _repetido(conn, principal, ambito, clave, huella):
-        previo = conn.execute(
-            "SELECT * FROM comando_seguimiento WHERE ambito=%s AND clave=%s", (ambito, clave)
-        ).fetchone()
+        previo = repo.comando_por_clave(conn, ambito, clave)
         if not previo:
             return None
         if previo["payload_hash"] != huella or previo["actor"] != str(principal["id"]):
@@ -63,19 +60,15 @@ class Seguimientos:
 
     @staticmethod
     def _registrar(conn, principal, c, tarea_id, clave, huella, result: Seguimiento, accion, datos):
-        nuevo = conn.execute(
-            """INSERT INTO comando_seguimiento(id,ambito,tarea_id,actor,clave,payload_hash,resultado)
-            VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(ambito,clave) DO NOTHING RETURNING id""",
-            (
-                nuevo_id(),
-                c["ambito"],
-                tarea_id,
-                str(principal["id"]),
-                clave,
-                huella,
-                Jsonb(result.model_dump(mode="json")),
-            ),
-        ).fetchone()
+        nuevo = repo.registrar_comando(
+            conn,
+            c["ambito"],
+            tarea_id,
+            str(principal["id"]),
+            clave,
+            huella,
+            result.model_dump(mode="json"),
+        )
         if not nuevo:
             # La misma clave llegó por otra conversación: no comparte lock y no es el mismo comando.
             raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
@@ -90,44 +83,26 @@ class Seguimientos:
             repetido = self._repetido(conn, principal, c["ambito"], clave, huella)
             if repetido:
                 return repetido
-            existente = conn.execute(
-                "SELECT * FROM tarea_seguimiento WHERE ambito=%s AND source_operation_id=%s",
-                (c["ambito"], body.source_operation_id),
-            ).fetchone()
+            existente = repo.tarea_por_operacion(conn, c["ambito"], body.source_operation_id)
             if existente is None:
                 if body.vencimiento <= ahora():
                     raise ErrorDominio("vencimiento_invalido", "El vencimiento debe ser futuro", 422)
-                if conn.execute(
-                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
-                    (c["ambito"], c["interlocutor"]),
-                ).fetchone():
+                if repo.persona_suprimida(conn, c["ambito"], c["interlocutor"]):
                     raise ErrorDominio("sujeto_suprimido", "La persona pidió la baja; no se crea seguimiento")
                 if body.responsable is not None:
                     self._responsable(conn, c, body.responsable)
-                existente = (
-                    conn.execute(
-                        """INSERT INTO tarea_seguimiento(id,ambito,conversacion_id,contacto_crm,
-                    source_operation_id,responsable,vencimiento,estado,evidencia,payload_hash,actor)
-                    VALUES(%s,%s,%s,NULL,%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT(ambito,source_operation_id) DO NOTHING RETURNING *""",
-                        (
-                            nuevo_id(),
-                            c["ambito"],
-                            c["id"],
-                            body.source_operation_id,
-                            body.responsable,
-                            body.vencimiento,
-                            "ASIGNADA" if body.responsable else "PENDIENTE",
-                            Jsonb({"texto": body.evidencia, "actor": str(principal["id"])}),
-                            digest(cuerpo),
-                            str(principal["id"]),
-                        ),
-                    ).fetchone()
-                    or conn.execute(
-                        "SELECT * FROM tarea_seguimiento WHERE ambito=%s AND source_operation_id=%s",
-                        (c["ambito"], body.source_operation_id),
-                    ).fetchone()
-                )
+                existente = repo.insertar_tarea(
+                    conn,
+                    c["ambito"],
+                    c["id"],
+                    body.source_operation_id,
+                    body.responsable,
+                    body.vencimiento,
+                    "ASIGNADA" if body.responsable else "PENDIENTE",
+                    {"texto": body.evidencia, "actor": str(principal["id"])},
+                    digest(cuerpo),
+                    str(principal["id"]),
+                ) or repo.tarea_por_operacion(conn, c["ambito"], body.source_operation_id)
             # Reintento de la misma operación origen con otra clave: misma tarea, nunca una segunda.
             if existente["payload_hash"] != digest(cuerpo):
                 raise ErrorDominio("idempotencia_conflicto", "La operación origen ya creó otra tarea")
@@ -155,14 +130,14 @@ class Seguimientos:
         _clave(clave)
         huella = digest({"accion": "CAMBIAR", "tarea": str(tarea_id), "body": body.model_dump(mode="json")})
         with self.almacen.conexion() as conn:
-            t = conn.execute("SELECT * FROM tarea_seguimiento WHERE id=%s", (tarea_id,)).fetchone()
+            t = repo.tarea_por_id(conn, tarea_id)
             if not t:
                 raise ErrorDominio("seguimiento_no_disponible", "Seguimiento no disponible", 404)
             c = cargar_conversacion(conn, principal, t["conversacion_id"], "followup:write", bloquear=True)
             repetido = self._repetido(conn, principal, c["ambito"], clave, huella)
             if repetido:
                 return repetido
-            t = conn.execute("SELECT * FROM tarea_seguimiento WHERE id=%s FOR UPDATE", (tarea_id,)).fetchone()
+            t = repo.tarea_por_id(conn, tarea_id, bloquear=True)
             if t["revision"] != body.expected_revision:
                 raise ErrorDominio("revision_obsoleta", "El seguimiento cambió; actualice la lista")
             if t["estado"] not in ABIERTOS:
@@ -193,11 +168,9 @@ class Seguimientos:
                     )
             elif body.vencimiento != t["vencimiento"] and body.vencimiento <= ahora():
                 raise ErrorDominio("vencimiento_invalido", "El vencimiento debe ser futuro", 422)
-            actualizado = conn.execute(
-                """UPDATE tarea_seguimiento SET estado=%s,responsable=%s,vencimiento=%s,revision=revision+1
-                WHERE id=%s RETURNING *""",
-                (body.estado, body.responsable, body.vencimiento, tarea_id),
-            ).fetchone()
+            actualizado = repo.actualizar_tarea(
+                conn, tarea_id, body.estado, body.responsable, body.vencimiento
+            )
             result = _seguimiento(actualizado)
             self._registrar(
                 conn,
@@ -242,29 +215,13 @@ class Seguimientos:
             except (ValueError, TypeError):
                 raise ErrorDominio("cursor_invalido", "Cursor inválido", 422) from None
         with self.almacen.conexion() as conn:
-            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (account_id,)).fetchone()
+            cuenta = repo.cuenta(conn, account_id)
             if not cuenta:
                 raise ErrorDominio("cuenta_no_disponible", "Cuenta no disponible", 404)
             Autenticacion.vigente(conn, principal, "followup:read", account_id, cuenta["ambito"])
-            rows = conn.execute(
-                """SELECT t.* FROM tarea_seguimiento t JOIN conversacion c ON c.id=t.conversacion_id
-                WHERE c.cuenta_id=%s AND t.ambito=%s
-                AND (%s::uuid IS NULL OR t.conversacion_id=%s::uuid)
-                AND (NOT %s OR t.estado IN ('PENDIENTE','ASIGNADA'))
-                AND (%s::timestamptz IS NULL OR (t.vencimiento,t.id)>(%s::timestamptz,%s::uuid))
-                ORDER BY t.vencimiento,t.id LIMIT %s""",
-                (
-                    account_id,
-                    cuenta["ambito"],
-                    conversation_id,
-                    conversation_id,
-                    abiertos,
-                    anterior and anterior[0],
-                    anterior and anterior[0],
-                    anterior and anterior[1],
-                    limit + 1,
-                ),
-            ).fetchall()
+            rows = repo.pagina(
+                conn, account_id, cuenta["ambito"], conversation_id, abiertos, anterior, limit + 1
+            )
             ultimo = rows[limit - 1] if len(rows) > limit else None
             return {
                 "items": [_seguimiento(t) for t in rows[:limit]],
