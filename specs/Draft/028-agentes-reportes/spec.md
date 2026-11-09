@@ -8,7 +8,8 @@ confirmación `LISTA PARA IMPLEMENTAR <código>` que devuelve el controlador.
 
 ## Objetivo
 
-Que el equipo pulse «Generar reporte» para un evento y una semana y reciba un resumen redactado por IA, con cifras
+Que el equipo pulse «Generar reporte» para un **proyecto** (Paraíso Renaser, Escuela Renaser, Renaser Consulting,
+Kelin Merma) y una semana y reciba un resumen redactado por IA, con cifras
 que **calcula el CRM, no la IA**. Este sprint deja lista la estructura que después usará el Analista de Seguimiento:
 tareas, contexto, propuesta, validación, decisión y bitácora.
 
@@ -26,7 +27,11 @@ Diseño completo, con el porqué de cada decisión: documento «Diseño del sist
 
 ## Reglas
 
-1. **Una tarea por clave.** `REPORTE` + evento + semana (lunes a domingo, hora de Lima) es único. Pedirlo otra vez
+**Depende de la spec 029 (Proyectos):** el reporte es por proyecto y suma sus eventos y campañas, incluida la gente
+que trajeron anuncios desde cuentas de otros proyectos. El agente es uno solo (Analista de Proyecto, grafo
+`analisis_proyecto`) y corre una vez por proyecto con `vault/proyectos/<proyecto>.md`.
+
+1. **Una tarea por clave.** `PROYECTO` + proyecto + semana (lunes a domingo, hora de Lima) es único. Pedirlo otra vez
    devuelve la misma tarea; «Regenerar» crea una propuesta nueva dentro de la misma tarea.
 2. **Las cifras las calcula Spring** con `KpisService.calcular(eventoId, desde, hasta)` y lo que ya existe de pagos,
    interesados y cupos. Se guardan en `agente_contexto` con su huella SHA-256 antes de llamar a la IA.
