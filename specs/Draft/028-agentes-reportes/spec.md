@@ -37,7 +37,7 @@ llega a su límite o la sesión vence. Ninguna clave en el entorno de Codex en m
 **una a la vez** (cola) y en segundo plano: `POST /api/agentes/reportes` responde 202 con la tarea; un trabajo la
 procesa con timeout de 15 min.
 
-**Cuando exista la spec 029 (Proyectos):** el reporte es por proyecto y suma sus eventos y campañas, incluida la gente
+**Cuando exista la spec 029 (Marcas):** el reporte es por proyecto y suma sus eventos y campañas, incluida la gente
 que trajeron anuncios desde cuentas de otros proyectos. El agente es uno solo (Analista de Proyecto, grafo
 `analisis_proyecto`) y corre una vez por proyecto con `vault/proyectos/<proyecto>.md`.
 
