@@ -100,16 +100,18 @@ Además del principal se pueden conectar otros dominios. Cada landing elige el s
 ser un selector) y solo se abre en ese: la misma ruta puede repetirse en dominios distintos (V55). Las rutas guardadas
 antes de esto siguen en el principal.
 
-1. DNS de cada dominio: un registro A a la IP elástica. Usa el dominio directo (`renaser.pe`) solo si su raíz no
-   sirve nada (ni web ni correo en la raíz); si no, un subdominio (`eventos.paraisorenaser.com`).
+1. DNS de cada dominio: un registro A a la IP elástica. Usa el dominio directo solo si su raíz no sirve nada (ni web,
+   ni correo, ni registros SRV que apunten a ella); si no, un subdominio. El 09/11/2026 se crearon
+   `eventos.renaser.pe`, `eventos.paraisorenaser.com` y `eventos.versointernational.org`: la raíz de `renaser.pe` es
+   el dominio principal de su cPanel (calendarios, subdominios), así que no se tocó.
    Los dominios de AQPHost (`renaser.pe`, `paraisorenaser.com`, `versointernational.org`) tienen el DNS en los
    servidores de nombres `h*-ns*.hostinga1.com` de AQPHost: el registro va en su cPanel → Zone Editor (o en «Administrar
    DNS» del área de clientes), no en GoDaddy. Comprobar con `dig +short <dominio>`.
 2. `.env`, solo con los que ya resuelven a la IP (Caddy pide un certificado por cada uno):
 
    ```
-   LANDINGS_OTROS_DOMINIOS=renaser.pe, eventos.paraisorenaser.com, eventos.versointernational.org
-   LANDINGS_RAICES=eventos.paraisorenaser.com=https://paraisorenaser.com, eventos.versointernational.org=https://versointernational.org
+   LANDINGS_OTROS_DOMINIOS=eventos.renaser.pe, eventos.paraisorenaser.com, eventos.versointernational.org
+   LANDINGS_RAICES=eventos.renaser.pe=https://www.renaser.pe, eventos.paraisorenaser.com=https://paraisorenaser.com, eventos.versointernational.org=https://versointernational.org
    ```
 
 3. `docker compose up -d app caddy` y comprobar como en el paso 4 con cada dominio.
