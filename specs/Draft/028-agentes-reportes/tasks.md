@@ -2,7 +2,7 @@
 
 **Entrada:** `spec.md` (reglas 1 a 8, AC-01 a AC-08).
 
-**Rama:** `028-agentes-reportes`, desde `main` **después** de fusionar la spec 027 y la 029 (Proyectos).
+**Rama:** `028-agentes-reportes`, desde `main` **después** de fusionar la spec 027 y la 029 (Marcas).
 
 **Reglas:** un commit por pieza, sin atribución; puertos de prueba 15434/15435 o H2; nada de postulantes ni landing;
 ningún dato personal en logs; pesados con `~/.config/renaser-e2e/herramientas/pesado.sh`.
