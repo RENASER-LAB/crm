@@ -3950,6 +3950,25 @@ async def probar_numeros(salida):
                 numeros_pub = pub["contenido"]["facts"]["numeros"]
                 assert [n["numero"] for n in numeros_pub] == [VISIBLE_KELIN], numeros_pub
 
+                # --- Spec 030: archivar el evento lo retira del feed (el bot deja de ofrecerlo) y restaurarlo lo devuelve.
+                def retirada_de(evento):
+                    with store.conexion() as con:
+                        fila = con.execute(
+                            "SELECT retirada FROM publicacion WHERE entidad_externa=%s ORDER BY revision DESC LIMIT 1",
+                            (f"evento:{evento}",),
+                        ).fetchone()
+                    return fila["retirada"]
+
+                archivado = httpx.post(base + f"/api/admin/eventos/{evento_kelin}/archivar")
+                assert archivado.status_code == 200 and archivado.json()["archivado"] is True, archivado.text
+                await publicar()
+                assert retirada_de(evento_kelin) is True, "un evento archivado debe salir retirado del feed"
+                restaurado = httpx.post(base + f"/api/admin/eventos/{evento_kelin}/restaurar")
+                assert restaurado.status_code == 200 and restaurado.json()["archivado"] is False, restaurado.text
+                await publicar()
+                assert retirada_de(evento_kelin) is False, "restaurarlo vuelve a publicarlo"
+                aprobado("Spec 030: archivar el evento lo retira del feed del bot y restaurarlo lo vuelve a publicar")
+
                 # --- AC-14 / estado: mientras no esté ACTIVO el número guarda lo que llega pero no contesta.
                 decir(tel[12], "Hola", PNID_KELIN)
                 await correr()
