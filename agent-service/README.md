@@ -84,9 +84,9 @@ Con qué piensa lo decide el puerto `ProveedorIA` (`src/event_agent/proveedores/
 
 | `AGENTES_AUTH` | Proveedor | Notas |
 |---|---|---|
-| `chatgpt` | **Suscripción de ChatGPT**: ejecuta `codex exec` (`@openai/codex@0.167.0`) | Sesión en `AGENTES_CODEX_HOME/auth.json` (volumen `agentes-codex`). Solo lectura, sin red ni aprobaciones, directorio vacío y desechable, entorno sin ninguna clave. Una ejecución a la vez. **Respaldo:** si falla por `sin_sesion`, `sesion_vencida` o `limite_plan` y hay clave, reintenta UNA vez con la clave; el resultado trae `proveedor=CLAVE_API` y el `motivo` |
+| `chatgpt` | **Suscripción de ChatGPT**: ejecuta `codex exec` (`@openai/codex@0.167.0`) | Sesión en `AGENTES_CODEX_HOME/auth.json` (volumen `agentes-codex`). Solo lectura, sin red ni aprobaciones, directorio vacío y desechable, entorno sin ninguna clave. Una ejecución a la vez. **Respaldo:** si falla por `sin_sesion`, `sesion_vencida`, `limite_plan` o `modelo_no_disponible` y hay clave, reintenta UNA vez con la clave; el resultado trae `proveedor=CLAVE_API` y el `motivo` |
 | `apikey` | La clave del proveedor de `AGENT_LLM_MODEL` (DeepSeek) | `llm.crear_modelo` |
-| `falso` | Determinista, sin red | Pruebas y e2e: cita solo cifras del pedido |
+| `falso` | Determinista, sin red (`proveedor=FALSO`) | Pruebas y e2e: imita un reporte correcto (nombra el alcance y la semana, habla de ingresos solo en pago) y cita solo cifras del pedido |
 | vacío | `chatgpt` si hay sesión de ChatGPT en `AGENTES_CODEX_HOME/auth.json`, si no `apikey` | |
 
 | Variable | Por defecto | Qué es |
