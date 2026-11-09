@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>La respuesta lleva el ticket de cada día inscrito para que la landing enseñe el QR en cuanto
  * la persona termina de registrarse. La emisión se orquesta aquí y no dentro de {@code intake}
  * porque este paquete ya depende de {@code ticketing} —lo hacen {@code AsistenteController} y
- * {@code CheckinController}— y hacer que {@code intake} lo llamara abriría una dependencia nueva
+ * {@code ticketing.web.CheckinController} — y hacer que {@code intake} lo llamara abriría una dependencia nueva
  * entre módulos para algo que es una necesidad de presentación.
  */
 @RestController
