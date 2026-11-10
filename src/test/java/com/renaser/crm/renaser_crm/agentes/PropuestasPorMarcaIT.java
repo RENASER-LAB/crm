@@ -223,7 +223,7 @@ class PropuestasPorMarcaIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("SC-003: aprobar exige responsable y fecha, guarda la línea base y la tarea; marcarla hecha arranca la medición")
+    @DisplayName("SC-003 y D-07: aprobar exige responsable y fecha y no mide nada; la línea base se guarda al marcarla hecha y ahí arranca la medición")
     void aprobarYMarcarHecha() throws Exception {
         responde(p -> List.of(propuesta("CUENTA_O_DIA", "Concentrar el esfuerzo en la cuenta que más registra.", "registros", p, "registros")));
         pedirMarca(semana, 202);
@@ -255,10 +255,8 @@ class PropuestasPorMarcaIT extends PruebaDeIntegracion {
         assertThat(aprobada.get("estado").asText()).isEqualTo("APROBADA");
         assertThat(aprobada.get("responsable").asText()).isEqualTo("Ana");
         assertThat(aprobada.get("fechaLimite").asText()).isEqualTo(limite.toString());
-        assertThat(aprobada.get("lineaBase").get("cifra").asText()).isEqualTo("registros");
-        assertThat(aprobada.get("lineaBase").get("hasta").asText()).isEqualTo(LocalDate.now(zona).minusDays(1).toString());
-        assertThat(aprobada.get("lineaBase").get("desde").asText()).isEqualTo(LocalDate.now(zona).minusDays(14).toString());
-        // No se ejecuta sola: sigue sin hecha_en y sin resultados.
+        // D-07: al aprobar no hay línea base; se toma al marcar hecha. Tampoco se ejecuta sola: sin hecha_en ni resultados.
+        assertThat(aprobada.has("lineaBase")).isFalse();
         assertThat(aprobada.has("hechaEn")).isFalse();
         assertThat(aprobada.get("resultados")).isEmpty();
 
@@ -277,6 +275,10 @@ class PropuestasPorMarcaIT extends PruebaDeIntegracion {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(hecha.get("estado").asText()).isEqualTo("HECHA");
         assertThat(hecha.get("hechaEn").asText()).isNotBlank();
+        // D-07: la línea base son las 2 semanas anteriores a «hecha».
+        assertThat(hecha.get("lineaBase").get("cifra").asText()).isEqualTo("registros");
+        assertThat(hecha.get("lineaBase").get("hasta").asText()).isEqualTo(LocalDate.now(zona).minusDays(1).toString());
+        assertThat(hecha.get("lineaBase").get("desde").asText()).isEqualTo(LocalDate.now(zona).minusDays(14).toString());
         mvc.perform(post(PROPUESTAS + "/" + id + "/hecha")).andExpect(status().isConflict());
         mvc.perform(put(PROPUESTAS + "/" + id + "/tarea").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"responsable\":\"Luis\",\"fechaLimite\":\"" + limite + "\"}")).andExpect(status().isConflict());
