@@ -27,6 +27,9 @@ import { formatoDia } from '../../shared/fechas';
           <h1>{{ m.nombre }}</h1>
           @if (m.archivada) { <p class="muted">Archivada: no admite eventos nuevos.</p> }
         </div>
+        <a class="boton" id="propuestas-de-la-marca" routerLink="/propuestas-ia" [queryParams]="{ marca: m.id }">
+          Ver propuestas con IA
+        </a>
         @if (!m.archivada) {
           <a class="boton primary" id="nuevo-evento-en-marca" [routerLink]="['/eventos/nuevo']" [queryParams]="{ marca: m.id }">
             Nuevo evento en esta marca

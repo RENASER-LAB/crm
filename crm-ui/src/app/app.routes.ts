@@ -109,6 +109,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/agentes/reportes-page').then((m) => m.ReportesPage),
   },
   {
+    // Propuestas con IA (specs/032): el reporte de una marca y sus propuestas para atraer más gente. Misma API de agentes
+    // y mismo flag que los reportes; `?marca=` deja la marca elegida.
+    path: 'propuestas-ia',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/agentes/propuestas-page').then((m) => m.PropuestasPage),
+  },
+  {
     // Redes sociales (specs/006): Instagram del equipo, el pipeline de contenido, su calendario y el
     // generador de guiones. Su API es /api/admin/redes, detras del basic_auth de Caddy.
     path: 'redes',

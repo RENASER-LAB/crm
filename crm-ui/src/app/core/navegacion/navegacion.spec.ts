@@ -22,7 +22,7 @@ describe('navegación agrupada', () => {
     expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
-    expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/metricas', '/redes']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
     expect(AJUSTES.ruta).toBe('/ajustes');
     // Las etiquetas que buscan los flujos de Maestro no cambian.
     expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Marcas', 'Plantillas']));

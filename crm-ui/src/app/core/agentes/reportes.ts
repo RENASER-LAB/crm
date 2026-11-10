@@ -78,6 +78,16 @@ export class ReportesApi {
     return firstValueFrom(this.http.post<Reporte>(BASE, { eventoId, semana }));
   }
 
+  /** Los reportes de la marca (spec 032), de la semana más reciente a la más antigua. */
+  deLaMarca(marcaId: string): Promise<Reporte[]> {
+    return firstValueFrom(this.http.get<Reporte[]>(BASE, { params: { marcaId } }));
+  }
+
+  /** Pide el reporte de la marca con sus propuestas (spec 032); igual que `pedir`, repetirlo devuelve la misma tarea. */
+  pedirDeMarca(marcaId: string, semana: string): Promise<Reporte> {
+    return firstValueFrom(this.http.post<Reporte>(BASE, { marcaId, semana }));
+  }
+
   regenerar(id: string): Promise<Reporte> {
     return firstValueFrom(this.http.post<Reporte>(`${BASE}/${id}/regenerar`, {}));
   }
