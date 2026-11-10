@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.api.dto.TableroEvento;
 import com.renaser.crm.renaser_crm.attendee.EliminacionDeEventos;
 import com.renaser.crm.renaser_crm.attendee.EventoInfo;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.attendee.MarcaDelEvento;
 import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import jakarta.validation.Valid;
@@ -49,19 +50,32 @@ public class EventosAdminController {
     private final EventosAdminConsulta consultas;
     private final NumerosDeEvento numeros;
     private final EliminacionDeEventos eliminacion;
+    private final MarcaDelEvento marcaDelEvento;
 
     public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas, NumerosDeEvento numeros,
-                                  EliminacionDeEventos eliminacion) {
+                                  EliminacionDeEventos eliminacion, MarcaDelEvento marcaDelEvento) {
+        this.marcaDelEvento = marcaDelEvento;
         this.eliminacion = eliminacion;
         this.gestion = gestion;
         this.consultas = consultas;
         this.numeros = numeros;
     }
 
-    /** Los eventos activos; con {@code ?archivados=true}, solo los archivados (spec 030). */
+    /** Los eventos activos; con {@code ?archivados=true}, solo los archivados (spec 030); con {@code ?marcaId=}, los de esa marca (spec 029). */
     @GetMapping
-    public List<EventoAdminResumen> listar(@RequestParam(defaultValue = "false") boolean archivados) {
-        return consultas.listar(archivados);
+    public List<EventoAdminResumen> listar(@RequestParam(defaultValue = "false") boolean archivados,
+                                           @RequestParam(required = false) UUID marcaId) {
+        return consultas.listar(archivados, marcaId);
+    }
+
+    /**
+     * Los números que la consola propone al crear un evento de esa marca (spec 029, regla 6): los que la marca tiene
+     * asignados; vacío si no tiene (el evento queda con el principal).
+     */
+    @GetMapping("/numeros-propuestos")
+    public List<EventoDetalle.Numero> numerosPropuestos(@RequestParam UUID marcaId) {
+        return numeros.propuestosDeMarca(marcaId).stream()
+                .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList();
     }
 
     @GetMapping("/{id}")
@@ -79,11 +93,12 @@ public class EventosAdminController {
     public EventoDetalle crear(@Valid @RequestBody EventoGuardar peticion) {
         List<GestionEventos.Dia> dias = peticion.dias() == null ? List.of()
                 : peticion.dias().stream().map(EventosAdminController::dia).toList();
-        // Los números se comprueban antes de crear: un id equivocado no deja un evento a medias.
-        var elegidos = peticion.numeros() == null ? null : numeros.resolver(peticion.numeros());
-        UUID id = gestion.crear(peticion.slug(), datos(peticion, false), dias).getId();
+        // La marca y los números se comprueban antes de crear: un id equivocado no deja un evento a medias.
+        UUID marca = marcaDelEvento.resolver(peticion.marcaId());
+        var elegidos = peticion.numeros() == null ? numeros.propuestosDeMarca(marca) : numeros.resolver(peticion.numeros());
+        UUID id = gestion.crear(peticion.slug(), datos(peticion, false), dias, marca).getId();
         quienDirige(id, peticion);
-        if (elegidos != null) numeros.guardar(id, elegidos);
+        if (!elegidos.isEmpty()) numeros.guardar(id, elegidos);
         return consultas.detalle(id);
     }
 

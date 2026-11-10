@@ -152,6 +152,12 @@ public class GestionEventos {
      */
     @Transactional
     public Evento crear(String slug, Datos datos, List<Dia> diasNuevos) {
+        return crear(slug, datos, diasNuevos, null);
+    }
+
+    /** @param marcaId la marca organizadora, ya comprobada ({@link MarcaDelEvento}); {@code null} = Paraíso Renaser */
+    @Transactional
+    public Evento crear(String slug, Datos datos, List<Dia> diasNuevos, UUID marcaId) {
         if (datos != null && datos.mensajeria() == null) {
             datos = new Datos(datos.nombre(), datos.descripcion(), datos.publicado(), datos.lugar(),
                     mensajeriaPorDefecto(), datos.info(), datos.inscripcionWhatsapp(), datos.plantillas());
@@ -175,6 +181,9 @@ public class GestionEventos {
                 datos.mensajeria().topeMensajesDia(), zonaEvento.getId(), reloj.instant()));
         // Un evento nuevo recuerda también a quien no confirmó, salvo que se pida lo contrario (V44).
         evento.recordarSinConfirmar(true);
+        if (marcaId != null) {
+            evento.asignarMarca(marcaId);
+        }
         aplicar(evento, datos);
         (diasNuevos == null ? List.<Dia>of() : diasNuevos).forEach(d -> agregarDia(evento, d));
         auditoria.registrar(ACTOR, Acciones.EVENTO_CREADO, "EVENTO", evento.getId(), null,

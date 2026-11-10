@@ -11,7 +11,16 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
                             Lugar lugar, List<Dia> dias, Mensajeria mensajeria, List<Info> info,
                             Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp,
                             String quienDirige, String quienDirigeRol, List<Numero> numeros,
-                            boolean archivado) {
+                            boolean archivado, UUID marcaId, String marcaNombre) {
+
+    /** Sin la marca (V59, spec 029): la forma de antes de la fase 2. */
+    public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
+                         List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
+                         String enlaceRegistro, boolean inscripcionWhatsapp, String quienDirige,
+                         String quienDirigeRol, List<Numero> numeros, boolean archivado) {
+        this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
+                inscripcionWhatsapp, quienDirige, quienDirigeRol, numeros, archivado, null, null);
+    }
 
     /** Sin el dato de archivado (V57, spec 030): un evento activo. */
     public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,

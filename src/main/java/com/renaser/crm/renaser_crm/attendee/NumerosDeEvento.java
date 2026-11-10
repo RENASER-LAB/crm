@@ -58,6 +58,41 @@ public class NumerosDeEvento {
     }
 
     /**
+     * Los números que se proponen al crear un evento de esa marca (spec 029, regla 6): los que la marca tiene asignados
+     * ({@code crm.cuenta_marca}) y que el bot conoce y tienen número visible, en el orden en que se le asignaron. Vacío
+     * si la marca no tiene ninguno (o el bot no contesta): el evento queda con el principal, como siempre.
+     */
+    @Transactional(readOnly = true)
+    public List<Elegido> propuestosDeMarca(UUID marcaId) {
+        List<UUID> asignados = jdbc.sql("select cuenta_id from crm.cuenta_marca where marca_id = :m order by asignada_en, cuenta_id")
+                .param("m", marcaId).query(UUID.class).list();
+        if (asignados.isEmpty()) {
+            return List.of();
+        }
+        NumerosWhatsApp puerto = bot.getIfAvailable();
+        if (puerto == null) {
+            return List.of();
+        }
+        List<NumerosWhatsApp.Numero> conocidos;
+        try {
+            conocidos = puerto.disponibles();
+        } catch (NumerosWhatsApp.NoDisponible e) {
+            return List.of();
+        }
+        Map<UUID, NumerosWhatsApp.Numero> porId = conocidos.stream()
+                .collect(Collectors.toMap(NumerosWhatsApp.Numero::cuentaId, Function.identity(), (a, b) -> a));
+        List<Elegido> propuestos = new ArrayList<>();
+        for (UUID id : asignados) {
+            NumerosWhatsApp.Numero n = porId.get(id);
+            if (n != null && n.numeroVisible() != null && !n.numeroVisible().isBlank()) {
+                propuestos.add(new Elegido(id, n.nombre() == null || n.nombre().isBlank() ? n.numeroVisible() : n.nombre(),
+                        n.numeroVisible()));
+            }
+        }
+        return propuestos;
+    }
+
+    /**
      * Comprueba la lista pedida contra los números que el bot tiene y devuelve cada uno con su nombre y su número.
      *
      * @throws RechazoConCodigoException 400 {@code evento_sin_numeros} si viene vacía; 422 {@code numero_desconocido}

@@ -24,20 +24,32 @@ import java.util.UUID;
  *
  * <p>{@code numeros} (V51, specs/025): los números de WhatsApp que atienden el evento, el primero es el de los
  * enlaces. Ausente deja los que había (una consola vieja no los borra sin querer); vacía es 400
- * {@code evento_sin_numeros}; un id que el bot no conoce, 422 {@code numero_desconocido}.
+ * {@code evento_sin_numeros}; un id que el bot no conoce, 422 {@code numero_desconocido}. Al crear sin {@code numeros},
+ * se proponen los de la marca (spec 029) y, si no tiene, queda el principal.
+ *
+ * <p>{@code marcaId} (V59, spec 029): la marca organizadora, solo al crear; ausente = Paraíso Renaser (la consola
+ * siempre la manda). En la edición se ignora. 422 {@code marca_desconocida} si no existe; 409 {@code marca_archivada}.
  */
 public record EventoGuardar(String slug, @NotBlank String nombre, String descripcion, Boolean publicado,
                             @Valid Lugar lugar, @Valid Mensajeria mensajeria,
                             List<Info> info, @Valid List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
                             Plantillas plantillas, String quienDirige, String quienDirigeRol,
-                            List<UUID> numeros) {
+                            List<UUID> numeros, UUID marcaId) {
+
+    /** Sin marca (spec 029): la forma de antes de la fase 2; el evento nace en Paraíso Renaser. */
+    public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
+                         Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
+                         Plantillas plantillas, String quienDirige, String quienDirigeRol, List<UUID> numeros) {
+        this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, plantillas,
+                quienDirige, quienDirigeRol, numeros, null);
+    }
 
     /** Sin números: la forma de antes de V51. */
     public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
                          Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
                          Plantillas plantillas, String quienDirige, String quienDirigeRol) {
         this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, plantillas,
-                quienDirige, quienDirigeRol, null);
+                quienDirige, quienDirigeRol, null, null);
     }
 
     /** Las cinco de antes, para quien construye la petición sin plantillas. */

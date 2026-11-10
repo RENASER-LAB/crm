@@ -61,6 +61,10 @@ public class Evento extends EntidadBase {
     @Column(name = "config_en_crm", nullable = false)
     private boolean configEnCrm;
 
+    /** La marca organizadora (V59): de ella son el evento y sus inscripciones. Los de antes son de Paraíso Renaser. */
+    @Column(name = "marca_id", nullable = false)
+    private UUID marcaId = MARCA_POR_DEFECTO;
+
     /** Archivado (V57): no se ofrece ni admite inscripciones, y conserva todo. {@code null} = activo. */
     @Column(name = "archivado_en")
     private Instant archivadoEn;
@@ -118,6 +122,9 @@ public class Evento extends EntidadBase {
 
     @Column(name = "quien_dirige_rol")
     private String quienDirigeRol;
+
+    /** Paraíso Renaser (semilla de V58): la marca de los eventos que no dicen otra. */
+    public static final UUID MARCA_POR_DEFECTO = UUID.fromString("0192a000-0000-7000-8000-000000000001");
 
     public static final int QUIEN_DIRIGE_MIN = 2;
     public static final int QUIEN_DIRIGE_MAX = 120;
@@ -219,6 +226,14 @@ public class Evento extends EntidadBase {
 
     private static String limpio(String texto) {
         return texto == null || texto.isBlank() ? null : texto.strip().replaceAll("\\s+", " ");
+    }
+
+    public UUID getMarcaId() {
+        return marcaId;
+    }
+
+    public void asignarMarca(UUID marcaId) {
+        this.marcaId = marcaId;
     }
 
     public String getSlug() {
