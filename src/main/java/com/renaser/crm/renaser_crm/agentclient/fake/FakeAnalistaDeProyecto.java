@@ -39,7 +39,43 @@ public class FakeAnalistaDeProyecto implements AnalistaDeProyecto {
         }
         t.append("\n\n## Lo que preocupa\nNada que reportar: este texto es solo para probar la pantalla.")
                 .append("\n\n## Acción sugerida\nRevisar el reporte real cuando la IA esté encendida.");
-        return new Resultado(true, t.toString(), citadas, "NINGUNO", "fake", null, 0, 0, BigDecimal.ZERO, null);
+        return new Resultado(true, t.toString(), citadas, "NINGUNO", "fake", null, 0, 0, BigDecimal.ZERO, null,
+                propuestas(p));
+    }
+
+    /** Hasta {@code maxPropuestas}, una por tipo, con cifras reales del pedido y textos sin números (spec 032). */
+    private static List<PropuestaIA> propuestas(Peticion p) {
+        List<PropuestaIA> lista = new ArrayList<>();
+        if (p.maxPropuestas() <= 0) {
+            return lista;
+        }
+        Map<String, BigDecimal> c = p.cifras();
+        String registros = primera(c, "registros", "inscritos");
+        if (registros != null) {
+            lista.add(new PropuestaIA("CUENTA_O_DIA", "Concentrar los anuncios en la cuenta y los días con más registros.",
+                    registros, c.get(registros), registros, "Más registros por el mismo esfuerzo."));
+        }
+        String mensaje = primera(c, "conversionPct", "visitasLanding");
+        if (mensaje != null) {
+            lista.add(new PropuestaIA("MENSAJE_O_LANDING", "Probar un título distinto en la landing.",
+                    mensaje, c.get(mensaje), registros != null ? registros : mensaje,
+                    "Más visitantes terminan el registro."));
+        }
+        if (c.containsKey("interesados")) {
+            lista.add(new PropuestaIA("RECUPERAR_INTERESADOS", "Escribirles de nuevo a los interesados que no se inscribieron.",
+                    "interesados", c.get("interesados"), registros != null ? registros : "interesados",
+                    "Algunos interesados terminan inscribiéndose."));
+        }
+        return lista.subList(0, Math.min(lista.size(), p.maxPropuestas()));
+    }
+
+    private static String primera(Map<String, BigDecimal> c, String... nombres) {
+        for (String n : nombres) {
+            if (c.containsKey(n)) {
+                return n;
+            }
+        }
+        return null;
     }
 
     private static void agregar(StringBuilder t, List<String> citadas, Map<String, BigDecimal> c, String clave,
