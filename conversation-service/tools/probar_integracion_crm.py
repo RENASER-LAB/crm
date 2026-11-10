@@ -59,11 +59,17 @@ from renaser_conversacion.workers.turnos import Turnos
 
 ROOT = Path(__file__).resolve().parents[2]
 JAR = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
-DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
+# Cada valor se puede cambiar con su variable de entorno (para correr en una base propia sin tocar la de otra
+# corrida); sin ellas valen los de siempre: PostgreSQL de ensayo 15435 y 15434.
+PG_CRM = os.environ.get("E2E_CRM_PUERTO_PG", "15435")
+NOMBRE_CRM_DB = os.environ.get("E2E_CRM_DB", "renaser_conversation_crm")
+DB = f"postgresql://conversation_crm:solo-desarrollo@127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}"
 TOKEN = "credencial-ficticia-integracion-http"
 HOTTOK = "hottok-ficticio-integracion-http"
 SECRETO_SIMULADOR = "renaser.pagos.secreto-simulador-ensayo"
-BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
+BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:{}/{}".format(
+    os.environ.get("E2E_BOT_PUERTO_PG", "15434"), os.environ.get("E2E_BOT_DB", "renaser_conversation")
+)
 
 
 async def probar_recorrido(base, cuenta, evento, dias):
@@ -2630,7 +2636,10 @@ def responde(url):
         return False
 
 
-def puerto_libre():
+def puerto_libre(variable=None):
+    """Un puerto libre; con `variable` (p. ej. E2E_PUERTO_CRM) definida, ese puerto."""
+    if variable and os.environ.get(variable):
+        return int(os.environ[variable])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
@@ -2816,7 +2825,7 @@ def argumentos_crm(puerto, salida, permisos, envio_ms=3600000, inbox_ms=3600000,
         "--spring.profiles.active=dev",
         "--server.address=127.0.0.1",
         f"--server.port={puerto}",
-        "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
+        f"--spring.datasource.url=jdbc:postgresql://127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}?currentSchema=crm",
         "--spring.datasource.username=conversation_crm",
         "--spring.datasource.password=solo-desarrollo",
         "--renaser.seed.enabled=false",
@@ -5614,7 +5623,7 @@ def main():
                 "casos": resultados,
                 "pid_java": proceso.pid,
                 "puerto_http": puerto,
-                "postgres": "127.0.0.1:15435",
+                "postgres": f"127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}",
                 "cuenta_ficticia": str(cuenta),
                 "evento_ficticio": str(evento),
                 "whatsapp": "fake",

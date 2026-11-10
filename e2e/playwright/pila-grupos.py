@@ -31,9 +31,17 @@ from psycopg import sql
 
 RAIZ = Path(__file__).resolve().parents[2]
 CS = RAIZ / "conversation-service"
-BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
-CRM_DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
-P_CRM, P_BOT, P_CONSOLA = 18197, 18121, 18200
+# Cada valor se puede cambiar con su variable de entorno (para correr en una base propia y en otros puertos sin
+# tocar una pila que ya esté en uso); sin ellas valen los de siempre.
+PG_BOT = os.environ.get("E2E_BOT_PUERTO_PG", "15434")
+PG_CRM = os.environ.get("E2E_CRM_PUERTO_PG", "15435")
+NOMBRE_BOT_DB = os.environ.get("E2E_BOT_DB", "renaser_conversation")
+NOMBRE_CRM_DB = os.environ.get("E2E_CRM_DB", "renaser_conversation_crm")
+BOT_DB = f"postgresql://conversation:solo-desarrollo@127.0.0.1:{PG_BOT}/{NOMBRE_BOT_DB}"
+CRM_DB = f"postgresql://conversation_crm:solo-desarrollo@127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}"
+P_CRM = int(os.environ.get("E2E_PUERTO_CRM", "18197"))
+P_BOT = int(os.environ.get("E2E_PUERTO_BOT", "18121"))
+P_CONSOLA = int(os.environ.get("E2E_PUERTO_CONSOLA", "18200"))
 PNID, SECRETO = "111", "solo-desarrollo-firma"
 OPERADOR, CLAVE_OPERADOR = "operador-e2e", "solo-desarrollo-e2e"
 SCOPES_CRM = [
@@ -101,7 +109,7 @@ def main() -> None:
     procesos.append(subprocess.Popen(
         ["java", "-jar", args.jar, "--spring.profiles.active=dev", "--server.address=127.0.0.1",
          f"--server.port={P_CRM}",
-         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
+         f"--spring.datasource.url=jdbc:postgresql://127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}?currentSchema=crm",
          "--spring.datasource.username=conversation_crm", "--spring.datasource.password=solo-desarrollo",
          "--renaser.seed.enabled=false", "--renaser.gestion-eventos=true", "--renaser.canal.proveedor=fake",
          # Modo del agente: fake salvo que la prueba pida http (correr-agentes.sh). Repetir la bandera en E2E_CRM_EXTRA no
