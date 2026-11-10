@@ -39,6 +39,8 @@ class MarcasIT extends PruebaDeIntegracion {
 
     @BeforeEach
     void bot() {
+        // Estas pruebas parten de cero marcas (la base de pruebas siembra las cuatro de V58).
+        jdbc.sql("delete from crm.marca").update();
         when(numeros.disponibles()).thenReturn(List.of(new NumerosWhatsApp.Numero(NUMERO, "Kelin", "51969485100")));
     }
 
