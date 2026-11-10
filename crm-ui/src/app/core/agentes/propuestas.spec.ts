@@ -89,8 +89,9 @@ describe('PropuestasApi', () => {
 
   it('descarta, marca hecha y mide ahora', async () => {
     const a = api.descartar('p1');
-    expect(http.expectOne('/api/admin/agentes/propuestas/p1/descartar').request.method).toBe('POST');
-    http.expectOne('/api/admin/agentes/propuestas/p1/descartar').flush(propuesta({ estado: 'DESCARTADA' }));
+    const rd = http.expectOne('/api/admin/agentes/propuestas/p1/descartar');
+    expect(rd.request.method).toBe('POST');
+    rd.flush(propuesta({ estado: 'DESCARTADA' }));
     await a;
 
     const b = api.marcarHecha('p1');
@@ -148,7 +149,7 @@ describe('textos de las propuestas', () => {
 
   it('da formato a los porcentajes y las fechas', () => {
     expect(formatoPct(20)).toBe('+20 %');
-    expect(formatoPct(-5.3)).toContain('5,3');
+    expect(formatoPct(-5.3)).toMatch(/-5[.,]3 %/);
     expect(etiquetaFecha('2026-11-05')).toContain('5');
     expect(hoyIso(new Date(2026, 10, 5))).toBe('2026-11-05');
   });
