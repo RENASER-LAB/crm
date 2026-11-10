@@ -43,6 +43,7 @@ public abstract class PruebaDeIntegracion {
             // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
             // Marcas (V58): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
             "cuenta_anuncios", "cuenta_marca",
+            "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
             // Interesados de la landing (V54): apuntan a evento y a su mensaje.
             "interes_respuesta_evento", "interesado_landing", "interes_mensaje",
