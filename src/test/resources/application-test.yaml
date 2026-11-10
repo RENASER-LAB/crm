@@ -41,6 +41,9 @@ renaser:
   agentes:
     habilitado: true
     intervalo: 1h
+    # Sin trabajo programado (spec 032): las pruebas llaman a ProgramarReportesDeMarca y MedirResultados con su reloj.
+    cron-semanal: "-"
+    cron-medicion: "-"
   campanas:
     almacen: disco
     disco-dir: target/campanas-test

@@ -41,6 +41,22 @@ public class Bitacora {
                 "{\"propuesta\":\"" + propuestaId + "\",\"regla\":\"" + regla + "\"}");
     }
 
+    /** Una propuesta de mejora nació, con lo que dijo el Validador (nunca el texto). */
+    public void mejoraPropuesta(UUID tareaId, UUID mejoraId, String tipo, String resultado, String regla) {
+        auditoria.registrar("agentes", Acciones.AGENTE_MEJORA_PROPUESTA, "agente_mejora", mejoraId, resultado,
+                "{\"tarea\":\"" + tareaId + "\",\"tipo\":\"" + tipo + "\",\"regla\":\"" + regla + "\"}");
+    }
+
+    /** @param accion {@code EDITADA}, {@code APROBADA}, {@code DESCARTADA}, {@code TAREA_CAMBIADA}, {@code HECHA} o {@code REEMPLAZADA} */
+    public void mejoraDecision(String quien, UUID mejoraId, String accion) {
+        auditoria.registrar(quien, Acciones.AGENTE_MEJORA_DECISION, "agente_mejora", mejoraId, accion, "{}");
+    }
+
+    public void mejoraResultado(UUID mejoraId, int plazoDias, String veredicto) {
+        auditoria.registrar("agentes", Acciones.AGENTE_MEJORA_RESULTADO, "agente_mejora", mejoraId, veredicto,
+                "{\"plazoDias\":\"" + plazoDias + "\"}");
+    }
+
     public void decision(String quien, UUID tareaId, UUID propuestaId, String accion) {
         auditoria.registrar(quien, Acciones.AGENTE_DECISION, ENTIDAD, tareaId, accion,
                 "{\"propuesta\":\"" + propuestaId + "\"}");

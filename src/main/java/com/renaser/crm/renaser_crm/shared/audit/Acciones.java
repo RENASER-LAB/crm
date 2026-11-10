@@ -206,6 +206,10 @@ public final class Acciones {
     public static final String AGENTE_PROPUESTA = "AGENTE_PROPUESTA";
     public static final String AGENTE_VALIDACION = "AGENTE_VALIDACION";
     public static final String AGENTE_DECISION = "AGENTE_DECISION";
+    // Propuestas de mejora por marca (specs/032): la bandeja, la tarea del equipo y la medición.
+    public static final String AGENTE_MEJORA_PROPUESTA = "AGENTE_MEJORA_PROPUESTA";
+    public static final String AGENTE_MEJORA_DECISION = "AGENTE_MEJORA_DECISION";
+    public static final String AGENTE_MEJORA_RESULTADO = "AGENTE_MEJORA_RESULTADO";
     /** Marcas y cuentas de Meta (spec 029). El detalle nunca lleva datos de personas ni claves. */
     public static final String MARCA_CREADA = "MARCA_CREADA";
     public static final String MARCA_ACTUALIZADA = "MARCA_ACTUALIZADA";

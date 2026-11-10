@@ -188,8 +188,10 @@ public class AgentesJdbc implements RepositorioDeAgentes {
     }
 
     private ReporteVista vista(Tarea t) {
-        String nombre = jdbc.sql("select nombre from crm.evento where id = :id").param("id", t.alcanceId())
-                .query(String.class).optional().orElse("Evento eliminado");
+        boolean marca = Tarea.MARCA.equals(t.alcanceTipo());
+        String nombre = jdbc.sql("select nombre from crm." + (marca ? "marca" : "evento") + " where id = :id")
+                .param("id", t.alcanceId()).query(String.class).optional()
+                .orElse(marca ? "Marca eliminada" : "Evento eliminado");
         PropuestaVista propuesta = jdbc.sql("select id from crm.agente_propuesta where tarea_id = :t"
                 + " order by creada_en desc limit 1").param("t", t.id()).query(UUID.class).optional()
                 .flatMap(this::propuesta).orElse(null);
