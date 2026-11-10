@@ -217,6 +217,8 @@ export class PlantillaEditor {
   readonly preset = input<PasoPlantilla | null>(null);
   /** Nombres ya usados: un duplicado se avisa antes de mandarlo. */
   readonly existentes = input<readonly string[]>([]);
+  /** La cuenta de WhatsApp en la que se crea (spec 032); nulo = la de siempre. */
+  readonly cuentaId = input<string | null>(null);
   readonly creada = output<PlantillaWa>();
   readonly cerrar = output<void>();
 
@@ -320,7 +322,7 @@ export class PlantillaEditor {
     if (this.errores().length) return;
     this.enviando.set(true);
     try {
-      this.creada.emit(await this.api.crear(cuerpoParaMandar(this.b())));
+      this.creada.emit(await this.api.crear(cuerpoParaMandar(this.b()), this.cuentaId()));
     } catch (e) {
       this.errorEnvio.set(errorLegible(e, 'No se pudo enviar la plantilla.').replace('Ese cambio choca con datos que ya existen.', 'Ya existe una plantilla con ese nombre.'));
     } finally {
