@@ -2103,6 +2103,95 @@ paths:
         '204': { description: Revocado }
         '404': { description: Ese contacto ya no existe }
         '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/seguimiento:
+    get:
+      summary: >-
+        Bandeja de Seguimiento (specs/031): los interesados de una marca que recibieron el mensaje único hace más de 3 días
+        y no se inscribieron, del mayor puntaje al menor (con el mismo orden para los mismos datos). Sin estado, solo los
+        que están por atender; quien tiene BAJA o supresión nunca aparece
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [SIN_ANALISIS, BORRADOR, ENVIADO, DESCARTADO, BLOQUEADO] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/CasoDeSeguimiento' } }, total: { type: integer } } } } } }
+        '400': { description: Estado inválido }
+  /api/admin/seguimiento/acierto:
+    get:
+      summary: Acierto por rango de puntaje de una marca, con lo que pasó de verdad (se inscribieron, pagaron o asistieron)
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "tasaInscripcion es una fracción de 0 a 1", content: { application/json: { schema: { type: object, required: [rangos], properties: { rangos: { type: array, items: { type: object, required: [desde, hasta, calificados, inscritos, pagaron, asistieron, tasaInscripcion], properties: { desde: { type: integer }, hasta: { type: integer }, calificados: { type: integer }, inscritos: { type: integer }, pagaron: { type: integer }, asistieron: { type: integer }, tasaInscripcion: { type: number } } } } } } } } }
+  /api/admin/seguimiento/analizar:
+    post:
+      summary: >-
+        Botón «Analizar»: deja en la cola de IA la lectura de los casos de la marca (o del evento) que siguen sin decidir.
+        Responde 202 sin esperar a la IA; la consola refresca hasta que cambie
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [marcaId], properties: { marcaId: { type: string, format: uuid }, eventoId: { type: string, format: uuid, nullable: true } } } } } }
+      responses:
+        '202': { description: Encolado, content: { application/json: { schema: { type: object, required: [encoladas], properties: { encoladas: { type: integer } } } } } }
+  /api/admin/seguimiento/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Un caso de seguimiento con su puntaje, etiquetas, borrador y comentarios
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '404': { description: Ese caso no existe, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/tomar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: "Tomar el caso: queda a nombre de quien lo tomó para que dos personas no le escriban a la misma"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_tomado_por_otra_persona, caso_bloqueado o caso_cerrado", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/soltar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: Soltar el caso para que lo tome otra persona
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: caso_tomado_por_otra_persona, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/aprobar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: >-
+        Aprobar el texto final y enviarlo por el número del evento. La aprobación queda ligada al texto y al destinatario
+        exactos (huella). Justo antes de enviar se vuelve a comprobar BAJA, inscripción, cupo y plantilla; si algo cambió,
+        no sale. Nada se envía sin esta llamada
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [texto], properties: { texto: { type: string, maxLength: 1000 } } } } } }
+      responses:
+        '200': { description: Enviado, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_bloqueado, caso_cerrado, caso_tomado_por_otra_persona, texto_no_valido, plantilla_no_aprobada o envio_no_permitido", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: "bot_no_disponible; el mensaje no salió y se puede reintentar", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/descartar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: Descartar el caso, con un motivo opcional
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { motivo: { type: string, nullable: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_bloqueado, caso_cerrado o caso_tomado_por_otra_persona", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/recalcular:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: >-
+        Recalcular con comentario: la persona escribe un comentario (máximo 500 caracteres, queda en la bitácora) y el
+        Analista vuelve a leer ese caso. No duplica filas. Responde 202 con analisisEnCola=true
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { comentario: { type: string, nullable: true, maxLength: 500 } } } } } }
+      responses:
+        '202': { description: En la cola, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: caso_cerrado, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   /api/admin/agentes/reportes:
     post:
       summary: >-
@@ -2513,6 +2602,72 @@ components:
         mejoraPct: { type: number, nullable: true, description: "Contra la línea base, por día; nulo si no hay con qué comparar" }
         valorAntes: { type: number, nullable: true }
         valorDespues: { type: number, nullable: true }
+    ErrorConCodigo:
+      type: object
+      required: [code, message]
+      properties: { code: { type: string }, message: { type: string } }
+    CasoDeSeguimiento:
+      type: object
+      description: Un interesado en seguimiento (specs/031); el id es el del interesado
+      required: [id, nombre, telefono, marca, evento, acceso, etapa, puntaje, etiquetas, estado, verificarPago, analisisEnCola, comentarios]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        telefono: { type: string }
+        marca: { $ref: '#/components/schemas/RefSeguimiento' }
+        evento: { $ref: '#/components/schemas/RefSeguimiento' }
+        acceso: { type: string, enum: [PAGO, GRATIS] }
+        etapa: { type: string, enum: [DATOS, DIA] }
+        ofrecidoEn: { type: string, format: date-time, nullable: true }
+        ultimaActividad: { type: string, format: date-time }
+        puntaje:
+          type: object
+          required: [base, ajuste, total, desglose]
+          properties:
+            base: { type: integer, minimum: 0, maximum: 100 }
+            ajuste: { type: integer, minimum: -10, maximum: 10 }
+            total: { type: integer, minimum: 0, maximum: 100 }
+            motivoAjuste: { type: string, nullable: true }
+            calculadoEn: { type: string, format: date-time }
+            desglose:
+              type: array
+              items: { type: object, required: [senal, etiqueta, puntos, maximo], properties: { senal: { type: string }, etiqueta: { type: string }, puntos: { type: integer }, maximo: { type: integer } } }
+        etiquetas:
+          type: array
+          items: { type: object, required: [codigo, texto, frase], properties: { codigo: { type: string }, texto: { type: string }, frase: { type: string } } }
+        estado: { type: string, enum: [SIN_ANALISIS, BORRADOR, ENVIADO, DESCARTADO, BLOQUEADO] }
+        borrador:
+          type: object
+          nullable: true
+          properties:
+            texto: { type: string }
+            modalidad: { type: string, enum: [TEXTO, PLANTILLA] }
+            plantilla: { type: string, nullable: true, description: "seguimiento_interes cuando salen pasadas las 24 h" }
+        verificarPago: { type: boolean }
+        validacion:
+          type: object
+          nullable: true
+          properties:
+            resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
+            regla: { type: string }
+            descripcion: { type: string }
+            detalle: { type: string, nullable: true }
+        motivoBloqueo: { type: string, nullable: true }
+        ultimoEnvio:
+          type: object
+          nullable: true
+          properties: { resultado: { type: string }, motivo: { type: string, nullable: true }, en: { type: string, format: date-time } }
+        tomadoPor: { type: string, nullable: true }
+        tomadoEn: { type: string, format: date-time, nullable: true }
+        analizadoEn: { type: string, format: date-time, nullable: true }
+        analisisEnCola: { type: boolean }
+        comentarios:
+          type: array
+          items: { type: object, properties: { autor: { type: string }, texto: { type: string }, creadoEn: { type: string, format: date-time } } }
+    RefSeguimiento:
+      type: object
+      required: [id, nombre]
+      properties: { id: { type: string, format: uuid }, nombre: { type: string } }
     AciertoPorTipo:
       type: object
       required: [tipo, tipoTexto, medidas, funcionaron, noFuncionaron, sinEvidencia]
