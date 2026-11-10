@@ -114,6 +114,17 @@ class ValidadorDeSeguimientoTest {
     }
 
     @Test
+    @DisplayName("«ya pagué» pasadas las 24 h: no se envía nada, sin borrador ni plantilla, y queda verificar pago")
+    void yaPagoFueraDeVentana() {
+        var r = validador.revisar(new Propuesta(List.of(new EtiquetaPropuesta("dice_que_ya_pago", "ya pagué por Yape")),
+                null, "Hola Ana, inscríbete ya", null), contexto(true, false, true));
+        assertThat(r.verificarPago()).isTrue();
+        assertThat(r.borrador()).isNull();
+        assertThat(r.regla()).isEqualTo(ReglaDeSeguimiento.YA_PAGO_FUERA_DE_VENTANA);
+        assertThat(r.bloqueado()).isFalse();
+    }
+
+    @Test
     @DisplayName("«ya pagué» con el texto fijo de la IA pasa sin corregir")
     void yaPagoConTextoFijo() {
         var r = validador.revisar(new Propuesta(List.of(new EtiquetaPropuesta("dice_que_ya_pago", "ya pagué por Yape")),

@@ -10,6 +10,8 @@ public enum ReglaDeSeguimiento {
     EVENTO_NO_PERMITIDO(ResultadoValidacion.REVISION, "El borrador ofrecía un evento que no es de la marca o que ya se le ofreció"),
     SIN_PLANTILLA_APROBADA(ResultadoValidacion.REVISION, "Pasaron las 24 h y la plantilla seguimiento_interes no está aprobada"),
     YA_PAGO_SIN_OFERTA(ResultadoValidacion.REVISION, "Dice que ya pagó: se usó el texto amable fijo, sin oferta"),
+    YA_PAGO_FUERA_DE_VENTANA(ResultadoValidacion.REVISION, "Dice que ya pagó y pasaron las 24 h: no se envía nada, el equipo verifica el pago"),
+    BAJA_AUTOMATICA(ResultadoValidacion.BLOQUEADO, "Pidió que no le escriban con una frase inequívoca: se registró su baja"),
     REQUIERE_PERSONA(ResultadoValidacion.REVISION, "La conversación pide que una persona la mire antes de escribir"),
     NO_CONTACTO(ResultadoValidacion.BLOQUEADO, "Pidió que no le escriban: bloqueado, nunca se le escribe");
 

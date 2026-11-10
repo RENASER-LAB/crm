@@ -147,13 +147,20 @@ public final class ValidadorDeSeguimiento {
         if (yaPago && contexto.pagoPendiente()) {
             // 4. «Ya pagué» con el pago pendiente: amable, sin discusión, sin oferta, y el equipo verifica el pago.
             verificarPago = true;
-            String fijo = textoYaPago(contexto.nombre());
-            if (borrador != null && (!normalizar(borrador).equals(normalizar(fijo)) || OFERTA.matcher(normalizar(borrador)).find())) {
-                falladas.add(ReglaDeSeguimiento.YA_PAGO_SIN_OFERTA);
-                detalles.add("Dice que ya pagó: se usó el texto fijo, sin oferta");
-            }
-            borrador = fijo;
             eventoOfrecido = null;
+            if (!contexto.ventanaAbierta()) {
+                // Decisión del 11/11/2026: pasadas las 24 h no sale nada (ni siquiera la plantilla comercial); el equipo verifica el pago.
+                falladas.add(ReglaDeSeguimiento.YA_PAGO_FUERA_DE_VENTANA);
+                detalles.add("Dice que ya pagó y pasaron las 24 h: no se envía nada, verifica el pago");
+                borrador = null;
+            } else {
+                String fijo = textoYaPago(contexto.nombre());
+                if (borrador != null && (!normalizar(borrador).equals(normalizar(fijo)) || OFERTA.matcher(normalizar(borrador)).find())) {
+                    falladas.add(ReglaDeSeguimiento.YA_PAGO_SIN_OFERTA);
+                    detalles.add("Dice que ya pagó: se usó el texto fijo, sin oferta");
+                }
+                borrador = fijo;
+            }
         } else if (borrador != null) {
             // 5. El borrador: sin datos personales, de largo posible y con un evento permitido.
             if (tieneDatoPersonal(borrador)) {
