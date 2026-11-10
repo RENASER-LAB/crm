@@ -131,6 +131,17 @@ public class GestionVariantes {
     @Transactional
     public Variante crearOtra(UUID campanaId, UUID clave, String nombre, String saludoWa, boolean prepararConIA,
                               BorradoresIA borradores) {
+        return crearOtra(campanaId, clave, nombre, saludoWa, prepararConIA, borradores, null);
+    }
+
+    /**
+     * @param redCuentaId la cuenta de Meta desde la que se anuncia esta variante, de cualquier marca (spec 029, regla
+     *                    15); {@code null} = sin cuenta. Misma landing, mismo formulario y mismo bot: solo cambia el
+     *                    código, que es lo que distingue de dónde vino cada registro
+     */
+    @Transactional
+    public Variante crearOtra(UUID campanaId, UUID clave, String nombre, String saludoWa, boolean prepararConIA,
+                              BorradoresIA borradores, UUID redCuentaId) {
         if (clave == null) {
             throw new IllegalArgumentException("Falta la cabecera Idempotency-Key");
         }
@@ -143,12 +154,26 @@ public class GestionVariantes {
         }
         String limpio = nombre == null || nombre.isBlank() ? landingLibre(campanaId) : nombre;
         Variante variante = nueva(campana, limpio, saludoWa, null);
+        if (redCuentaId != null) {
+            variante.anunciarDesde(cuentaQueAnuncia(redCuentaId));
+        }
         auditoria.registrarConClave(ACTOR, Acciones.VARIANTE_CREADA, "VARIANTE", variante.getId(), clave.toString(),
                 null, "{\"campana\":\"" + campanaId + "\",\"ia\":" + prepararConIA + "}");
         if (prepararConIA) {
             borradores.encolar(campanaId, variante.getId(), false);
         }
         return variante;
+    }
+
+    /** Comprueba que la cuenta exista y siga en el CRM (no «tombstone»): puede ser de cualquier marca. */
+    private UUID cuentaQueAnuncia(UUID redCuentaId) {
+        boolean existe = !jdbc.sql("select id from crm.red_cuenta where id = :id and tombstone = false")
+                .param("id", redCuentaId).query(UUID.class).list().isEmpty();
+        if (!existe) {
+            throw new com.renaser.crm.renaser_crm.shared.RechazoConCodigoException(422, "cuenta_desconocida",
+                    "Esa cuenta de Meta no existe o ya no está en el CRM: elige otra.");
+        }
+        return redCuentaId;
     }
 
     /** «Landing 2», «Landing 3»…: el primer número libre después de las que ya tiene (archivadas incluidas). */

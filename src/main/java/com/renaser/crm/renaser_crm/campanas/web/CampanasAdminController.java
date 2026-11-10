@@ -77,8 +77,15 @@ public class CampanasAdminController {
     /**
      * «Otra landing para otro anuncio» (specs/011): nombre opcional («Landing N») y, por defecto, con su borrador
      * de la IA.
+     *
+     * <p>{@code redCuentaId} (spec 029, fase 2): la cuenta de Meta, de cualquier marca, desde la que se anuncia esta
+     * landing («para la cuenta X»); ausente = sin cuenta.
      */
-    public record VarianteNueva(String nombre, String saludoWa, Boolean prepararConIA) {
+    public record VarianteNueva(String nombre, String saludoWa, Boolean prepararConIA, UUID redCuentaId) {
+
+        public VarianteNueva(String nombre, String saludoWa, Boolean prepararConIA) {
+            this(nombre, saludoWa, prepararConIA, null);
+        }
     }
 
     public record Publicar(Boolean publicarAhora) {
@@ -147,9 +154,9 @@ public class CampanasAdminController {
     public ConsultasCampanas.VarianteDetalle crearVariante(@PathVariable UUID campanaId,
                                                            @RequestHeader("Idempotency-Key") UUID clave,
                                                            @RequestBody(required = false) VarianteNueva peticion) {
-        VarianteNueva p = peticion == null ? new VarianteNueva(null, null, null) : peticion;
+        VarianteNueva p = peticion == null ? new VarianteNueva(null, null, null, null) : peticion;
         boolean conIa = p.prepararConIA() == null || p.prepararConIA();
-        UUID id = variantes.crearOtra(campanaId, clave, p.nombre(), p.saludoWa(), conIa, borradores).getId();
+        UUID id = variantes.crearOtra(campanaId, clave, p.nombre(), p.saludoWa(), conIa, borradores, p.redCuentaId()).getId();
         if (conIa) {
             borradores.lanzarPendientes(campanaId);
         }
