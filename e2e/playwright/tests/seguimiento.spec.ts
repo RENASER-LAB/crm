@@ -174,6 +174,8 @@ test('seguimiento: bandeja por marca, analizar, tomar, editar y aprobar, recalcu
     await expect(page.locator('article[data-caso][data-estado="SIN_ANALISIS"]')).toHaveCount(3);
     await page.screenshot({ path: `${CAPTURAS}/seguimiento-bandeja.png`, fullPage: true });
 
+    const idCarla = ((await (await crm.get(`/api/admin/seguimiento?marcaId=${marcaId}`)).json()) as { items: { id: string; nombre: string }[] }).items.find((c) => c.nombre === nombres.carla)!.id;
+
     // «Analizar»: la lectura va a la cola del CRM y la pantalla se refresca sola.
     await page.getByRole('button', { name: 'Analizar', exact: true }).click();
     await expect(page.locator('[data-aviso]')).toContainText('Analizando 3 casos');
@@ -182,12 +184,18 @@ test('seguimiento: bandeja por marca, analizar, tomar, editar y aprobar, recalcu
     const carla = page.locator('[data-caso]', { hasText: nombres.carla });
     await expect(ana).toHaveAttribute('data-estado', 'BORRADOR', { timeout: 60_000 });
     await expect(beto).toHaveAttribute('data-estado', 'BORRADOR', { timeout: 60_000 });
-    await expect(carla).toHaveAttribute('data-estado', 'BLOQUEADO', { timeout: 60_000 });
+    // Carla dijo «no me escriban» con una frase inequívoca: el CRM registra su baja sin IA (BAJA_AUTOMATICA) y el caso queda
+    // BLOQUEADO; quien tiene baja deja de listarse, así que la tarjeta sale de la bandeja al volver a leerla.
+    await expect.poll(async () => (await (await crm.get(`/api/admin/seguimiento/${idCarla}`)).json()).estado, { timeout: 60_000 }).toBe('BLOQUEADO');
+    const bloqueada = (await (await crm.get(`/api/admin/seguimiento/${idCarla}`)).json()) as { validacion: { regla: string }; motivoBloqueo: string };
+    expect(bloqueada.validacion.regla).toBe('BAJA_AUTOMATICA');
+    expect(bloqueada.motivoBloqueo).toBeTruthy();
+    await page.goto(`/seguimiento?marca=${marcaId}`);
+    await expect(page.getByRole('heading', { name: 'Casos (2)' })).toBeVisible();
+    await expect(carla).toHaveCount(0);
     await expect(ana.locator('[data-etiquetas]')).toContainText('cuánto cuesta');
     await expect(ana.locator('[data-etiquetas]')).toContainText('dónde es');
-    await expect(carla.locator('[data-bloqueado]')).toBeVisible();
-    await expect(carla.getByRole('button', { name: 'Aprobar y enviar' })).toHaveCount(0);
-    await expect(carla.getByRole('button', { name: 'Tomar' })).toBeEnabled();
+    await expect(page.locator('[data-aviso-plantilla]')).toHaveCount(0);
     await page.screenshot({ path: `${CAPTURAS}/seguimiento-analizado.png`, fullPage: true });
 
     // Tomar el caso de Ana, editar el borrador y aprobar: recién ahí sale por el bot, una sola vez.
@@ -201,9 +209,9 @@ test('seguimiento: bandeja por marca, analizar, tomar, editar y aprobar, recalcu
     await ana.getByRole('button', { name: 'Aprobar y enviar', exact: true }).click();
     await expect(ana.getByText('¿Enviar este mensaje a Ana Quispe por WhatsApp?')).toBeVisible();
     await ana.getByRole('button', { name: 'Sí, enviar', exact: true }).click();
-    // Lo enviado sale de la bandeja (solo queda lo que falta atender) y el encabezado baja a 2 casos.
+    // Lo enviado sale de la bandeja (solo queda lo que falta atender) y el encabezado baja a 1 caso.
     await expect(ana).toHaveCount(0, { timeout: 30_000 });
-    await expect(page.getByRole('heading', { name: 'Casos (2)' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Casos (1)' })).toBeVisible();
     await expect
       .poll(async () => (await bot.salientes(numeros.ana)).filter((m) => m.includes(textoAna)).length, { timeout: 30_000 })
       .toBe(1);
