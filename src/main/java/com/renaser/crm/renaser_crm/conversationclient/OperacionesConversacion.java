@@ -253,7 +253,7 @@ public class OperacionesConversacion {
     private void inscribir(IntegracionCredenciales.Permiso p, JsonNode op, String telefono, UUID cuentaWhatsapp, ObjectNode r) {
         UUID eventoId = c.id(op, "evento_id", false); p.evento(eventoId);
         Evento e = eventos.findById(eventoId).orElse(null);
-        if (e == null || !e.isPublicado() || !e.isInscripcionWhatsapp()) { rechazo(r, "RECHAZADA", "evento_no_habilitado"); return; }
+        if (e == null || !e.isDisponible() || !e.isInscripcionWhatsapp()) { rechazo(r, "RECHAZADA", "evento_no_habilitado"); return; }
         List<UUID> ids = c.dias(op);
         if (!diasValidos(eventoId, ids, true)) { rechazo(r, "RECHAZADA", "registro_cerrado_o_dias_invalidos"); return; }
         var previo = asistentes.findByTelefonoNormalizadoAndEventoId(telefono, eventoId);

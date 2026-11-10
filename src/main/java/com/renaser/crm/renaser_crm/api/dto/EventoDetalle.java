@@ -10,7 +10,17 @@ import java.util.UUID;
 public record EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado,
                             Lugar lugar, List<Dia> dias, Mensajeria mensajeria, List<Info> info,
                             Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp,
-                            String quienDirige, String quienDirigeRol, List<Numero> numeros) {
+                            String quienDirige, String quienDirigeRol, List<Numero> numeros,
+                            boolean archivado) {
+
+    /** Sin el dato de archivado (V57, spec 030): un evento activo. */
+    public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
+                         List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
+                         String enlaceRegistro, boolean inscripcionWhatsapp, String quienDirige,
+                         String quienDirigeRol, List<Numero> numeros) {
+        this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
+                inscripcionWhatsapp, quienDirige, quienDirigeRol, numeros, false);
+    }
 
     /** Sin números: la forma de antes de V51. */
     public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
@@ -18,7 +28,7 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
                          String enlaceRegistro, boolean inscripcionWhatsapp, String quienDirige,
                          String quienDirigeRol) {
         this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
-                inscripcionWhatsapp, quienDirige, quienDirigeRol, List.of());
+                inscripcionWhatsapp, quienDirige, quienDirigeRol, List.of(), false);
     }
 
     /**
@@ -33,7 +43,7 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
                          List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
                          String enlaceRegistro, boolean inscripcionWhatsapp) {
         this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
-                inscripcionWhatsapp, null, null, List.of());
+                inscripcionWhatsapp, null, null, List.of(), false);
     }
 
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {

@@ -6,5 +6,5 @@ import java.util.UUID;
 /** Una fila de la lista de eventos de la consola. */
 public record EventoAdminResumen(UUID id, String slug, String nombre, String sede, boolean publicado,
                                  LocalDate primerDia, LocalDate ultimoDia, int dias,
-                                 long registrados, long confirmados) {
+                                 long registrados, long confirmados, boolean archivado) {
 }

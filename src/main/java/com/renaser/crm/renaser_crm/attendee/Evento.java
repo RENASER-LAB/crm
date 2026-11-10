@@ -61,6 +61,10 @@ public class Evento extends EntidadBase {
     @Column(name = "config_en_crm", nullable = false)
     private boolean configEnCrm;
 
+    /** Archivado (V57): no se ofrece ni admite inscripciones, y conserva todo. {@code null} = activo. */
+    @Column(name = "archivado_en")
+    private Instant archivadoEn;
+
     /** Atiende su enlace de WhatsApp: la persona se inscribe en el chat (V10). Apagado por defecto. */
     @Column(name = "inscripcion_whatsapp", nullable = false)
     private boolean inscripcionWhatsapp;
@@ -283,6 +287,27 @@ public class Evento extends EntidadBase {
 
     public boolean isPublicado() {
         return publicado;
+    }
+
+    public boolean isArchivado() {
+        return archivadoEn != null;
+    }
+
+    public Instant getArchivadoEn() {
+        return archivadoEn;
+    }
+
+    public void archivar(Instant cuando) {
+        this.archivadoEn = cuando;
+    }
+
+    public void restaurar() {
+        this.archivadoEn = null;
+    }
+
+    /** Lo que ve el público y el bot: publicado y no archivado. */
+    public boolean isDisponible() {
+        return publicado && archivadoEn == null;
     }
 
     public boolean isConfigEnCrm() {

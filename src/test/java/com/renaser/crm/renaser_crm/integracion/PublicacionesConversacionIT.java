@@ -27,6 +27,8 @@ import tools.jackson.databind.JsonNode;
 /** T033: catálogo resuelto del CRM con fuente, revisión, vigencia, retiradas y cursor. */
 class PublicacionesConversacionIT extends BaseConversacionUS4 {
     @Autowired EventoInfoRepository info;
+    @Autowired com.renaser.crm.renaser_crm.attendee.GestionEventos gestion;
+    @Autowired com.renaser.crm.renaser_crm.attendee.EliminacionDeEventos eliminacion;
     Evento evento;
     DiaEvento dia;
     UUID campana;
@@ -272,6 +274,40 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         JsonNode r = deLaEntidad(feed(cursor, 50).path("items"), "recorrido:" + campana);
         assertThat(r.path("retired").asBoolean()).isTrue();
         assertThat(deLaEntidad(feed(null, 50).path("items"), "recorrido:" + campana).path("retired").asBoolean()).isTrue();
+    }
+
+    @Test
+    void archivarElEventoLoRetiraDelBotYRestaurarloLoVuelveAPublicar() throws Exception {
+        String cursor = recorrer(null, 50).cursor();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "evento:" + EVENTO).path("retired").asBoolean()).isFalse();
+
+        gestion.archivar(EVENTO);
+        JsonNode cambio = feed(cursor, 50);
+        assertThat(deLaEntidad(cambio.path("items"), "evento:" + EVENTO).path("retired").asBoolean()).isTrue();
+        assertThat(deLaEntidad(cambio.path("items"), "campana:" + campana).path("retired").asBoolean()).isTrue();
+        // Conserva el evento y sus datos: solo deja de ofrecerse.
+        assertThat(eventos.findById(EVENTO)).isPresent();
+
+        String despues = cambio.path("next_cursor").asString();
+        gestion.restaurar(EVENTO);
+        JsonNode vuelta = feed(despues, 50);
+        assertThat(deLaEntidad(vuelta.path("items"), "evento:" + EVENTO).path("retired").asBoolean()).isFalse();
+    }
+
+    @Test
+    void eliminarElEventoLimpioRetiraDelBotLoQueYaTeniaPublicado() throws Exception {
+        String cursor = recorrer(null, 50).cursor();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "evento:" + EVENTO)).isNotNull();
+
+        eliminacion.eliminar(EVENTO);
+
+        JsonNode cambio = feed(cursor, 50);
+        assertThat(deLaEntidad(cambio.path("items"), "evento:" + EVENTO).path("retired").asBoolean()).isTrue();
+        assertThat(deLaEntidad(cambio.path("items"), "campana:" + campana).path("retired").asBoolean()).isTrue();
+        assertThat(eventos.findById(EVENTO)).isEmpty();
+        // Un consumidor nuevo ve solo retiradas de ese evento.
+        JsonNode desdeCero = feed(null, 50);
+        assertThat(deLaEntidad(desdeCero.path("items"), "evento:" + EVENTO).path("retired").asBoolean()).isTrue();
     }
 
     @Test
