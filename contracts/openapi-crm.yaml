@@ -272,6 +272,9 @@ paths:
   /api/admin/plantillas:
     get:
       summary: Todas las plantillas con su estado en Meta (más recientes primero)
+      description: 'Sin cuentaId, las de la cuenta de WhatsApp por defecto del CRM (como siempre). Con cuentaId, las guardadas de la cuenta de WhatsApp de ese número (spec 032, FR-013): no llama a Meta, para traerlas está sincronizar'
+      parameters:
+        - { $ref: '#/components/parameters/CuentaPlantillas' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
     post:
@@ -279,15 +282,21 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaNueva' } } } }
       responses:
         '201': { description: 'Mandada a Meta (normalmente EN_REVISION)', content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } }
-        '409': { description: Ya existe una plantilla con ese nombre e idioma (ProblemDetail) }
-        '422': { description: 'Incumple una regla de Meta (nombre, variables, ejemplos, largo, botones, categoría) o Meta la rechazó en el acto (ProblemDetail, detail en español)' }
+        '409': { description: Ya existe una plantilla con ese nombre e idioma en esa cuenta de WhatsApp (ProblemDetail) }
+        '422': { description: 'Incumple una regla de Meta (nombre, variables, ejemplos, largo, botones, categoría), Meta la rechazó en el acto, el número no tiene cuenta de WhatsApp propia o token usable en el bot (ProblemDetail, detail en español), o el cuentaId no es un número del bot (code numero_desconocido)' }
         '502': { description: 'Meta no respondió, falta WHATSAPP_BUSINESS_ACCOUNT_ID o el token no tiene whatsapp_business_management (ProblemDetail)' }
+        '503': { description: 'Con cuentaId: el bot no contesta (code bot_no_disponible)' }
   /api/admin/plantillas/sincronizar:
     post:
       summary: Trae todas las plantillas de la cuenta de Meta; las no creadas aquí entran con origen META
+      description: 'Sin cuentaId, la cuenta de WhatsApp por defecto del CRM. Con cuentaId (un número del bot, spec 032), el bot lee en Meta con la cuenta y el token de ese número; el token nunca llega al CRM ni a la consola'
+      parameters:
+        - { $ref: '#/components/parameters/CuentaPlantillas' }
       responses:
-        '200': { description: La lista actualizada, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+        '200': { description: La lista actualizada de esa cuenta, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+        '422': { description: 'El cuentaId no es un número del bot (code numero_desconocido) o el número no tiene cuenta o token usable en el bot' }
         '502': { description: Meta no respondió (ProblemDetail) }
+        '503': { description: 'Con cuentaId: el bot no contesta (code bot_no_disponible)' }
   /api/admin/eventos/{eventoId}/dias:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     post:
@@ -2350,6 +2359,12 @@ paths:
         '503': { description: "El bot no contesta (code bot_no_disponible)" }
 components:
   parameters:
+    CuentaPlantillas:
+      name: cuentaId
+      in: query
+      required: false
+      schema: { type: string, format: uuid }
+      description: 'La cuenta del número de WhatsApp (GET /api/admin/numeros-whatsapp) cuya cuenta de WhatsApp Business se usa para las plantillas (spec 032). Ausente, o el número principal: la cuenta por defecto del CRM'
     Periodo:
       name: periodo
       in: query
@@ -2891,6 +2906,7 @@ components:
           example: 'Hola {{1}}, {{2}} empieza en {{3}}, en {{4}}. Te esperamos.'
         ejemplos: { type: array, items: { type: string }, description: 'Uno por variable, en orden' }
         botones: { type: array, nullable: true, maxItems: 3, items: { type: string, maxLength: 25 }, description: Respuestas rápidas }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 032: el número de WhatsApp del bot en cuya cuenta de WhatsApp se crea la plantilla (con el token de esa cuenta, que guarda el bot). Ausente: la cuenta por defecto del CRM' }
     PlantillaWhatsApp:
       type: object
       properties:
@@ -2904,6 +2920,7 @@ components:
         botones: { type: array, items: { type: string } }
         actualizadoEn: { type: string, format: date-time }
         origen: { type: string, enum: [CRM, META], description: 'CRM: creada desde la consola; META: llegó por la sincronización' }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 032: el número cuya cuenta de WhatsApp tiene la plantilla; nulo para la cuenta por defecto del CRM' }
     EventoDetalle:
       type: object
       properties:

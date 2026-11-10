@@ -313,6 +313,55 @@ class Numeros:
         listo = all(p["ok"] for p in puntos if p["clave"] in OBLIGATORIOS_EN_VERDE)
         return {"listo": listo, "puntos": puntos}
 
+    # --- Plantillas en la cuenta de WhatsApp de este número (spec 032, FR-013) ------------------
+
+    def _waba_y_token(self, actor: dict, cuenta_id: UUID, scope: str) -> tuple[str, str]:
+        """La WABA del número y su token ya descifrado, para hablar con Meta por ESA cuenta. Ni uno ni otro salen
+        de aquí: ni en la respuesta, ni en los registros, ni en los errores. El principal (sin WABA propia) usa la
+        cuenta por defecto del CRM y no pasa por aquí."""
+        with self.almacen.conexion() as conn:
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s AND proveedor='whatsapp'", (cuenta_id,)
+            ).fetchone()
+            if not cuenta:
+                raise ErrorDominio("numero_no_disponible", "Número no disponible", 404)
+            Autenticacion.vigente(conn, actor, scope, cuenta["id"], cuenta["ambito"])
+        if not cuenta["waba_id"]:
+            raise ErrorDominio(
+                "numero_sin_waba",
+                "Este número no tiene cuenta de WhatsApp propia: usa la cuenta por defecto del CRM",
+                422,
+            )
+        try:
+            token = token_de_cuenta(cuenta, self.settings)
+        except ErrorCifrado:
+            logger.warning("Número %s: el token guardado no se pudo descifrar", cuenta["id"])
+            token = None
+        if not token:
+            raise ErrorDominio(
+                "token_no_usable", "El número no tiene un token usable: vuelva a conectarlo.", 422
+            )
+        return cuenta["waba_id"], token
+
+    def plantillas(self, actor: dict, cuenta_id: UUID) -> dict:
+        waba, token = self._waba_y_token(actor, cuenta_id, "chat:read")
+        try:
+            return {"items": self.registro.plantillas_de_la_waba(waba, token)}
+        except ErrorMeta as exc:
+            raise self._error_meta(exc) from None
+
+    def crear_plantilla(self, actor: dict, cuenta_id: UUID, plantilla: dict) -> dict:
+        waba, token = self._waba_y_token(actor, cuenta_id, SCOPE_ADMIN)
+        try:
+            creada = self.registro.crear_plantilla(waba, token, plantilla)
+        except ErrorMeta as exc:
+            raise self._error_meta(exc) from None
+        with self.almacen.conexion() as conn:
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (cuenta_id,)).fetchone()
+            _auditar(conn, cuenta, actor, "numero:plantilla_crear",
+                     {"nombre": plantilla.get("name"), "idioma": plantilla.get("language")})
+        return {"id": str(creada.get("id") or ""), "status": str(creada.get("status") or "PENDING")}
+
     def comprobar(self, actor: dict, cuenta_id: UUID) -> dict:
         with self.almacen.conexion() as conn:
             cuenta = conn.execute(

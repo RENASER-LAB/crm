@@ -119,3 +119,43 @@ async def comprobar_numero(request: Request, numero_id: UUID):
     """Revisa en Meta (solo lectura) si el número está bien conectado (scope `chat:read`)."""
     actor = await principal(request)
     return await run_in_threadpool(_numeros(request).comprobar, actor, numero_id)
+
+
+class ComponentePlantilla(BaseModel):
+    """Un componente tal como lo pide Graph (`BODY`, `BUTTONS`…). Se pasa a Meta sin tocarlo."""
+
+    model_config = ConfigDict(extra="allow")
+    type: str = Field(max_length=20)
+
+
+class PlantillaNueva(BaseModel):
+    """La plantilla en la forma de Graph (`POST /{waba}/message_templates`)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
+    language: str = Field(min_length=2, max_length=10)
+    category: Literal["UTILITY", "MARKETING", "AUTHENTICATION"]
+    components: list[ComponentePlantilla] = Field(min_length=1, max_length=10)
+
+
+class PlantillaCreada(BaseModel):
+    id: str
+    status: str
+
+
+@router.get("/numeros/{numero_id}/plantillas")
+async def plantillas_del_numero(request: Request, numero_id: UUID):
+    """Las plantillas de la cuenta de WhatsApp de este número, leídas en Meta con el token de esa cuenta
+    (scope `chat:read`). `items` va como lo entrega Graph."""
+    actor = await principal(request)
+    return await run_in_threadpool(_numeros(request).plantillas, actor, numero_id)
+
+
+@router.post("/numeros/{numero_id}/plantillas", response_model=PlantillaCreada, status_code=201)
+async def crear_plantilla_del_numero(request: Request, numero_id: UUID, body: PlantillaNueva):
+    """Manda una plantilla a revisión en la cuenta de WhatsApp de este número, con el token de esa cuenta
+    (scope `numeros:admin`). El token nunca sale por aquí."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(
+        _numeros(request).crear_plantilla, actor, numero_id, body.model_dump(exclude_none=True)
+    )

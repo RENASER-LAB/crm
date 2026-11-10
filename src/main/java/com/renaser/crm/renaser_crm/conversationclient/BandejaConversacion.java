@@ -141,6 +141,19 @@ public interface BandejaConversacion {
     Respuesta comprobarNumero(UUID id);
 
     /**
+     * {@code GET /v1/numeros/{id}/plantillas}: las plantillas de la cuenta de WhatsApp de ese número, leídas en Meta por el
+     * bot con el token de esa cuenta (spec 032). {@code items} va como lo entrega Graph.
+     */
+    default Respuesta plantillasDeNumero(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las plantillas de un número");
+    }
+
+    /** {@code POST /v1/numeros/{id}/plantillas}: crea la plantilla (en la forma de Graph) en la cuenta de ese número. */
+    default Respuesta crearPlantillaDeNumero(UUID id, JsonNode plantilla) {
+        throw new NoDisponible("este cliente del bot no maneja las plantillas de un número");
+    }
+
+    /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
      * (la consola) repite la misma {@code Idempotency-Key} con el mismo cuerpo.
@@ -337,6 +350,16 @@ public interface BandejaConversacion {
         @Override
         public Respuesta comprobarNumero(UUID id) {
             return llamar("POST", "/v1/numeros/" + id + "/comprobar", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta plantillasDeNumero(UUID id) {
+            return llamar("GET", "/v1/numeros/" + id + "/plantillas", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta crearPlantillaDeNumero(UUID id, JsonNode plantilla) {
+            return llamar("POST", "/v1/numeros/" + id + "/plantillas", Map.of(), plantilla, null);
         }
 
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {

@@ -121,3 +121,30 @@ def test_comprobar_con_meta_caida_no_lanza_y_deja_en_rojo():
 
 def test_sin_modo_meta_el_registro_es_el_de_ensayo():
     assert isinstance(registro_configurado(Settings(_env_file=None)), RegistroMetaFake)
+
+
+def test_plantillas_se_crean_y_se_leen_en_la_waba_y_con_el_token_de_esa_cuenta():
+    vistas = []
+
+    def graph(req):
+        vistas.append(req)
+        if req.method == "POST":
+            return httpx.Response(200, json={"id": "999", "status": "PENDING"})
+        return httpx.Response(200, json={"data": [{"id": "1", "name": "interes_evento"}, {"id": "2"}]})
+
+    r = registro(graph)
+    plantilla = {"name": "interes_evento", "language": "es", "category": "UTILITY", "components": []}
+    assert r.crear_plantilla("777", TOKEN, plantilla) == {"id": "999", "status": "PENDING"}
+    assert [p["name"] for p in r.plantillas_de_la_waba("777", TOKEN)] == ["interes_evento"]
+    # Las dos llamadas fueron a la WABA pedida y con el token de esa cuenta, y el token solo en la cabecera.
+    assert [v.url.path for v in vistas] == ["/v21.0/777/message_templates"] * 2
+    assert all(v.headers["Authorization"] == f"Bearer {TOKEN}" for v in vistas)
+    assert all(TOKEN not in str(v.url) for v in vistas)
+    assert b"interes_evento" in vistas[0].content
+
+
+def test_plantilla_rechazada_por_meta_no_lleva_el_token():
+    malo = httpx.Response(400, json={"error": {"message": f"Invalid parameter {TOKEN}"}})
+    with pytest.raises(ErrorMeta) as exc:
+        registro(lambda req: malo).crear_plantilla("777", TOKEN, {"name": "x"})
+    assert exc.value.codigo == "meta_rechazo" and TOKEN not in exc.value.motivo

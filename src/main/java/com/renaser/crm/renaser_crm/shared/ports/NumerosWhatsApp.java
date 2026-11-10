@@ -26,4 +26,14 @@ public interface NumerosWhatsApp {
 
     /** Todos los números del bot. @throws NoDisponible si el bot no contesta */
     List<Numero> disponibles();
+
+    /**
+     * ¿Es el número principal (el de Renaser), el que usa la cuenta de WhatsApp por defecto del CRM? Las plantillas de ese
+     * número se crean con la cuenta y el token del CRM, no por el bot (spec 032, FR-013). Por omisión, {@code false}.
+     *
+     * @throws NoDisponible si el bot no contesta
+     */
+    default boolean esPrincipal(UUID cuentaId) {
+        return false;
+    }
 }
