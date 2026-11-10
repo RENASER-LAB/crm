@@ -5299,6 +5299,381 @@ async def probar_interesados(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_MARCAS = "renaser-marcas-ficticio"
+TOKEN_MARCAS = "credencial-ficticia-marcas-http"
+TOKEN_CONSOLA_MARCAS = "consola-ficticia-marcas-http"
+PNID_MARCAS = "88310"
+VISIBLE_MARCAS = "51928439931"
+ID_ESCUELA = "0192a000-0000-7000-8000-000000000002"
+
+
+async def probar_marcas(salida):
+    """Marcas en eventos, campañas y atribución (spec 029, fase 2), por HTTP real de punta a punta.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso) y un CRM real (el JAR, con el portafolio de Meta falso):
+    marca creada -> cuentas sincronizadas y asignadas (dos Instagram de marcas distintas y el número del bot) ->
+    un evento de pago y uno gratuito en la marca, con los números propuestos por la marca -> en cada campaña, dos
+    variantes de cuentas de marcas distintas -> un registro por cada variante (landing) y una conversación por el
+    número del evento (chat) -> atribución por marca y cuenta.
+
+    Límites: el portafolio de Meta es el falso del propio CRM (no llama a Meta) y el pago de la entrada no se
+    completa: aquí se prueba a quién se le atribuye cada registro, no el cobro (eso lo cubren los casos de pago).
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}1{n:02d}" for n in range(1, 13)}
+    cuenta = nuevo_id()
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_marcas_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_MARCAS),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_MARCAS),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Escuela',%s)""",
+                (cuenta, AMBITO_MARCAS, PNID_MARCAS, VISIBLE_MARCAS),
+            )
+            con.execute(CALENDARIO_ABIERTO, (cuenta,))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_MARCAS.encode()).hexdigest(),
+                "ambito": AMBITO_MARCAS,
+                "cuentas": [str(cuenta)],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_MARCAS, "account_id": str(cuenta), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_MARCAS}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_MARCAS}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_MARCAS}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            # El portafolio de Meta del propio CRM (el falso): páginas, Instagram y cuentas de anuncios.
+            "--renaser.marcas.meta.habilitado=true",
+            "--renaser.marcas.meta.modo=fake",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-marcas.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de las marcas terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de las marcas no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            # --- 1. Marca creada, cuentas sincronizadas y asignadas.
+            creada = httpx.post(base + "/api/admin/marcas", json={"nombre": "Marca e2e " + sufijo})
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            sincronizada = httpx.post(base + "/api/admin/cuentas-meta/sincronizar")
+            assert sincronizada.status_code == 200, sincronizada.text
+            cuentas = httpx.get(base + "/api/admin/cuentas-meta").json()["cuentas"]
+
+            def de_instagram(usuario):
+                return next(c for c in cuentas if c["tipo"] == "instagram" and c["usuario"] == usuario)
+
+            ig_propia, ig_ajena = de_instagram("paraisorenaser"), de_instagram("escuelarenaser")
+            for c, destino in ((ig_propia, marca), (ig_ajena, ID_ESCUELA)):
+                asignada = httpx.put(
+                    base + f"/api/admin/cuentas-meta/instagram/{c['id']}/marca", json={"marcaId": destino}
+                )
+                assert asignada.status_code == 204, asignada.text
+            numero = httpx.put(
+                base + f"/api/admin/cuentas-meta/whatsapp/{cuenta}/marca", json={"marcaId": marca}
+            )
+            assert numero.status_code == 204, numero.text
+            aprobado(
+                "Marca creada, cuentas sincronizadas y asignadas: un Instagram a la marca, otro a Escuela Renaser "
+                "y el número del bot a la marca"
+            )
+
+            # --- 2. Un evento de pago y uno gratuito en la marca; el número se propone desde la marca.
+            propuestos = httpx.get(base + "/api/admin/eventos/numeros-propuestos", params={"marcaId": marca})
+            assert propuestos.status_code == 200, propuestos.text
+            assert [n["cuentaId"] for n in propuestos.json()] == [str(cuenta)], propuestos.text
+            eventos = {}
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            for clave, nombre, pago in (
+                ("pago", "Retiro de pago e2e", True),
+                ("gratis", "Taller gratis e2e", False),
+            ):
+                condiciones = (
+                    {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
+                )
+                alta = httpx.post(
+                    base + "/api/admin/altas",
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                    json={
+                        "evento": {
+                            "nombre": f"{nombre} {sufijo}",
+                            "quienDirige": "Ana Torres",
+                            "marcaId": marca,
+                        },
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "09:00", "fin": "18:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Local de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            **condiciones,
+                        },
+                        "prepararConIA": False,
+                    },
+                )
+                assert alta.status_code == 201, alta.text
+                ids = alta.json()
+                detalle = httpx.get(base + "/api/admin/eventos/" + ids["eventoId"]).json()
+                assert detalle["marcaId"] == marca, detalle
+                assert [n["cuentaId"] for n in detalle["numeros"]] == [str(cuenta)], detalle["numeros"]
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ids["eventoId"],),
+                    )
+                eventos[clave] = {**ids, "slug": detalle["slug"], "dia": detalle["dias"][0]["id"]}
+            filtrados = httpx.get(base + "/api/admin/eventos", params={"marcaId": marca}).json()
+            assert {e["slug"] for e in filtrados} == {e["slug"] for e in eventos.values()}, filtrados
+            aprobado(
+                "Evento de pago y evento gratuito en la marca: el alta guarda la marca, propone el número de la "
+                "marca y la lista se filtra por marca"
+            )
+
+            # --- 3. Dos variantes por campaña, de cuentas de marcas distintas (mismo formulario, misma landing).
+            for ev in eventos.values():
+                codigos = {}
+                for etiqueta, c in (("propia", ig_propia), ("ajena", ig_ajena)):
+                    v = httpx.post(
+                        base + f"/api/admin/campanas/{ev['campanaId']}/variantes",
+                        headers={"Idempotency-Key": str(nuevo_id())},
+                        json={
+                            "nombre": f"Desde {c['usuario']}",
+                            "prepararConIA": False,
+                            "redCuentaId": c["id"],
+                        },
+                    )
+                    assert v.status_code == 201, v.text
+                    assert v.json()["cuenta"]["id"] == c["id"], v.text
+                    codigos[etiqueta] = v.json()["codigo"]
+                assert codigos["propia"] != codigos["ajena"]
+                ev["codigos"] = codigos
+            aprobado("Cada campaña tiene dos variantes de cuentas de marcas distintas, con códigos distintos")
+
+            # --- 4. Un registro por cada variante (landing).
+            n_tel = 1
+            for ev in eventos.values():
+                for etiqueta in ("propia", "ajena"):
+                    r = httpx.post(
+                        base + "/api/intake",
+                        json={
+                            "eventoSlug": ev["slug"],
+                            "nombre": "Ana Quispe",
+                            "telefono": "+" + tel[n_tel],
+                            "consentimiento": {
+                                "aceptado": True,
+                                "textoVersion": "v1",
+                                "textoAceptado": "Acepto recibir mensajes por WhatsApp sobre este evento.",
+                                "canalOrigen": "LANDING",
+                            },
+                            "origen": {
+                                "utm_source": "meta",
+                                "campana": ev["codigos"][etiqueta],
+                                "campana_version": 1,
+                            },
+                        },
+                    )
+                    assert r.status_code == 201, r.text
+                    n_tel += 1
+            aprobado("Registro por la landing con el código de cada variante (pago y gratuito)")
+
+            # --- 5. Conversación por el número del evento (chat) con el código de la cuenta de otra marca.
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_MARCAS,
+                    {
+                        "id": "wamid.marcas." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                )
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_MARCAS), frozenset({cuenta}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [cuenta])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                conocimiento.proxima = 0.0
+                await conocimiento.una_vez()
+                for ev in eventos.values():
+                    persona = tel[n_tel]
+                    n_tel += 1
+                    antes = len(canal.salidas)
+                    decir(persona, f"Hola, quiero ir al taller (c:{ev['codigos']['ajena']})")
+                    await correr()
+                    salieron = [s for s in canal.salidas[antes:] if s["interlocutor"] == persona]
+                    assert salieron, "el bot no contestó por el código de la variante"
+                    # La conversación sale por el número del evento, no por la cuenta que anunció.
+                    assert {s["cuenta_externa"] for s in salieron} == {PNID_MARCAS}, salieron
+                    with psycopg.connect(DB) as con:
+                        fila = (
+                            con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                ("+" + persona,),
+                            ).fetchone()
+                            or con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                (persona,),
+                            ).fetchone()
+                        )
+                    assert fila and fila[0] == "APLICADO", fila
+                    _, registro, _ = await inscribir_completo(
+                        crm, cuenta, UUID(ev["eventoId"]), UUID(ev["dia"]), persona, "Ana por chat"
+                    )
+                    with psycopg.connect(DB) as con:
+                        canales = con.execute(
+                            "SELECT canal FROM crm.campana_atribucion WHERE asistente_id=%s", (registro,)
+                        ).fetchall()
+                    assert [c[0] for c in canales] == ["WHATSAPP"], canales
+            aprobado(
+                "Conversación con el código de la cuenta de otra marca: contesta por el número del evento, la "
+                "atribución queda aplicada y la inscripción por chat se atribuye a esa variante"
+            )
+
+            # --- 6. Atribución por marca y cuenta.
+            rep = httpx.get(base + f"/api/admin/marcas/{marca}/atribucion")
+            assert rep.status_code == 200, rep.text
+            rep = rep.json()
+            por_cuenta = {c["usuario"]: c for c in rep["porCuenta"]}
+            # Por evento: 1 registro desde la propia y 2 desde la ajena (landing + chat); dos eventos.
+            assert por_cuenta["paraisorenaser"]["registros"] == 2, rep
+            assert por_cuenta["escuelarenaser"]["registros"] == 4, rep
+            assert por_cuenta["escuelarenaser"]["deOtraMarca"] is True, rep
+            assert por_cuenta["paraisorenaser"]["deOtraMarca"] is False, rep
+            assert rep["totalRegistros"] == 6 and rep["sinCuenta"] == 0, rep
+            por_marca = {m["marca"]: m for m in rep["porMarca"]}
+            assert (
+                por_marca["Escuela Renaser"]["registros"] == 4
+                and not por_marca["Escuela Renaser"]["esLaOrganizadora"]
+            )
+            assert por_marca["Marca e2e " + sufijo]["registros"] == 2, rep
+            # La otra marca no ve los registros de esta.
+            vacia = httpx.get(base + f"/api/admin/marcas/{ID_ESCUELA}/atribucion").json()
+            assert vacia["totalRegistros"] == 0, vacia
+            # La ficha de la persona muestra la marca organizadora y la cuenta que la trajo.
+            with psycopg.connect(DB) as con:
+                fila = con.execute(
+                    """SELECT mo.nombre, rc.usuario, mc.nombre FROM crm.campana_atribucion a
+                    JOIN crm.campana c ON c.id=a.campana_id JOIN crm.evento e ON e.id=c.evento_id
+                    JOIN crm.marca mo ON mo.id=e.marca_id JOIN crm.campana_variante v ON v.id=a.variante_id
+                    JOIN crm.red_cuenta rc ON rc.id=v.red_cuenta_id JOIN crm.marca mc ON mc.id=rc.marca_id
+                    WHERE rc.usuario='escuelarenaser' LIMIT 1"""
+                ).fetchone()
+            assert fila == ("Marca e2e " + sufijo, "escuelarenaser", "Escuela Renaser"), fila
+            aprobado(
+                "Atribución por marca y cuenta: 2 por la cuenta de la marca y 4 por la de Escuela Renaser (otra "
+                "marca), 6 en total; el evento sigue siendo de la marca organizadora"
+            )
+        api.close()
+        return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def store_numeros(store, phone_number_id):
     """Las cuentas del bot con ese número de Meta (para comprobar que algo no se creó)."""
     with store.conexion() as con:
@@ -5350,6 +5725,10 @@ def main():
     if sys.argv[1:] == ["interesados"]:
         # Solo los interesados de la landing (spec 026).
         print(json.dumps(asyncio.run(probar_interesados(salida)), ensure_ascii=False, indent=2))
+        return
+    if sys.argv[1:] == ["marcas"]:
+        # Solo las marcas en eventos, campañas y atribución (spec 029, fase 2).
+        print(json.dumps(asyncio.run(probar_marcas(salida)), ensure_ascii=False, indent=2))
         return
     if sys.argv[1:] == ["bienvenida"]:
         # Solo la bienvenida (spec 019): útil al iterar; la corrida completa las trae todas.
