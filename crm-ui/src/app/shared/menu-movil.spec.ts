@@ -48,10 +48,10 @@ describe('MenuMovil (specs/004, T014)', () => {
     await listo();
   }
 
-  it('abajo van Inicio, Conversaciones, Eventos, Escáner y «Más»', async () => {
+  it('abajo van Inicio, Conversaciones, Marcas, Escáner y «Más»', async () => {
     await montar();
     const tabs = [...raiz().querySelectorAll('.tabbar > a, .tabbar > button')].map((t) => t.textContent?.trim());
-    expect(tabs).toEqual(['Inicio', 'Conversaciones', 'Eventos', 'Escáner', 'Más']);
+    expect(tabs).toEqual(['Inicio', 'Conversaciones', 'Marcas', 'Escáner', 'Más']);
   });
 
   it('la pestaña de Conversaciones lleva el contador urgente, y con 0 no se pinta', async () => {
@@ -72,7 +72,7 @@ describe('MenuMovil (specs/004, T014)', () => {
     expect(hoja()).toBeNull();
     await abrirMas();
     const titulos = [...hoja()!.querySelectorAll('.titulo')].map((t) => t.textContent?.trim());
-    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Marcas', 'Próximamente']);
+    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Próximamente']);
     const enlaces = [...hoja()!.querySelectorAll('a')].map((a) => a.textContent?.trim());
     expect(enlaces).toContain('Plantillas');
     expect(enlaces).toContain('Oportunidades');

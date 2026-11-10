@@ -58,7 +58,11 @@ describe('CampanasEvento', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // La lista para publicar pide las cuentas desde las que se puede anunciar (spec 029, fase 2); aquí no importa.
+    http.match('/api/admin/cuentas-meta').forEach((r) => r.flush({ cuentas: [], permisosFaltantes: [] }));
+    http.verify();
+  });
 
   async function asentar(f: { detectChanges(): void }) {
     await new Promise((r) => setTimeout(r));

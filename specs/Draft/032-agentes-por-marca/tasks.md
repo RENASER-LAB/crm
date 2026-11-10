@@ -11,4 +11,4 @@ WIP=1, commits por pieza, sin atribución. Base: Marcas fase 2.
 - [x] T007 Borradores de `vault/marcas/<slug>.md` para las 4 marcas, para que Ricardo los apruebe (D-05).
 - [x] T008 Plantillas en la cuenta de WhatsApp de cada número (FR-013). **Evidencia:** IT con Meta falso.
 - [x] T009 Programación lunes 5:00 (D-06). **Evidencia:** IT con reloj fijo.
-- [ ] T010 E2E (Playwright + HTTP) y `scripts/verificar.sh` en verde; revisión del `verificador`; PR.
+- [x] T010 E2E (Playwright + HTTP) y `scripts/verificar.sh` en verde; revisión del `verificador`; PR.

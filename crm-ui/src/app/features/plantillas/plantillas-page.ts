@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
+import { Numero, NumerosApi, etiquetaNumero } from '../../core/numeros/numeros-api';
 import {
   ETIQUETA_ESTADO,
   PasoPlantilla,
@@ -49,12 +50,24 @@ export function volverSeguro(url: string | null): string | null {
       }
     </header>
 
+    @if (numeros().length > 1) {
+      <div class="cuenta">
+        <label for="cuenta-plantillas" class="etiqueta">Número / cuenta de WhatsApp</label>
+        <select id="cuenta-plantillas" [value]="cuentaId() ?? ''" (change)="elegirCuenta($any($event.target).value)">
+          @for (n of numeros(); track n.id) {
+            <option [value]="n.principal ? '' : n.id" [selected]="(n.principal ? '' : n.id) === (cuentaId() ?? '')">{{ etiquetaNumero(n) }}{{ n.principal ? ' (principal)' : '' }}</option>
+          }
+        </select>
+        <p class="muted ayuda">Cada número envía con las plantillas de su propia cuenta de Meta. Se crean y se revisan en la cuenta elegida.</p>
+      </div>
+    }
+
     <div aria-live="polite">
       @if (aviso(); as a) { <p class="aviso" [class.error]="a.malo">{{ a.texto }}</p> }
     </div>
 
     @if (editorAbierto()) {
-      <app-plantilla-editor [preset]="preset()" [existentes]="nombres()"
+      <app-plantilla-editor [preset]="preset()" [existentes]="nombres()" [cuentaId]="cuentaId()"
                             (creada)="alCrear($event)" (cerrar)="cerrarEditor()" />
     }
 
@@ -108,6 +121,9 @@ export function volverSeguro(url: string | null): string | null {
     .intro { margin: 0; flex-basis: 100%; font-size: 0.875rem; max-width: 70ch; }
     .volver { font-size: var(--fs-sm); color: var(--texto-sec); }
     .aviso { margin: 0 0 var(--e-3); font-size: var(--fs-sm); }
+    .cuenta { display: grid; gap: var(--e-1); max-width: 28rem; margin-bottom: var(--e-3); }
+    .cuenta select { min-height: 2.5rem; }
+    .ayuda { margin: 0; font-size: var(--fs-sm); }
     app-plantilla-editor { margin-bottom: var(--e-4); }
     .vigilando { display: flex; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); margin: 0 0 var(--e-3); }
     .lista { list-style: none; margin: 0; padding: 0; }
@@ -147,10 +163,16 @@ export function volverSeguro(url: string | null): string | null {
 })
 export class PlantillasPage {
   private readonly api = inject(PlantillasApi);
+  private readonly apiNumeros = inject(NumerosApi);
   private readonly router = inject(Router);
   private readonly ruta = inject(ActivatedRoute);
 
   protected readonly etiqueta = ETIQUETA_ESTADO;
+  protected readonly etiquetaNumero = etiquetaNumero;
+  /** Los números de WhatsApp: si hay más de uno se ofrece elegir en qué cuenta se ven y se crean las plantillas. */
+  protected readonly numeros = signal<Numero[]>([]);
+  /** Nulo = la cuenta de siempre (la del número principal). */
+  protected readonly cuentaId = signal<string | null>(null);
   protected readonly catalogo = signal<PlantillaWa[]>([]);
   protected readonly lista = computed(() => ordenarCatalogo(this.catalogo()));
   protected readonly nombres = computed(() => this.catalogo().map((p) => p.nombre));
@@ -179,6 +201,24 @@ export class PlantillasPage {
       this.parar();
     });
     void this.cargar();
+    void this.cargarNumeros();
+  }
+
+  private async cargarNumeros(): Promise<void> {
+    try {
+      this.numeros.set(await this.apiNumeros.listar());
+    } catch {
+      this.numeros.set([]); // sin la lista del bot, la pantalla sigue con la cuenta de siempre
+    }
+  }
+
+  protected async elegirCuenta(valor: string): Promise<void> {
+    this.cuentaId.set(valor || null);
+    this.catalogo.set([]);
+    this.cerrarEditor();
+    this.cargando.set(true);
+    this.parar();
+    await this.cargar();
   }
 
   protected abrir(p: PasoPlantilla | null): void {
@@ -203,7 +243,7 @@ export class PlantillasPage {
   async cargar(): Promise<void> {
     this.errorCarga.set(null);
     try {
-      this.aplicar(await this.api.listar());
+      this.aplicar(await this.api.listar(this.cuentaId()));
     } catch (e) {
       this.errorCarga.set(errorLegible(e, 'No se pudieron cargar las plantillas.'));
     } finally {
@@ -214,7 +254,7 @@ export class PlantillasPage {
   protected async sincronizar(): Promise<void> {
     this.sincronizando.set(true);
     try {
-      this.aplicar(await this.api.sincronizar());
+      this.aplicar(await this.api.sincronizar(this.cuentaId()));
       this.avisar('Al día con Meta.', false);
     } catch (e) {
       this.avisar(errorLegible(e, 'No se pudo sincronizar con Meta.'), true);
@@ -246,7 +286,7 @@ export class PlantillasPage {
     this.temporizador = setTimeout(async () => {
       this.temporizador = null;
       try {
-        this.aplicar(await this.api.listar());
+        this.aplicar(await this.api.listar(this.cuentaId()));
       } catch {
         this.programar(); // un fallo de red no corta la vigilancia
       }

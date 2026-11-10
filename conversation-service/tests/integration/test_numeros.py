@@ -303,7 +303,9 @@ def test_la_consola_recibe_el_scope_y_los_demas_numeros_del_ambito(almacen, clie
     assert "numeros:admin" in cred["scopes"]
 
 
-def test_plantillas_del_numero_usan_la_waba_y_el_token_de_ese_numero(almacen, cliente, token, registro, principal):
+def test_plantillas_del_numero_usan_la_waba_y_el_token_de_ese_numero(
+    almacen, cliente, token, registro, principal
+):
     numero = conectar(cliente, token).json()
     plantilla = {
         "name": "interes_evento",
@@ -329,7 +331,12 @@ def test_plantillas_del_numero_usan_la_waba_y_el_token_de_ese_numero(almacen, cl
 def test_el_principal_sin_waba_propia_no_crea_plantillas_por_aqui(cliente, token, principal):
     r = cliente.post(
         f"/v1/numeros/{principal['id']}/plantillas",
-        json={"name": "x", "language": "es", "category": "UTILITY", "components": [{"type": "BODY", "text": "Hola"}]},
+        json={
+            "name": "x",
+            "language": "es",
+            "category": "UTILITY",
+            "components": [{"type": "BODY", "text": "Hola"}],
+        },
         headers=cab(token),
     )
     assert r.status_code == 422 and r.json()["code"] == "numero_sin_waba"

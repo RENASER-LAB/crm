@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Plantillas } from '../eventos/gestion-eventos';
@@ -46,21 +46,28 @@ export interface PlantillaCrear {
 
 const BASE = '/api/admin/plantillas';
 
+function parametros(cuentaId?: string | null): HttpParams {
+  return cuentaId ? new HttpParams().set('cuentaId', cuentaId) : new HttpParams();
+}
+
 @Injectable({ providedIn: 'root' })
 export class PlantillasApi {
   private readonly http = inject(HttpClient);
 
-  listar(): Promise<PlantillaWa[]> {
-    return firstValueFrom(this.http.get<PlantillaWa[]>(BASE));
+  /**
+   * `cuentaId` (spec 032, FR-013): la cuenta de WhatsApp de un número que no es el principal. Sin él, la de siempre.
+   */
+  listar(cuentaId?: string | null): Promise<PlantillaWa[]> {
+    return firstValueFrom(this.http.get<PlantillaWa[]>(BASE, { params: parametros(cuentaId) }));
   }
 
-  crear(p: PlantillaCrear): Promise<PlantillaWa> {
-    return firstValueFrom(this.http.post<PlantillaWa>(BASE, p));
+  crear(p: PlantillaCrear, cuentaId?: string | null): Promise<PlantillaWa> {
+    return firstValueFrom(this.http.post<PlantillaWa>(BASE, cuentaId ? { ...p, cuentaId } : p));
   }
 
   /** Trae de Meta las que existen allí (también las creadas a mano en el Business Manager). */
-  sincronizar(): Promise<PlantillaWa[]> {
-    return firstValueFrom(this.http.post<PlantillaWa[]>(`${BASE}/sincronizar`, {}));
+  sincronizar(cuentaId?: string | null): Promise<PlantillaWa[]> {
+    return firstValueFrom(this.http.post<PlantillaWa[]>(`${BASE}/sincronizar`, {}, { params: parametros(cuentaId) }));
   }
 }
 

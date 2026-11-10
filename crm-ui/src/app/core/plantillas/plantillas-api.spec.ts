@@ -157,4 +157,26 @@ describe('PlantillasApi', () => {
     http.expectOne({ method: 'POST', url: '/api/admin/plantillas/sincronizar' }).flush([]);
     await sinc;
   });
+
+  it('con cuentaId (spec 032) lista, crea y sincroniza en la cuenta de otro número; sin él, nada cambia', async () => {
+    const lista = api.listar('kelin');
+    http.expectOne({ method: 'GET', url: '/api/admin/plantillas?cuentaId=kelin' }).flush([]);
+    await lista;
+
+    const creada = api.crear(cuerpoParaMandar(BUENA), 'kelin');
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/plantillas' });
+    expect(req.request.body.cuentaId).toBe('kelin');
+    req.flush(plantilla({ nombre: 'recordatorio_corto', estado: 'EN_REVISION' }), { status: 201, statusText: 'Created' });
+    await creada;
+
+    const sinc = api.sincronizar('kelin');
+    http.expectOne({ method: 'POST', url: '/api/admin/plantillas/sincronizar?cuentaId=kelin' }).flush([]);
+    await sinc;
+
+    const sin = api.crear(cuerpoParaMandar(BUENA), null);
+    const r2 = http.expectOne({ method: 'POST', url: '/api/admin/plantillas' });
+    expect('cuentaId' in r2.request.body).toBe(false);
+    r2.flush(plantilla({ nombre: 'recordatorio_corto' }), { status: 201, statusText: 'Created' });
+    await sin;
+  });
 });

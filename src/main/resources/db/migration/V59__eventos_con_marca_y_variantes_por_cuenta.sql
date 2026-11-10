@@ -8,6 +8,8 @@
 ALTER TABLE evento ADD COLUMN marca_id uuid REFERENCES marca (id);
 UPDATE evento SET marca_id = '0192a000-0000-7000-8000-000000000001' WHERE marca_id IS NULL;
 ALTER TABLE evento ALTER COLUMN marca_id SET NOT NULL;
+-- Un evento que no dice su marca (un cliente de antes, un script de ensayo) es de Paraíso Renaser, como los que ya existían.
+ALTER TABLE evento ALTER COLUMN marca_id SET DEFAULT '0192a000-0000-7000-8000-000000000001';
 CREATE INDEX ix_evento_marca ON evento (marca_id);
 
 -- Desde qué cuenta se anuncia esta variante (regla 15). NULL = la de siempre: el enlace general o una cuenta sin registrar.

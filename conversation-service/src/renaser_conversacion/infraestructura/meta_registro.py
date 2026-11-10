@@ -133,7 +133,7 @@ class RegistroMeta:
     # --- Plantillas de la cuenta de WhatsApp (WABA) de un número (spec 032, FR-013) -------------
 
     def plantillas_de_la_waba(self, waba_id: str, token: str) -> list[dict]:
-        """Las plantillas de ESA cuenta de WhatsApp (`GET /{waba}/message_templates`), con el token de esa cuenta."""
+        """Las plantillas de ESA cuenta (`GET /{waba}/message_templates`), con el token de esa cuenta."""
         todas: list[dict] = []
         despues = None
         for _ in range(MAX_PAGINAS_PLANTILLAS):
@@ -149,7 +149,7 @@ class RegistroMeta:
         return todas
 
     def crear_plantilla(self, waba_id: str, token: str, plantilla: dict) -> dict:
-        """Manda la plantilla a revisión en ESA cuenta (`POST /{waba}/message_templates`). Meta devuelve `id` y `status`."""
+        """Manda la plantilla a revisión en ESA cuenta (`POST /{waba}/message_templates`): `id` y `status`."""
         return self._pedir("POST", f"{waba_id}/message_templates", token, cuerpo=plantilla)
 
     # --- Revisión -------------------------------------------------------------------------------
@@ -259,8 +259,14 @@ class RegistroMetaFake:
     def plantillas_de_la_waba(self, waba_id: str, token: str) -> list[dict]:
         self.plantillas_leidas.append((waba_id, token))
         return [
-            {"id": f"fake-{waba_id}-{i}", "name": c["name"], "language": c["language"], "status": "PENDING",
-             "category": c["category"], "components": c.get("components", [])}
+            {
+                "id": f"fake-{waba_id}-{i}",
+                "name": c["name"],
+                "language": c["language"],
+                "status": "PENDING",
+                "category": c["category"],
+                "components": c.get("components", []),
+            }
             for i, (w, _t, c) in enumerate(self.plantillas_creadas)
             if w == waba_id
         ]

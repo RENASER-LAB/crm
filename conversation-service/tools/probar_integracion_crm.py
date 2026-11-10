@@ -5403,7 +5403,11 @@ async def probar_marcas(salida):
                 cwd=ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "TZ": "America/Lima"},
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
             )
 
             def crm_listo():
@@ -5454,7 +5458,10 @@ async def probar_marcas(salida):
             assert [n["cuentaId"] for n in propuestos.json()] == [str(cuenta)], propuestos.text
             eventos = {}
             fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
-            for clave, nombre, pago in (("pago", "Retiro de pago e2e", True), ("gratis", "Taller gratis e2e", False)):
+            for clave, nombre, pago in (
+                ("pago", "Retiro de pago e2e", True),
+                ("gratis", "Taller gratis e2e", False),
+            ):
                 condiciones = (
                     {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
                 )
@@ -5462,7 +5469,11 @@ async def probar_marcas(salida):
                     base + "/api/admin/altas",
                     headers={"Idempotency-Key": str(nuevo_id())},
                     json={
-                        "evento": {"nombre": f"{nombre} {sufijo}", "quienDirige": "Ana Torres", "marcaId": marca},
+                        "evento": {
+                            "nombre": f"{nombre} {sufijo}",
+                            "quienDirige": "Ana Torres",
+                            "marcaId": marca,
+                        },
                         "campana": {
                             "dias": [{"fecha": fecha, "inicio": "09:00", "fin": "18:00"}],
                             "ciudad": "Lima",
@@ -5492,13 +5503,17 @@ async def probar_marcas(salida):
             )
 
             # --- 3. Dos variantes por campaña, de cuentas de marcas distintas (mismo formulario, misma landing).
-            for clave, ev in eventos.items():
+            for ev in eventos.values():
                 codigos = {}
                 for etiqueta, c in (("propia", ig_propia), ("ajena", ig_ajena)):
                     v = httpx.post(
                         base + f"/api/admin/campanas/{ev['campanaId']}/variantes",
                         headers={"Idempotency-Key": str(nuevo_id())},
-                        json={"nombre": f"Desde {c['usuario']}", "prepararConIA": False, "redCuentaId": c["id"]},
+                        json={
+                            "nombre": f"Desde {c['usuario']}",
+                            "prepararConIA": False,
+                            "redCuentaId": c["id"],
+                        },
                     )
                     assert v.status_code == 201, v.text
                     assert v.json()["cuenta"]["id"] == c["id"], v.text
@@ -5509,7 +5524,7 @@ async def probar_marcas(salida):
 
             # --- 4. Un registro por cada variante (landing).
             n_tel = 1
-            for clave, ev in eventos.items():
+            for ev in eventos.values():
                 for etiqueta in ("propia", "ajena"):
                     r = httpx.post(
                         base + "/api/intake",
@@ -5523,7 +5538,11 @@ async def probar_marcas(salida):
                                 "textoAceptado": "Acepto recibir mensajes por WhatsApp sobre este evento.",
                                 "canalOrigen": "LANDING",
                             },
-                            "origen": {"utm_source": "meta", "campana": ev["codigos"][etiqueta], "campana_version": 1},
+                            "origen": {
+                                "utm_source": "meta",
+                                "campana": ev["codigos"][etiqueta],
+                                "campana_version": 1,
+                            },
                         },
                     )
                     assert r.status_code == 201, r.text
@@ -5569,7 +5588,7 @@ async def probar_marcas(salida):
 
                 conocimiento.proxima = 0.0
                 await conocimiento.una_vez()
-                for clave, ev in eventos.items():
+                for ev in eventos.values():
                     persona = tel[n_tel]
                     n_tel += 1
                     antes = len(canal.salidas)
@@ -5580,13 +5599,16 @@ async def probar_marcas(salida):
                     # La conversación sale por el número del evento, no por la cuenta que anunció.
                     assert {s["cuenta_externa"] for s in salieron} == {PNID_MARCAS}, salieron
                     with psycopg.connect(DB) as con:
-                        fila = con.execute(
-                            "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
-                            ("+" + persona,),
-                        ).fetchone() or con.execute(
-                            "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
-                            (persona,),
-                        ).fetchone()
+                        fila = (
+                            con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                ("+" + persona,),
+                            ).fetchone()
+                            or con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                (persona,),
+                            ).fetchone()
+                        )
                     assert fila and fila[0] == "APLICADO", fila
                     _, registro, _ = await inscribir_completo(
                         crm, cuenta, UUID(ev["eventoId"]), UUID(ev["dia"]), persona, "Ana por chat"
@@ -5613,7 +5635,10 @@ async def probar_marcas(salida):
             assert por_cuenta["paraisorenaser"]["deOtraMarca"] is False, rep
             assert rep["totalRegistros"] == 6 and rep["sinCuenta"] == 0, rep
             por_marca = {m["marca"]: m for m in rep["porMarca"]}
-            assert por_marca["Escuela Renaser"]["registros"] == 4 and not por_marca["Escuela Renaser"]["esLaOrganizadora"]
+            assert (
+                por_marca["Escuela Renaser"]["registros"] == 4
+                and not por_marca["Escuela Renaser"]["esLaOrganizadora"]
+            )
             assert por_marca["Marca e2e " + sufijo]["registros"] == 2, rep
             # La otra marca no ve los registros de esta.
             vacia = httpx.get(base + f"/api/admin/marcas/{ID_ESCUELA}/atribucion").json()

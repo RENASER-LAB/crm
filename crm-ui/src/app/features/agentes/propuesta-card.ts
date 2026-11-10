@@ -125,7 +125,7 @@ type Modo = 'ninguno' | 'editar' | 'aprobar' | 'tarea';
       }
 
       <ng-template #tareaForm>
-        <form class="form" (submit)="$event.preventDefault(); guardarTarea()"
+        <form class="form" novalidate (submit)="$event.preventDefault(); guardarTarea()"
               [attr.aria-label]="modo() === 'aprobar' ? 'Aprobar la propuesta' : 'Cambiar responsable o fecha'">
           <p class="muted ayuda">Aprobar no la ejecuta: queda como tarea para el equipo.</p>
           <label>

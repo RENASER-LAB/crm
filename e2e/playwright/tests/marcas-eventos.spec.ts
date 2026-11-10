@@ -166,11 +166,12 @@ test('marcas: crear eventos dentro de una marca, anunciarlos desde dos cuentas y
 
     // 5. Las rutas de siempre de los eventos siguen: la lista, la ficha y el tablero.
     await page.goto('/eventos');
-    await expect(page.getByText(eventos[0].nombre)).toBeVisible();
+    await expect(page.getByRole('link', { name: eventos[0].nombre })).toBeVisible();
     await expect(menu.getByRole('link', { name: 'Marcas', exact: true })).toHaveClass(/activo/);
     const ficha = (await (await crm.get(`/api/admin/eventos?marcaId=${marcaId}`)).json()) as { id: string }[];
     await page.goto(`/eventos/${ficha[0].id}`);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/eventos/${ficha[0].id}$`));
+    await expect(page.locator('main')).toContainText('Peligro');
   } finally {
     await crm.dispose();
   }

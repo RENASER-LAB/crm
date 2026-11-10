@@ -83,7 +83,7 @@ function retrocederHecha(propuestaId: string): boolean {
   try {
     execFileSync(
       'psql',
-      [DB_CRM, '-v', 'ON_ERROR_STOP=1', '-c', `UPDATE ${TABLA_PROPUESTAS} SET hecha_en = hecha_en - interval '8 days' WHERE id = '${propuestaId}'`],
+      [DB_CRM, '-v', 'ON_ERROR_STOP=1', '-c', "SET statement_timeout='30s'", '-c', `UPDATE ${TABLA_PROPUESTAS} SET hecha_en = hecha_en - interval '8 days' WHERE id = '${propuestaId}'`],
       { stdio: 'pipe' },
     );
     return true;
