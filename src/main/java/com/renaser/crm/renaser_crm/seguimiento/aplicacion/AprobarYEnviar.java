@@ -43,17 +43,22 @@ public class AprobarYEnviar {
 
     private static final Logger log = LoggerFactory.getLogger(AprobarYEnviar.class);
     private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+    /** Un envío «en curso» más viejo que esto se da por caído (el servidor se reinició) y se puede reintentar. */
+    static final java.time.Duration ENVIO_VENCE = java.time.Duration.ofMinutes(5);
 
     private final RepositorioDeSeguimiento repositorio;
     private final InteresAlBot bot;
     private final ConversacionDeInteresado conversaciones;
     private final PlantillaDeSeguimiento plantilla;
     private final AuditoriaService auditoria;
+    private final tools.jackson.databind.ObjectMapper json;
     private final Clock reloj;
     private final ZoneId zona;
 
     public AprobarYEnviar(RepositorioDeSeguimiento repositorio, InteresAlBot bot, ConversacionDeInteresado conversaciones,
-                          PlantillaDeSeguimiento plantilla, AuditoriaService auditoria, Clock reloj, ZoneId zona) {
+                          PlantillaDeSeguimiento plantilla, AuditoriaService auditoria,
+                          tools.jackson.databind.ObjectMapper json, Clock reloj, ZoneId zona) {
+        this.json = json;
         this.repositorio = repositorio;
         this.bot = bot;
         this.conversaciones = conversaciones;
@@ -106,6 +111,21 @@ public class AprobarYEnviar {
                     "Pasaron las 24 h y la plantilla «" + ValidadorDeSeguimiento.PLANTILLA + "» no está aprobada en ese número.");
         }
 
+        // Candado contra dos aprobaciones a la vez del mismo caso: solo una pasa; la otra ve «envío en curso».
+        if (!repositorio.reclamarEnvio(interesadoId, ahora, ahora.minus(ENVIO_VENCE))) {
+            throw new RechazoConCodigoException(409, "envio_en_curso",
+                    "Este caso ya se está enviando. Espera unos segundos y revisa su estado.");
+        }
+        try {
+            enviarReclamado(repositorio.caso(interesadoId).orElseThrow(), c, cuenta, final_, actor, ahora);
+        } finally {
+            repositorio.liberarEnvio(interesadoId);
+        }
+    }
+
+    private void enviarReclamado(Caso caso, RepositorioDeSeguimiento.Candidato c, UUID cuenta, String final_, String actor,
+                                 Instant ahora) {
+        UUID interesadoId = caso.interesadoId();
         // La aprobación queda ligada al texto y al destinatario exactos antes de llamar al bot.
         UUID eventoDelMensaje = caso.eventoOfrecidoId() != null ? caso.eventoOfrecidoId() : c.eventoId();
         String huella = HuellaDeSeguimiento.deAprobacion(final_, c.telefono(), eventoDelMensaje);
@@ -116,7 +136,7 @@ public class AprobarYEnviar {
                 caso.motivoBloqueo(), caso.tomadoPor(), caso.tomadoEn(), actor, ahora, final_, huella, caso.envioResultado(),
                 caso.envioMotivo(), caso.envioEn(), envioId, caso.analisisPedidoEn(), caso.analizadoEn()), ahora);
         auditoria.registrar(actor, Acciones.SEGUIMIENTO_DECISION, "INTERESADO", interesadoId, "APROBADA",
-                "{\"huella\":\"" + huella + "\"}");
+                json.writeValueAsString(Map.of("huella", huella)));
 
         LocalDate hoy = LocalDate.ofInstant(ahora, zona);
         var ev = repositorio.eventoParaMensaje(eventoDelMensaje, eventoDelMensaje.equals(c.eventoId()) ? c.campanaCodigo() : null, hoy)
@@ -143,7 +163,7 @@ public class AprobarYEnviar {
         Caso actual = repositorio.caso(caso.interesadoId()).orElseThrow();
         String resultado = r.resultado().name();
         auditoria.registrar("seguimiento", Acciones.SEGUIMIENTO_ENVIO, "INTERESADO", caso.interesadoId(), resultado,
-                "{\"motivo\":\"" + (r.motivo() == null ? "" : r.motivo().replace("\"", "'")) + "\"}");
+                json.writeValueAsString(Map.of("motivo", r.motivo() == null ? "" : r.motivo())));
         switch (r.resultado()) {
             case PLANTILLA, MENSAJE -> {
                 Caso n = actual.con(EstadoCaso.ENVIADO);

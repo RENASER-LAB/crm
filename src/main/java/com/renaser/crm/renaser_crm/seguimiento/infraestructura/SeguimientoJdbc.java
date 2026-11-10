@@ -313,6 +313,20 @@ public class SeguimientoJdbc implements RepositorioDeSeguimiento {
     }
 
     @Override
+    public boolean reclamarEnvio(UUID interesadoId, Instant ahora, Instant vencidoAntes) {
+        return jdbc.sql("update crm.seguimiento_caso set envio_resultado = 'ENVIANDO', envio_en = :ahora,"
+                + " actualizado_en = :ahora where interesado_id = :id and estado = 'BORRADOR'"
+                + " and (envio_resultado is null or envio_resultado <> 'ENVIANDO' or envio_en < :limite)")
+                .param("ahora", ts(ahora)).param("id", interesadoId).param("limite", ts(vencidoAntes)).update() == 1;
+    }
+
+    @Override
+    public void liberarEnvio(UUID interesadoId) {
+        jdbc.sql("update crm.seguimiento_caso set envio_resultado = null where interesado_id = :id"
+                + " and envio_resultado = 'ENVIANDO'").param("id", interesadoId).update();
+    }
+
+    @Override
     public void pedirAnalisis(UUID interesadoId, Instant ahora) {
         jdbc.sql("update crm.seguimiento_caso set analisis_pedido_en = :ahora, actualizado_en = :ahora"
                 + " where interesado_id = :id and analisis_pedido_en is null and estado in ('SIN_ANALISIS', 'BORRADOR', 'DESCARTADO')")
@@ -357,7 +371,8 @@ public class SeguimientoJdbc implements RepositorioDeSeguimiento {
         } else {
             sql.append(" and c.estado in ('SIN_ANALISIS', 'BORRADOR', 'BLOQUEADO')");
         }
-        sql.append(" order by (p.puntaje_base + p.ajuste_ia) desc, m.debido_en, i.id");
+        // El total va acotado a 0-100, igual que lo que muestra la consola.
+        sql.append(" order by least(100, greatest(0, p.puntaje_base + p.ajuste_ia)) desc, m.debido_en, i.id");
         var consulta = jdbc.sql(sql.toString()).param("marca", marcaId);
         if (eventoId != null) {
             consulta = consulta.param("evento", eventoId);

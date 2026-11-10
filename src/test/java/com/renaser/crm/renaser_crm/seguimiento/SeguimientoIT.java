@@ -336,6 +336,77 @@ class SeguimientoIT extends PruebaDeIntegracion {
         mvc.perform(post("/api/admin/seguimiento/" + id + "/aprobar").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"texto\":\"Hola\"}")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("caso_bloqueado"));
         assertThat(bot.llamadas()).isEmpty();
+        // Decisión del 11/11/2026: una frase inequívoca registra la BAJA por el mecanismo de consentimiento, sin IA.
+        assertThat(jdbc.sql("select count(*) from crm.supresion_global where telefono_normalizado = ?")
+                .param("+51999000111").query(Long.class).single()).isEqualTo(1);
+        assertThat(analista.llamadas.get()).isZero();
+        assertThat(detalle(id)).contains("BAJA_AUTOMATICA");
+    }
+
+    @Test
+    @DisplayName("lo dudoso («no me escriban más tarde») bloquea el caso pero NO da de baja")
+    void noMeEscribanMasTarde() throws Exception {
+        Evento e = evento("taller-tarde", null);
+        UUID id = interesado(e, "+51999000111", "Ana", "DIA", "SI", 5);
+        dice("+51999000111", true, "No me escriban más tarde, ahora estoy ocupado");
+        recalcular.todos();
+        leer(id);
+        assertThat(estadoDelCaso(id)).isEqualTo("BLOQUEADO");
+        assertThat(jdbc.sql("select count(*) from crm.supresion_global").query(Long.class).single()).isZero();
+        assertThat(analista.llamadas.get()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("«ya pagué» pasadas las 24 h: no se envía nada, sin borrador, y queda verificar pago")
+    void yaPagueFueraDeVentana() throws Exception {
+        Evento e = evento("taller-ya-pague-24", "30.00");
+        UUID id = interesado(e, "+51999000111", "Ana Pérez", "DIA", "SI", 5);
+        pagoPendiente(e, "+51999000111");
+        dice("+51999000111", false, "Hola, ya pagué por Yape ayer");
+        recalcular.todos();
+        leer(id);
+        String caso = detalle(id);
+        assertThat(caso).contains("\"verificarPago\":true").contains("YA_PAGO_FUERA_DE_VENTANA").doesNotContain("\"borrador\"");
+        assertThat(estadoDelCaso(id)).isEqualTo("SIN_ANALISIS");
+        mvc.perform(post("/api/admin/seguimiento/" + id + "/aprobar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"texto\":\"Hola\"}")).andExpect(status().isConflict());
+        assertThat(bot.llamadas()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("candado: dos aprobaciones a la vez del mismo caso, solo una pasa")
+    void candadoDeEnvio() throws Exception {
+        Evento e = evento("taller-candado", null);
+        UUID id = interesado(e, "+51999000111", "Ana", "DIA", "SI", 5);
+        dice("+51999000111", true, "Cuánto cuesta?");
+        recalcular.todos();
+        leer(id);
+        Instant ahora = relojMovil.ahora;
+        assertThat(repositorio.reclamarEnvio(id, ahora, ahora.minusSeconds(300))).isTrue();
+        assertThat(repositorio.reclamarEnvio(id, ahora, ahora.minusSeconds(300))).isFalse();
+        mvc.perform(post("/api/admin/seguimiento/" + id + "/aprobar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"texto\":\"Hola Ana\"}")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("envio_en_curso"));
+        assertThat(bot.llamadas()).isEmpty();
+        // Un envío «en curso» viejo se da por caído y se puede reintentar; el candado se suelta al terminar.
+        relojMovil.ahora = ahora.plus(Duration.ofMinutes(10));
+        mvc.perform(post("/api/admin/seguimiento/" + id + "/aprobar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"texto\":\"Hola Ana\"}")).andExpect(status().isOk());
+        assertThat(bot.llamadas()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("la lista ordena por el puntaje total acotado a 0-100")
+    void totalAcotado() throws Exception {
+        Evento e = evento("taller-total", null);
+        UUID alto = interesado(e, "+51999000111", "Ana", "DIA", "SI", 5);
+        UUID otro = interesado(e, "+51999000222", "Luis", "DIA", null, 5);
+        recalcular.todos();
+        jdbc.sql("update crm.seguimiento_puntaje set puntaje_base = 100, ajuste_ia = 10 where interesado_id = ?").param(alto).update();
+        mvc.perform(get("/api/admin/seguimiento").param("marcaId", PARAISO.toString()))
+                .andExpect(jsonPath("$.items[0].id").value(alto.toString()))
+                .andExpect(jsonPath("$.items[0].puntaje.total").value(100));
+        assertThat(otro).isNotNull();
     }
 
     @Test

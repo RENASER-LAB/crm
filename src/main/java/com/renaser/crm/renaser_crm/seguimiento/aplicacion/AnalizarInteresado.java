@@ -4,11 +4,13 @@ import com.renaser.crm.renaser_crm.seguimiento.aplicacion.RepositorioDeSeguimien
 import com.renaser.crm.renaser_crm.seguimiento.aplicacion.RepositorioDeSeguimiento.Caso;
 import com.renaser.crm.renaser_crm.seguimiento.dominio.Elegibilidad;
 import com.renaser.crm.renaser_crm.seguimiento.dominio.EstadoCaso;
+import com.renaser.crm.renaser_crm.seguimiento.dominio.FrasesDeBaja;
 import com.renaser.crm.renaser_crm.seguimiento.dominio.HuellaDeSeguimiento;
 import com.renaser.crm.renaser_crm.seguimiento.dominio.ResultadoValidacion;
 import com.renaser.crm.renaser_crm.seguimiento.dominio.ValidadorDeSeguimiento;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteSolicitoBaja;
 import com.renaser.crm.renaser_crm.shared.ports.AnalistaDeSeguimiento;
 import com.renaser.crm.renaser_crm.shared.ports.ConversacionDeInteresado;
 import java.math.BigDecimal;
@@ -25,6 +27,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -55,7 +58,7 @@ public class AnalizarInteresado {
     private static final int CARACTERES_POR_TOKEN = 3;
 
     /** Qué pasó con la lectura. */
-    public enum Resultado { LEIDO, MISMA_HUELLA, NO_APLICA, PAUSADO_POR_TOPE, IA_NO_DISPONIBLE }
+    public enum Resultado { LEIDO, BAJA_AUTOMATICA, MISMA_HUELLA, NO_APLICA, PAUSADO_POR_TOPE, IA_NO_DISPONIBLE }
 
     private final RepositorioDeSeguimiento repositorio;
     private final AnalistaDeSeguimiento analista;
@@ -67,6 +70,7 @@ public class AnalizarInteresado {
     private final TransactionTemplate transaccion;
     private final Clock reloj;
     private final ZoneId zona;
+    private final ApplicationEventPublisher publicador;
     private final BigDecimal topeGastoMensualUsd;
     private final int topeTokens;
     private final ValidadorDeSeguimiento validador = new ValidadorDeSeguimiento();
@@ -74,7 +78,7 @@ public class AnalizarInteresado {
     public AnalizarInteresado(RepositorioDeSeguimiento repositorio, AnalistaDeSeguimiento analista,
                               ConversacionDeInteresado conversaciones, PlantillaDeSeguimiento plantilla,
                               SeguimientoProperties propiedades, AuditoriaService auditoria, ObjectMapper json,
-                              PlatformTransactionManager gestor, Clock reloj, ZoneId zona,
+                              PlatformTransactionManager gestor, Clock reloj, ZoneId zona, ApplicationEventPublisher publicador,
                               @Value("${renaser.agentes.tope-gasto-mensual-usd:20}") BigDecimal topeGastoMensualUsd,
                               @Value("${renaser.agentes.tope-tokens-por-tarea:60000}") int topeTokens) {
         this.repositorio = repositorio;
@@ -87,6 +91,7 @@ public class AnalizarInteresado {
         this.transaccion = new TransactionTemplate(gestor);
         this.reloj = reloj;
         this.zona = zona;
+        this.publicador = publicador;
         this.topeGastoMensualUsd = topeGastoMensualUsd;
         this.topeTokens = topeTokens;
     }
@@ -106,15 +111,20 @@ public class AnalizarInteresado {
             cerrar(caso, ahora, null);
             return Resultado.NO_APLICA;
         }
-        if (repositorio.gastoDesde(inicioDelMes(ahora)).compareTo(topeGastoMensualUsd) >= 0) {
-            cerrar(caso, ahora, "Se pasó el tope de gasto mensual de IA: queda el puntaje base.");
-            return Resultado.PAUSADO_POR_TOPE;
-        }
-
         // Contexto: lo que se le da a la IA, sin teléfonos ni correos.
         UUID cuenta = repositorio.cuentaDelEvento(c.eventoId()).orElse(c.cuentaId());
         var hilo = conversaciones.de(c.telefono(), cuenta, propiedades.mensajesPorLectura())
                 .orElse(ConversacionDeInteresado.Hilo.sinConversacion());
+        // Regla determinista, sin IA y antes que el tope de gasto: un «no me escriban» inequívoco es una BAJA (principio II).
+        if (FrasesDeBaja.algunaEs(hilo.mensajes().stream().filter(m -> "ENTRANTE".equals(m.direccion()))
+                .map(AnalistaDeSeguimiento.Mensaje::texto).toList())) {
+            registrarBaja(caso, c, ahora);
+            return Resultado.BAJA_AUTOMATICA;
+        }
+        if (repositorio.gastoDesde(inicioDelMes(ahora)).compareTo(topeGastoMensualUsd) >= 0) {
+            cerrar(caso, ahora, "Se pasó el tope de gasto mensual de IA: queda el puntaje base.");
+            return Resultado.PAUSADO_POR_TOPE;
+        }
         List<AnalistaDeSeguimiento.Mensaje> mensajes = hilo.mensajes().stream()
                 .map(m -> new AnalistaDeSeguimiento.Mensaje(m.direccion(), enmascarar(m.texto()))).toList();
         LocalDate hoy = LocalDate.ofInstant(ahora, zona);
@@ -147,7 +157,7 @@ public class AnalizarInteresado {
         if (!resultado.disponible()) {
             // FR-007: queda el puntaje base, sin etiquetas, y el CRM sigue igual.
             auditoria.registrar("seguimiento", Acciones.SEGUIMIENTO_LECTURA, "INTERESADO", interesadoId, "NO_DISPONIBLE",
-                    "{\"motivo\":\"" + resultado.motivo() + "\"}");
+                    json.writeValueAsString(java.util.Collections.singletonMap("motivo", resultado.motivo())));
             cerrar(caso, ahora, "La IA no respondió (" + resultado.motivo() + "): queda el puntaje base.");
             return Resultado.IA_NO_DISPONIBLE;
         }
@@ -188,14 +198,44 @@ public class AnalizarInteresado {
                     c2.textoFinal(), c2.huellaAprobada(), c2.envioResultado(), c2.envioMotivo(), c2.envioEn(),
                     c2.envioId(), null, t), t);
             auditoria.registrar("seguimiento", Acciones.SEGUIMIENTO_LECTURA, "INTERESADO", interesadoId, resultado.proveedor(),
-                    "{\"modelo\":\"" + resultado.modelo() + "\",\"tokens\":\"" + resultado.tokensEntrada() + "/"
-                            + resultado.tokensSalida() + "\",\"etiquetas\":" + revisado.etiquetas().size() + ",\"ajuste\":"
-                            + revisado.ajuste() + "}");
+                    json.writeValueAsString(detalleDeLectura(resultado, revisado.etiquetas().size(), revisado.ajuste())));
             auditoria.registrar("validador", Acciones.SEGUIMIENTO_VALIDACION, "INTERESADO", interesadoId,
-                    revisado.resultado().name(), "{\"regla\":\"" + revisado.regla().name() + "\"}");
+                    revisado.resultado().name(), json.writeValueAsString(Map.of("regla", revisado.regla().name())));
         });
         log.info("seguimiento.leido id={} validacion={}", interesadoId, revisado.resultado());
         return Resultado.LEIDO;
+    }
+
+    /**
+     * La baja automática: la persona lo dijo sin dudas. Se registra por el mecanismo de consentimiento (el evento
+     * {@code AsistenteSolicitoBaja}, que escucha {@code consent}: supresión global por teléfono, auditada), el caso queda
+     * {@code BLOQUEADO} y no se llama a la IA. Nunca se loguea el teléfono.
+     */
+    private void registrarBaja(Caso caso, Candidato c, Instant ahora) {
+        transaccion.executeWithoutResult(s -> {
+            Caso actual = repositorio.caso(c.interesadoId()).orElseThrow();
+            Caso n = actual.con(EstadoCaso.BLOQUEADO);
+            repositorio.guardarCaso(new Caso(n.interesadoId(), n.estado(), null, null, false, null,
+                    ResultadoValidacion.BLOQUEADO.name(), "BAJA_AUTOMATICA", "Lo dijo con una frase inequívoca",
+                    "Pidió que no le escriban: se registró su baja.", n.tomadoPor(), n.tomadoEn(), n.decididoPor(),
+                    n.decididoEn(), n.textoFinal(), n.huellaAprobada(), n.envioResultado(), n.envioMotivo(), n.envioEn(),
+                    n.envioId(), null, ahora), ahora);
+            auditoria.registrar("seguimiento", Acciones.SEGUIMIENTO_DECISION, "INTERESADO", c.interesadoId(),
+                    "BAJA_AUTOMATICA", json.writeValueAsString(Map.of("regla", "BAJA_AUTOMATICA")));
+            publicador.publishEvent(new AsistenteSolicitoBaja(c.telefono()));
+        });
+        log.info("seguimiento.baja_automatica id={}", c.interesadoId());
+    }
+
+    /** Lo que se anota de una lectura: modelo, tokens, cuántas etiquetas y el ajuste; nunca el texto ni la conversación. */
+    private static Map<String, Object> detalleDeLectura(AnalistaDeSeguimiento.Resultado r, int etiquetas, int ajuste) {
+        Map<String, Object> d = new java.util.LinkedHashMap<>();
+        d.put("modelo", r.modelo());
+        d.put("tokensEntrada", r.tokensEntrada());
+        d.put("tokensSalida", r.tokensSalida());
+        d.put("etiquetas", etiquetas);
+        d.put("ajuste", ajuste);
+        return d;
     }
 
     /** Cierra la lectura pedida; con {@code aviso}, lo deja visible en el caso. */

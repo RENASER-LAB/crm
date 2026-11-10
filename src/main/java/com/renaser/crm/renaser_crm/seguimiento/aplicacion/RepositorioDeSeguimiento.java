@@ -112,6 +112,15 @@ public interface RepositorioDeSeguimiento {
     /** Escribe todo el caso; quien llama ya validó la transición. */
     void guardarCaso(Caso caso, Instant ahora);
 
+    /**
+     * El candado del envío: marca el caso «enviando» solo si está en {@code BORRADOR} y nadie más lo está enviando (o ese
+     * envío es más viejo que {@code vencidoAntes}). Un {@code UPDATE} condicional: de dos aprobaciones a la vez, gana una.
+     */
+    boolean reclamarEnvio(UUID interesadoId, Instant ahora, Instant vencidoAntes);
+
+    /** Suelta el candado si sigue puesto (el envío terminó o falló antes de dejar su resultado). */
+    void liberarEnvio(UUID interesadoId);
+
     /** Marca que hay una lectura pedida (botón o lectura diaria). */
     void pedirAnalisis(UUID interesadoId, Instant ahora);
 
