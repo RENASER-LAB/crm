@@ -116,9 +116,14 @@ public final class Validador {
         return new Validacion(decisiva.resultado(), decisiva, det);
     }
 
+    /** Los números de un texto que no están en el contexto (misma lectura que {@link #validar}); lo usa el validador de propuestas. */
+    public List<String> numerosSobrantes(String texto, Alcance alcance) {
+        return revisarNumeros(texto, alcance).sobrantes();
+    }
+
     // ----------------------------------------------------------------- datos personales
 
-    static boolean tieneDatoPersonal(String texto) {
+    public static boolean tieneDatoPersonal(String texto) {
         if (CORREO.matcher(texto).find()) {
             return true;
         }

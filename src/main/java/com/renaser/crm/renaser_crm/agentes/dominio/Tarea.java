@@ -19,6 +19,8 @@ public record Tarea(UUID id, String alcanceTipo, UUID alcanceId, LocalDate desde
                     String motivo, int intentos, boolean regenerar, Instant creadaEn, Instant actualizadaEn) {
 
     public static final String EVENTO = "EVENTO";
+    /** Spec 032: el reporte semanal de una marca, con propuestas. {@code alcanceId} es el id de la marca. */
+    public static final String MARCA = "MARCA";
 
     /** Lunes a domingo de la semana que empieza en {@code lunes}. */
     public static LocalDate domingoDe(LocalDate lunes) {
