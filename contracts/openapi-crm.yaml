@@ -2819,6 +2819,16 @@ components:
         saludoWa: { type: string, nullable: true }
         rutaUrl: { type: string, nullable: true, description: '«Ruta URL» (V43), ya normalizada' }
         enlacePropio: { type: string, nullable: true, description: 'https://<su dominio>/<rutaUrl>, el link de los anuncios; null sin ruta o si su dominio no está conectado' }
+        cuenta:
+          type: object
+          nullable: true
+          description: 'Spec 029, fase 2: la cuenta de Meta desde la que se anuncia (de cualquier marca) y la marca de esa cuenta'
+          properties:
+            id: { type: string, format: uuid }
+            red: { type: string }
+            usuario: { type: string }
+            marcaId: { type: string, format: uuid, nullable: true }
+            marca: { type: string, nullable: true }
     VarianteDetalle:
       allOf:
         - $ref: '#/components/schemas/VarianteResumen'
