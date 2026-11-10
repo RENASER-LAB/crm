@@ -62,6 +62,11 @@
       "id": "778440021931735",
       "nombre": "Pixel de Alto Rendimiento",
       "por_defecto": false
+    },
+    {
+      "id": "1476988044315421",
+      "nombre": "Landings Renaser",
+      "por_defecto": true
     }
   ],
   "whatsapp": {
