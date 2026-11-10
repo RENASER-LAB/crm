@@ -19,6 +19,19 @@ export interface Marca {
   archivadaEn?: string | null;
   /** Cuentas de Meta asignadas a la marca. */
   cuentas: number;
+  /** Eventos (activos y archivados) que organiza (spec 029, fase 2). Ausente en un CRM sin la fase 2. */
+  eventos?: number;
+}
+
+/** Los registros de una marca por la cuenta de Meta que trajo a la gente (spec 029, reglas 16 y 17). */
+export interface AtribucionMarca {
+  marcaId: string;
+  marca: string;
+  totalRegistros: number;
+  /** Registros sin cuenta registrada: el enlace general o un registro directo. */
+  sinCuenta: number;
+  porCuenta: { cuentaId: string; red: string; usuario: string; marcaId: string | null; marca: string | null; deOtraMarca: boolean; registros: number }[];
+  porMarca: { marcaId: string | null; marca: string; esLaOrganizadora: boolean; registros: number }[];
 }
 
 export interface MarcaEntrada {
@@ -79,6 +92,10 @@ export class MarcasApi {
     return firstValueFrom(this.http.get<Marca[]>('/api/admin/marcas'));
   }
 
+  detalle(id: string): Promise<Marca> {
+    return firstValueFrom(this.http.get<Marca>(`/api/admin/marcas/${id}`));
+  }
+
   crear(marca: MarcaEntrada): Promise<Marca> {
     return firstValueFrom(this.http.post<Marca>('/api/admin/marcas', marca));
   }
@@ -93,6 +110,14 @@ export class MarcasApi {
 
   restaurar(id: string): Promise<Marca> {
     return firstValueFrom(this.http.post<Marca>(`/api/admin/marcas/${id}/restaurar`, {}));
+  }
+
+  atribucion(id: string, desde?: string, hasta?: string): Promise<AtribucionMarca> {
+    const q = new URLSearchParams();
+    if (desde) q.set('desde', desde);
+    if (hasta) q.set('hasta', hasta);
+    const texto = q.toString();
+    return firstValueFrom(this.http.get<AtribucionMarca>(`/api/admin/marcas/${id}/atribucion${texto ? '?' + texto : ''}`));
   }
 
   cuentas(): Promise<CuentasMeta> {

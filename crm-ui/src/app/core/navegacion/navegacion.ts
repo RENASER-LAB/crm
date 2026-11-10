@@ -18,6 +18,8 @@ export interface ItemNav {
   aviso?: 'atencion';
   /** Se marca distinto: sale de la consola al modo puerta. */
   puerta?: boolean;
+  /** Otras rutas que también dejan marcado este item (las de siempre de los eventos viven bajo «Marcas»). */
+  alternas?: readonly string[];
 }
 
 export interface SeccionNav {
@@ -43,11 +45,13 @@ export const SECCIONES: readonly SeccionNav[] = [
     ],
   },
   {
-    // El evento y sus piezas: campañas, landing y flyer viven dentro de cada evento.
+    // Marca → Evento → Campaña (specs/029, fase 2): se entra por la marca y dentro de cada evento viven sus campañas,
+    // landings y flyer. Las URLs de /eventos siguen funcionando (enlaces ya repartidos) y marcan «Marcas».
     id: 'campana',
     titulo: 'Campaña',
     items: [
-      { ruta: '/eventos', etiqueta: 'Eventos', icono: 'eventos' },
+      { ruta: '/marcas', etiqueta: 'Marcas', icono: 'eventos', alternas: ['/eventos', '/variantes', '/campanas'] },
+      { ruta: '/cuentas-meta', etiqueta: 'Cuentas de Meta', icono: 'enlace' },
       { ruta: '/landings', etiqueta: 'Landings', icono: 'landings' },
       { ruta: '/plantillas', etiqueta: 'Plantillas', icono: 'plantillas' },
     ],
@@ -79,15 +83,6 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/redes', etiqueta: 'Redes sociales', icono: 'redes' },
     ],
   },
-  {
-    // Marcas (specs/029, fase 1): las cuentas de Meta de cada marca. El menu «Eventos» no cambia hasta la fase 2.
-    id: 'marcas',
-    titulo: 'Marcas',
-    items: [
-      { ruta: '/marcas', etiqueta: 'Marcas', icono: 'disenos' },
-      { ruta: '/cuentas-meta', etiqueta: 'Cuentas de Meta', icono: 'enlace' },
-    ],
-  },
 ];
 
 /**
@@ -105,7 +100,7 @@ export const PROXIMAMENTE: readonly ItemProximo[] = [
 export const AJUSTES: ItemNav = { ruta: '/ajustes', etiqueta: 'Ajustes', icono: 'ajustes' };
 
 /** Las pestañas fijas del celular. Lo demás va en «Más». */
-export const RUTAS_TABBAR: readonly string[] = ['/inicio', '/conversaciones', '/eventos', '/escaner'];
+export const RUTAS_TABBAR: readonly string[] = ['/inicio', '/conversaciones', '/marcas', '/escaner'];
 
 export const TODOS: readonly ItemNav[] = [...SECCIONES.flatMap((s) => s.items), AJUSTES];
 
@@ -121,12 +116,17 @@ export function esActiva(url: string, ruta: string): boolean {
   return r === ruta || r.startsWith(ruta + '/');
 }
 
+/** La ruta del item, o alguna de sus alternas, o cualquiera debajo. */
+export function esItemActivo(url: string, i: ItemNav): boolean {
+  return esActiva(url, i.ruta) || (i.alternas ?? []).some((r) => esActiva(url, r));
+}
+
 export function itemActivo(url: string): ItemNav | null {
-  return TODOS.find((i) => esActiva(url, i.ruta)) ?? null;
+  return TODOS.find((i) => esItemActivo(url, i)) ?? null;
 }
 
 export function seccionActiva(url: string): SeccionNav | null {
-  return SECCIONES.find((s) => s.items.some((i) => esActiva(url, i.ruta))) ?? null;
+  return SECCIONES.find((s) => s.items.some((i) => esItemActivo(url, i))) ?? null;
 }
 
 export function itemsTabbar(): ItemNav[] {

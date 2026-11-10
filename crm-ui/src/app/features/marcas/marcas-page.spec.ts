@@ -1,13 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MarcasPage } from './marcas-page';
 
 function marca(extra: Record<string, unknown> = {}) {
   return {
     id: 'm1', nombre: 'Paraíso Renaser', slug: 'paraiso-renaser', iniciales: 'PR', color: '#0f766e', archivada: false,
-    archivadaEn: null, cuentas: 2, ...extra,
+    archivadaEn: null, cuentas: 2, eventos: 3, ...extra,
   };
 }
 
@@ -15,7 +16,7 @@ describe('MarcasPage', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -40,6 +41,9 @@ describe('MarcasPage', () => {
 
     expect(el(f).querySelectorAll('[data-marca]').length).toBe(2);
     expect(el(f).querySelector('[data-marca="Paraíso Renaser"]')?.textContent).toContain('2 cuentas de Meta');
+    expect(el(f).querySelector('[data-marca="Paraíso Renaser"]')?.textContent).toContain('3 eventos');
+    // «Abrir» entra a la marca: sus eventos y sus cuentas (spec 029, fase 2).
+    expect(el(f).querySelector('[data-marca="Paraíso Renaser"] a.abrir')?.getAttribute('href')).toBe('/marcas/m1');
     expect(el(f).querySelector('[data-marca="Kelin Merma"]')?.textContent).toContain('Archivada');
     expect(boton(f, 'Archivar')).toBeDefined();
     expect(boton(f, 'Restaurar')).toBeDefined();

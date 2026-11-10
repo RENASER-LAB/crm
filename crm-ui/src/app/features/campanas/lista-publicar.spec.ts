@@ -59,6 +59,14 @@ describe('ListaPublicar', () => {
     f.detectChanges();
     http.expectOne('/api/admin/campanas/c1/preparacion').flush(p);
     http.expectOne('/api/admin/campanas/c1/recorrido/validacion').flush(bot);
+    // Las cuentas desde las que se puede anunciar (spec 029, fase 2): una de Instagram de otra marca y una página.
+    http.expectOne('/api/admin/cuentas-meta').flush({
+      sincronizacionHabilitada: false, whatsappDisponible: false, permisosFaltantes: [],
+      cuentas: [
+        { tipo: 'instagram', id: 'r1', nombre: 'Escuela', usuario: 'escuelarenaser', marcaId: 'm2', marcaNombre: 'Escuela Renaser', sinAsignar: false, estado: 'ACTIVA', compartida: false },
+        { tipo: 'anuncios', id: 'a1', nombre: 'Cuenta de anuncios', sinAsignar: true, estado: 'ACTIVA', compartida: false },
+      ],
+    });
     await asentar(f);
     return { f, el: f.nativeElement as HTMLElement };
   }
@@ -211,6 +219,23 @@ describe('ListaPublicar', () => {
     http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista());
     await asentar(f);
     expect(el.textContent).toContain('«Anuncio TikTok» creada. La IA la está preparando.');
+  });
+
+  it('«Para la cuenta» crea la landing desde una cuenta de otra marca (spec 029) y solo ofrece páginas e Instagram', async () => {
+    const { f, el } = await pintar(lista());
+    const cuenta = el.querySelector<HTMLSelectElement>('#otra-cuenta')!;
+    expect([...cuenta.options].map((o) => o.textContent?.trim())).toEqual(['Sin cuenta', 'escuelarenaser · Escuela Renaser']);
+    cuenta.value = 'r1';
+    cuenta.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('.otra button[type=submit]')!.click();
+
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/variantes' });
+    expect(req.request.body).toEqual({ prepararConIA: true, nombre: null, redCuentaId: 'r1' });
+    req.flush({ id: 'v3', nombre: 'Landing 2', codigo: 'yy', enlace: '/l/yy/' });
+    await asentar(f);
+    http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista());
+    await asentar(f);
   });
 
   it('en una campaña de pago, publicada dice que se inscriben pagando', async () => {

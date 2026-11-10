@@ -12,7 +12,7 @@ import { telefonoLegible } from './features/conversations/presentacion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 import { AparienciaStore } from './core/apariencia/apariencia';
-import { AJUSTES, PROXIMAMENTE, SECCIONES, migasDe } from './core/navegacion/navegacion';
+import { AJUSTES, ItemNav, PROXIMAMENTE, SECCIONES, esItemActivo, migasDe } from './core/navegacion/navegacion';
 import { EstadoCanal, PanelApi, etiquetaEstadoCanal } from './core/panel/panel.service';
 import { CANALES, ORDEN_CANALES, type Canal } from './shared/canales';
 import { Icono } from './shared/icono';
@@ -127,6 +127,11 @@ export class App {
   protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;
   protected readonly migas = computed(() => migasDe(this.url()));
+
+  /** Marca el item de la ruta abierta, sus subrutas y sus rutas alternas (los eventos viven bajo «Marcas»). */
+  protected esActivo(item: ItemNav): boolean {
+    return esItemActivo(this.url(), item);
+  }
   protected readonly colapsado = computed(() => this.apariencia.apariencia().lateralColapsado);
 
   private readonly aplicarApariencia = effect(() => {

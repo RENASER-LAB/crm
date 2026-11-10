@@ -84,6 +84,8 @@ describe('AltaEvento', () => {
   afterEach(() => {
     // El selector «Números que lo atienden» pide la lista al abrirse; los tests que no la usan la dejan vacía.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    // Lo mismo con la lista de marcas del selector «Marca» (spec 029, fase 2).
+    http.match('/api/admin/marcas').forEach((r) => r.flush([]));
     http.verify();
     localStorage.clear();
   });
@@ -228,6 +230,36 @@ describe('AltaEvento', () => {
     crear(el).click();
     const req = http.expectOne('/api/admin/altas');
     expect(req.request.body.evento.numeros).toEqual(['r1', 'k1']);
+    req.flush({ eventoId: 'e9', campanaId: 'c9', varianteId: 'v9', borradores: [] }, { status: 201, statusText: 'Created' });
+    await asentar(f);
+  });
+
+  it('pide la marca: viene la de ?marca=, propone sus números y manda marcaId en el alta (spec 029)', async () => {
+    consulta = { marca: 'm2' };
+    const { f, el } = pintar();
+    http.expectOne('/api/admin/numeros-whatsapp').flush([
+      { id: 'r1', nombre: 'Renaser', numeroVisible: '51900000001', principal: true, estado: 'ACTIVO' },
+      { id: 'k1', nombre: 'Escuela', numeroVisible: '51911111111', principal: false, estado: 'ACTIVO' },
+    ]);
+    http.expectOne('/api/admin/marcas').flush([
+      { id: 'm1', nombre: 'Paraíso Renaser', slug: 'paraiso-renaser', iniciales: 'PR', color: '#0f766e', archivada: false, cuentas: 0 },
+      { id: 'm2', nombre: 'Escuela Renaser', slug: 'escuela-renaser', iniciales: 'ER', color: '#1d4ed8', archivada: false, cuentas: 1 },
+      { id: 'm3', nombre: 'Vieja', slug: 'vieja', iniciales: 'V', color: '#000000', archivada: true, cuentas: 0 },
+    ]);
+    await asentar(f);
+    http.expectOne('/api/admin/eventos/numeros-propuestos?marcaId=m2').flush([{ cuentaId: 'k1', nombre: 'Escuela', numeroVisible: '51911111111' }]);
+    await asentar(f);
+
+    const marca = el.querySelector<HTMLSelectElement>('#evento-marca')!;
+    expect([...marca.options].map((o) => o.textContent?.trim())).toEqual(['Paraíso Renaser', 'Escuela Renaser']);
+    expect(marca.value).toBe('m2');
+    const casillas = [...el.querySelectorAll<HTMLInputElement>('app-selector-numeros input[type=checkbox]')];
+    expect(casillas.map((c) => c.checked)).toEqual([false, true]);
+    llenar(f, el);
+    crear(el).click();
+    const req = http.expectOne('/api/admin/altas');
+    expect(req.request.body.evento.marcaId).toBe('m2');
+    expect(req.request.body.evento.numeros).toEqual(['k1']);
     req.flush({ eventoId: 'e9', campanaId: 'c9', varianteId: 'v9', borradores: [] }, { status: 201, statusText: 'Created' });
     await asentar(f);
   });

@@ -1,14 +1,16 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
 
 /**
  * `/marcas`: las marcas de Renaser (Paraíso Renaser, Escuela Renaser, Renaser Consulting, Kelin Merma…) (specs/029, fase 1).
  *
- * Crear, editar, archivar y restaurar. No hay «Eliminar»: una marca con cuentas (y, desde la fase 2, con eventos) solo se
- * archiva, y conserva su historial.
+ * Crear, editar, archivar y restaurar. No hay «Eliminar»: una marca con cuentas o con eventos solo se archiva, y conserva su
+ * historial. «Abrir» entra a la marca: sus eventos, sus cuentas y sus registros por cuenta (fase 2).
  */
 @Component({
   selector: 'app-marcas-page',
+  imports: [RouterLink],
   template: `
     <header class="page-head">
       <h1>Marcas</h1>
@@ -80,11 +82,13 @@ import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
             <div class="datos">
               <h2>{{ m.nombre }}</h2>
               <p class="muted">
+                {{ m.eventos === 1 ? '1 evento' : (m.eventos ?? 0) + ' eventos' }} ·
                 {{ m.cuentas === 1 ? '1 cuenta de Meta' : m.cuentas + ' cuentas de Meta' }}
                 @if (m.archivada) { · <b>Archivada</b> }
               </p>
             </div>
             <div class="acciones">
+              <a class="abrir" [routerLink]="['/marcas', m.id]" [attr.aria-label]="'Abrir ' + m.nombre">Abrir →</a>
               <button type="button" [disabled]="ocupado()" (click)="editar(m)">Editar</button>
               @if (m.archivada) {
                 <button type="button" [disabled]="ocupado()" (click)="restaurar(m)">Restaurar</button>
@@ -116,6 +120,8 @@ import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
     .datos { flex: 1 1 12rem; min-width: 0; }
     .datos h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
     .datos p { margin: 0; }
+    .abrir { display: inline-flex; align-items: center; padding: 0 0.9rem; min-height: 2.25rem; border: 1px solid var(--tinta);
+             border-radius: var(--r-sm); font-weight: 550; text-decoration: none; }
   `,
 })
 export class MarcasPage {
