@@ -124,4 +124,27 @@ class HttpAnalistaDeProyectoTest {
         servidor.stop(0);
         assertThat(c.analizar(peticion()).motivo()).isEqualTo("error");
     }
+
+    @Test
+    @DisplayName("spec 032: manda maxPropuestas y resultadosPrevios y entiende las propuestas de la respuesta")
+    void propuestasDeMarca() {
+        respuesta = "{\"disponible\":true,\"texto\":\"Hola\",\"cifrasCitadas\":[],\"proveedor\":\"SUSCRIPCION\","
+                + "\"propuestas\":[{\"tipo\":\"CUENTA_O_DIA\",\"cambio\":\"Cambiar de cuenta\","
+                + "\"dato\":{\"cifra\":\"inscritos\",\"valor\":40},\"cifraObjetivo\":\"inscritos\","
+                + "\"resultadoEsperado\":\"Mas gente\"},{\"tipo\":\"MENSAJE_O_LANDING\",\"cambio\":\"Otro titulo\","
+                + "\"resultadoEsperado\":\"Mas registros\"}]}";
+        var base = peticion();
+        var p = new AnalistaDeProyecto.Peticion(base.tareaId(), "MARCA", base.alcanceId(), base.alcanceNombre(), base.desde(),
+                base.hasta(), base.acceso(), base.cifras(), base.desglose(), base.instruccionesTexto(),
+                base.instruccionesVersion(), 3,
+                List.of(new AnalistaDeProyecto.ResultadoPrevio("CUENTA_O_DIA", "Cambiar de cuenta", "NO_FUNCIONO")));
+        var r = cliente(5000).analizar(p);
+
+        assertThat(cuerpo.get()).contains("\"tipo\":\"MARCA\"", "\"maxPropuestas\":3", "\"resultadosPrevios\"",
+                "\"veredicto\":\"NO_FUNCIONO\"");
+        assertThat(r.propuestas()).hasSize(2);
+        assertThat(r.propuestas().get(0).datoCifra()).isEqualTo("inscritos");
+        assertThat(r.propuestas().get(0).datoValor()).isEqualByComparingTo("40");
+        assertThat(r.propuestas().get(1).datoCifra()).isNull(); // sin dato: el Validador del CRM la bloquea
+    }
 }

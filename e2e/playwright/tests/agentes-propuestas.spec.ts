@@ -29,7 +29,7 @@ const DB_CRM =
   process.env.E2E_CRM_DB_URL ??
   `postgresql://conversation_crm:solo-desarrollo@127.0.0.1:${process.env.E2E_CRM_PUERTO_PG ?? '15435'}/${process.env.E2E_CRM_DB ?? 'renaser_conversation_crm'}`;
 // TODO(T006): confirmar el nombre real de la tabla y la columna cuando exista la migración de la medición.
-const TABLA_PROPUESTAS = process.env.E2E_TABLA_PROPUESTAS ?? 'agente_propuesta';
+const TABLA_PROPUESTAS = process.env.E2E_TABLA_PROPUESTAS ?? 'crm.agente_mejora';
 
 function iso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
