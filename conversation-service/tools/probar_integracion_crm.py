@@ -4417,7 +4417,7 @@ async def probar_interesados(salida):
                 (renaser, AMBITO_INTERES, PNID_INT_RENASER, VISIBLE_RENASER),
             )
             con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                CALENDARIO_ABIERTO,
                 (renaser,),
             )
         app = crear_app(settings, store)
@@ -4448,7 +4448,7 @@ async def probar_interesados(salida):
         kelin_id = UUID(alta.json()["id"])
         with store.conexion() as con:
             con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                CALENDARIO_ABIERTO,
                 (kelin_id,),
             )
 
