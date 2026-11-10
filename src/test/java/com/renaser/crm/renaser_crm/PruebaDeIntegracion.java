@@ -46,6 +46,8 @@ public abstract class PruebaDeIntegracion {
             "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
             // Interesados de la landing (V54): apuntan a evento y a su mensaje.
+            // Seguimiento (V63): apuntan al interesado y a la marca.
+            "seguimiento_resultado", "seguimiento_lectura", "seguimiento_comentario", "seguimiento_caso", "seguimiento_puntaje",
             "interes_respuesta_evento", "interesado_landing", "interes_mensaje",
             // Bienvenida (V46): el paso apunta a su bienvenida.
             "bienvenida_paso", "bienvenida",

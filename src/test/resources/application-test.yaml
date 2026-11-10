@@ -44,6 +44,12 @@ renaser:
     # Sin trabajo programado (spec 032): las pruebas llaman a ProgramarReportesDeMarca y MedirResultados con su reloj.
     cron-semanal: "-"
     cron-medicion: "-"
+  # Seguimiento (specs/031): encendido, pero sin trabajos propios: las pruebas llaman a los casos de uso con su reloj.
+  seguimiento:
+    habilitado: true
+    intervalo: 1h
+    cron-calificacion: "-"
+    cron-lectura: "-"
   campanas:
     almacen: disco
     disco-dir: target/campanas-test
