@@ -596,3 +596,153 @@ class AnalisisProyectoResult(BaseModel):
     def no_disponible(cls, motivo: MotivoAnalisis | str, **uso) -> "AnalisisProyectoResult":
         """Respuesta segura: sin texto. Si se llamó a un modelo, `uso` trae lo que se gastó."""
         return cls(disponible=False, texto="", proveedor=ProveedorAnalisis.NINGUNO, motivo=MotivoAnalisis(motivo), **uso)
+
+
+# ---- Seguimiento de interesados (spec 031): etiquetas, ajuste y borrador sobre una conversación ----
+# El CRM calcula el puntaje base y manda la conversación ya sin teléfonos ni correos; el agente solo lee,
+# etiqueta con frases REALES de la persona, propone un ajuste chico y redacta un borrador que una persona
+# del equipo aprueba. Nunca un 500: si la IA falla, 200 con disponible=false y el motivo.
+
+LIMITE_BORRADOR_SEGUIMIENTO = 900
+MAX_AJUSTE_SEGUIMIENTO = 10
+MAX_MENSAJES_SEGUIMIENTO = 30
+
+
+class EtiquetaSeguimiento(str, Enum):
+    quiere_pagar = "quiere_pagar"
+    duda_precio = "duda_precio"
+    pide_fecha_o_lugar = "pide_fecha_o_lugar"
+    quiere_hablar_con_persona = "quiere_hablar_con_persona"
+    no_puede_esa_fecha = "no_puede_esa_fecha"
+    molesto = "molesto"
+    pidio_no_contacto = "pidio_no_contacto"
+    dice_que_ya_pago = "dice_que_ya_pago"
+    problema_con_pago = "problema_con_pago"
+    interes_otro_evento = "interes_otro_evento"
+
+
+class AccesoEvento(str, Enum):
+    PAGO = "PAGO"
+    GRATIS = "GRATIS"
+
+
+class EtapaSeguimiento(str, Enum):
+    DATOS = "DATOS"
+    DIA = "DIA"
+
+
+class RespuestaBotSeguimiento(str, Enum):
+    SI = "SI"
+    NO = "NO"
+    NINGUNA = "NINGUNA"
+
+
+class DireccionMensaje(str, Enum):
+    ENTRANTE = "ENTRANTE"
+    SALIENTE = "SALIENTE"
+
+
+class MarcaSeguimiento(BaseModel):
+    id: UUID
+    nombre: str = Field(max_length=160)
+
+
+class EventoSeguimiento(BaseModel):
+    id: UUID
+    nombre: str = Field(max_length=200)
+    acceso: AccesoEvento
+    precio: str | None = Field(default=None, description="Ej. «S/ 30.00»")
+    dia: str | None = Field(default=None, description="Ej. «sáb 15/11 18:00»")
+
+
+class InteresadoSeguimiento(BaseModel):
+    nombre: str = Field(max_length=80, description="Solo el primer nombre")
+    etapa: EtapaSeguimiento
+    respuestaBot: RespuestaBotSeguimiento
+
+
+class SenalesSeguimiento(BaseModel):
+    pagoPendiente: bool
+    asistioAntes: bool
+    cuposQueQuedan: int | None = None
+
+
+class MensajeSeguimiento(BaseModel):
+    direccion: DireccionMensaje
+    texto: str
+
+
+class OtroEventoSeguimiento(BaseModel):
+    id: UUID
+    nombre: str = Field(max_length=200)
+    dia: str | None = None
+    precio: str | None = None
+
+
+class SeguimientoRequest(BaseModel):
+    casoId: UUID
+    marca: MarcaSeguimiento
+    evento: EventoSeguimiento
+    interesado: InteresadoSeguimiento
+    puntajeBase: int = Field(ge=0, le=100)
+    senales: SenalesSeguimiento
+    conversacion: list[MensajeSeguimiento] = Field(
+        max_length=MAX_MENSAJES_SEGUIMIENTO, description="Del más viejo al más nuevo; el CRM ya enmascaró teléfonos y correos")
+    ventanaAbierta: bool
+    otrosEventos: list[OtroEventoSeguimiento] = Field(default_factory=list, description="De la misma marca, nunca uno ya ofrecido")
+    comentario: str | None = Field(default=None, max_length=1000, description="Lo que escribió una persona del equipo al pedir recalcular")
+    instrucciones: InstruccionesAnalisis
+
+
+class EtiquetaConFrase(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    etiqueta: EtiquetaSeguimiento
+    frase: str
+
+
+class AjusteSeguimiento(BaseModel):
+    puntos: int = Field(ge=-MAX_AJUSTE_SEGUIMIENTO, le=MAX_AJUSTE_SEGUIMIENTO)
+    motivo: str
+    frase: str
+
+
+class MotivoSeguimiento(str, Enum):
+    sin_sesion = "sin_sesion"
+    sesion_vencida = "sesion_vencida"
+    limite_plan = "limite_plan"
+    sin_clave = "sin_clave"
+    timeout = "timeout"
+    salida_invalida = "salida_invalida"
+    error = "error"
+
+
+class AccionSeguimiento(str, Enum):
+    ESCRIBIR = "ESCRIBIR"
+
+
+class SeguimientoResult(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    disponible: bool
+    etiquetas: list[EtiquetaConFrase] = Field(default_factory=list)
+    ajuste: AjusteSeguimiento | None = None
+    accion: AccionSeguimiento = AccionSeguimiento.ESCRIBIR
+    borrador: str | None = Field(default=None, max_length=LIMITE_BORRADOR_SEGUIMIENTO)
+    eventoOfrecidoId: UUID | None = None
+    proveedor: ProveedorAnalisis
+    modelo: str | None = None
+    esfuerzo: str | None = None
+    tokensEntrada: int | None = None
+    tokensSalida: int | None = None
+    costoUsd: float | None = None
+    motivo: MotivoSeguimiento | None = Field(default=None, description="Por qué disponible=false")
+
+    @classmethod
+    def no_disponible(cls, motivo: MotivoSeguimiento | str, **uso) -> "SeguimientoResult":
+        """Respuesta segura: sin etiquetas ni borrador. Si se llamó a un modelo, `uso` trae lo que se gastó."""
+        try:
+            m = MotivoSeguimiento(motivo)
+        except ValueError:  # p. ej. modelo_no_disponible: para Spring es un error del modelo
+            m = MotivoSeguimiento.error
+        return cls(disponible=False, proveedor=ProveedorAnalisis.NINGUNO, motivo=m, **uso)

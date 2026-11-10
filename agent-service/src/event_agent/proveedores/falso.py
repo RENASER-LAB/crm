@@ -12,6 +12,7 @@ from event_agent.proveedores.base import Proveedor, RespuestaIA
 
 _RE_BLOQUE = re.compile(r"<<CIFRAS_JSON>>\s*(\{.*?\})\s*<<FIN_CIFRAS_JSON>>", re.DOTALL)
 _RE_META = re.compile(r"<<META_JSON>>(\{.*?\})<<FIN_META_JSON>>", re.DOTALL)
+_RE_SEG = re.compile(r"<<SEGUIMIENTO_META_JSON>>(\{.*?\})<<FIN_SEGUIMIENTO_META_JSON>>", re.DOTALL)
 _DINERO = re.compile(r"ingres|pago|precio|monto|venta|soles|pen", re.IGNORECASE)
 
 
@@ -44,6 +45,16 @@ def _fmt(v: float) -> str:
 
 class ProveedorFalso:
     async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
+        seg = _RE_SEG.search(usuario)
+        if seg:  # agente de Seguimiento (spec 031): sin etiquetas ni ajuste, con un borrador cálido y sin datos inventados
+            meta_seg = json.loads(seg.group(1))
+            borrador = (f"Hola {meta_seg['nombre']}, gracias por tu interés en {meta_seg['evento']}. "
+                        "¿Te ayudamos a reservar tu lugar? Quedamos atentos a tu respuesta.")
+            if not meta_seg.get("ventanaAbierta", True):
+                borrador = f"Hola {meta_seg['nombre']}, ¿te animas a {meta_seg['evento']}?"
+            texto_seg = json.dumps({"etiquetas": [], "ajuste": None, "borrador": borrador, "eventoOfrecidoId": None},
+                                   ensure_ascii=False)
+            return RespuestaIA(texto=texto_seg, proveedor=Proveedor.FALSO, modelo="falso", costo_usd=0.0)
         m = _RE_BLOQUE.search(usuario)
         cifras: dict[str, float] = json.loads(m.group(1)) if m else {}
         mm = _RE_META.search(usuario)

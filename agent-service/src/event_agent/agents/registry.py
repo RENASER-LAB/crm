@@ -17,6 +17,7 @@ from event_agent.agents.asistente_equipo import (
 )
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
 from event_agent.agents.analisis_proyecto import AnalisisProyectoDeps, build_analisis_proyecto_graph
+from event_agent.agents.seguimiento import SeguimientoDeps, build_seguimiento_graph
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.feedback.analyst import AnalizadorLLM
 from event_agent.agents.redactar_mensaje import RedactarMensajeDeps, build_redactar_mensaje_graph
@@ -157,6 +158,12 @@ def armar_analisis_proyecto(settings: Settings, proveedor: ProveedorIA | None = 
         AnalisisProyectoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
 
 
+def armar_seguimiento(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
+    """El agente de Seguimiento (spec 031): mismo proveedor que el Analista (suscripción con respaldo, o el falso)."""
+    proveedor = proveedor or crear_proveedor(settings)
+    return build_seguimiento_graph(SeguimientoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 
 def feedback_para_studio() -> CompiledStateGraph:
@@ -193,3 +200,7 @@ def corregir_flyer_para_studio() -> CompiledStateGraph:
 
 def analisis_proyecto_para_studio() -> CompiledStateGraph:
     return armar_analisis_proyecto(get_settings())
+
+
+def seguimiento_para_studio() -> CompiledStateGraph:
+    return armar_seguimiento(get_settings())

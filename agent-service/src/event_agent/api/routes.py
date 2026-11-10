@@ -32,6 +32,8 @@ from event_agent.schemas import (
     RevisarLandingRequest,
     RevisarLandingResult,
     ResumenConversacionResult,
+    SeguimientoRequest,
+    SeguimientoResult,
 )
 
 log = logging.getLogger(__name__)
@@ -174,6 +176,31 @@ async def analisis_proyecto(req: AnalisisProyectoRequest, request: Request) -> A
     log.info("analisis_proyecto %s %s → disponible=%s proveedor=%s motivo=%s en %.0f ms", req.alcance.tipo.value,
              req.acceso.value, resultado.disponible, resultado.proveedor, resultado.motivo,
              (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/seguimiento", response_model=SeguimientoResult,
+             responses={422: {"description": "Entrada inválida (más de 30 mensajes, puntaje fuera de 0..100)"}})
+async def seguimiento(req: SeguimientoRequest, request: Request) -> SeguimientoResult:
+    """Etiquetas con frase real, ajuste de puntaje y borrador para un interesado (spec 031). Pase lo que pase con
+    el modelo, 200: disponible=false con el motivo. Sin nombres ni texto de la conversación en logs ni trazas."""
+    settings, grafo = request.app.state.settings, request.app.state.seguimiento
+    inicio = time.perf_counter()
+    config = {"run_name": "seguimiento", "tags": ["seguimiento", req.evento.acceso.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.agentes_timeout_s,
+        )
+        resultado = SeguimientoResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("seguimiento: tope de %.0fs agotado", settings.agentes_timeout_s)
+        resultado = SeguimientoResult.no_disponible("timeout")
+    except Exception:
+        log.exception("seguimiento: el grafo falló")
+        resultado = SeguimientoResult.no_disponible("error")
+    log.info("seguimiento → disponible=%s etiquetas=%d proveedor=%s motivo=%s en %.0f ms", resultado.disponible,
+             len(resultado.etiquetas), resultado.proveedor, resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 
