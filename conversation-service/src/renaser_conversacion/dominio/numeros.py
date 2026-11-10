@@ -316,9 +316,9 @@ class Numeros:
     # --- Plantillas en la cuenta de WhatsApp de este número (spec 032, FR-013) ------------------
 
     def _waba_y_token(self, actor: dict, cuenta_id: UUID, scope: str) -> tuple[str, str]:
-        """La WABA del número y su token ya descifrado, para hablar con Meta por ESA cuenta. Ni uno ni otro salen
-        de aquí: ni en la respuesta, ni en los registros, ni en los errores. El principal (sin WABA propia) usa la
-        cuenta por defecto del CRM y no pasa por aquí."""
+        """La WABA del número y su token ya descifrado, para hablar con Meta por ESA cuenta. Ni uno ni otro
+        salen de aquí: ni en la respuesta, ni en los registros, ni en los errores. El principal (sin WABA
+        propia) usa la cuenta por defecto del CRM y no pasa por aquí."""
         with self.almacen.conexion() as conn:
             cuenta = conn.execute(
                 "SELECT * FROM cuenta_canal WHERE id=%s AND proveedor='whatsapp'", (cuenta_id,)
@@ -358,8 +358,13 @@ class Numeros:
             raise self._error_meta(exc) from None
         with self.almacen.conexion() as conn:
             cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (cuenta_id,)).fetchone()
-            _auditar(conn, cuenta, actor, "numero:plantilla_crear",
-                     {"nombre": plantilla.get("name"), "idioma": plantilla.get("language")})
+            _auditar(
+                conn,
+                cuenta,
+                actor,
+                "numero:plantilla_crear",
+                {"nombre": plantilla.get("name"), "idioma": plantilla.get("language")},
+            )
         return {"id": str(creada.get("id") or ""), "status": str(creada.get("status") or "PENDING")}
 
     def comprobar(self, actor: dict, cuenta_id: UUID) -> dict:
