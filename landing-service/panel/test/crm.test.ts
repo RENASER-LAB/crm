@@ -90,9 +90,10 @@ describe('CRM', () => {
     expect(pub.statusCode, pub.body).toBe(200);
     // El CRM rechazó la v1 porque otra se adelantó: se volvió a compilar como v2.
     expect(subidas.map(({ medicion, ...x }) => x)).toEqual([{ varianteId: VARIANTE.id, numero: 2, bytes: 13 }]);
-    // Con la versión va su medición (specs/025 del CRM): el Pixel de la marca, compilado con el real, y sus etapas.
+    // Con la versión va su medición (specs/025 del CRM): el Pixel por defecto de la marca («Landings Renaser»),
+    // compilado con el real, y sus etapas.
     const medicion = subidas[0].medicion!;
-    expect(medicion).toMatchObject({ pixelId: '1556298582507183', modo: 'real', prefijo: brief.seguimiento.prefijo_eventos });
+    expect(medicion).toMatchObject({ pixelId: '1476988044315421', modo: 'real', prefijo: brief.seguimiento.prefijo_eventos });
     expect(medicion.etapas[0]).toEqual({ nombre: 'Entró', disparador: 'entro', orden: 1, evento: `Etapa_${brief.seguimiento.prefijo_eventos}_Entro` });
     expect(medicion.etapas.map(e => e.orden)).toEqual(medicion.etapas.map((_, i) => i + 1));
     const paraCrm = exportados.filter(x => x.base);
