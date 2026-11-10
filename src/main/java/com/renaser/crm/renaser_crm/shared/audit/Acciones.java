@@ -210,6 +210,19 @@ public final class Acciones {
     public static final String AGENTE_MEJORA_PROPUESTA = "AGENTE_MEJORA_PROPUESTA";
     public static final String AGENTE_MEJORA_DECISION = "AGENTE_MEJORA_DECISION";
     public static final String AGENTE_MEJORA_RESULTADO = "AGENTE_MEJORA_RESULTADO";
+    /**
+     * Calificación y Seguimiento (specs/031): el puntaje con su desglose, la lectura con IA, el Validador, la decisión de la
+     * persona y el envío. La entidad es el interesado; nunca llevan el teléfono, el nombre ni el texto de la conversación.
+     */
+    public static final String SEGUIMIENTO_CALIFICADO = "SEGUIMIENTO_CALIFICADO";
+    public static final String SEGUIMIENTO_LECTURA = "SEGUIMIENTO_LECTURA";
+    public static final String SEGUIMIENTO_VALIDACION = "SEGUIMIENTO_VALIDACION";
+    public static final String SEGUIMIENTO_TOMADO = "SEGUIMIENTO_TOMADO";
+    public static final String SEGUIMIENTO_SOLTADO = "SEGUIMIENTO_SOLTADO";
+    public static final String SEGUIMIENTO_COMENTARIO = "SEGUIMIENTO_COMENTARIO";
+    public static final String SEGUIMIENTO_DECISION = "SEGUIMIENTO_DECISION";
+    public static final String SEGUIMIENTO_ENVIO = "SEGUIMIENTO_ENVIO";
+    public static final String SEGUIMIENTO_RESULTADO = "SEGUIMIENTO_RESULTADO";
     /** Marcas y cuentas de Meta (spec 029). El detalle nunca lleva datos de personas ni claves. */
     public static final String MARCA_CREADA = "MARCA_CREADA";
     public static final String MARCA_ACTUALIZADA = "MARCA_ACTUALIZADA";

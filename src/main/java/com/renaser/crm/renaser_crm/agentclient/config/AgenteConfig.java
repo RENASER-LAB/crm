@@ -63,6 +63,25 @@ public class AgenteConfig {
         return new FakeAnalistaDeProyecto();
     }
 
+    /** El Analista de Seguimiento (spec 031) en {@code dev} y pruebas: reconoce unas frases a mano, sin IA. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
+    com.renaser.crm.renaser_crm.shared.ports.AnalistaDeSeguimiento fakeAnalistaDeSeguimiento() {
+        return new com.renaser.crm.renaser_crm.agentclient.fake.FakeAnalistaDeSeguimiento();
+    }
+
+    /** El Analista de Seguimiento real: lo llama el trabajo en segundo plano, con el mismo margen de lectura que el de Proyecto. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
+    com.renaser.crm.renaser_crm.shared.ports.AnalistaDeSeguimiento httpAnalistaDeSeguimiento(AgenteProperties propiedades,
+            @Value("${renaser.agentes.timeout-min:15}") int timeoutMin) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
+        return new com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAnalistaDeSeguimiento(
+                RestClient.builder().requestFactory(fabrica).build(), propiedades);
+    }
+
     /**
      * El Analista de Proyecto real. Lo llama un trabajo en segundo plano, así que la lectura espera minutos
      * ({@code renaser.agentes.timeout-min}, 15 por defecto): el modelo piensa con esfuerzo alto.
