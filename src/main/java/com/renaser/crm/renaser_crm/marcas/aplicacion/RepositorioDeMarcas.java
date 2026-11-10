@@ -62,6 +62,21 @@ public interface RepositorioDeMarcas {
     /** Cuántas cuentas tiene asignadas cada marca (de los cuatro tipos). */
     Map<UUID, Integer> cuentasPorMarca();
 
+    /** Cuántos eventos (activos y archivados) organiza cada marca (V59). */
+    Map<UUID, Integer> eventosPorMarca();
+
+    /**
+     * Los registros de los eventos de esa marca, uno por persona (su primera atribución), agrupados por la cuenta de Meta
+     * que la trajo ({@code cuentaId} nulo = sin cuenta: el enlace general o un registro directo). Entre {@code desde}
+     * (incluida) y {@code hasta} (excluida); cualquiera de las dos puede ser nula.
+     */
+    List<FilaDeAtribucion> atribucionDe(UUID marcaId, Instant desde, Instant hasta);
+
+    /** @param cuentaMarcaId la marca de la cuenta que anunció, que puede ser otra que la del evento */
+    record FilaDeAtribucion(UUID cuentaId, String red, String usuario, UUID cuentaMarcaId, String cuentaMarca,
+                            long registros) {
+    }
+
     // ------------------------------------------------------------------ cuentas
 
     /** Páginas, Instagram y cuentas de anuncios (los números de WhatsApp los trae el bot). */

@@ -47,11 +47,14 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
      * @param utm            utm_source, utm_campaign, utm_content y ctwa_clid, los que trajo
      * @param primera        la primera atribución de ese asistente: la que cuenta en el embudo
      * @param desdeArchivada se registró con el HTML de una variante ya archivada
+     * @param marcaOrganizadora la marca del evento (spec 029): de ella es la inscripción
+     * @param cuenta         la cuenta de Meta que anunció la variante, si tiene ({@code @usuario}); puede ser de otra marca
+     * @param marcaDeLaCuenta la marca de esa cuenta
      */
     public record Atribucion(UUID asistenteId, UUID eventoId, String evento, UUID campanaId, String campana,
                          UUID varianteId, String variante, Integer version, String canal,
                          java.util.Map<String, String> utm, boolean primera, boolean desdeArchivada,
-                         Instant creadoEn) {
+                         Instant creadoEn, String marcaOrganizadora, String cuenta, String marcaDeLaCuenta) {
     }
 
     public record Consentimiento(String evento, boolean aceptado, String textoVersion, String canalOrigen,

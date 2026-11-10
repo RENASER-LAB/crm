@@ -93,6 +93,44 @@ public class MarcasJdbc implements RepositorioDeMarcas {
         return cuentas;
     }
 
+    @Override
+    public Map<UUID, Integer> eventosPorMarca() {
+        Map<UUID, Integer> eventos = new HashMap<>();
+        jdbc.sql("select marca_id, count(*) from crm.evento group by marca_id").query((rs, n) -> {
+            eventos.put(rs.getObject(1, UUID.class), rs.getInt(2));
+            return 0;
+        }).list();
+        return eventos;
+    }
+
+    @Override
+    public List<FilaDeAtribucion> atribucionDe(UUID marcaId, Instant desde, Instant hasta) {
+        String sql = """
+                select rc.id as cuenta_id, rc.red, rc.usuario, rc.marca_id as cuenta_marca_id, m.nombre as cuenta_marca,
+                       count(distinct a.asistente_id) as registros
+                from crm.campana_atribucion a
+                join crm.campana c on c.id = a.campana_id
+                join crm.evento e on e.id = c.evento_id
+                left join crm.campana_variante v on v.id = a.variante_id
+                left join crm.red_cuenta rc on rc.id = v.red_cuenta_id
+                left join crm.marca m on m.id = rc.marca_id
+                where e.marca_id = :marca and a.primera = true""";
+        if (desde != null) sql += " and a.creado_en >= :desde";
+        if (hasta != null) sql += " and a.creado_en < :hasta";
+        sql += """
+
+                group by rc.id, rc.red, rc.usuario, rc.marca_id, m.nombre
+                order by registros desc, rc.usuario""";
+        var consulta = jdbc.sql(sql).param("marca", marcaId);
+        if (desde != null) consulta = consulta.param("desde", ts(desde));
+        if (hasta != null) consulta = consulta.param("hasta", ts(hasta));
+        return consulta
+                .query((rs, n) -> new FilaDeAtribucion(rs.getObject("cuenta_id", UUID.class), rs.getString("red"),
+                        rs.getString("usuario"), rs.getObject("cuenta_marca_id", UUID.class), rs.getString("cuenta_marca"),
+                        rs.getLong("registros")))
+                .list();
+    }
+
     // ------------------------------------------------------------------ cuentas
 
     @Override

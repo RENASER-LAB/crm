@@ -23,8 +23,12 @@ public class GestionarMarcas {
 
     private static final String ENTIDAD = "marca";
 
-    /** Una marca con cuántas cuentas tiene asignadas. */
-    public record MarcaConCuentas(Marca marca, int cuentas) {
+    /** Una marca con cuántas cuentas tiene asignadas y cuántos eventos (activos y archivados) organiza. */
+    public record MarcaConCuentas(Marca marca, int cuentas, int eventos) {
+
+        public MarcaConCuentas(Marca marca, int cuentas) {
+            this(marca, cuentas, 0);
+        }
     }
 
     private final RepositorioDeMarcas repositorio;
@@ -40,13 +44,15 @@ public class GestionarMarcas {
     @Transactional(readOnly = true)
     public List<MarcaConCuentas> listar(boolean conArchivadas) {
         Map<UUID, Integer> cuentas = repositorio.cuentasPorMarca();
-        return repositorio.marcas(conArchivadas).stream().map(m -> new MarcaConCuentas(m, cuentas.getOrDefault(m.id(), 0))).toList();
+        Map<UUID, Integer> eventos = repositorio.eventosPorMarca();
+        return repositorio.marcas(conArchivadas).stream()
+                .map(m -> new MarcaConCuentas(m, cuentas.getOrDefault(m.id(), 0), eventos.getOrDefault(m.id(), 0))).toList();
     }
 
     @Transactional(readOnly = true)
     public MarcaConCuentas detalle(UUID id) {
         Marca m = existente(id);
-        return new MarcaConCuentas(m, repositorio.cuentasPorMarca().getOrDefault(id, 0));
+        return conCuentas(m);
     }
 
     @Transactional
@@ -73,7 +79,7 @@ public class GestionarMarcas {
                 reloj.instant());
         repositorio.actualizar(nueva);
         auditoria.registrar(actor, Acciones.MARCA_ACTUALIZADA, ENTIDAD, id, null, "nombre=" + nueva.nombre());
-        return new MarcaConCuentas(nueva, repositorio.cuentasPorMarca().getOrDefault(id, 0));
+        return conCuentas(nueva);
     }
 
     @Transactional
@@ -97,7 +103,8 @@ public class GestionarMarcas {
     }
 
     private MarcaConCuentas conCuentas(Marca m) {
-        return new MarcaConCuentas(m, repositorio.cuentasPorMarca().getOrDefault(m.id(), 0));
+        return new MarcaConCuentas(m, repositorio.cuentasPorMarca().getOrDefault(m.id(), 0),
+                repositorio.eventosPorMarca().getOrDefault(m.id(), 0));
     }
 
     private Marca existente(UUID id) {

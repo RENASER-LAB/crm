@@ -1,10 +1,13 @@
 package com.renaser.crm.renaser_crm.marcas.web;
 
+import com.renaser.crm.renaser_crm.marcas.aplicacion.AtribucionPorMarca;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas.MarcaConCuentas;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,9 +31,11 @@ public class MarcasController {
     private static final String ACTOR = "CONSOLA";
 
     private final GestionarMarcas marcas;
+    private final AtribucionPorMarca atribucion;
 
-    public MarcasController(GestionarMarcas marcas) {
+    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion) {
         this.marcas = marcas;
+        this.atribucion = atribucion;
     }
 
     /** Iniciales y color son opcionales: si faltan se proponen. */
@@ -58,6 +63,17 @@ public class MarcasController {
         return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
     }
 
+    /**
+     * Registros de los eventos de la marca por la cuenta de Meta que trajo a la gente, incluidas las de otras marcas
+     * (spec 029, reglas 16 y 17). {@code desde} y {@code hasta} son fechas {@code AAAA-MM-DD}, ambas incluidas y opcionales.
+     */
+    @GetMapping("/{id}/atribucion")
+    public AtribucionPorMarca.Reporte atribucion(@PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return atribucion.de(id, desde, hasta);
+    }
+
     @PostMapping("/{id}/archivar")
     public MarcaResponse archivar(@PathVariable UUID id) {
         return MarcaResponse.de(marcas.archivar(id, ACTOR));
@@ -70,12 +86,12 @@ public class MarcasController {
 
     /** {@code archivada} es la marca fuera de uso; {@code cuentas}, cuántas cuentas de Meta tiene asignadas. */
     public record MarcaResponse(UUID id, String nombre, String slug, String iniciales, String color, boolean archivada,
-                                java.time.Instant archivadaEn, int cuentas) {
+                                java.time.Instant archivadaEn, int cuentas, int eventos) {
 
         static MarcaResponse de(MarcaConCuentas m) {
             var x = m.marca();
             return new MarcaResponse(x.id(), x.nombre(), x.slug(), x.iniciales(), x.color(), x.archivada(), x.archivadaEn(),
-                    m.cuentas());
+                    m.cuentas(), m.eventos());
         }
     }
 }
