@@ -164,15 +164,12 @@ class PropuestasJdbc implements RepositorioDePropuestas {
     }
 
     @Override
-    public boolean aprobar(UUID id, String quien, String responsable, LocalDate fechaLimite, BigDecimal lineaBase,
-                           LocalDate baseDesde, LocalDate baseHasta, Instant ahora) {
+    public boolean aprobar(UUID id, String quien, String responsable, LocalDate fechaLimite, Instant ahora) {
         return jdbc.sql("update crm.agente_mejora set estado = 'APROBADA', responsable = :responsable,"
-                + " fecha_limite = :fecha, decidida_por = :quien, decidida_en = :ahora, linea_base_valor = :base,"
-                + " linea_base_desde = :desde, linea_base_hasta = :hasta, actualizada_en = :ahora"
+                + " fecha_limite = :fecha, decidida_por = :quien, decidida_en = :ahora, actualizada_en = :ahora"
                 + " where id = :id and estado = 'PENDIENTE'")
                 .param("responsable", responsable).param("fecha", fechaLimite).param("quien", quien)
-                .param("ahora", ts(ahora)).param("base", lineaBase).param("desde", baseDesde).param("hasta", baseHasta)
-                .param("id", id).update() == 1;
+                .param("ahora", ts(ahora)).param("id", id).update() == 1;
     }
 
     @Override
@@ -191,9 +188,12 @@ class PropuestasJdbc implements RepositorioDePropuestas {
     }
 
     @Override
-    public boolean marcarHecha(UUID id, Instant ahora) {
-        return jdbc.sql("update crm.agente_mejora set estado = 'HECHA', hecha_en = :ahora, actualizada_en = :ahora"
-                + " where id = :id and estado = 'APROBADA'").param("ahora", ts(ahora)).param("id", id).update() == 1;
+    public boolean marcarHecha(UUID id, BigDecimal lineaBase, LocalDate baseDesde, LocalDate baseHasta, Instant ahora) {
+        return jdbc.sql("update crm.agente_mejora set estado = 'HECHA', hecha_en = :ahora, linea_base_valor = :base,"
+                + " linea_base_desde = :desde, linea_base_hasta = :hasta, actualizada_en = :ahora"
+                + " where id = :id and estado = 'APROBADA'")
+                .param("ahora", ts(ahora)).param("base", lineaBase).param("desde", baseDesde).param("hasta", baseHasta)
+                .param("id", id).update() == 1;
     }
 
     // ------------------------------------------------------------------ medición

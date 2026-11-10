@@ -34,7 +34,8 @@ si funcionaron**. Es el Sprint 2 del diseño (https://claude.ai/artifact/1f2hPrG
 - **FR-007** Una propuesta aprobada **no se ejecuta sola** en esta fase: queda como tarea para el equipo (A-04).
 
 ### Medición
-- **FR-008** Al aprobar, se guarda la línea base (la cifra que la propuesta quiere mover, en las 2 semanas anteriores).
+- **FR-008** Al marcar la tarea como hecha (D-07), se guarda la línea base (la cifra que la propuesta quiere mover, en las 2
+  semanas anteriores a «hecha»).
 - **FR-009** A los 7 y 14 días se compara y se marca `FUNCIONÓ`, `NO FUNCIONÓ` o `SIN EVIDENCIA` (A-05), en
   `agente_resultado`; un resumen por marca muestra el acierto por tipo de propuesta.
 - **FR-010** El Analista recibe en su contexto los resultados de propuestas anteriores de esa marca.
@@ -74,6 +75,9 @@ Ejecutar propuestas automáticamente (gastar, publicar), el Director (fase sigui
   14 días. Configurables.
 - **D-04 Al aprobar (A-04):** queda como **tarea asignable con responsable y fecha** en la consola; la medición empieza
   cuando la tarea se marca hecha.
+- **D-07 Línea base al marcar hecha (cambia D-04 y FR-008), decidido por Ricardo el 11/11/2026:** la línea base NO se toma al
+  aprobar sino **al marcar hecha**: se compara lo de las 2 semanas anteriores a «hecha» con lo de los 7 y 14 días
+  posteriores. Aprobar solo guarda responsable y fecha.
 - **D-05 Instrucciones por marca (A-06):** el equipo de desarrollo propone un borrador de `vault/marcas/<slug>.md` para
   cada una de las 4 marcas con lo que hay en el CRM y las landings, y Ricardo lo aprueba antes de usarlo.
 - **D-06 Cuándo corre (A-07):** **lunes 5:00** (antes de que se usen las landings) y a pedido.

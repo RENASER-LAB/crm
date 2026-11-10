@@ -1,12 +1,10 @@
 package com.renaser.crm.renaser_crm.agentes.aplicacion;
 
 import com.renaser.crm.renaser_crm.agentes.dominio.EstadoDePropuesta;
-import com.renaser.crm.renaser_crm.agentes.dominio.Medicion;
 import com.renaser.crm.renaser_crm.agentes.dominio.ResultadoValidacion;
 import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -15,23 +13,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Aprobar una propuesta (spec 032, FR-007, FR-008 y D-04). <b>No se ejecuta sola</b>: queda como tarea del equipo, con
- * responsable y fecha, y se guarda la línea base (la cifra objetivo en las 2 semanas anteriores). La medición empieza cuando
- * la tarea se marca hecha. Una propuesta BLOQUEADA por el Validador solo se puede descartar.
+ * Aprobar una propuesta (spec 032, FR-007 y D-04). <b>No se ejecuta sola</b>: queda como tarea del equipo, con
+ * responsable y fecha. La línea base y la medición empiezan cuando la tarea se marca hecha ({@link MarcarHecha}, D-07).
+ * Una propuesta BLOQUEADA por el Validador solo se puede descartar.
  */
 @Service
 public class AprobarPropuesta {
 
     private final RepositorioDePropuestas repositorio;
-    private final FuenteDeCifrasDeMarca cifras;
     private final Bitacora bitacora;
     private final Clock reloj;
     private final ZoneId zona;
 
-    public AprobarPropuesta(RepositorioDePropuestas repositorio, FuenteDeCifrasDeMarca cifras, Bitacora bitacora,
-                            Clock reloj, ZoneId zona) {
+    public AprobarPropuesta(RepositorioDePropuestas repositorio, Bitacora bitacora, Clock reloj, ZoneId zona) {
         this.repositorio = repositorio;
-        this.cifras = cifras;
         this.bitacora = bitacora;
         this.reloj = reloj;
         this.zona = zona;
@@ -70,14 +65,7 @@ public class AprobarPropuesta {
         String quienLaHace = responsableValido(responsable);
         LocalDate fecha = fechaValida(fechaLimite, hoy);
 
-        // La línea base: las 2 semanas anteriores a hoy, completas (fechas de Lima, ambas incluidas).
-        LocalDate baseHasta = hoy.minusDays(1);
-        LocalDate baseDesde = hoy.minusDays(Medicion.DIAS_DE_LINEA_BASE);
-        BigDecimal base = null;
-        if (p.cifraObjetivo() != null) {
-            base = cifras.deMarca(p.marcaId(), baseDesde, baseHasta).map(c -> c.cifras().get(p.cifraObjetivo())).orElse(null);
-        }
-        if (!repositorio.aprobar(id, quien, quienLaHace, fecha, base, baseDesde, baseHasta, reloj.instant())) {
+        if (!repositorio.aprobar(id, quien, quienLaHace, fecha, reloj.instant())) {
             throw new OperacionNoPermitidaException("La propuesta ya no está pendiente.");
         }
         bitacora.mejoraDecision(quien, id, "APROBADA");

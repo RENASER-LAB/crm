@@ -46,8 +46,7 @@ public interface RepositorioDePropuestas {
                    String detalle, boolean pocaEvidencia, Instant ahora);
 
     /** {@code PENDIENTE → APROBADA}. Falso si ya no estaba pendiente. */
-    boolean aprobar(UUID id, String quien, String responsable, LocalDate fechaLimite, BigDecimal lineaBase,
-                    LocalDate baseDesde, LocalDate baseHasta, Instant ahora);
+    boolean aprobar(UUID id, String quien, String responsable, LocalDate fechaLimite, Instant ahora);
 
     /** {@code PENDIENTE → DESCARTADA}. Falso si ya no estaba pendiente. */
     boolean descartar(UUID id, String quien, Instant ahora);
@@ -55,8 +54,11 @@ public interface RepositorioDePropuestas {
     /** Solo si sigue {@code APROBADA}. */
     boolean cambiarTarea(UUID id, String responsable, LocalDate fechaLimite, Instant ahora);
 
-    /** {@code APROBADA → HECHA}: desde {@code ahora} corre la medición. */
-    boolean marcarHecha(UUID id, Instant ahora);
+    /**
+     * {@code APROBADA → HECHA}: desde {@code ahora} corre la medición y se guarda la línea base (D-07): la cifra objetivo en
+     * las 2 semanas anteriores a este momento.
+     */
+    boolean marcarHecha(UUID id, BigDecimal lineaBase, LocalDate baseDesde, LocalDate baseHasta, Instant ahora);
 
     /** Falso si ya había un resultado para ese plazo (la medición es idempotente). */
     boolean guardarResultado(UUID id, UUID mejoraId, int plazoDias, LocalDate medidoEl, Veredicto veredicto,

@@ -2296,8 +2296,8 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
       summary: >-
-        Aprobar: queda como tarea del equipo con responsable y fecha y se guarda la línea base (la cifra objetivo en las
-        2 semanas anteriores). Una propuesta BLOQUEADA por el Validador solo se puede descartar
+        Aprobar: queda como tarea del equipo con responsable y fecha. No mide nada: la línea base se guarda al marcarla
+        hecha. Una propuesta BLOQUEADA por el Validador solo se puede descartar
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDePropuesta' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
@@ -2325,7 +2325,9 @@ paths:
   /api/admin/agentes/propuestas/{id}/hecha:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
-      summary: Marcar la tarea como hecha. Desde ese momento corre la medición a los 7 y a los 14 días
+      summary: >-
+        Marcar la tarea como hecha. Se guarda la línea base (la cifra objetivo en las 2 semanas anteriores a «hecha») y
+        desde ese momento corre la medición a los 7 y a los 14 días
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
         '404': { description: Esa propuesta no existe }
@@ -2582,7 +2584,7 @@ components:
         lineaBase:
           type: object
           nullable: true
-          description: La cifra objetivo en las 2 semanas anteriores a la aprobación
+          description: "La cifra objetivo en las 2 semanas anteriores a marcarla hecha (D-07); ausente hasta entonces"
           properties:
             cifra: { type: string }
             valor: { type: number }
