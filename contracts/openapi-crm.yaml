@@ -2134,6 +2134,77 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '404': { description: Ese reporte no existe }
         '409': { description: "Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar" }
+  /api/admin/marcas:
+    get:
+      summary: >-
+        Marcas (specs/029, fase 1): la lista, con cuántas cuentas de Meta tiene cada una. Las rutas van bajo /api/admin
+        (detrás del basic_auth de Caddy) y existen solo con RENASER_GESTION_EVENTOS
+      parameters:
+        - { name: archivadas, in: query, required: false, schema: { type: boolean, default: true }, description: Incluir las archivadas }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Marca' } } } } }
+    post:
+      summary: Crear una marca. El slug sale del nombre; las iniciales y el color se proponen si no llegan
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '409': { description: "Ya hay una marca con ese nombre (code marca_repetida)" }
+        '422': { description: "Nombre, iniciales o color inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Una marca. No existe DELETE, una marca nunca se elimina, se archiva
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Editar nombre, iniciales y color (el slug no cambia)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+        '422': { description: "Datos inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}/archivar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Archivar la marca. Conserva sus cuentas y su historial
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/marcas/{id}/restaurar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Restaurar una marca archivada
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/cuentas-meta:
+    get:
+      summary: >-
+        Cuentas de Meta (specs/029): páginas de Facebook, Instagram, números de WhatsApp (los lee el bot de la spec 025) y
+        cuentas de anuncios, con su marca y su estado. Nunca lleva el token del portafolio
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CuentasMeta' } } } }
+  /api/admin/cuentas-meta/sincronizar:
+    post:
+      summary: >-
+        Sincronizar ahora con el portafolio comercial. Lo nuevo llega «Sin asignar»; lo que desapareció queda «Por reconectar»
+        o «Sin acceso» y no se borra. Un borde con límite de uso o sin permiso se detiene y los demás siguen
+      responses:
+        '200': { description: El resultado por borde, content: { application/json: { schema: { $ref: '#/components/schemas/SincronizacionMeta' } } } }
+        '409': { description: "meta_apagado (carga automática apagada), meta_sin_clave (falta el token) o sincronizacion_en_curso" }
+  /api/admin/cuentas-meta/{tipo}/{id}/marca:
+    parameters:
+      - { name: tipo, in: path, required: true, schema: { type: string, enum: [facebook, instagram, whatsapp, anuncios] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Asignar la cuenta a una marca activa, o dejarla «Sin asignar» con marcaId nulo
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { marcaId: { type: string, format: uuid, nullable: true } } } } } }
+      responses:
+        '204': { description: Asignada }
+        '404': { description: "No existe la cuenta, el tipo o la marca" }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '503': { description: "El bot no contesta (code bot_no_disponible)" }
 components:
   parameters:
     Periodo:
@@ -2155,6 +2226,68 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    Marca:
+      type: object
+      required: [id, nombre, slug, iniciales, color, archivada, cuentas]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        slug: { type: string }
+        iniciales: { type: string }
+        color: { type: string, description: "#rrggbb" }
+        archivada: { type: boolean }
+        archivadaEn: { type: string, format: date-time, nullable: true }
+        cuentas: { type: integer, description: Cuentas de Meta asignadas a la marca }
+    MarcaEntrada:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 80 }
+        iniciales: { type: string, maxLength: 3 }
+        color: { type: string }
+    CuentaMeta:
+      type: object
+      required: [tipo, id, nombre, sinAsignar, compartida]
+      properties:
+        tipo: { type: string, enum: [facebook, instagram, whatsapp, anuncios] }
+        id: { type: string, format: uuid }
+        idExterno: { type: string, nullable: true }
+        nombre: { type: string }
+        usuario: { type: string, nullable: true }
+        marcaId: { type: string, format: uuid, nullable: true }
+        marcaNombre: { type: string, nullable: true }
+        sinAsignar: { type: boolean }
+        estado: { type: string, description: "ACTIVA, PAUSADA, LIMITADA, REQUIERE_RECONEXION (por reconectar), SIN_ACCESO, CONECTADO o POR_CONECTAR" }
+        compartida: { type: boolean }
+        dueno: { type: string, nullable: true }
+    BordeMeta:
+      type: object
+      properties:
+        borde: { type: string }
+        ruta: { type: string }
+        estado: { type: string, enum: [COMPLETA, PERMISO_FALTANTE, LIMITE, EN_ESPERA, CLAVE_INVALIDA, ERROR] }
+        permisoFaltante: { type: string, nullable: true }
+        esperaHasta: { type: string, format: date-time, nullable: true }
+        mensaje: { type: string, nullable: true }
+        encontrados: { type: integer }
+    SincronizacionMeta:
+      type: object
+      properties:
+        en: { type: string, format: date-time }
+        nuevas: { type: integer }
+        porReconectar: { type: integer }
+        bordes: { type: array, items: { $ref: '#/components/schemas/BordeMeta' } }
+        permisosFaltantes: { type: array, items: { type: string } }
+        numerosSinConectar: { type: array, items: { type: object, properties: { nombre: { type: string }, numero: { type: string } } } }
+        botDisponible: { type: boolean }
+    CuentasMeta:
+      type: object
+      properties:
+        sincronizacionHabilitada: { type: boolean }
+        whatsappDisponible: { type: boolean }
+        cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaMeta' } }
+        ultimaSincronizacion: { allOf: [{ $ref: '#/components/schemas/SincronizacionMeta' }], nullable: true }
+        permisosFaltantes: { type: array, items: { type: string } }
     ReporteAgente:
       type: object
       required: [id, alcanceTipo, alcanceId, alcanceNombre, desde, hasta, estado, intentos]

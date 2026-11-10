@@ -16,13 +16,14 @@ import {
 
 describe('navegación agrupada', () => {
   it('agrupa las pantallas en el orden del trabajo de una campaña, sin perder ninguna URL', () => {
-    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
+    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados', 'Marcas']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
     expect(porSeccion['campana']).toEqual(['/eventos', '/landings', '/plantillas']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
     expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/metricas', '/redes']);
+    expect(porSeccion['marcas']).toEqual(['/marcas', '/cuentas-meta']);
     expect(AJUSTES.ruta).toBe('/ajustes');
     // Las etiquetas que buscan los flujos de Maestro no cambian.
     expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Eventos', 'Plantillas']));

@@ -19,6 +19,13 @@ renaser:
     proveedor: fake
   agente:
     modo: fake
+  # Marcas (specs/029): la carga de cuentas encendida con el portafolio falso; le «falta» ads_read para ver el aviso.
+  marcas:
+    meta:
+      habilitado: true
+      modo: fake
+      falso-permiso-faltante: ads_read
+      cron: "-"
   # Reportes con IA (specs/028): encendidos en dev con el analista falso.
   agentes:
     habilitado: true
