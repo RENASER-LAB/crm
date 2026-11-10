@@ -76,6 +76,25 @@ public class NumerosConversacion implements NumerosWhatsApp {
         return new ArrayList<>(todos(false).values());
     }
 
+    @Override
+    public boolean esPrincipal(UUID cuentaId) {
+        Respuesta r;
+        try {
+            r = bot.numeros();
+        } catch (BandejaConversacion.NoDisponible | CredencialRechazada e) {
+            throw new NoDisponible("el bot no contestó la lista de números (" + e.getClass().getSimpleName() + ")");
+        }
+        if (!r.ok() || !r.cuerpo().path("items").isArray()) {
+            throw new NoDisponible("el bot no pudo listar los números (" + r.status() + ")");
+        }
+        for (JsonNode n : r.cuerpo().path("items")) {
+            if (n.path("id").isString() && n.path("id").asString().equals(cuentaId.toString())) {
+                return n.path("principal").asBoolean(false);
+            }
+        }
+        return false;
+    }
+
     /**
      * Cada número por su cuenta, para etiquetar las conversaciones. Sin respuesta del bot, vacío: la etiqueta es un
      * adorno y la lista de chats no se cae por ella.

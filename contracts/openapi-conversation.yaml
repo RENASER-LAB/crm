@@ -1197,6 +1197,142 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/numeros/{numero_id}/plantillas:
+    get:
+      summary: Plantillas Del Numero
+      description: 'Las plantillas de la cuenta de WhatsApp de este número, leídas
+        en Meta con el token de esa cuenta
+
+        (scope `chat:read`). `items` va como lo entrega Graph.'
+      operationId: plantillas_del_numero_v1_numeros__numero_id__plantillas_get
+      parameters:
+      - name: numero_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Numero Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+    post:
+      summary: Crear Plantilla Del Numero
+      description: 'Manda una plantilla a revisión en la cuenta de WhatsApp de este
+        número, con el token de esa cuenta
+
+        (scope `numeros:admin`). El token nunca sale por aquí.'
+      operationId: crear_plantilla_del_numero_v1_numeros__numero_id__plantillas_post
+      parameters:
+      - name: numero_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Numero Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlantillaNueva'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlantillaCreada'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/consola:
     get:
       summary: Consola
@@ -3358,6 +3494,19 @@ components:
       - expected_revision
       - action
       title: ComandoAtencion
+    ComponentePlantilla:
+      properties:
+        type:
+          type: string
+          maxLength: 20
+          title: Type
+      additionalProperties: true
+      type: object
+      required:
+      - type
+      title: ComponentePlantilla
+      description: Un componente tal como lo pide Graph (`BODY`, `BUTTONS`…). Se pasa
+        a Meta sin tocarlo.
     Conexion:
       properties:
         code:
@@ -4813,6 +4962,19 @@ components:
 
         Nunca un correo ni otro dato de contacto: el nombre se limpia antes de salir
         del portero.'
+    PlantillaCreada:
+      properties:
+        id:
+          type: string
+          title: Id
+        status:
+          type: string
+          title: Status
+      type: object
+      required:
+      - id
+      - status
+      title: PlantillaCreada
     PlantillaDisponible:
       properties:
         name:
@@ -4857,6 +5019,40 @@ components:
       - name
       - language
       title: PlantillaInteres
+    PlantillaNueva:
+      properties:
+        name:
+          type: string
+          pattern: ^[a-z0-9_]{1,512}$
+          title: Name
+        language:
+          type: string
+          maxLength: 10
+          minLength: 2
+          title: Language
+        category:
+          type: string
+          enum:
+          - UTILITY
+          - MARKETING
+          - AUTHENTICATION
+          title: Category
+        components:
+          items:
+            $ref: '#/components/schemas/ComponentePlantilla'
+          type: array
+          maxItems: 10
+          minItems: 1
+          title: Components
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - language
+      - category
+      - components
+      title: PlantillaNueva
+      description: La plantilla en la forma de Graph (`POST /{waba}/message_templates`).
     PreguntaRed:
       properties:
         pregunta:

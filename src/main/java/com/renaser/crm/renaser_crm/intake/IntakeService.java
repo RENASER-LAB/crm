@@ -122,6 +122,11 @@ public class IntakeService {
                 .orElseThrow(() -> new RecursoNoEncontradoException(
                         "No existe el evento con slug " + solicitud.eventoSlug()));
 
+        // Un evento archivado (spec 030) ya no recibe inscripciones: se responde como registro cerrado.
+        if (evento.isArchivado()) {
+            rechazar(CodigoError.REGISTRO_CERRADO, telefono, "El evento ya no está disponible");
+        }
+
         Optional<Asistente> existente =
                 asistentes.findByTelefonoNormalizadoAndEventoId(telefono, evento.getId());
         if (existente.isPresent() && existente.get().getEstado() == Estado.BAJA) {

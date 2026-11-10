@@ -317,8 +317,8 @@ test('1. subir un HTML con Pixel, verlo detectado, configurar las etapas y desca
   expect(paginaFinal).toContain('data-seccion="ponentes"');
   expect(paginaFinal).toContain('data-rn-clic="whatsapp"');
   expect(paginaFinal).not.toContain('Etapa_');
-  // Dos descargas dan el mismo archivo.
-  const otra = await crm.get(`/api/admin/variantes/${conPixel.varianteId}/html-final`);
+  // Dos descargas dan el mismo archivo (la consola baja el fragmento para pegar, igual que ?formato=fragmento).
+  const otra = await crm.get(`/api/admin/variantes/${conPixel.varianteId}/html-final?formato=fragmento`);
   expect(sha(await otra.body())).toBe(sha(paginaFinal));
 });
 
@@ -416,7 +416,7 @@ test('3. cambiar una etapa en el CRM: la siguiente visita usa la nueva sin tocar
   await consola.close();
 
   // La página final no cambia.
-  const otra = await crm.get(`/api/admin/variantes/${conPixel.varianteId}/html-final`);
+  const otra = await crm.get(`/api/admin/variantes/${conPixel.varianteId}/html-final?formato=fragmento`);
   expect(sha(await otra.body())).toBe(sha(paginaFinal));
   const sitio = await systeme(paginaFinal);
   const contexto = await browser.newContext(CONSOLA);
@@ -468,7 +468,7 @@ test('4. Meta simulado: «En el CRM» frente a «En Meta», «Actualizar ahora»
   await expect(filas.first()).toContainText('En Meta: 3');
   await expect(filas.first()).toContainText('Meta recibió 75 %');
   await expect(filas.nth(1)).toContainText('Meta no la informó');
-  await expect(page.getByText(/Se lee sola cada 30 minutos · Meta: desde el \d{2}\/\d{2}/)).toBeVisible();
+  await expect(page.getByText(/Se lee sola cada 30 minutos · Meta: desde el \d{1,2}\/\d{1,2}/)).toBeVisible();
   // Se desactiva 60 s; otra lectura en ese tiempo no lee a Meta.
   await expect(page.getByRole('button', { name: 'Actualizar ahora' })).toBeDisabled();
   await expect(page.getByText(/Otra vez en \d+ s/)).toBeVisible();

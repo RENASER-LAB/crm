@@ -64,6 +64,10 @@ public class Variante extends EntidadBase {
     @Column(name = "dominio_url")
     private String dominioUrl;
 
+    /** La cuenta de Meta desde la que se anuncia esta variante (V59, spec 029); {@code null} = el enlace general. */
+    @Column(name = "red_cuenta_id")
+    private UUID redCuentaId;
+
     @Column(name = "creado_por", nullable = false)
     private String creadoPor;
 
@@ -148,6 +152,12 @@ public class Variante extends EntidadBase {
     }
 
     public UUID getCampanaId() { return campanaId; }
+    public UUID getRedCuentaId() { return redCuentaId; }
+
+    public void anunciarDesde(UUID redCuentaId) {
+        this.redCuentaId = redCuentaId;
+    }
+
     public String getNombre() { return nombre; }
     public String getCodigo() { return codigo; }
     public Estado getEstado() { return estado; }

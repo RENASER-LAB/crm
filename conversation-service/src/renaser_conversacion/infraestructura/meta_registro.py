@@ -15,6 +15,8 @@ negocio solo viaja en la cabecera `Authorization`; ningún mensaje de error ni d
 import re
 
 PUNTOS = ("token", "app_suscrita", "conectado", "coexistencia", "calidad", "plantillas", "ultimo_aviso")
+CAMPOS_PLANTILLA = "id,name,language,status,category,rejected_reason,components"
+MAX_PAGINAS_PLANTILLAS = 20
 CAMPOS_NUMERO = "id,display_phone_number,verified_name,quality_rating,status,platform_type,is_on_biz_app"
 
 
@@ -68,11 +70,19 @@ class RegistroMeta:
     def _url(self, ruta: str) -> str:
         return f"https://graph.facebook.com/{self.version}/{ruta}"
 
-    def _pedir(self, metodo: str, ruta: str, token: str | None = None, params: dict | None = None):
+    def _pedir(
+        self,
+        metodo: str,
+        ruta: str,
+        token: str | None = None,
+        params: dict | None = None,
+        cuerpo: dict | None = None,
+    ):
         cabeceras = {"Authorization": f"Bearer {token}"} if token else {}
+        extra = {"json": cuerpo} if cuerpo is not None else {}
         try:
             respuesta = self.http.request(
-                metodo, self._url(ruta), headers=cabeceras, params=params, timeout=self.timeout
+                metodo, self._url(ruta), headers=cabeceras, params=params, timeout=self.timeout, **extra
             )
         except Exception as exc:
             raise ErrorMeta(
@@ -119,6 +129,28 @@ class RegistroMeta:
 
     def suscribir_app(self, waba_id: str, token: str) -> None:
         self._pedir("POST", f"{waba_id}/subscribed_apps", token)
+
+    # --- Plantillas de la cuenta de WhatsApp (WABA) de un número (spec 032, FR-013) -------------
+
+    def plantillas_de_la_waba(self, waba_id: str, token: str) -> list[dict]:
+        """Las plantillas de ESA cuenta (`GET /{waba}/message_templates`), con el token de esa cuenta."""
+        todas: list[dict] = []
+        despues = None
+        for _ in range(MAX_PAGINAS_PLANTILLAS):
+            params = {"fields": CAMPOS_PLANTILLA, "limit": "100"}
+            if despues:
+                params["after"] = despues
+            datos = self._pedir("GET", f"{waba_id}/message_templates", token, params)
+            todas += [p for p in datos.get("data") or [] if isinstance(p, dict) and p.get("name")]
+            paging = datos.get("paging") if isinstance(datos.get("paging"), dict) else {}
+            despues = (paging.get("cursors") or {}).get("after") if paging.get("next") else None
+            if not despues:
+                break
+        return todas
+
+    def crear_plantilla(self, waba_id: str, token: str, plantilla: dict) -> dict:
+        """Manda la plantilla a revisión en ESA cuenta (`POST /{waba}/message_templates`): `id` y `status`."""
+        return self._pedir("POST", f"{waba_id}/message_templates", token, cuerpo=plantilla)
 
     # --- Revisión -------------------------------------------------------------------------------
 
@@ -196,6 +228,9 @@ class RegistroMetaFake:
         self.rojo = rojo or set()
         self.suscritas: list[str] = []
         self.codes_cambiados: list[str] = []
+        # Plantillas de ensayo: lo que se pidió crear, con la WABA y el token con los que se pidió (spec 032).
+        self.plantillas_creadas: list[tuple[str, str, dict]] = []
+        self.plantillas_leidas: list[tuple[str, str]] = []
 
     def cambiar_code(self, code: str) -> str:
         if code.startswith("malo"):
@@ -220,6 +255,27 @@ class RegistroMetaFake:
 
     def suscribir_app(self, waba_id: str, token: str) -> None:
         self.suscritas.append(waba_id)
+
+    def plantillas_de_la_waba(self, waba_id: str, token: str) -> list[dict]:
+        self.plantillas_leidas.append((waba_id, token))
+        return [
+            {
+                "id": f"fake-{waba_id}-{i}",
+                "name": c["name"],
+                "language": c["language"],
+                "status": "PENDING",
+                "category": c["category"],
+                "components": c.get("components", []),
+            }
+            for i, (w, _t, c) in enumerate(self.plantillas_creadas)
+            if w == waba_id
+        ]
+
+    def crear_plantilla(self, waba_id: str, token: str, plantilla: dict) -> dict:
+        if "RECHAZAR" in str(plantilla):
+            raise ErrorMeta("meta_rechazo", "Plantilla de ensayo rechazada")
+        self.plantillas_creadas.append((waba_id, token, plantilla))
+        return {"id": f"fake-{waba_id}-{len(self.plantillas_creadas) - 1}", "status": "PENDING"}
 
     def comprobar(self, cuenta: dict, token: str, finalidades: set[str]) -> list[dict]:
         detalle = {

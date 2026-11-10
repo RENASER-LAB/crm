@@ -119,7 +119,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     await montar('/eventos/e1/tablero');
     await responderCanales();
     const activos = [...lateral()!.querySelectorAll('a.activo')].map((a) => a.textContent?.trim());
-    expect(activos).toEqual(['Eventos']);
+    expect(activos).toEqual(['Marcas']);
     expect(lateral()!.querySelector('a.activo')?.getAttribute('aria-current')).toBe('page');
   });
 

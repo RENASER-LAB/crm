@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GruposApi } from '../../core/grupos/grupos-api';
+import { Marca, MarcasApi } from '../../core/marcas/marcas';
 import { SelectorGrupo } from '../campanas/selector-grupo';
 import { SelectorNumeros } from './selector-numeros';
 import {
@@ -53,6 +54,8 @@ export interface EventoNuevo {
   direccionRegistro: string;
   /** Los `cuentaId` de los números de WhatsApp que lo atienden (spec 025). Un borrador viejo no lo trae. */
   numeros?: string[];
+  /** La marca organizadora (spec 029, fase 2). Un borrador viejo no la trae: el servidor usa Paraíso Renaser. */
+  marcaId?: string;
 }
 
 export interface BorradorAlta {
@@ -129,6 +132,7 @@ export function cuerpoAlta(b: BorradorAlta): Alta {
         quienDirigeRol: nulo(b.evento.quienDirigeRol),
         slug: nulo(b.evento.direccionRegistro),
         ...(b.evento.numeros?.length ? { numeros: b.evento.numeros } : {}),
+        ...(b.evento.marcaId ? { marcaId: b.evento.marcaId } : {}),
       };
   return {
     eventoId: b.eventoId,
@@ -222,6 +226,15 @@ export function borrarBorrador(): void {
             </label>
           }
         } @else {
+          <label class="campo">
+            <span class="etiqueta">Marca</span>
+            <select id="evento-marca" aria-label="Marca del evento" [value]="b().evento.marcaId ?? ''" (change)="elegirMarca(valor($event))">
+              @for (m of marcasActivas(); track m.id) {
+                <option [value]="m.id" [selected]="m.id === b().evento.marcaId">{{ m.nombre }}</option>
+              }
+            </select>
+            <small class="muted">La marca organiza el evento: de ella son las inscripciones. Se anuncia desde las cuentas que elijas, de cualquier marca.</small>
+          </label>
           <label class="campo">
             <span class="etiqueta">Nombre del evento</span>
             <input class="grande" [value]="b().evento.nombre" (input)="cambiarEvento('nombre', valor($event))" maxlength="120"
@@ -401,6 +414,7 @@ export class AltaEvento {
   private readonly gestion = inject(GestionEventos);
   private readonly campanas = inject(CampanasApi);
   private readonly grupos = inject(GruposApi);
+  private readonly marcas = inject(MarcasApi);
   private readonly router = inject(Router);
   private readonly ruta = inject(ActivatedRoute);
   private readonly form = viewChild<CampanaForm>('form');
@@ -408,6 +422,7 @@ export class AltaEvento {
   protected readonly rolPorDefecto = ROL_POR_DEFECTO;
   /** Cuántos números de WhatsApp hay para elegir: sin ninguno cargado no se exige elegir. */
   protected readonly hayNumeros = signal(0);
+  protected readonly marcasActivas = signal<Marca[]>([]);
   protected readonly b = signal<BorradorAlta>(borradorNuevo());
   /** La campaña de partida del formulario: cambia al restaurar el borrador o al copiar de otra. */
   protected readonly inicialCampana = signal<FormularioCampana>(formularioVacio());
@@ -464,11 +479,38 @@ export class AltaEvento {
       void this.cargarEvento(id);
     }
     if (copiar) void this.copiar(copiar);
+    if (!id) void this.cargarMarcas(q.get('marca'));
+  }
+
+  /** Las marcas para elegir; viene marcada la de `?marca=`, la del borrador o, si no hay, Paraíso Renaser. */
+  private async cargarMarcas(pedida: string | null): Promise<void> {
+    try {
+      const todas = (await this.marcas.listar()).filter((m) => !m.archivada);
+      this.marcasActivas.set(todas);
+      const actual = pedida ?? this.b().evento.marcaId;
+      const elegida = todas.find((m) => m.id === actual) ?? todas.find((m) => m.slug === 'paraiso-renaser') ?? todas[0];
+      if (elegida) await this.elegirMarca(elegida.id);
+    } catch {
+      /* sin la lista, el servidor usa Paraíso Renaser */
+    }
+  }
+
+  /** Al cambiar de marca se proponen los números que tiene asignados (si no tiene ninguno, se queda lo elegido). */
+  protected async elegirMarca(id: string): Promise<void> {
+    this.actualizar((b) => ({ ...b, evento: { ...b.evento, marcaId: id } }));
+    try {
+      const propuestos = await this.gestion.numerosPropuestos(id);
+      if (propuestos.length && this.b().evento.marcaId === id) this.cambiarNumeros(propuestos.map((n) => n.cuentaId));
+    } catch {
+      /* los números se eligen a mano */
+    }
   }
 
   protected volverA(): unknown[] {
     const e = this.existente();
-    return e ? ['/eventos', e.id, 'campanas'] : ['/eventos'];
+    if (e) return ['/eventos', e.id, 'campanas'];
+    const marca = this.b().evento.marcaId;
+    return marca ? ['/marcas', marca] : ['/marcas'];
   }
 
   protected valor(e: Event): string {

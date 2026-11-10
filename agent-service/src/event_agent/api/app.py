@@ -16,6 +16,7 @@ from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
     armar_analisis_proyecto,
+    armar_seguimiento,
     armar_corregir_flyer,
     armar_feedback,
     armar_flujos,
@@ -46,6 +47,7 @@ def create_app(
     redactar_flyer: CompiledStateGraph | None = None,
     corregir_flyer: CompiledStateGraph | None = None,
     analisis_proyecto: CompiledStateGraph | None = None,
+    seguimiento: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -68,6 +70,8 @@ def create_app(
         app.state.corregir_flyer = corregir_flyer or armar_corregir_flyer(settings)
         # Reporte semanal de un proyecto (spec 028): con la suscripción de ChatGPT, puede tardar minutos.
         app.state.analisis_proyecto = analisis_proyecto or armar_analisis_proyecto(settings)
+        # Seguimiento de interesados (spec 031): etiquetas con frase real y borrador, con el mismo proveedor.
+        app.state.seguimiento = seguimiento or armar_seguimiento(settings)
         app.state.info = {
             "modelo": settings.agent_llm_model,
             "modelo_disponible": modelo_disponible(settings) or "sí",

@@ -55,6 +55,9 @@ describe('Lenguaje llano en el alta y la publicación', () => {
   afterEach(() => {
     // El alta pide la lista de números de WhatsApp (spec 025); aquí no importa.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    // El selector «Marca» del alta y las cuentas de la lista para publicar (spec 029, fase 2).
+    http.match('/api/admin/marcas').forEach((r) => r.flush([]));
+    http.match('/api/admin/cuentas-meta').forEach((r) => r.flush({ cuentas: [], permisosFaltantes: [] }));
     http.verify({ ignoreCancelled: true });
   });
 

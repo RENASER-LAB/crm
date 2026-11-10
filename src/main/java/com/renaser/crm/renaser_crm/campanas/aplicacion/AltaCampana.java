@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.attendee.ConfiguracionDeEventos;
 import com.renaser.crm.renaser_crm.attendee.CoordenadasDeMaps;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.attendee.MarcaDelEvento;
 import com.renaser.crm.renaser_crm.attendee.NumerosDeEvento;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
@@ -72,15 +73,25 @@ public class AltaCampana {
 
     /**
      * @param numeros los números de WhatsApp que atienden el evento, el primero es el de los enlaces (spec 025);
-     *                ausente deja los que había (o, en un evento nuevo, el principal)
+     *                ausente deja los que había (o, en un evento nuevo, los de su marca y, si no tiene, el principal)
+     * @param marcaId la marca organizadora de un evento nuevo (spec 029, fase 2); ausente = Paraíso Renaser. En un
+     *                evento que ya existe se ignora
      */
     public record EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug,
                              @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-                             List<UUID> numeros) {
+                             List<UUID> numeros,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                             UUID marcaId) {
+
+        /** Sin marca: la forma de antes de la fase 2 de la spec 029. */
+        public EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug,
+                          List<UUID> numeros) {
+            this(nombre, programa, quienDirige, quienDirigeRol, slug, numeros, null);
+        }
 
         /** Sin números: la forma de antes de la spec 025. */
         public EventoAlta(String nombre, String programa, String quienDirige, String quienDirigeRol, String slug) {
-            this(nombre, programa, quienDirige, quienDirigeRol, slug, null);
+            this(nombre, programa, quienDirige, quienDirigeRol, slug, null, null);
         }
     }
 
@@ -107,6 +118,7 @@ public class AltaCampana {
 
     private final GestionEventos gestionEventos;
     private final NumerosDeEvento numerosDeEvento;
+    private final MarcaDelEvento marcaDelEvento;
     private final GestionCampanas gestionCampanas;
     private final GestionVariantes gestionVariantes;
     private final EventosDeCampanas eventos;
@@ -119,12 +131,13 @@ public class AltaCampana {
     private final Clock reloj;
     private final ZoneId zona;
 
-    public AltaCampana(GestionEventos gestionEventos, NumerosDeEvento numerosDeEvento, GestionCampanas gestionCampanas, GestionVariantes gestionVariantes,
+    public AltaCampana(GestionEventos gestionEventos, NumerosDeEvento numerosDeEvento, MarcaDelEvento marcaDelEvento, GestionCampanas gestionCampanas, GestionVariantes gestionVariantes,
                        EventosDeCampanas eventos, CampanaRepository campanas, BorradoresIA borradores,
                        AuditoriaService auditoria, JdbcClient jdbc, ObjectMapper json,
                        PlatformTransactionManager transacciones, Clock reloj, ZoneId zona) {
         this.gestionEventos = gestionEventos;
         this.numerosDeEvento = numerosDeEvento;
+        this.marcaDelEvento = marcaDelEvento;
         this.gestionCampanas = gestionCampanas;
         this.gestionVariantes = gestionVariantes;
         this.eventos = eventos;
@@ -173,9 +186,12 @@ public class AltaCampana {
     private AltaCreada crearEnTransaccion(UUID clave, String huella, Alta alta) {
         Plan plan = validar(alta);
         // Los números se comprueban antes de crear nada: un id equivocado no deja un evento a medias.
-        List<NumerosDeEvento.Elegido> numeros = alta.evento() == null || alta.evento().numeros() == null ? null
+        UUID marca = plan.existente() != null ? null
+                : marcaDelEvento.resolver(alta.evento() == null ? null : alta.evento().marcaId());
+        List<NumerosDeEvento.Elegido> numeros = alta.evento() == null || alta.evento().numeros() == null
+                ? (marca == null ? null : propuestosOPrincipal(marca))
                 : numerosDeEvento.resolver(alta.evento().numeros());
-        Evento evento = plan.existente() != null ? plan.existente() : eventoNuevo(alta.evento());
+        Evento evento = plan.existente() != null ? plan.existente() : eventoNuevo(alta.evento(), marca);
         if (numeros != null) {
             numerosDeEvento.guardar(evento.getId(), numeros);
         }
@@ -224,12 +240,18 @@ public class AltaCampana {
         return new AltaCreada(evento.getId(), campana.getId(), variante.getId(), preparados, false);
     }
 
-    private Evento eventoNuevo(EventoAlta e) {
+    /** Los números de la marca para un evento nuevo; {@code null} si no tiene (queda el principal, como siempre). */
+    private List<NumerosDeEvento.Elegido> propuestosOPrincipal(UUID marca) {
+        List<NumerosDeEvento.Elegido> propuestos = numerosDeEvento.propuestosDeMarca(marca);
+        return propuestos.isEmpty() ? null : propuestos;
+    }
+
+    private Evento eventoNuevo(EventoAlta e, UUID marca) {
         GestionEventos.Datos datos = new GestionEventos.Datos(e.nombre().strip(), vacioANulo(e.programa()), false,
                 null, mensajeriaDeSiempre(), List.of(), false);
         Evento evento;
         try {
-            evento = gestionEventos.crear(vacioANulo(e.slug()), datos, List.of());
+            evento = gestionEventos.crear(vacioANulo(e.slug()), datos, List.of(), marca);
         } catch (OperacionNoPermitidaException ocupado) {
             throw new CamposInvalidosException(Map.of("evento.slug",
                     "Ese enlace de registro ya lo usa otro evento: elige otro o déjalo como viene."));

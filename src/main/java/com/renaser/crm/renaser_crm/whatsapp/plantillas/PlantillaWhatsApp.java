@@ -66,6 +66,14 @@ public class PlantillaWhatsApp {
     @Column(name = "creado_por", nullable = false)
     private String creadoPor;
 
+    /** La cuenta del número en el bot (spec 032). {@code null}: la cuenta de WhatsApp por defecto del CRM. */
+    @Column(name = "cuenta_id")
+    private UUID cuentaId;
+
+    /** {@code defecto} o el id de la cuenta: lo que hace que el UNIQUE valga por cuenta (un NULL no choca con otro). */
+    @Column(name = "cuenta_clave", nullable = false)
+    private String cuentaClave = "defecto";
+
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn;
 
@@ -75,9 +83,20 @@ public class PlantillaWhatsApp {
     protected PlantillaWhatsApp() {
     }
 
+    /** De la cuenta de WhatsApp por defecto del CRM. */
     public PlantillaWhatsApp(UUID id, String nombre, String idioma, String categoria, EstadoRevision estado,
                              String cuerpo, String ejemplos, String botones, String cabecera, Origen origen,
                              String metaId, String creadoPor, Instant ahora) {
+        this(id, nombre, idioma, categoria, estado, cuerpo, ejemplos, botones, cabecera, origen, metaId, creadoPor,
+                ahora, null);
+    }
+
+    /** @param cuentaId la cuenta del número en el bot; {@code null} para la cuenta por defecto */
+    public PlantillaWhatsApp(UUID id, String nombre, String idioma, String categoria, EstadoRevision estado,
+                             String cuerpo, String ejemplos, String botones, String cabecera, Origen origen,
+                             String metaId, String creadoPor, Instant ahora, UUID cuentaId) {
+        this.cuentaId = cuentaId;
+        this.cuentaClave = cuentaId == null ? "defecto" : cuentaId.toString();
         this.id = id;
         this.nombre = nombre;
         this.idioma = idioma;
@@ -172,6 +191,10 @@ public class PlantillaWhatsApp {
 
     public String getMetaId() {
         return metaId;
+    }
+
+    public UUID getCuentaId() {
+        return cuentaId;
     }
 
     public Instant getActualizadoEn() {

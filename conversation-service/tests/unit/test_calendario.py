@@ -122,3 +122,28 @@ def test_otra_zona_y_horario_configurable():
     cfg = cal.Configuracion(zona="America/Mexico_City", hora_inicio=time(9), hora_fin=time(18))
     ahora = datetime(2026, 10, 14, 15, 0, tzinfo=UTC)  # 09:00 en Ciudad de México
     assert cal.decidir(cfg, cal.Conteos(), ahora, cal.COMERCIAL).permitido
+
+
+def test_el_cuarto_transaccional_del_dia_se_difiere_a_manana_a_cualquier_hora():
+    """Entrada, recordatorio, ubicación y encuesta de una persona el mismo día: con el tope por defecto (3)
+    el cuarto no sale ese día, sea cual sea. Hacía fallar a ratos la e2e de números, que los junta."""
+    for hora, minuto in ((9, 0), (13, 0), (17, 32), (19, 59)):
+        ahora = lima(*MIE, hora, minuto)
+        for ya_salieron in range(3):
+            assert cal.decidir(
+                CFG, cal.Conteos(transaccional_dia=ya_salieron), ahora, cal.TRANSACCIONAL
+            ).permitido
+        d = cal.decidir(CFG, cal.Conteos(transaccional_dia=3), ahora, cal.TRANSACCIONAL)
+        assert (d.decision, d.motivo) == (cal.REPROGRAMADO, cal.MOTIVO_TRANSACCIONAL)
+        assert d.retry_after == lima(2026, 10, 15, 8)
+
+
+def test_sin_fila_de_calendario_una_cuenta_no_envia_de_noche():
+    """Una cuenta sin `calendario_contacto` usa 08:00-20:00 de Lima: la e2e de números dependía de la hora."""
+    assert cal.decidir(CFG, cal.Conteos(), lima(*MIE, 19, 59), cal.TRANSACCIONAL).permitido
+    d = cal.decidir(CFG, cal.Conteos(), lima(*MIE, 20, 30), cal.TRANSACCIONAL)
+    assert (d.decision, d.motivo) == (cal.REPROGRAMADO, cal.MOTIVO_HORARIO)
+    abierto = cal.Configuracion(hora_inicio=time(0), hora_fin=time(23, 59), tope_transaccional_dia=20)
+    assert cal.decidir(
+        abierto, cal.Conteos(transaccional_dia=10), lima(*MIE, 20, 30), cal.TRANSACCIONAL
+    ).permitido

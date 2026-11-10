@@ -29,6 +29,10 @@ class InstruccionesDelVault implements FuenteDeInstrucciones {
             No incluyas teléfonos ni correos. Si el evento es gratuito, no hables de ingresos; si es de pago, \
             incluye los ingresos y los pagos pendientes.""";
 
+    private static final java.util.regex.Pattern SLUG_SEGURO = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,59}");
+    private static final java.util.regex.Pattern ESTADO_BORRADOR = java.util.regex.Pattern.compile(
+            "(?im)^\\s*estado\\s*:\\s*borrador\\s*$");
+
     private final Path vault;
 
     InstruccionesDelVault(@Value("${renaser.vault.path:./vault}") String vault) {
@@ -51,5 +55,55 @@ class InstruccionesDelVault implements FuenteDeInstrucciones {
             }
         }
         return new Instrucciones(texto, Huella.sha256(texto).substring(0, 16));
+    }
+
+    /**
+     * Las genéricas más {@code vault/marcas/<slug>.md} (spec 032, FR-011). El archivo de la marca se ignora si no existe, está
+     * vacío, si su encabezado dice {@code estado: borrador} (Ricardo todavía no lo aprobó, D-05) o si el slug no es un nombre
+     * de archivo seguro.
+     */
+    @Override
+    public Instrucciones deMarca(String slug) {
+        Instrucciones base = actuales();
+        String propias = leerDeMarca(slug);
+        if (propias == null) {
+            return base;
+        }
+        String texto = base.texto() + "\n\n## Instrucciones de esta marca\n\n" + propias;
+        return new Instrucciones(texto, Huella.sha256(texto).substring(0, 16));
+    }
+
+    private String leerDeMarca(String slug) {
+        if (slug == null || !SLUG_SEGURO.matcher(slug).matches()) {
+            return null;
+        }
+        Path archivo = vault.resolve("marcas").resolve(slug + ".md");
+        if (!Files.isRegularFile(archivo)) {
+            return null;
+        }
+        try {
+            String leido = Files.readString(archivo, StandardCharsets.UTF_8).strip();
+            return sinEncabezado(leido);
+        } catch (IOException e) {
+            log.warn("agentes.instrucciones.marca.ilegibles marca={} tipo={}: se usan las genéricas", slug,
+                    e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** El contenido sin el encabezado {@code ---…---}; {@code null} si está vacío o el encabezado dice {@code estado: borrador}. */
+    static String sinEncabezado(String texto) {
+        String cuerpo = texto;
+        if (texto.startsWith("---")) {
+            int fin = texto.indexOf("\n---", 3);
+            if (fin > 0) {
+                String encabezado = texto.substring(3, fin);
+                if (ESTADO_BORRADOR.matcher(encabezado).find()) {
+                    return null;
+                }
+                cuerpo = texto.substring(fin + 4).strip();
+            }
+        }
+        return cuerpo.isEmpty() ? null : cuerpo;
     }
 }

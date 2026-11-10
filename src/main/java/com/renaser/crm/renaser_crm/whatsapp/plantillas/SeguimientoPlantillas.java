@@ -28,13 +28,22 @@ public class SeguimientoPlantillas {
 
     @Scheduled(cron = "${renaser.plantillas.seguimiento-cron:*/30 * * * * *}")
     public void revisar() {
-        if (!gestion.hayEnRevision()) {
-            return;
+        if (gestion.hayEnRevision()) {
+            try {
+                gestion.sincronizar();
+            } catch (RuntimeException e) {
+                log.warn("plantillas.seguimiento.error tipo={} detalle={}", e.getClass().getSimpleName(), e.getMessage());
+            }
         }
-        try {
-            gestion.sincronizar();
-        } catch (RuntimeException e) {
-            log.warn("plantillas.seguimiento.error tipo={} detalle={}", e.getClass().getSimpleName(), e.getMessage());
+        // Las de la cuenta de WhatsApp de otro número se siguen una por una (spec 032): si el bot no contesta, se sigue
+        // con la siguiente y se reintenta en la próxima vuelta.
+        for (java.util.UUID cuenta : gestion.cuentasEnRevision()) {
+            try {
+                gestion.sincronizar(cuenta);
+            } catch (RuntimeException e) {
+                log.warn("plantillas.seguimiento.error cuenta={} tipo={} detalle={}", cuenta,
+                        e.getClass().getSimpleName(), e.getMessage());
+            }
         }
     }
 }

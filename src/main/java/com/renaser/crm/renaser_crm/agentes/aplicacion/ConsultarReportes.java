@@ -13,10 +13,20 @@ public class ConsultarReportes {
 
     private final RepositorioDeAgentes repositorio;
     private final FuenteDeCifras cifras;
+    private final FuenteDeCifrasDeMarca cifrasDeMarca;
 
-    public ConsultarReportes(RepositorioDeAgentes repositorio, FuenteDeCifras cifras) {
+    public ConsultarReportes(RepositorioDeAgentes repositorio, FuenteDeCifras cifras, FuenteDeCifrasDeMarca cifrasDeMarca) {
         this.repositorio = repositorio;
         this.cifras = cifras;
+        this.cifrasDeMarca = cifrasDeMarca;
+    }
+
+    /** Los reportes de la marca (spec 032), de la semana más reciente a la más antigua. */
+    @Transactional(readOnly = true)
+    public List<ReporteVista> delaMarca(UUID marcaId) {
+        cifrasDeMarca.marca(marcaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la marca " + marcaId));
+        return repositorio.reportesDelAlcance(Tarea.MARCA, marcaId);
     }
 
     /** De la semana más reciente a la más antigua. */

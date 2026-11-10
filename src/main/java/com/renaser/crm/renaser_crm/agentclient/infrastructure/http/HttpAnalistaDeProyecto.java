@@ -41,7 +41,15 @@ public class HttpAnalistaDeProyecto implements AnalistaDeProyecto {
     /** Lo que contesta el agente (espejo de {@code AnalisisProyectoResult}). */
     record Respuesta(boolean disponible, String texto, List<String> cifrasCitadas, String proveedor, String modelo,
                      String esfuerzo, Integer tokensEntrada, Integer tokensSalida, BigDecimal costoUsd,
-                     String motivo) {
+                     String motivo, List<PropuestaRespuesta> propuestas) {
+    }
+
+    record DatoRespuesta(String cifra, BigDecimal valor) {
+    }
+
+    /** Espejo de {@code PropuestaDeMejoraIA}. */
+    record PropuestaRespuesta(String tipo, String cambio, DatoRespuesta dato, String cifraObjetivo,
+                              String resultadoEsperado) {
     }
 
     @Override
@@ -70,8 +78,13 @@ public class HttpAnalistaDeProyecto implements AnalistaDeProyecto {
                 return Resultado.noDisponible("salida_invalida");
             }
             log.info("agent.analisis.ok proveedor={} modelo={} ms={}", r.proveedor(), r.modelo(), ms);
+            List<PropuestaIA> propuestas = r.propuestas() == null ? List.of() : r.propuestas().stream()
+                    .filter(java.util.Objects::nonNull)
+                    .map(x -> new PropuestaIA(x.tipo(), x.cambio(), x.dato() == null ? null : x.dato().cifra(),
+                            x.dato() == null ? null : x.dato().valor(), x.cifraObjetivo(), x.resultadoEsperado()))
+                    .toList();
             return new Resultado(true, r.texto(), r.cifrasCitadas(), r.proveedor(), r.modelo(), r.esfuerzo(),
-                    r.tokensEntrada(), r.tokensSalida(), r.costoUsd(), motivo);
+                    r.tokensEntrada(), r.tokensSalida(), r.costoUsd(), motivo, propuestas);
         } catch (RestClientException e) {
             boolean agotado = esTimeout(e);
             log.warn("agent.analisis.error tipo={} timeout={}", e.getClass().getSimpleName(), agotado);
@@ -102,6 +115,13 @@ public class HttpAnalistaDeProyecto implements AnalistaDeProyecto {
         cuerpo.put("desglose", p.desglose().stream()
                 .map(f -> Map.of("etiqueta", f.etiqueta(), "cifras", f.cifras())).toList());
         cuerpo.put("instrucciones", instrucciones);
+        if (p.maxPropuestas() > 0) {
+            cuerpo.put("maxPropuestas", p.maxPropuestas());
+        }
+        if (!p.resultadosPrevios().isEmpty()) {
+            cuerpo.put("resultadosPrevios", p.resultadosPrevios().stream()
+                    .map(x -> Map.of("tipo", x.tipo(), "cambio", x.cambio(), "veredicto", x.veredicto())).toList());
+        }
         return cuerpo;
     }
 

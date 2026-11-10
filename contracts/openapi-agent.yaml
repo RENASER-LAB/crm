@@ -253,8 +253,9 @@ paths:
   /agent/analisis-proyecto:
     post:
       summary: >-
-        Analista de Proyecto (spec 028): redacta el reporte semanal de un alcance (hoy EVENTO; PROYECTO y CUENTA
-        llegan con la spec 029) a partir de cifras YA calculadas por Spring. No consulta la base ni otros servicios.
+        Analista de Proyecto (spec 028, ampliado por la 032): redacta el reporte semanal de un alcance (EVENTO o MARCA;
+        CUENTA llega después) a partir de cifras YA calculadas por Spring. Con alcance MARCA devuelve además hasta
+        `maxPropuestas` propuestas para atraer más gente, cada una respaldada por una cifra del contexto. No consulta la base ni otros servicios.
         Piensa con la suscripción de ChatGPT (Codex, AGENTES_AUTH=chatgpt) y cae a la clave de API si el plan llega
         a su límite o la sesión venció. Puede tardar minutos (AGENTES_ESFUERZO=xhigh): Spring lo llama desde un
         trabajo en segundo plano con su propio timeout. Nunca un 500: si nada responde, disponible=false con motivo.
@@ -262,6 +263,20 @@ paths:
       responses:
         '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisProyectoResult' } } } }
         '422': { description: Entrada inválida (sin cifras, período al revés) }
+  /agent/seguimiento:
+    post:
+      summary: >-
+        Seguimiento de interesados (spec 031): lee la conversación de una persona interesada, la etiqueta con frases
+        reales suyas (lista cerrada de 10), propone un ajuste de puntaje de hasta 10 puntos y redacta un borrador que una
+        persona del equipo aprueba. El CRM calcula el puntaje base y manda la conversación ya sin teléfonos ni correos.
+        Guardarraíles - una etiqueta o un ajuste cuya frase no aparece en un mensaje ENTRANTE (sin importar mayúsculas ni
+        tildes) se descarta; con pidio_no_contacto el borrador es null; con dice_que_ya_pago y pagoPendiente el borrador
+        es fijo y sin oferta; con interes_otro_evento solo puede ofrecer uno de otrosEventos. Nunca un 500, si la IA
+        falla responde disponible=false con motivo.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SeguimientoRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/SeguimientoResult' } } } }
+        '422': { description: Entrada inválida (más de 30 mensajes, puntaje fuera de 0 a 100) }
 components:
   schemas:
     AnalisisProyectoRequest:
@@ -273,7 +288,7 @@ components:
           type: object
           required: [tipo, id, nombre]
           properties:
-            tipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA] }
+            tipo: { type: string, enum: [EVENTO, MARCA, CUENTA] }
             id: { type: string, format: uuid }
             nombre: { type: string, maxLength: 160 }
         periodo:
@@ -304,6 +319,45 @@ components:
           properties:
             texto: { type: string, maxLength: 8000, description: Contenido de vault/proyectos/<proyecto>.md o el genérico }
             version: { type: string, maxLength: 64, description: huella de las instrucciones }
+        maxPropuestas:
+          type: integer
+          minimum: 0
+          maximum: 3
+          default: 0
+          description: "Cuántas propuestas pide Spring (spec 032, D-01: hasta 3 por marca y semana). 0 = solo el reporte, como en la spec 028"
+        resultadosPrevios:
+          type: array
+          description: "Cómo les fue a las propuestas anteriores de esa marca (spec 032, FR-010), para no repetir lo que no funcionó"
+          items:
+            type: object
+            required: [tipo, cambio, veredicto]
+            properties:
+              tipo: { $ref: '#/components/schemas/TipoPropuesta' }
+              cambio: { type: string, maxLength: 400 }
+              veredicto: { type: string, enum: [FUNCIONO, NO_FUNCIONO, SIN_EVIDENCIA] }
+    TipoPropuesta:
+      type: string
+      description: >-
+        Conjunto cerrado (spec 032, D-02). CUENTA_O_DIA: anunciar desde la cuenta que mejor convierte, aunque sea de otra
+        marca, o mover el anuncio a los días u horas con más registros. MENSAJE_O_LANDING: cambiar el texto del anuncio o de
+        la landing, o una variante A/B nueva. RECUPERAR_INTERESADOS: enlaza con la bandeja de Seguimiento (spec 031).
+        No hay tipos de precio ni de cupos.
+      enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS]
+    PropuestaDeMejoraIA:
+      type: object
+      required: [tipo, cambio, dato, resultadoEsperado]
+      properties:
+        tipo: { $ref: '#/components/schemas/TipoPropuesta' }
+        cambio: { type: string, maxLength: 400, description: Qué cambiar, dicho para el equipo }
+        dato:
+          type: object
+          description: La cifra del contexto que respalda la propuesta (nombre y valor tal cual en `cifras`)
+          required: [cifra, valor]
+          properties:
+            cifra: { type: string }
+            valor: { type: number }
+        cifraObjetivo: { type: string, nullable: true, description: "La cifra que la propuesta quiere mover; si falta, la del dato" }
+        resultadoEsperado: { type: string, maxLength: 300 }
     AnalisisProyectoResult:
       type: object
       required: [disponible, texto, cifrasCitadas, proveedor, modelo, motivo]
@@ -321,6 +375,113 @@ components:
         tokensSalida: { type: integer, nullable: true }
         costoUsd: { type: number, nullable: true, description: 0 con la suscripción; estimado con la clave }
         motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false o por qué se usó el respaldo }
+        propuestas:
+          type: array
+          maxItems: 3
+          description: >-
+            Solo con alcance MARCA y maxPropuestas > 0 (spec 032). El agente descarta las de tipo fuera del conjunto o
+            con un dato que no está en `cifras`; Spring las vuelve a validar y es quien decide
+          items: { $ref: '#/components/schemas/PropuestaDeMejoraIA' }
+    SeguimientoRequest:
+      type: object
+      required: [casoId, marca, evento, interesado, puntajeBase, senales, conversacion, ventanaAbierta, instrucciones]
+      properties:
+        casoId: { type: string, format: uuid }
+        marca:
+          type: object
+          required: [id, nombre]
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string, maxLength: 160 }
+        evento:
+          type: object
+          required: [id, nombre, acceso]
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string, maxLength: 200 }
+            acceso: { type: string, enum: [PAGO, GRATIS] }
+            precio: { type: string, nullable: true, example: "S/ 30.00" }
+            dia: { type: string, nullable: true, example: "sáb 15/11 18:00" }
+        interesado:
+          type: object
+          required: [nombre, etapa, respuestaBot]
+          properties:
+            nombre: { type: string, maxLength: 80, description: Solo el primer nombre }
+            etapa: { type: string, enum: [DATOS, DIA] }
+            respuestaBot: { type: string, enum: ["SI", "NO", "NINGUNA"] }
+        puntajeBase: { type: integer, minimum: 0, maximum: 100 }
+        senales:
+          type: object
+          required: [pagoPendiente, asistioAntes]
+          properties:
+            pagoPendiente: { type: boolean }
+            asistioAntes: { type: boolean }
+            cuposQueQuedan: { type: integer, nullable: true }
+        conversacion:
+          type: array
+          maxItems: 30
+          description: Del más viejo al más nuevo. El CRM ya enmascaró teléfonos y correos
+          items:
+            type: object
+            required: [direccion, texto]
+            properties:
+              direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
+              texto: { type: string }
+        ventanaAbierta: { type: boolean, description: "false = el borrador se enviará dentro de la plantilla seguimiento_interes, así que debe ser breve" }
+        otrosEventos:
+          type: array
+          description: De la misma marca, nunca uno ya ofrecido
+          items:
+            type: object
+            required: [id, nombre]
+            properties:
+              id: { type: string, format: uuid }
+              nombre: { type: string, maxLength: 200 }
+              dia: { type: string, nullable: true }
+              precio: { type: string, nullable: true }
+        comentario: { type: string, nullable: true, maxLength: 1000, description: Lo que escribió una persona del equipo al pedir recalcular }
+        instrucciones:
+          type: object
+          required: [texto, version]
+          properties:
+            texto: { type: string, maxLength: 8000 }
+            version: { type: string, maxLength: 64 }
+    EtiquetaSeguimiento:
+      type: string
+      description: Lista cerrada de 10 etiquetas
+      enum: [quiere_pagar, duda_precio, pide_fecha_o_lugar, quiere_hablar_con_persona, no_puede_esa_fecha, molesto, pidio_no_contacto, dice_que_ya_pago, problema_con_pago, interes_otro_evento]
+    SeguimientoResult:
+      type: object
+      required: [disponible, proveedor]
+      properties:
+        disponible: { type: boolean }
+        etiquetas:
+          type: array
+          items:
+            type: object
+            required: [etiqueta, frase]
+            properties:
+              etiqueta: { $ref: '#/components/schemas/EtiquetaSeguimiento' }
+              frase: { type: string, description: Cita que aparece en un mensaje ENTRANTE }
+        ajuste:
+          type: object
+          nullable: true
+          description: Entre -10 y 10 puntos, con una frase real; si no, null
+          required: [puntos, motivo, frase]
+          properties:
+            puntos: { type: integer, minimum: -10, maximum: 10 }
+            motivo: { type: string }
+            frase: { type: string }
+        accion: { type: string, enum: [ESCRIBIR] }
+        borrador: { type: string, nullable: true, maxLength: 900, description: null si hay pidio_no_contacto }
+        eventoOfrecidoId: { type: string, format: uuid, nullable: true, description: Uno de otrosEventos, solo con interes_otro_evento }
+        proveedor: { type: string, enum: [SUSCRIPCION, CLAVE_API, NINGUNO, FALSO] }
+        modelo: { type: string, nullable: true }
+        esfuerzo: { type: string, nullable: true }
+        tokensEntrada: { type: integer, nullable: true }
+        tokensSalida: { type: integer, nullable: true }
+        costoUsd: { type: number, nullable: true }
+        motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false }
     FeedbackRequest:
       type: object
       required: [evento_slug, respuestas]

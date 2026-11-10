@@ -123,7 +123,7 @@ public class CatalogoDeEventos {
     }
 
     private static final String SELECT_EVENTO =
-            "select id, slug, nombre, publicado, zona_horaria, cierre_registro_min from crm.evento";
+            "select id, slug, nombre, (publicado and archivado_en is null) as publicado, zona_horaria, cierre_registro_min from crm.evento";
 
     private EventoInfo evento(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         return new EventoInfo(rs.getObject("id", UUID.class), rs.getString("slug"), rs.getString("nombre"),

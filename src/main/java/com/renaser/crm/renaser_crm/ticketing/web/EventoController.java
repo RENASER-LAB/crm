@@ -30,10 +30,10 @@ public class EventoController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<EventoResumen> listar() {
-        // Solo los publicados: esta lista es la que ve el público en /pase. Un evento en
+        // Solo los publicados y no archivados: esta lista es la que ve el público en /pase. Un evento en
         // borrador se gestiona en /api/admin/eventos.
         return eventos.findAllByOrderByCreadoEnDesc().stream()
-                .filter(Evento::isPublicado)
+                .filter(Evento::isDisponible)
                 .map(evento -> new EventoResumen(evento.getId(), evento.getSlug(),
                         evento.getNombre(), evento.getSede(), evento.getDireccion(),
                         evento.getMapsUrl(), evento.getLat(), evento.getLng(),

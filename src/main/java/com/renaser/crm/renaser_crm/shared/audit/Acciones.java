@@ -33,6 +33,10 @@ public final class Acciones {
     public static final String MENSAJES_ACEPTADOS = "MENSAJES_ACEPTADOS";
     public static final String EVENTO_CREADO = "EVENTO_CREADO";
     public static final String EVENTO_ACTUALIZADO = "EVENTO_ACTUALIZADO";
+    /** Archivar, restaurar y eliminar un evento (spec 030): solo el id del evento, sin datos de personas. */
+    public static final String EVENTO_ARCHIVADO = "EVENTO_ARCHIVADO";
+    public static final String EVENTO_RESTAURADO = "EVENTO_RESTAURADO";
+    public static final String EVENTO_ELIMINADO = "EVENTO_ELIMINADO";
     public static final String DIA_EVENTO_CAMBIADO = "DIA_EVENTO_CAMBIADO";
     /** Lo que contesta el bot, editado desde la consola (/bot). */
     public static final String BOT_MENU_ACTUALIZADO = "BOT_MENU_ACTUALIZADO";
@@ -202,6 +206,30 @@ public final class Acciones {
     public static final String AGENTE_PROPUESTA = "AGENTE_PROPUESTA";
     public static final String AGENTE_VALIDACION = "AGENTE_VALIDACION";
     public static final String AGENTE_DECISION = "AGENTE_DECISION";
+    // Propuestas de mejora por marca (specs/032): la bandeja, la tarea del equipo y la medición.
+    public static final String AGENTE_MEJORA_PROPUESTA = "AGENTE_MEJORA_PROPUESTA";
+    public static final String AGENTE_MEJORA_DECISION = "AGENTE_MEJORA_DECISION";
+    public static final String AGENTE_MEJORA_RESULTADO = "AGENTE_MEJORA_RESULTADO";
+    /**
+     * Calificación y Seguimiento (specs/031): el puntaje con su desglose, la lectura con IA, el Validador, la decisión de la
+     * persona y el envío. La entidad es el interesado; nunca llevan el teléfono, el nombre ni el texto de la conversación.
+     */
+    public static final String SEGUIMIENTO_CALIFICADO = "SEGUIMIENTO_CALIFICADO";
+    public static final String SEGUIMIENTO_LECTURA = "SEGUIMIENTO_LECTURA";
+    public static final String SEGUIMIENTO_VALIDACION = "SEGUIMIENTO_VALIDACION";
+    public static final String SEGUIMIENTO_TOMADO = "SEGUIMIENTO_TOMADO";
+    public static final String SEGUIMIENTO_SOLTADO = "SEGUIMIENTO_SOLTADO";
+    public static final String SEGUIMIENTO_COMENTARIO = "SEGUIMIENTO_COMENTARIO";
+    public static final String SEGUIMIENTO_DECISION = "SEGUIMIENTO_DECISION";
+    public static final String SEGUIMIENTO_ENVIO = "SEGUIMIENTO_ENVIO";
+    public static final String SEGUIMIENTO_RESULTADO = "SEGUIMIENTO_RESULTADO";
+    /** Marcas y cuentas de Meta (spec 029). El detalle nunca lleva datos de personas ni claves. */
+    public static final String MARCA_CREADA = "MARCA_CREADA";
+    public static final String MARCA_ACTUALIZADA = "MARCA_ACTUALIZADA";
+    public static final String MARCA_ARCHIVADA = "MARCA_ARCHIVADA";
+    public static final String MARCA_RESTAURADA = "MARCA_RESTAURADA";
+    public static final String CUENTA_META_ASIGNADA = "CUENTA_META_ASIGNADA";
+    public static final String CUENTAS_META_SINCRONIZADAS = "CUENTAS_META_SINCRONIZADAS";
 
     private Acciones() {
     }

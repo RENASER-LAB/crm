@@ -31,15 +31,39 @@ from psycopg import sql
 
 RAIZ = Path(__file__).resolve().parents[2]
 CS = RAIZ / "conversation-service"
-BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
-CRM_DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
-P_CRM, P_BOT, P_CONSOLA = 18197, 18121, 18200
+# Cada valor se puede cambiar con su variable de entorno (para correr en una base propia y en otros puertos sin
+# tocar una pila que ya esté en uso); sin ellas valen los de siempre.
+PG_BOT = os.environ.get("E2E_BOT_PUERTO_PG", "15434")
+PG_CRM = os.environ.get("E2E_CRM_PUERTO_PG", "15435")
+NOMBRE_BOT_DB = os.environ.get("E2E_BOT_DB", "renaser_conversation")
+NOMBRE_CRM_DB = os.environ.get("E2E_CRM_DB", "renaser_conversation_crm")
+BOT_DB = f"postgresql://conversation:solo-desarrollo@127.0.0.1:{PG_BOT}/{NOMBRE_BOT_DB}"
+CRM_DB = f"postgresql://conversation_crm:solo-desarrollo@127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}"
+P_CRM = int(os.environ.get("E2E_PUERTO_CRM", "18197"))
+P_BOT = int(os.environ.get("E2E_PUERTO_BOT", "18121"))
+P_CONSOLA = int(os.environ.get("E2E_PUERTO_CONSOLA", "18200"))
 PNID, SECRETO = "111", "solo-desarrollo-firma"
 OPERADOR, CLAVE_OPERADOR = "operador-e2e", "solo-desarrollo-e2e"
 SCOPES_CRM = [
     "crm:knowledge:read", "crm:capture", "crm:capture:read", "crm:identity", "crm:operations",
     "crm:operations:read", "crm:records:read", "crm:attendance:read", "crm:tickets:read", "crm:projection",
 ]  # fmt: skip
+
+
+def propiedades_seguimiento(cuenta) -> list[str]:
+    """Con E2E_SEGUIMIENTO=1 (seguimiento.spec.ts, spec 031): el CRM envía por el bot a ese número, el analista es el falso y
+    el diario de calificación corre cada 2 s (con su candado de 30 s); el de lectura queda apagado. Va aparte de
+    E2E_CRM_EXTRA porque el cron lleva espacios."""
+    if not os.environ.get("E2E_SEGUIMIENTO"):
+        return []
+    numeros = json.dumps([{"phone_number_id": PNID, "account_id": str(cuenta), "fase": "NUEVO"}])
+    return [
+        f"--renaser.meta.phone-number-id={PNID}", "--renaser.conversacion.envios.habilitado=true",
+        "--renaser.conversacion.envios.ambito=renaser", "--renaser.conversacion.envios.numeros=" + numeros,
+        "--renaser.conversacion.envios.permitir-http-local=true", "--renaser.seguimiento.habilitado=true",
+        "--renaser.seguimiento.cron-calificacion=*/2 * * * * *", "--renaser.seguimiento.cron-lectura=-",
+        "--renaser.seguimiento.intervalo=1s",
+    ]  # fmt: skip
 
 
 def esperar(url: str, segundos: int, fragmento: str | None = None) -> None:
@@ -101,7 +125,7 @@ def main() -> None:
     procesos.append(subprocess.Popen(
         ["java", "-jar", args.jar, "--spring.profiles.active=dev", "--server.address=127.0.0.1",
          f"--server.port={P_CRM}",
-         "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
+         f"--spring.datasource.url=jdbc:postgresql://127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}?currentSchema=crm",
          "--spring.datasource.username=conversation_crm", "--spring.datasource.password=solo-desarrollo",
          "--renaser.seed.enabled=false", "--renaser.gestion-eventos=true", "--renaser.canal.proveedor=fake",
          # Modo del agente: fake salvo que la prueba pida http (correr-agentes.sh). Repetir la bandera en E2E_CRM_EXTRA no
@@ -118,6 +142,7 @@ def main() -> None:
          f"--renaser.conversacion.envios.base-url=http://127.0.0.1:{P_BOT}",
          f"--renaser.conversacion.envios.token={token_consola}",
          # Propiedades extra del CRM que pide una prueba (p. ej. E2E_CRM_EXTRA="--renaser.campanas.bot=true").
+         *propiedades_seguimiento(cuenta),
          *os.environ.get("E2E_CRM_EXTRA", "").split()],
         stdout=abrir("crm"), stderr=subprocess.STDOUT, cwd=RAIZ,
     ))  # fmt: skip
@@ -143,6 +168,15 @@ def main() -> None:
             "VALUES(%s,'renaser',%s,'NUEVO',true,'Renaser','51928439930')",
             (cuenta, PNID),
         )
+    if os.environ.get("E2E_SEGUIMIENTO"):
+        # El calendario de contacto abierto todo el día: el envío del seguimiento no depende de la hora de la corrida.
+        with store.conexion() as conn:
+            conn.execute(
+                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin,tope_transaccional_dia) "
+                "VALUES(%s,'00:00','23:59',20) ON CONFLICT (cuenta_id) DO UPDATE SET hora_inicio='00:00', "
+                "hora_fin='23:59', tope_transaccional_dia=20",
+                (cuenta,),
+            )
     Presupuestos(store).configurar(
         "renaser", "modelo", ahora() - timedelta(minutes=1), ahora() + timedelta(days=1), Decimal("3"), "e2e"
     )

@@ -46,8 +46,8 @@ public class ProcesarTareas {
     private static final int MAX_INSTRUCCIONES = 8000;
 
     private final RepositorioDeAgentes repositorio;
-    private final FuenteDeCifras fuenteDeCifras;
-    private final FuenteDeInstrucciones fuenteDeInstrucciones;
+    private final ArmarContexto armarContexto;
+    private final GuardarPropuestasDeMejora propuestasDeMejora;
     private final AnalistaDeProyecto analista;
     private final RegistrarDecision decisiones;
     private final Bitacora bitacora;
@@ -58,13 +58,13 @@ public class ProcesarTareas {
     private final ZoneId zona;
     private final Validador validador = new Validador();
 
-    public ProcesarTareas(RepositorioDeAgentes repositorio, FuenteDeCifras fuenteDeCifras,
-                          FuenteDeInstrucciones fuenteDeInstrucciones, AnalistaDeProyecto analista,
+    public ProcesarTareas(RepositorioDeAgentes repositorio, ArmarContexto armarContexto,
+                          GuardarPropuestasDeMejora propuestasDeMejora, AnalistaDeProyecto analista,
                           RegistrarDecision decisiones, Bitacora bitacora, AgentesProperties propiedades,
                           ObjectMapper json, PlatformTransactionManager gestor, Clock reloj, ZoneId zona) {
         this.repositorio = repositorio;
-        this.fuenteDeCifras = fuenteDeCifras;
-        this.fuenteDeInstrucciones = fuenteDeInstrucciones;
+        this.armarContexto = armarContexto;
+        this.propuestasDeMejora = propuestasDeMejora;
         this.analista = analista;
         this.decisiones = decisiones;
         this.bitacora = bitacora;
@@ -115,17 +115,19 @@ public class ProcesarTareas {
             terminar(tarea.id(), EstadoTarea.PAUSADA_POR_TOPE, MOTIVO_TOPE_MENSUAL);
             return;
         }
-        Optional<FuenteDeCifras.Cifras> calculadas = fuenteDeCifras.deEvento(tarea.alcanceId(), tarea.desde(), tarea.hasta());
-        if (calculadas.isEmpty()) {
-            terminar(tarea.id(), EstadoTarea.FALLIDA, "El evento ya no existe.");
+        Optional<ContextoDeTarea> armado = armarContexto.para(tarea);
+        if (armado.isEmpty()) {
+            terminar(tarea.id(), EstadoTarea.FALLIDA,
+                    Tarea.MARCA.equals(tarea.alcanceTipo()) ? "La marca ya no existe." : "El evento ya no existe.");
             return;
         }
-        FuenteDeCifras.Cifras c = calculadas.get();
-        var instrucciones = fuenteDeInstrucciones.actuales();
+        ContextoDeTarea contexto = armado.get();
+        FuenteDeCifras.Cifras c = contexto.cifras();
+        var instrucciones = contexto.instrucciones();
         String texto = instrucciones.texto().length() > MAX_INSTRUCCIONES
                 ? instrucciones.texto().substring(0, MAX_INSTRUCCIONES) : instrucciones.texto();
 
-        String contenido = contenidoCanonico(tarea, c, instrucciones.version());
+        String contenido = contenidoCanonico(tarea, contexto);
         String huella = Huella.sha256(contenido);
         if ((contenido.length() + texto.length()) / CARACTERES_POR_TOKEN > propiedades.topeTokensPorTarea()) {
             terminar(tarea.id(), EstadoTarea.FALLIDA, "El contexto pasa el tope de tokens por tarea (renaser.agentes.tope-tokens-por-tarea).");
@@ -143,7 +145,8 @@ public class ProcesarTareas {
         }
 
         var peticion = new AnalistaDeProyecto.Peticion(tarea.id(), tarea.alcanceTipo(), tarea.alcanceId(), c.nombre(),
-                tarea.desde(), tarea.hasta(), c.acceso().name(), c.cifras(), c.desglose(), texto, instrucciones.version());
+                tarea.desde(), tarea.hasta(), c.acceso().name(), c.cifras(), c.desglose(), texto, instrucciones.version(),
+                contexto.maxPropuestas(), contexto.resultadosPrevios());
         var resultado = analista.analizar(peticion);
         if (!resultado.disponible()) {
             terminar(tarea.id(), EstadoTarea.FALLIDA, motivoLegible(resultado.motivo()));
@@ -170,6 +173,9 @@ public class ProcesarTareas {
             if (validacion.resultado() == ResultadoValidacion.AUTOMATICO) {
                 decisiones.registrarDe(propuestaId, tarea.id(), resultado.texto(), RegistrarDecision.APROBADA,
                         RegistrarDecision.SISTEMA);
+            }
+            if (Tarea.MARCA.equals(tarea.alcanceTipo())) {
+                propuestasDeMejora.guardar(tarea, propuestaId, c, resultado.propuestas(), t);
             }
             repositorio.cambiarEstado(tarea.id(), EstadoTarea.EN_CURSO, EstadoTarea.LISTA, null, t);
         });
@@ -220,7 +226,9 @@ public class ProcesarTareas {
      * El contexto tal como se guarda y se hashea: claves ordenadas y números sin ceros de sobra, para que dos cálculos
      * iguales den la misma huella. Incluye la versión de las instrucciones: si cambian, hay que redactar de nuevo.
      */
-    private String contenidoCanonico(Tarea t, FuenteDeCifras.Cifras c, String versionInstrucciones) {
+    private String contenidoCanonico(Tarea t, ContextoDeTarea contexto) {
+        FuenteDeCifras.Cifras c = contexto.cifras();
+        String versionInstrucciones = contexto.instrucciones().version();
         Map<String, Object> raiz = new TreeMap<>();
         raiz.put("alcanceTipo", t.alcanceTipo());
         raiz.put("alcanceId", t.alcanceId().toString());
@@ -236,6 +244,12 @@ public class ProcesarTareas {
             return fila;
         }).toList());
         raiz.put("instruccionesVersion", versionInstrucciones);
+        if (contexto.maxPropuestas() > 0) {
+            // Spec 032: si cambia cuántas propuestas se piden o cómo les fue a las anteriores, hay que redactar de nuevo.
+            raiz.put("maxPropuestas", contexto.maxPropuestas());
+            raiz.put("resultadosPrevios", contexto.resultadosPrevios().stream()
+                    .map(r -> r.tipo() + "|" + r.veredicto() + "|" + r.cambio()).toList());
+        }
         return json.writeValueAsString(raiz);
     }
 

@@ -59,11 +59,17 @@ from renaser_conversacion.workers.turnos import Turnos
 
 ROOT = Path(__file__).resolve().parents[2]
 JAR = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
-DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
+# Cada valor se puede cambiar con su variable de entorno (para correr en una base propia sin tocar la de otra
+# corrida); sin ellas valen los de siempre: PostgreSQL de ensayo 15435 y 15434.
+PG_CRM = os.environ.get("E2E_CRM_PUERTO_PG", "15435")
+NOMBRE_CRM_DB = os.environ.get("E2E_CRM_DB", "renaser_conversation_crm")
+DB = f"postgresql://conversation_crm:solo-desarrollo@127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}"
 TOKEN = "credencial-ficticia-integracion-http"
 HOTTOK = "hottok-ficticio-integracion-http"
 SECRETO_SIMULADOR = "renaser.pagos.secreto-simulador-ensayo"
-BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
+BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:{}/{}".format(
+    os.environ.get("E2E_BOT_PUERTO_PG", "15434"), os.environ.get("E2E_BOT_DB", "renaser_conversation")
+)
 
 
 async def probar_recorrido(base, cuenta, evento, dias):
@@ -2630,7 +2636,10 @@ def responde(url):
         return False
 
 
-def puerto_libre():
+def puerto_libre(variable=None):
+    """Un puerto libre; con `variable` (p. ej. E2E_PUERTO_CRM) definida, ese puerto."""
+    if variable and os.environ.get(variable):
+        return int(os.environ[variable])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
@@ -2816,7 +2825,7 @@ def argumentos_crm(puerto, salida, permisos, envio_ms=3600000, inbox_ms=3600000,
         "--spring.profiles.active=dev",
         "--server.address=127.0.0.1",
         f"--server.port={puerto}",
-        "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
+        f"--spring.datasource.url=jdbc:postgresql://127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}?currentSchema=crm",
         "--spring.datasource.username=conversation_crm",
         "--spring.datasource.password=solo-desarrollo",
         "--renaser.seed.enabled=false",
@@ -3631,6 +3640,20 @@ def aviso_cuenta(evento):
     }
 
 
+# Calendario de contacto de las cuentas de la prueba de números. Por defecto una persona recibe 3 mensajes
+# proactivos transaccionales al día y solo entre las 08:00 y las 20:00 (hora de Lima). Esta prueba comprime
+# en un instante lo que en producción se reparte en varios días (entrada, recordatorio, ubicación y encuesta
+# de una misma persona), así que con los valores por defecto el cuarto envío quedaba diferido y cuál era
+# dependía del orden de filas con el mismo send_at; y la cuenta de Kelin, sin fila, dependía de la hora.
+# Aquí se comprueba por qué cuenta y con qué token sale cada envío, no el calendario (eso lo cubre
+# tests/unit/test_calendario.py).
+CALENDARIO_ABIERTO = (
+    "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin,tope_transaccional_dia) "
+    "VALUES(%s,'00:00','23:59',20) ON CONFLICT (cuenta_id) DO UPDATE SET hora_inicio='00:00', "
+    "hora_fin='23:59', tope_transaccional_dia=20"
+)
+
+
 async def probar_numeros(salida):
     """Varios números de WhatsApp en un solo bot, con coexistencia (spec 025), por HTTP real de punta a punta.
 
@@ -3685,10 +3708,7 @@ async def probar_numeros(salida):
                 VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
                 (renaser, AMBITO_NUMEROS, PNID_RENASER, VISIBLE_RENASER),
             )
-            con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
-                (renaser,),
-            )
+            con.execute(CALENDARIO_ABIERTO, (renaser,))
         app = crear_app(settings, store)
         servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
         threading.Thread(target=servidor.run, daemon=True).start()
@@ -3729,6 +3749,7 @@ async def probar_numeros(salida):
         kelin_id = UUID(kelin["id"])
         assert app.state.registro.suscritas == [WABA_KELIN]
         with store.conexion() as con:
+            con.execute(CALENDARIO_ABIERTO, (kelin_id,))
             cifrado = con.execute(
                 "SELECT token_cifrado FROM cuenta_canal WHERE id=%s", (kelin_id,)
             ).fetchone()
@@ -3949,6 +3970,29 @@ async def probar_numeros(salida):
                 assert pub, "el feed del CRM no publicó el evento de Kelin"
                 numeros_pub = pub["contenido"]["facts"]["numeros"]
                 assert [n["numero"] for n in numeros_pub] == [VISIBLE_KELIN], numeros_pub
+
+                # --- Spec 030: archivar el evento lo retira del feed (el bot deja de ofrecerlo) y restaurarlo lo devuelve.
+                def retirada_de(evento):
+                    with store.conexion() as con:
+                        fila = con.execute(
+                            "SELECT retirada FROM publicacion WHERE entidad_externa=%s ORDER BY revision DESC LIMIT 1",
+                            (f"evento:{evento}",),
+                        ).fetchone()
+                    return fila["retirada"]
+
+                archivado = httpx.post(base + f"/api/admin/eventos/{evento_kelin}/archivar")
+                assert archivado.status_code == 200 and archivado.json()["archivado"] is True, archivado.text
+                await publicar()
+                assert retirada_de(evento_kelin) is True, "un evento archivado debe salir retirado del feed"
+                restaurado = httpx.post(base + f"/api/admin/eventos/{evento_kelin}/restaurar")
+                assert restaurado.status_code == 200 and restaurado.json()["archivado"] is False, (
+                    restaurado.text
+                )
+                await publicar()
+                assert retirada_de(evento_kelin) is False, "restaurarlo vuelve a publicarlo"
+                aprobado(
+                    "Spec 030: archivar el evento lo retira del feed del bot y restaurarlo lo vuelve a publicar"
+                )
 
                 # --- AC-14 / estado: mientras no esté ACTIVO el número guarda lo que llega pero no contesta.
                 decir(tel[12], "Hola", PNID_KELIN)
@@ -4405,7 +4449,7 @@ async def probar_interesados(salida):
                 (renaser, AMBITO_INTERES, PNID_INT_RENASER, VISIBLE_RENASER),
             )
             con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                CALENDARIO_ABIERTO,
                 (renaser,),
             )
         app = crear_app(settings, store)
@@ -4436,7 +4480,7 @@ async def probar_interesados(salida):
         kelin_id = UUID(alta.json()["id"])
         with store.conexion() as con:
             con.execute(
-                "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59')",
+                CALENDARIO_ABIERTO,
                 (kelin_id,),
             )
 
@@ -5255,6 +5299,939 @@ async def probar_interesados(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_SEG = "renaser-seguimiento-ficticio"
+TOKEN_SEG = "credencial-ficticia-seguimiento-http"
+TOKEN_CONSOLA_SEG = "consola-ficticia-seguimiento-http"
+PNID_SEG = "88410"
+VISIBLE_SEG = "51928439941"
+
+
+def en_crm_seg(sentencia, *params, escribe=False):
+    """Una consulta (o un UPDATE con `escribe`) en la base del CRM de ensayo."""
+    with psycopg.connect(DB) as con:
+        cursor = con.execute(sentencia, params)
+        return None if escribe else cursor.fetchall()
+
+
+def aprobar_plantilla_seg(store, cuenta, nombre, cantidad, finalidad):
+    with store.conexion() as con:
+        con.execute(
+            """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+            variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA',%s,%s,
+            'ensayo',now()+interval '30 days')""",
+            (nuevo_id(), AMBITO_SEG, cuenta, nombre, finalidad, [str(i) for i in range(1, cantidad + 1)]),
+        )
+
+
+async def probar_seguimiento(salida):
+    """Calificación y Seguimiento de interesados (spec 031), de punta a punta y por HTTP real.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso) y un CRM real (el JAR). Dos eventos de Renaser, uno de pago
+    y uno gratuito; los interesados los deja la landing (`PUT /api/interesados`), reciben el mensaje único y escriben al
+    bot (webhook firmado, así hay ventana de 24 h). Después se atrasa en la base del CRM el día del mensaje y la
+    última actividad (D-09: el mensaje único tiene que haber salido hace más de 3 días) y se espera al diario de
+    calificación, que aquí corre cada 2 s. La bandeja se usa por HTTP: lista por marca, analizar, tomar, aprobar con
+    edición, descartar, recalcular con comentario, «ya pagué» y «no me escriban».
+
+    Límites: el analista es el falso del CRM (reconoce «cuánto cuesta», «dónde es», «ya pagué» y «no me escriban»);
+    la IA real y el texto libre de la persona los cubre la evaluación del agent-service. Las plantillas se aprueban en
+    la base del bot porque no hay Meta real, y el diario de calificación tiene un candado de 30 s: puede tardar.
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}3{n:02d}" for n in range(1, 10)}
+    renaser = nuevo_id()
+    nombres = {"pago": "Taller de pago de seguimiento", "gratis": "Taller gratuito de seguimiento"}
+    ev = {k: nuevo_id() for k in nombres}
+    dia = {k: nuevo_id() for k in nombres}
+    camp = {k: nuevo_id() for k in nombres}
+    cod = {k: "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for k in nombres}
+    slug = {k: "bienvenida-" + str(ev[k]) for k in nombres}
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_seguimiento_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_SEG),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_SEG),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_SEG, PNID_SEG, VISIBLE_SEG),
+            )
+            con.execute(CALENDARIO_ABIERTO, (renaser,))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_SEG.encode()).hexdigest(),
+                "ambito": AMBITO_SEG,
+                "cuentas": [str(renaser)],
+                "eventos": [str(e) for e in ev.values()],
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_SEG, "account_id": str(renaser), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_SEG}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_SEG}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_SEG}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            "--renaser.interesados.intervalo-ms=1000",
+            "--renaser.interesados.plazo=10m",
+            # Seguimiento (spec 031): el analista es el falso (modo del agente = fake); el diario de calificación corre
+            # cada 2 s (con su candado de 30 s) y el de lectura queda apagado: la lectura se pide con «Analizar».
+            "--renaser.seguimiento.habilitado=true",
+            "--renaser.seguimiento.cron-calificacion=*/2 * * * * *",
+            "--renaser.seguimiento.cron-lectura=-",
+            "--renaser.seguimiento.intervalo=1s",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-seguimiento.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java del seguimiento terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java del seguimiento no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            with psycopg.connect(DB) as con:
+                for k in nombres:
+                    pago = k == "pago"
+                    crear_evento(con, ev[k], dia[k], nombres[k])
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, modo_cobro)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','CRM')" if pago else ")"),
+                        (camp[k], ev[k], dia[k], "Campaña " + nombres[k], cod[k]),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                        (camp[k], dia[k]),
+                    )
+            marca = en_crm_seg("SELECT marca_id FROM crm.evento WHERE id=%s", ev["pago"])[0][0]
+            assert en_crm_seg("SELECT marca_id FROM crm.evento WHERE id=%s", ev["gratis"])[0][0] == marca
+
+            for nombre_p, cantidad in {
+                "entrada_dia": 3,
+                "recordatorio_evento": 4,
+                "ubicacion_evento": 2,
+                "encuesta_post_evento": 2,
+            }.items():
+                aprobar_plantilla_seg(store, renaser, nombre_p, cantidad, "TRAMITE")
+            aprobar_plantilla_seg(store, renaser, "interes_evento", 2, "CAMPANA")
+            aprobar_plantilla_seg(store, renaser, "interes_evento_dia", 3, "CAMPANA")
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_SEG,
+                    {
+                        "id": "wamid.seg." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                    None,
+                )
+
+            def salidas_a(telefono, desde=0):
+                return [s for s in canal.salidas[desde:] if s["interlocutor"] == telefono]
+
+            def con_texto(telefono, texto, desde=0):
+                return [
+                    s
+                    for s in salidas_a(telefono, desde)
+                    if texto in json.dumps(s["contenido"], ensure_ascii=False)
+                ]
+
+            def ofrecimientos(telefono):
+                return [
+                    s
+                    for s in salidas_a(telefono)
+                    if s["contenido"].get("type") == "template"
+                    and s["contenido"]["name"].startswith("interes_evento")
+                ]
+
+            def mensajes_crm(telefono):
+                filas = en_crm_seg(
+                    "SELECT estado, resultado FROM crm.interes_mensaje WHERE telefono_normalizado=%s ORDER BY creado_en",
+                    "+" + telefono,
+                )
+                return [dict(zip(("estado", "resultado"), f, strict=True)) for f in filas]
+
+            def poner(telefono, evento, nombre):
+                return httpx.put(
+                    base + "/api/interesados",
+                    json={
+                        "eventoSlug": slug[evento],
+                        "nombre": nombre,
+                        "telefono": "+" + telefono,
+                        "etapa": "DATOS",
+                        "consentimiento": {
+                            "aceptado": True,
+                            "textoVersion": "2026-11-v1",
+                            "textoAceptado": TEXTO_LANDING,
+                        },
+                        "origen": {
+                            "utm_source": "meta",
+                            "utm_campaign": "ensayo-seguimiento",
+                            "campana": cod[evento],
+                        },
+                    },
+                    headers={"X-Forwarded-For": "198.51.100." + str(int(telefono[-2:]) + 1)},
+                )
+
+            def interesado_id(telefono, evento):
+                return en_crm_seg(
+                    "SELECT id FROM crm.interesado_landing WHERE telefono_normalizado=%s AND evento_id=%s",
+                    "+" + telefono,
+                    ev[evento],
+                )[0][0]
+
+            def atrasar(telefono, minutos):
+                """Acelera el plazo del mensaje único (el mínimo del CRM es de 10 minutos)."""
+                en_crm_seg(
+                    """UPDATE crm.interesado_landing SET ultima_actividad = now() - make_interval(mins => %s)
+                    WHERE telefono_normalizado=%s""",
+                    minutos,
+                    "+" + telefono,
+                    escribe=True,
+                )
+
+            def atrasar_mensaje_y_actividad(telefono, dias=4):
+                """D-09: el mensaje único salió hace `dias` días y la persona no se movió desde entonces."""
+                en_crm_seg(
+                    """UPDATE crm.interes_mensaje SET debido_en = now() - make_interval(days => %s)
+                    WHERE telefono_normalizado=%s""",
+                    dias,
+                    "+" + telefono,
+                    escribe=True,
+                )
+                en_crm_seg(
+                    """UPDATE crm.interesado_landing SET ultima_actividad = now() - make_interval(days => %s)
+                    WHERE telefono_normalizado=%s""",
+                    dias,
+                    "+" + telefono,
+                    escribe=True,
+                )
+
+            def lista(**filtros):
+                r = httpx.get(base + "/api/admin/seguimiento", params={"marcaId": str(marca), **filtros})
+                assert r.status_code == 200, r.text
+                return r.json()["items"]
+
+            def caso(identificador):
+                r = httpx.get(base + f"/api/admin/seguimiento/{identificador}")
+                assert r.status_code == 200, r.text
+                return r.json()
+
+            def accion(identificador, nombre_accion, cuerpo=None, operador=None):
+                cabeceras = {"X-Operador": operador} if operador else {}
+                return httpx.post(
+                    base + f"/api/admin/seguimiento/{identificador}/{nombre_accion}",
+                    json=cuerpo,
+                    headers=cabeceras,
+                )
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_SEG), frozenset({renaser}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                respuestas_interes = InteresRespuestas(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await respuestas_interes.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def hasta(condicion, vueltas=30):
+                    for _ in range(vueltas):
+                        await asyncio.sleep(1)
+                        await correr()
+                        if condicion():
+                            return True
+                    return False
+
+                await conocimiento.una_vez()
+
+                # --- Los interesados: el mensaje único sale, la persona escribe al bot (ventana de 24 h).
+                personas = {
+                    1: ("pago", "Ana", "Hola, cuánto cuesta y dónde es?"),
+                    2: ("gratis", "Beto", "Hola, dónde es el taller?"),
+                    3: ("gratis", "Carla", "Hola, cuánto cuesta?"),
+                    4: ("pago", "Diana", "Hola, ya pagué por Yape"),
+                    5: ("gratis", "Elio", "Por favor no me escriban más"),
+                    6: ("pago", "Fabio", "Hola, cuánto cuesta?"),
+                }
+                for n, (evento, nombre_p, _) in personas.items():
+                    assert poner(tel[n], evento, nombre_p).status_code == 202
+                    atrasar(tel[n], 11)
+                assert await hasta(
+                    lambda: (
+                        all(len(ofrecimientos(tel[n])) == 1 for n in personas)
+                        and all(mensajes_crm(tel[n])[0]["estado"] == "ENVIADO" for n in personas)
+                    ),
+                    40,
+                ), {n: mensajes_crm(tel[n]) for n in personas}
+                assert all(s["cuenta_externa"] == PNID_SEG for n in personas for s in ofrecimientos(tel[n]))
+
+                # Diana se inscribe en el evento de pago y deja la orden pendiente: el pago pendiente sigue en seguimiento.
+                _, registro_diana, inscripcion = await inscribir_completo(
+                    crm, renaser, ev["pago"], dia["pago"], tel[4], "Diana"
+                )
+                assert inscripcion.reason == "pago_pendiente" and inscripcion.instruccion_pago, inscripcion
+                for n, (_, _, texto) in personas.items():
+                    decir(tel[n], texto)
+                    await correr()
+                # Fabio es el único cuyo mensaje único sigue «reciente» (menos de 3 días): no entra a la bandeja.
+                for n in personas:
+                    if n != 6:
+                        atrasar_mensaje_y_actividad(tel[n])
+                ids = {n: interesado_id(tel[n], personas[n][0]) for n in personas}
+                estado_diana = en_crm_seg("SELECT estado FROM crm.interesado_landing WHERE id=%s", ids[4])[0][
+                    0
+                ]
+                assert estado_diana == "INSCRITO", estado_diana
+
+                # --- El diario de calificación (cada 2 s, con candado de 30 s) deja el puntaje y el caso de cada uno.
+                def calificados():
+                    filas = en_crm_seg(
+                        "SELECT interesado_id FROM crm.seguimiento_caso WHERE interesado_id = ANY(%s)",
+                        [ids[n] for n in personas],
+                    )
+                    return len(filas) >= 5
+
+                assert await hasta(calificados, 100), "el diario de calificación no dejó los casos"
+                en_bandeja = {c["id"]: c for c in lista()}
+                assert set(en_bandeja) >= {str(ids[n]) for n in (1, 2, 3, 4, 5)}, list(en_bandeja)
+                assert str(ids[6]) not in en_bandeja, (
+                    "Fabio (mensaje de hace menos de 3 días) no debe aparecer"
+                )
+                totales = [c["puntaje"]["total"] for c in lista()]
+                assert totales == sorted(totales, reverse=True), totales
+                assert all(c["estado"] == "SIN_ANALISIS" for c in en_bandeja.values())
+                assert {en_bandeja[str(ids[n])]["acceso"] for n in (1, 4)} == {"PAGO"}
+                assert {en_bandeja[str(ids[n])]["acceso"] for n in (2, 3, 5)} == {"GRATIS"}
+                del_pago = {c["id"] for c in lista(eventoId=str(ev["pago"]))}
+                assert {str(ids[1]), str(ids[4])} <= del_pago and str(ids[2]) not in del_pago, del_pago
+                assert en_bandeja[str(ids[1])]["puntaje"]["desglose"], en_bandeja[str(ids[1])]
+                aprobado(
+                    "la bandeja de la marca lista, ordenada por puntaje, a quienes recibieron el mensaje único hace más de "
+                    "3 días (evento de pago y gratuito, con su filtro por evento); quien lo recibió hace menos no aparece",
+                    puntajes={c["nombre"]: c["puntaje"]["total"] for c in en_bandeja.values()},
+                )
+
+                # --- «Analizar»: deja la lectura en la cola y el analista del CRM la va haciendo de a una.
+                analizar = httpx.post(base + "/api/admin/seguimiento/analizar", json={"marcaId": str(marca)})
+                assert analizar.status_code == 202 and analizar.json()["encoladas"] >= 5, analizar.text
+
+                def leidos():
+                    return all(caso(ids[n])["estado"] != "SIN_ANALISIS" for n in (1, 2, 3, 4, 5))
+
+                assert await hasta(leidos, 60), {n: caso(ids[n])["estado"] for n in (1, 2, 3, 4, 5)}
+
+                # (a) Evento de pago: etiquetas con la frase real, borrador en texto (hay ventana), tomar y aprobar editado.
+                ana = caso(ids[1])
+                codigos = {e["codigo"]: e["frase"] for e in ana["etiquetas"]}
+                assert set(codigos) >= {"duda_precio", "pide_fecha_o_lugar"}, ana["etiquetas"]
+                assert "cuánto cuesta" in codigos["duda_precio"].lower(), codigos
+                assert ana["estado"] == "BORRADOR" and ana["borrador"]["modalidad"] == "TEXTO", ana
+                assert "Ana" in ana["borrador"]["texto"] and ana["acceso"] == "PAGO"
+                tomado = accion(ids[1], "tomar", operador="Lucia")
+                assert tomado.status_code == 200 and tomado.json()["tomadoPor"] == "Lucia", tomado.text
+                otro = accion(ids[1], "aprobar", {"texto": "Hola Ana"}, operador="Mario")
+                assert otro.status_code == 409 and otro.json()["code"] == "caso_tomado_por_otra_persona", (
+                    otro.text
+                )
+                texto_ana = f"Hola Ana, el {nombres['pago']} cuesta S/ 30.00 y es en el Local de ensayo. ¿Te inscribo?"
+                antes = len(canal.salidas)
+                ok = accion(ids[1], "aprobar", {"texto": texto_ana}, operador="Lucia")
+                assert ok.status_code == 200, ok.text
+                assert (
+                    ok.json()["estado"] == "ENVIADO" and ok.json()["ultimoEnvio"]["resultado"] == "MENSAJE"
+                ), ok.json()
+                await correr()
+                enviados = con_texto(tel[1], texto_ana, antes)
+                assert len(enviados) == 1 and enviados[0]["cuenta_externa"] == PNID_SEG, salidas_a(
+                    tel[1], antes
+                )
+                repetido = accion(ids[1], "aprobar", {"texto": texto_ana}, operador="Lucia")
+                assert repetido.status_code == 409 and repetido.json()["code"] == "caso_cerrado", (
+                    repetido.text
+                )
+                await correr()
+                assert len(con_texto(tel[1], texto_ana, antes)) == 1
+                assert (
+                    en_crm_seg("SELECT count(*) FROM crm.seguimiento_caso WHERE interesado_id=%s", ids[1])[0][
+                        0
+                    ]
+                    == 1
+                )
+                aprobado(
+                    "(a) evento de pago: etiquetas con la frase real, borrador, tomar (otra persona no aprueba), aprobar "
+                    "con el texto editado: sale UNA vez por el número del evento y el caso queda ENVIADO; aprobar de nuevo "
+                    "da 409 caso_cerrado",
+                    etiquetas=codigos,
+                    texto=texto_ana,
+                )
+
+                # (b) Evento gratuito: recalcular con comentario, aprobar el borrador tal cual y descartar a otra persona.
+                beto = caso(ids[2])
+                assert beto["estado"] == "BORRADOR" and beto["acceso"] == "GRATIS", beto
+                recalcular = accion(
+                    ids[2], "recalcular", {"comentario": "Preguntó por la sede: confirma la dirección."}
+                )
+                assert recalcular.status_code == 202 and recalcular.json()["analisisEnCola"] is True, (
+                    recalcular.text
+                )
+                assert await hasta(
+                    lambda: caso(ids[2])["analisisEnCola"] is False and len(caso(ids[2])["comentarios"]) == 1,
+                    30,
+                ), caso(ids[2])
+                assert (
+                    en_crm_seg("SELECT count(*) FROM crm.seguimiento_caso WHERE interesado_id=%s", ids[2])[0][
+                        0
+                    ]
+                    == 1
+                ), "recalcular no duplica filas"
+                texto_beto = caso(ids[2])["borrador"]["texto"]
+                antes = len(canal.salidas)
+                ok = accion(ids[2], "aprobar", {"texto": texto_beto}, operador="Lucia")
+                assert ok.status_code == 200 and ok.json()["estado"] == "ENVIADO", ok.text
+                await correr()
+                assert con_texto(tel[2], texto_beto, antes)
+                assert all(s["cuenta_externa"] == PNID_SEG for s in salidas_a(tel[2], antes))
+                antes = len(canal.salidas)
+                descartado = accion(ids[3], "descartar", {"motivo": "No es el momento"}, operador="Lucia")
+                assert descartado.status_code == 200 and descartado.json()["estado"] == "DESCARTADO", (
+                    descartado.text
+                )
+                await correr()
+                assert not salidas_a(tel[3], antes), "descartar no envía nada"
+                assert {c["id"] for c in lista(estado="DESCARTADO")} == {str(ids[3])}
+                aprobado(
+                    "(b) evento gratuito: recalcular con comentario (queda en la bitácora, una sola fila), aprobar el "
+                    "borrador sale por el número del evento; descartar a otra persona no envía nada y queda DESCARTADO",
+                    comentario=caso(ids[2])["comentarios"][0]["texto"],
+                )
+
+                # (c) «Ya pagué» con la orden pendiente: texto amable fijo, sin oferta, y hay que verificar el pago.
+                diana = caso(ids[4])
+                assert "dice_que_ya_pago" in {e["codigo"] for e in diana["etiquetas"]}, diana
+                assert diana["verificarPago"] is True and diana["estado"] == "BORRADOR", diana
+                esperado = "¡Gracias, Diana! Estamos validando tu pago y te confirmamos apenas se refleje."
+                assert diana["borrador"]["texto"] == esperado, diana["borrador"]
+                assert diana["validacion"]["resultado"] == "REVISION", diana["validacion"]
+                pendientes = en_crm_seg(
+                    "SELECT count(*) FROM crm.orden_pago WHERE asistente_id=%s AND estado='PENDIENTE'",
+                    registro_diana,
+                )[0][0]
+                assert pendientes == 1, pendientes
+                antes = len(canal.salidas)
+                ok = accion(ids[4], "aprobar", {"texto": esperado}, operador="Lucia")
+                assert ok.status_code == 200 and ok.json()["estado"] == "ENVIADO", ok.text
+                await correr()
+                assert con_texto(tel[4], esperado, antes)
+                aprobado(
+                    "(c) «ya pagué» con la orden pendiente: etiqueta dice_que_ya_pago, texto amable fijo, verificarPago y "
+                    "REVISION; al aprobar sale ese texto",
+                    borrador=esperado,
+                )
+
+                # (d) «No me escriban»: el caso queda BLOQUEADO, no se puede tomar ni aprobar y el bot no recibe nada.
+                elio = caso(ids[5])
+                assert elio["estado"] == "BLOQUEADO" and elio["motivoBloqueo"], elio
+                # Decisión del 11/11/2026: frase inequívoca = regla determinista (sin IA) que registra la BAJA.
+                assert elio["validacion"]["regla"] == "BAJA_AUTOMATICA", elio
+                baja = en_crm_seg(
+                    "SELECT count(*) FROM crm.supresion_global WHERE telefono_normalizado = %s", "+" + tel[5]
+                )
+                assert baja[0][0] == 1, "la baja de Elio no quedó registrada en supresion_global"
+                antes = len(canal.salidas)
+                tomar = accion(ids[5], "tomar", operador="Lucia")
+                assert tomar.status_code == 409 and tomar.json()["code"] == "caso_bloqueado", tomar.text
+                aprobar = accion(ids[5], "aprobar", {"texto": "Hola Elio, ¿te cuento más?"}, operador="Lucia")
+                assert aprobar.status_code == 409 and aprobar.json()["code"] == "caso_bloqueado", aprobar.text
+                await correr()
+                assert not salidas_a(tel[5], antes), "al bloqueado no se le escribe"
+                aprobado(
+                    "(d) «no me escriban»: caso BLOQUEADO con su motivo; tomar y aprobar dan 409 caso_bloqueado y el bot no "
+                    "recibe nada",
+                    motivo=elio["motivoBloqueo"],
+                )
+
+                acierto = httpx.get(base + "/api/admin/seguimiento/acierto", params={"marcaId": str(marca)})
+                assert acierto.status_code == 200 and "rangos" in acierto.json(), acierto.text
+                api.close()
+                return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+AMBITO_MARCAS = "renaser-marcas-ficticio"
+TOKEN_MARCAS = "credencial-ficticia-marcas-http"
+TOKEN_CONSOLA_MARCAS = "consola-ficticia-marcas-http"
+PNID_MARCAS = "88310"
+VISIBLE_MARCAS = "51928439931"
+ID_ESCUELA = "0192a000-0000-7000-8000-000000000002"
+
+
+async def probar_marcas(salida):
+    """Marcas en eventos, campañas y atribución (spec 029, fase 2), por HTTP real de punta a punta.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso) y un CRM real (el JAR, con el portafolio de Meta falso):
+    marca creada -> cuentas sincronizadas y asignadas (dos Instagram de marcas distintas y el número del bot) ->
+    un evento de pago y uno gratuito en la marca, con los números propuestos por la marca -> en cada campaña, dos
+    variantes de cuentas de marcas distintas -> un registro por cada variante (landing) y una conversación por el
+    número del evento (chat) -> atribución por marca y cuenta.
+
+    Límites: el portafolio de Meta es el falso del propio CRM (no llama a Meta) y el pago de la entrada no se
+    completa: aquí se prueba a quién se le atribuye cada registro, no el cobro (eso lo cubren los casos de pago).
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}1{n:02d}" for n in range(1, 13)}
+    cuenta = nuevo_id()
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_marcas_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_MARCAS),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_MARCAS),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Escuela',%s)""",
+                (cuenta, AMBITO_MARCAS, PNID_MARCAS, VISIBLE_MARCAS),
+            )
+            con.execute(CALENDARIO_ABIERTO, (cuenta,))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_MARCAS.encode()).hexdigest(),
+                "ambito": AMBITO_MARCAS,
+                "cuentas": [str(cuenta)],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_MARCAS, "account_id": str(cuenta), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_MARCAS}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_MARCAS}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_MARCAS}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            # El portafolio de Meta del propio CRM (el falso): páginas, Instagram y cuentas de anuncios.
+            "--renaser.marcas.meta.habilitado=true",
+            "--renaser.marcas.meta.modo=fake",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-marcas.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de las marcas terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de las marcas no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            # --- 1. Marca creada, cuentas sincronizadas y asignadas.
+            creada = httpx.post(base + "/api/admin/marcas", json={"nombre": "Marca e2e " + sufijo})
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            sincronizada = httpx.post(base + "/api/admin/cuentas-meta/sincronizar")
+            assert sincronizada.status_code == 200, sincronizada.text
+            cuentas = httpx.get(base + "/api/admin/cuentas-meta").json()["cuentas"]
+
+            def de_instagram(usuario):
+                return next(c for c in cuentas if c["tipo"] == "instagram" and c["usuario"] == usuario)
+
+            ig_propia, ig_ajena = de_instagram("paraisorenaser"), de_instagram("escuelarenaser")
+            for c, destino in ((ig_propia, marca), (ig_ajena, ID_ESCUELA)):
+                asignada = httpx.put(
+                    base + f"/api/admin/cuentas-meta/instagram/{c['id']}/marca", json={"marcaId": destino}
+                )
+                assert asignada.status_code == 204, asignada.text
+            numero = httpx.put(
+                base + f"/api/admin/cuentas-meta/whatsapp/{cuenta}/marca", json={"marcaId": marca}
+            )
+            assert numero.status_code == 204, numero.text
+            aprobado(
+                "Marca creada, cuentas sincronizadas y asignadas: un Instagram a la marca, otro a Escuela Renaser "
+                "y el número del bot a la marca"
+            )
+
+            # --- 2. Un evento de pago y uno gratuito en la marca; el número se propone desde la marca.
+            propuestos = httpx.get(base + "/api/admin/eventos/numeros-propuestos", params={"marcaId": marca})
+            assert propuestos.status_code == 200, propuestos.text
+            assert [n["cuentaId"] for n in propuestos.json()] == [str(cuenta)], propuestos.text
+            eventos = {}
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            for clave, nombre, pago in (
+                ("pago", "Retiro de pago e2e", True),
+                ("gratis", "Taller gratis e2e", False),
+            ):
+                condiciones = (
+                    {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
+                )
+                alta = httpx.post(
+                    base + "/api/admin/altas",
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                    json={
+                        "evento": {
+                            "nombre": f"{nombre} {sufijo}",
+                            "quienDirige": "Ana Torres",
+                            "marcaId": marca,
+                        },
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "09:00", "fin": "18:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Local de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            **condiciones,
+                        },
+                        "prepararConIA": False,
+                    },
+                )
+                assert alta.status_code == 201, alta.text
+                ids = alta.json()
+                detalle = httpx.get(base + "/api/admin/eventos/" + ids["eventoId"]).json()
+                assert detalle["marcaId"] == marca, detalle
+                assert [n["cuentaId"] for n in detalle["numeros"]] == [str(cuenta)], detalle["numeros"]
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ids["eventoId"],),
+                    )
+                eventos[clave] = {**ids, "slug": detalle["slug"], "dia": detalle["dias"][0]["id"]}
+            filtrados = httpx.get(base + "/api/admin/eventos", params={"marcaId": marca}).json()
+            assert {e["slug"] for e in filtrados} == {e["slug"] for e in eventos.values()}, filtrados
+            aprobado(
+                "Evento de pago y evento gratuito en la marca: el alta guarda la marca, propone el número de la "
+                "marca y la lista se filtra por marca"
+            )
+
+            # --- 3. Dos variantes por campaña, de cuentas de marcas distintas (mismo formulario, misma landing).
+            for ev in eventos.values():
+                codigos = {}
+                for etiqueta, c in (("propia", ig_propia), ("ajena", ig_ajena)):
+                    v = httpx.post(
+                        base + f"/api/admin/campanas/{ev['campanaId']}/variantes",
+                        headers={"Idempotency-Key": str(nuevo_id())},
+                        json={
+                            "nombre": f"Desde {c['usuario']}",
+                            "prepararConIA": False,
+                            "redCuentaId": c["id"],
+                        },
+                    )
+                    assert v.status_code == 201, v.text
+                    assert v.json()["cuenta"]["id"] == c["id"], v.text
+                    codigos[etiqueta] = v.json()["codigo"]
+                assert codigos["propia"] != codigos["ajena"]
+                ev["codigos"] = codigos
+            aprobado("Cada campaña tiene dos variantes de cuentas de marcas distintas, con códigos distintos")
+
+            # --- 4. Un registro por cada variante (landing).
+            n_tel = 1
+            for ev in eventos.values():
+                for etiqueta in ("propia", "ajena"):
+                    r = httpx.post(
+                        base + "/api/intake",
+                        json={
+                            "eventoSlug": ev["slug"],
+                            "nombre": "Ana Quispe",
+                            "telefono": "+" + tel[n_tel],
+                            "consentimiento": {
+                                "aceptado": True,
+                                "textoVersion": "v1",
+                                "textoAceptado": "Acepto recibir mensajes por WhatsApp sobre este evento.",
+                                "canalOrigen": "LANDING",
+                            },
+                            "origen": {
+                                "utm_source": "meta",
+                                "campana": ev["codigos"][etiqueta],
+                                "campana_version": 1,
+                            },
+                        },
+                    )
+                    assert r.status_code == 201, r.text
+                    n_tel += 1
+            aprobado("Registro por la landing con el código de cada variante (pago y gratuito)")
+
+            # --- 5. Conversación por el número del evento (chat) con el código de la cuenta de otra marca.
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_MARCAS,
+                    {
+                        "id": "wamid.marcas." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                )
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_MARCAS), frozenset({cuenta}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [cuenta])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                conocimiento.proxima = 0.0
+                await conocimiento.una_vez()
+                for ev in eventos.values():
+                    persona = tel[n_tel]
+                    n_tel += 1
+                    antes = len(canal.salidas)
+                    decir(persona, f"Hola, quiero ir al taller (c:{ev['codigos']['ajena']})")
+                    await correr()
+                    salieron = [s for s in canal.salidas[antes:] if s["interlocutor"] == persona]
+                    assert salieron, "el bot no contestó por el código de la variante"
+                    # La conversación sale por el número del evento, no por la cuenta que anunció.
+                    assert {s["cuenta_externa"] for s in salieron} == {PNID_MARCAS}, salieron
+                    with psycopg.connect(DB) as con:
+                        fila = (
+                            con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                ("+" + persona,),
+                            ).fetchone()
+                            or con.execute(
+                                "SELECT estado FROM crm.conversacion_atribucion WHERE telefono_normalizado=%s",
+                                (persona,),
+                            ).fetchone()
+                        )
+                    assert fila and fila[0] == "APLICADO", fila
+                    _, registro, _ = await inscribir_completo(
+                        crm, cuenta, UUID(ev["eventoId"]), UUID(ev["dia"]), persona, "Ana por chat"
+                    )
+                    with psycopg.connect(DB) as con:
+                        canales = con.execute(
+                            "SELECT canal FROM crm.campana_atribucion WHERE asistente_id=%s", (registro,)
+                        ).fetchall()
+                    assert [c[0] for c in canales] == ["WHATSAPP"], canales
+            aprobado(
+                "Conversación con el código de la cuenta de otra marca: contesta por el número del evento, la "
+                "atribución queda aplicada y la inscripción por chat se atribuye a esa variante"
+            )
+
+            # --- 6. Atribución por marca y cuenta.
+            rep = httpx.get(base + f"/api/admin/marcas/{marca}/atribucion")
+            assert rep.status_code == 200, rep.text
+            rep = rep.json()
+            por_cuenta = {c["usuario"]: c for c in rep["porCuenta"]}
+            # Por evento: 1 registro desde la propia y 2 desde la ajena (landing + chat); dos eventos.
+            assert por_cuenta["paraisorenaser"]["registros"] == 2, rep
+            assert por_cuenta["escuelarenaser"]["registros"] == 4, rep
+            assert por_cuenta["escuelarenaser"]["deOtraMarca"] is True, rep
+            assert por_cuenta["paraisorenaser"]["deOtraMarca"] is False, rep
+            assert rep["totalRegistros"] == 6 and rep["sinCuenta"] == 0, rep
+            por_marca = {m["marca"]: m for m in rep["porMarca"]}
+            assert (
+                por_marca["Escuela Renaser"]["registros"] == 4
+                and not por_marca["Escuela Renaser"]["esLaOrganizadora"]
+            )
+            assert por_marca["Marca e2e " + sufijo]["registros"] == 2, rep
+            # La otra marca no ve los registros de esta.
+            vacia = httpx.get(base + f"/api/admin/marcas/{ID_ESCUELA}/atribucion").json()
+            assert vacia["totalRegistros"] == 0, vacia
+            # La ficha de la persona muestra la marca organizadora y la cuenta que la trajo.
+            with psycopg.connect(DB) as con:
+                fila = con.execute(
+                    """SELECT mo.nombre, rc.usuario, mc.nombre FROM crm.campana_atribucion a
+                    JOIN crm.campana c ON c.id=a.campana_id JOIN crm.evento e ON e.id=c.evento_id
+                    JOIN crm.marca mo ON mo.id=e.marca_id JOIN crm.campana_variante v ON v.id=a.variante_id
+                    JOIN crm.red_cuenta rc ON rc.id=v.red_cuenta_id JOIN crm.marca mc ON mc.id=rc.marca_id
+                    WHERE rc.usuario='escuelarenaser' LIMIT 1"""
+                ).fetchone()
+            assert fila == ("Marca e2e " + sufijo, "escuelarenaser", "Escuela Renaser"), fila
+            aprobado(
+                "Atribución por marca y cuenta: 2 por la cuenta de la marca y 4 por la de Escuela Renaser (otra "
+                "marca), 6 en total; el evento sigue siendo de la marca organizadora"
+            )
+        api.close()
+        return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def store_numeros(store, phone_number_id):
     """Las cuentas del bot con ese número de Meta (para comprobar que algo no se creó)."""
     with store.conexion() as con:
@@ -5306,6 +6283,14 @@ def main():
     if sys.argv[1:] == ["interesados"]:
         # Solo los interesados de la landing (spec 026).
         print(json.dumps(asyncio.run(probar_interesados(salida)), ensure_ascii=False, indent=2))
+        return
+    if sys.argv[1:] == ["seguimiento"]:
+        # Solo la calificación y el seguimiento de interesados (spec 031).
+        print(json.dumps(asyncio.run(probar_seguimiento(salida)), ensure_ascii=False, indent=2))
+        return
+    if sys.argv[1:] == ["marcas"]:
+        # Solo las marcas en eventos, campañas y atribución (spec 029, fase 2).
+        print(json.dumps(asyncio.run(probar_marcas(salida)), ensure_ascii=False, indent=2))
         return
     if sys.argv[1:] == ["bienvenida"]:
         # Solo la bienvenida (spec 019): útil al iterar; la corrida completa las trae todas.
@@ -5579,7 +6564,7 @@ def main():
                 "casos": resultados,
                 "pid_java": proceso.pid,
                 "puerto_http": puerto,
-                "postgres": "127.0.0.1:15435",
+                "postgres": f"127.0.0.1:{PG_CRM}/{NOMBRE_CRM_DB}",
                 "cuenta_ficticia": str(cuenta),
                 "evento_ficticio": str(evento),
                 "whatsapp": "fake",

@@ -1,0 +1,97 @@
+package com.renaser.crm.renaser_crm.marcas.web;
+
+import com.renaser.crm.renaser_crm.marcas.aplicacion.AtribucionPorMarca;
+import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas;
+import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas.MarcaConCuentas;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Marcas para la consola (spec 029). Bajo {@code /api/admin}, que ya va en el {@code basic_auth} de Caddy; se enciende con
+ * {@code RENASER_GESTION_EVENTOS}. No hay {@code DELETE}: una marca nunca se elimina, se archiva y se restaura.
+ */
+@RestController
+@RequestMapping("/api/admin/marcas")
+@ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
+public class MarcasController {
+
+    private static final String ACTOR = "CONSOLA";
+
+    private final GestionarMarcas marcas;
+    private final AtribucionPorMarca atribucion;
+
+    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion) {
+        this.marcas = marcas;
+        this.atribucion = atribucion;
+    }
+
+    /** Iniciales y color son opcionales: si faltan se proponen. */
+    public record MarcaRequest(String nombre, String iniciales, String color) {
+    }
+
+    @GetMapping
+    public List<MarcaResponse> listar(@RequestParam(defaultValue = "true") boolean archivadas) {
+        return marcas.listar(archivadas).stream().map(MarcaResponse::de).toList();
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public MarcaResponse crear(@RequestBody MarcaRequest cuerpo) {
+        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+    }
+
+    @GetMapping("/{id}")
+    public MarcaResponse detalle(@PathVariable UUID id) {
+        return MarcaResponse.de(marcas.detalle(id));
+    }
+
+    @PutMapping("/{id}")
+    public MarcaResponse editar(@PathVariable UUID id, @RequestBody MarcaRequest cuerpo) {
+        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+    }
+
+    /**
+     * Registros de los eventos de la marca por la cuenta de Meta que trajo a la gente, incluidas las de otras marcas
+     * (spec 029, reglas 16 y 17). {@code desde} y {@code hasta} son fechas {@code AAAA-MM-DD}, ambas incluidas y opcionales.
+     */
+    @GetMapping("/{id}/atribucion")
+    public AtribucionPorMarca.Reporte atribucion(@PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return atribucion.de(id, desde, hasta);
+    }
+
+    @PostMapping("/{id}/archivar")
+    public MarcaResponse archivar(@PathVariable UUID id) {
+        return MarcaResponse.de(marcas.archivar(id, ACTOR));
+    }
+
+    @PostMapping("/{id}/restaurar")
+    public MarcaResponse restaurar(@PathVariable UUID id) {
+        return MarcaResponse.de(marcas.restaurar(id, ACTOR));
+    }
+
+    /** {@code archivada} es la marca fuera de uso; {@code cuentas}, cuántas cuentas de Meta tiene asignadas. */
+    public record MarcaResponse(UUID id, String nombre, String slug, String iniciales, String color, boolean archivada,
+                                java.time.Instant archivadaEn, int cuentas, int eventos) {
+
+        static MarcaResponse de(MarcaConCuentas m) {
+            var x = m.marca();
+            return new MarcaResponse(x.id(), x.nombre(), x.slug(), x.iniciales(), x.color(), x.archivada(), x.archivadaEn(),
+                    m.cuentas(), m.eventos());
+        }
+    }
+}

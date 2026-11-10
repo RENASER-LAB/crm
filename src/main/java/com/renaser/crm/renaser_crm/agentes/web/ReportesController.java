@@ -45,8 +45,12 @@ public class ReportesController {
         this.decisiones = decisiones;
     }
 
-    /** @param semana el lunes de la semana (lunes a domingo, hora de Lima) */
-    public record PedirReporteRequest(@NotNull UUID eventoId, @NotNull LocalDate semana) {
+    /**
+     * @param eventoId el reporte de un evento (spec 028); exactamente uno de {@code eventoId} y {@code marcaId}
+     * @param marcaId  el reporte de una marca con propuestas (spec 032)
+     * @param semana   el lunes de la semana (lunes a domingo, hora de Lima)
+     */
+    public record PedirReporteRequest(UUID eventoId, UUID marcaId, @NotNull LocalDate semana) {
     }
 
     public record DecisionRequest(@NotBlank String accion) {
@@ -56,13 +60,23 @@ public class ReportesController {
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
     public ReporteResponse pedir(@Valid @RequestBody PedirReporteRequest pedido) {
-        return ReporteResponse.de(generar.pedir(pedido.eventoId(), pedido.semana(), ACTOR));
+        if ((pedido.eventoId() == null) == (pedido.marcaId() == null)) {
+            throw new IllegalArgumentException("Manda exactamente uno: eventoId o marcaId.");
+        }
+        return ReporteResponse.de(pedido.marcaId() != null
+                ? generar.pedirDeMarca(pedido.marcaId(), pedido.semana(), ACTOR)
+                : generar.pedir(pedido.eventoId(), pedido.semana(), ACTOR));
     }
 
-    /** Los reportes del evento, de la semana más reciente a la más antigua. */
+    /** Los reportes del evento o de la marca, de la semana más reciente a la más antigua. */
     @GetMapping
-    public List<ReporteResponse> delEvento(@RequestParam UUID eventoId) {
-        return consultar.delEvento(eventoId).stream().map(ReporteResponse::de).toList();
+    public List<ReporteResponse> listar(@RequestParam(required = false) UUID eventoId,
+                                        @RequestParam(required = false) UUID marcaId) {
+        if ((eventoId == null) == (marcaId == null)) {
+            throw new IllegalArgumentException("Manda exactamente uno: eventoId o marcaId.");
+        }
+        var reportes = marcaId != null ? consultar.delaMarca(marcaId) : consultar.delEvento(eventoId);
+        return reportes.stream().map(ReporteResponse::de).toList();
     }
 
     @GetMapping("/{id}")

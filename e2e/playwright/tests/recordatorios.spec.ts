@@ -45,6 +45,9 @@ test('un evento nuevo recuerda a quien no confirmó y el equipo lo puede apagar'
     await page.screenshot({ path: `${CAPTURAS}/recordatorios-encendido.png`, fullPage: true });
 
     await interruptor.uncheck();
+    // Un evento creado por la API sin `numeros` es del principal, pero el editor exige elegir al menos uno (spec 025).
+    const numero = page.locator('section[aria-labelledby="t-numeros"]').getByRole('checkbox').first();
+    if ((await numero.count()) > 0 && !(await numero.isChecked())) await numero.check();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect.poll(leer).toBe(false);
 

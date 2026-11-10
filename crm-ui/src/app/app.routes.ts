@@ -109,11 +109,50 @@ export const routes: Routes = [
     loadComponent: () => import('./features/agentes/reportes-page').then((m) => m.ReportesPage),
   },
   {
+    // Propuestas con IA (specs/032): el reporte de una marca y sus propuestas para atraer más gente. Misma API de agentes
+    // y mismo flag que los reportes; `?marca=` deja la marca elegida.
+    path: 'propuestas-ia',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/agentes/propuestas-page').then((m) => m.PropuestasPage),
+  },
+  {
+    // Seguimiento (specs/031): interesados que no terminaron, con puntaje, borrador de la IA y aprobación del equipo. Su API
+    // es /api/admin/seguimiento, detras del basic_auth de Caddy.
+    path: 'seguimiento',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/seguimiento/seguimiento-page').then((m) => m.SeguimientoPage),
+  },
+  {
     // Redes sociales (specs/006): Instagram del equipo, el pipeline de contenido, su calendario y el
     // generador de guiones. Su API es /api/admin/redes, detras del basic_auth de Caddy.
     path: 'redes',
     canActivate: [conSesion],
     loadComponent: () => import('./features/redes/redes-page').then((m) => m.RedesPage),
+  },
+  {
+    // Marcas (specs/029, fase 1): su API es /api/admin/marcas, detras del basic_auth de Caddy.
+    path: 'marcas',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marcas-page').then((m) => m.MarcasPage),
+  },
+  {
+    // Una marca por dentro (specs/029, fase 2): sus eventos, sus cuentas y la atribución de sus registros.
+    path: 'marcas/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marca-detalle').then((m) => m.MarcaDetalle),
+  },
+  {
+    // Una marca por dentro (specs/029, fase 2): sus eventos, sus cuentas y la atribución de sus registros.
+    path: 'marcas/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marca-detalle').then((m) => m.MarcaDetalle),
+  },
+  {
+    // Cuentas de Meta (specs/029): paginas, Instagram, numeros de WhatsApp y cuentas de anuncios con su marca.
+    path: 'cuentas-meta',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/cuentas-meta/cuentas-meta-page').then((m) => m.CuentasMetaPage),
   },
   {
     // Monitor de WhatsApp. Un numero en la Cloud API de Meta no tiene bandeja de

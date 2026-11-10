@@ -57,7 +57,14 @@ public class ConsultasCampanas {
      */
     public record VarianteResumen(UUID id, String nombre, String codigo, String estado, String etiqueta,
                                   Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
-                                  String saludoWa, String rutaUrl, String enlacePropio) {
+                                  String saludoWa, String rutaUrl, String enlacePropio, CuentaDeVariante cuenta) {
+    }
+
+    /**
+     * La cuenta de Meta desde la que se anuncia una variante (spec 029, regla 15) y la marca a la que esa cuenta
+     * pertenece, que puede ser otra que la del evento.
+     */
+    public record CuentaDeVariante(UUID id, String red, String usuario, UUID marcaId, String marca) {
     }
 
     /**
@@ -71,7 +78,7 @@ public class ConsultasCampanas {
                                   List<String> dominiosLandings, UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
                                   List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento,
-                                  MedicionVariantes.Vista medicion) {
+                                  MedicionVariantes.Vista medicion, CuentaDeVariante cuenta) {
 
         /** Su enlace propio, el que va en el anuncio y mide de dónde vino cada inscripción (specs/011, FR-023). */
         @com.fasterxml.jackson.annotation.JsonProperty("enlace")
@@ -82,7 +89,7 @@ public class ConsultasCampanas {
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
                     hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, dominiosLandings, campanaId, sinCambios,
-                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion);
+                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion, cuenta);
         }
     }
 
@@ -176,7 +183,21 @@ public class ConsultasCampanas {
                         .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
                         .toList(),
-                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()));
+                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()), cuentaDe(v.getRedCuentaId()));
+    }
+
+    /** La cuenta que anuncia, con su marca; {@code null} si la variante no tiene cuenta. */
+    private CuentaDeVariante cuentaDe(UUID redCuentaId) {
+        if (redCuentaId == null) {
+            return null;
+        }
+        return jdbc.sql("""
+                        select c.id, c.red, c.usuario, c.marca_id, m.nombre as marca
+                        from crm.red_cuenta c left join crm.marca m on m.id = c.marca_id where c.id = :id""")
+                .param("id", redCuentaId)
+                .query((rs, n) -> new CuentaDeVariante(rs.getObject("id", UUID.class), rs.getString("red"),
+                        rs.getString("usuario"), rs.getObject("marca_id", UUID.class), rs.getString("marca")))
+                .optional().orElse(null);
     }
 
     private CampanaVista vista(Campana c, DatosEvento evento, boolean inscripcionWa) {
@@ -186,7 +207,8 @@ public class ConsultasCampanas {
                     Situaciones.Situacion s = situaciones.de(v, c, suyo);
                     return new VarianteResumen(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(),
                             s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(),
-                            v.getRutaUrl(), dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()));
+                            v.getRutaUrl(), dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()),
+                            cuentaDe(v.getRedCuentaId()));
                 })
                 .toList();
         return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),

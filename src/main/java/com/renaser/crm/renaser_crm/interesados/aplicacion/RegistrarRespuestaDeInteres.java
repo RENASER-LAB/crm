@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import com.renaser.crm.renaser_crm.shared.events.RespuestaDeInteresRegistrada;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,11 +36,14 @@ public class RegistrarRespuestaDeInteres {
     private final RepositorioInteresados repositorio;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final ApplicationEventPublisher publicador;
 
-    public RegistrarRespuestaDeInteres(RepositorioInteresados repositorio, AuditoriaService auditoria, Clock reloj) {
+    public RegistrarRespuestaDeInteres(RepositorioInteresados repositorio, AuditoriaService auditoria, Clock reloj,
+                                       ApplicationEventPublisher publicador) {
         this.repositorio = repositorio;
         this.auditoria = auditoria;
         this.reloj = reloj;
+        this.publicador = publicador;
     }
 
     /**
@@ -59,6 +64,8 @@ public class RegistrarRespuestaDeInteres {
         repositorio.anotarRespuesta(mensajeId, respuesta.name(), version, ahora);
         auditoria.registrarConClave("conversacion", Acciones.INTERESADO_RESPUESTA, "INTERES_MENSAJE", mensajeId,
                 Telefonos.huella(telefonoDelSujeto), respuesta.name(), "{\"eventos\":" + afectados.size() + "}");
+        // El Seguimiento (spec 031) recalcula el puntaje de esa persona al instante, cuando esta transacción termina.
+        publicador.publishEvent(new RespuestaDeInteresRegistrada(telefonoDelSujeto));
         return Resultado.APLICADO;
     }
 

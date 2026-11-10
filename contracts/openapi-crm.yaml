@@ -180,13 +180,49 @@ paths:
   # Desde V18 (specs/002-campanas-con-fechas-y-sede) un evento puede ser solo un nombre: las fechas,
   # el horario y la sede pueden llegar con las campañas.
   /api/admin/eventos:
+    get:
+      summary: 'Lista de eventos de la consola. Por defecto los activos; con archivados=true solo los archivados (spec 030)'
+      parameters:
+        - { name: archivados, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid }, description: 'Spec 029: solo los eventos de esa marca' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    marcaId: { type: string, format: uuid, description: 'Spec 029: la marca organizadora' }
+                    marcaNombre: { type: string, nullable: true }
+                    id: { type: string, format: uuid }
+                    slug: { type: string }
+                    nombre: { type: string }
+                    sede: { type: string, nullable: true }
+                    publicado: { type: boolean }
+                    primerDia: { type: string, format: date, nullable: true }
+                    ultimoDia: { type: string, format: date, nullable: true }
+                    dias: { type: integer }
+                    registrados: { type: integer, format: int64 }
+                    confirmados: { type: integer, format: int64 }
+                    archivado: { type: boolean }
     post:
       summary: Crear evento. Basta el nombre; sin slug sale del nombre (único), sin mensajería la de por defecto
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
         '400': { description: Nombre vacío o slug inválido }
-        '409': { description: 'Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español)' }
+        '409': { description: 'Slug repetido, publicado sin ningún día (ProblemDetail con detail en español) o marca archivada (code marca_archivada)' }
+        '422': { description: 'La marca no existe (code marca_desconocida) o un número que el bot no conoce (code numero_desconocido)' }
+  /api/admin/eventos/numeros-propuestos:
+    get:
+      summary: 'Spec 029: los números de WhatsApp que se proponen al crear un evento de esa marca (los asignados a la marca); vacío = el principal'
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EventoNumero' } } } } }
   /api/admin/eventos/{eventoId}:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } } } }
@@ -195,14 +231,50 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
-        '409': { description: Publicar un evento sin días }
+        '409': { description: 'Publicar un evento sin días, o el evento está archivado ("Está archivado: restáuralo para editarlo")' }
         '422': { description: 'Plantilla elegida para un paso que no está APROBADA, no tiene las variables de ese paso, sin imagen para qr, o repetida en dos pasos (ProblemDetail, detail en español)' }
+    delete:
+      summary: 'Eliminar el evento de forma definitiva (spec 030). Solo si no tiene asistentes, pagos, entradas, escaneos, registros de intake, interesados, envíos, encuestas ni datos de campañas o del bot; si no, 409 evento_con_datos'
+      responses:
+        '204': { description: 'Eliminado, con lo que colgaba solo de él (días, campañas, flyers, números…)' }
+        '404': { description: No existe el evento }
+        '409':
+          description: 'Tiene datos de personas o de dinero: no se borra nada; conviene archivarlo'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, detalle]
+                properties:
+                  code: { type: string, enum: [evento_con_datos] }
+                  message: { type: string, description: 'Ej. "Tiene 3 inscritos y 2 pagos: archívalo en vez de eliminarlo"' }
+                  detalle:
+                    type: object
+                    description: 'Conteos por categoría: inscritos, inscripciones, pagos, entradas, escaneos, registrosDeIntake, interesados, enviosProgramados, encuestas, datosDeCampanas, datosDelBot'
+                    additionalProperties: { type: integer, format: int64 }
+  /api/admin/eventos/{eventoId}/archivar:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    post:
+      summary: 'Archivar (spec 030): siempre se puede y es reversible. Sale de /api/eventos y de la lista por defecto, no admite inscripciones, el bot deja de ofrecerlo y no se edita. Conserva todos sus datos'
+      responses:
+        '200': { description: Ficha del evento con archivado=true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '404': { description: No existe el evento }
+  /api/admin/eventos/{eventoId}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    post:
+      summary: Restaurar un evento archivado (vuelve como estaba, con su publicado de antes)
+      responses:
+        '200': { description: Ficha del evento con archivado=false, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '404': { description: No existe el evento }
   # Plantillas de WhatsApp creadas y seguidas desde la consola (V19). El CRM las manda a Meta
   # (POST /<WABA>/message_templates); el estado vuelve por el webhook message_template_status_update,
   # por POST .../sincronizar y, mientras alguna está EN_REVISION, por un seguimiento cada 30 s.
   /api/admin/plantillas:
     get:
       summary: Todas las plantillas con su estado en Meta (más recientes primero)
+      description: 'Sin cuentaId, las de la cuenta de WhatsApp por defecto del CRM (como siempre). Con cuentaId, las guardadas de la cuenta de WhatsApp de ese número (spec 032, FR-013): no llama a Meta, para traerlas está sincronizar'
+      parameters:
+        - { $ref: '#/components/parameters/CuentaPlantillas' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
     post:
@@ -210,15 +282,21 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaNueva' } } } }
       responses:
         '201': { description: 'Mandada a Meta (normalmente EN_REVISION)', content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } }
-        '409': { description: Ya existe una plantilla con ese nombre e idioma (ProblemDetail) }
-        '422': { description: 'Incumple una regla de Meta (nombre, variables, ejemplos, largo, botones, categoría) o Meta la rechazó en el acto (ProblemDetail, detail en español)' }
+        '409': { description: Ya existe una plantilla con ese nombre e idioma en esa cuenta de WhatsApp (ProblemDetail) }
+        '422': { description: 'Incumple una regla de Meta (nombre, variables, ejemplos, largo, botones, categoría), Meta la rechazó en el acto, el número no tiene cuenta de WhatsApp propia o token usable en el bot (ProblemDetail, detail en español), o el cuentaId no es un número del bot (code numero_desconocido)' }
         '502': { description: 'Meta no respondió, falta WHATSAPP_BUSINESS_ACCOUNT_ID o el token no tiene whatsapp_business_management (ProblemDetail)' }
+        '503': { description: 'Con cuentaId: el bot no contesta (code bot_no_disponible)' }
   /api/admin/plantillas/sincronizar:
     post:
       summary: Trae todas las plantillas de la cuenta de Meta; las no creadas aquí entran con origen META
+      description: 'Sin cuentaId, la cuenta de WhatsApp por defecto del CRM. Con cuentaId (un número del bot, spec 032), el bot lee en Meta con la cuenta y el token de ese número; el token nunca llega al CRM ni a la consola'
+      parameters:
+        - { $ref: '#/components/parameters/CuentaPlantillas' }
       responses:
-        '200': { description: La lista actualizada, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+        '200': { description: La lista actualizada de esa cuenta, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+        '422': { description: 'El cuentaId no es un número del bot (code numero_desconocido) o el número no tiene cuenta o token usable en el bot' }
         '502': { description: Meta no respondió (ProblemDetail) }
+        '503': { description: 'Con cuentaId: el bot no contesta (code bot_no_disponible)' }
   /api/admin/eventos/{eventoId}/dias:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     post:
@@ -327,9 +405,10 @@ paths:
                 nombre: { type: string, maxLength: 80, nullable: true, description: 'Opcional (nombre del anuncio); por defecto «Landing N»' }
                 saludoWa: { type: string, nullable: true }
                 prepararConIA: { type: boolean, default: true }
+                redCuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 029: la cuenta de Meta (de cualquier marca) desde la que se anuncia esta landing. Ausente = sin cuenta. 422 cuenta_desconocida si no existe' }
       responses:
         '201':
-          description: 'Creada: id (= varianteId), codigo y enlace'
+          description: 'Creada: id (= varianteId), codigo y enlace; con cuenta, `cuenta` {id, red, usuario, marcaId, marca}'
           content:
             application/json:
               schema:
@@ -2024,6 +2103,95 @@ paths:
         '204': { description: Revocado }
         '404': { description: Ese contacto ya no existe }
         '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/seguimiento:
+    get:
+      summary: >-
+        Bandeja de Seguimiento (specs/031): los interesados de una marca que recibieron el mensaje único hace más de 3 días
+        y no se inscribieron, del mayor puntaje al menor (con el mismo orden para los mismos datos). Sin estado, solo los
+        que están por atender; quien tiene BAJA o supresión nunca aparece
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [SIN_ANALISIS, BORRADOR, ENVIADO, DESCARTADO, BLOQUEADO] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, required: [items, total], properties: { items: { type: array, items: { $ref: '#/components/schemas/CasoDeSeguimiento' } }, total: { type: integer } } } } } }
+        '400': { description: Estado inválido }
+  /api/admin/seguimiento/acierto:
+    get:
+      summary: Acierto por rango de puntaje de una marca, con lo que pasó de verdad (se inscribieron, pagaron o asistieron)
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "tasaInscripcion es una fracción de 0 a 1", content: { application/json: { schema: { type: object, required: [rangos], properties: { rangos: { type: array, items: { type: object, required: [desde, hasta, calificados, inscritos, pagaron, asistieron, tasaInscripcion], properties: { desde: { type: integer }, hasta: { type: integer }, calificados: { type: integer }, inscritos: { type: integer }, pagaron: { type: integer }, asistieron: { type: integer }, tasaInscripcion: { type: number } } } } } } } } }
+  /api/admin/seguimiento/analizar:
+    post:
+      summary: >-
+        Botón «Analizar»: deja en la cola de IA la lectura de los casos de la marca (o del evento) que siguen sin decidir.
+        Responde 202 sin esperar a la IA; la consola refresca hasta que cambie
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [marcaId], properties: { marcaId: { type: string, format: uuid }, eventoId: { type: string, format: uuid, nullable: true } } } } } }
+      responses:
+        '202': { description: Encolado, content: { application/json: { schema: { type: object, required: [encoladas], properties: { encoladas: { type: integer } } } } } }
+  /api/admin/seguimiento/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Un caso de seguimiento con su puntaje, etiquetas, borrador y comentarios
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '404': { description: Ese caso no existe, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/tomar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: "Tomar el caso: queda a nombre de quien lo tomó para que dos personas no le escriban a la misma"
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_tomado_por_otra_persona, caso_bloqueado o caso_cerrado", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/soltar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: Soltar el caso para que lo tome otra persona
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: caso_tomado_por_otra_persona, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/aprobar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: >-
+        Aprobar el texto final y enviarlo por el número del evento. La aprobación queda ligada al texto y al destinatario
+        exactos (huella). Justo antes de enviar se vuelve a comprobar BAJA, inscripción, cupo y plantilla; si algo cambió,
+        no sale. Nada se envía sin esta llamada
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [texto], properties: { texto: { type: string, maxLength: 1000 } } } } } }
+      responses:
+        '200': { description: Enviado, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_bloqueado, caso_cerrado, caso_tomado_por_otra_persona, texto_no_valido, plantilla_no_aprobada o envio_no_permitido", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: "bot_no_disponible; el mensaje no salió y se puede reintentar", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/descartar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: Descartar el caso, con un motivo opcional
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { motivo: { type: string, nullable: true } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: "caso_bloqueado, caso_cerrado o caso_tomado_por_otra_persona", content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/seguimiento/{id}/recalcular:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: >-
+        Recalcular con comentario: la persona escribe un comentario (máximo 500 caracteres, queda en la bitácora) y el
+        Analista vuelve a leer ese caso. No duplica filas. Responde 202 con analisisEnCola=true
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { comentario: { type: string, nullable: true, maxLength: 500 } } } } } }
+      responses:
+        '202': { description: En la cola, content: { application/json: { schema: { $ref: '#/components/schemas/CasoDeSeguimiento' } } } }
+        '409': { description: caso_cerrado, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   /api/admin/agentes/reportes:
     post:
       summary: >-
@@ -2037,21 +2205,27 @@ paths:
           application/json:
             schema:
               type: object
-              required: [eventoId, semana]
+              required: [semana]
+              description: >-
+                Exactamente uno de eventoId (reporte del evento, spec 028) o marcaId (reporte de la marca con propuestas,
+                spec 032: suma los eventos de la marca y la gente que trajeron sus cuentas, incluidas las de otras marcas)
               properties:
                 eventoId: { type: string, format: uuid }
+                marcaId: { type: string, format: uuid }
                 semana: { type: string, format: date, description: "El lunes de la semana (lunes a domingo, hora de Lima)" }
       responses:
         '202': { description: "La tarea, en la cola", content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
-        '400': { description: La semana no empieza lunes }
-        '404': { description: Ese evento no existe }
+        '400': { description: "La semana no empieza lunes, o no llegó exactamente uno de eventoId y marcaId" }
+        '404': { description: Ese evento o esa marca no existe }
     get:
-      summary: Los reportes de un evento, de la semana más reciente a la más antigua
+      summary: Los reportes de un evento o de una marca, de la semana más reciente a la más antigua
       parameters:
-        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ReporteAgente' } } } } }
-        '404': { description: Ese evento no existe }
+        '400': { description: Falta eventoId o marcaId (o llegaron los dos) }
+        '404': { description: Ese evento o esa marca no existe }
   /api/admin/agentes/reportes/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -2076,8 +2250,212 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '404': { description: Ese reporte no existe }
         '409': { description: "Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar" }
+  /api/admin/agentes/propuestas:
+    get:
+      summary: >-
+        Propuestas para atraer más gente (specs/032): hasta 3 por marca y semana, cada una con el dato del CRM que la
+        respalda. Se piden con POST /api/admin/agentes/reportes {marcaId, semana}. Una propuesta aprobada NO se ejecuta
+        sola: queda como tarea para el equipo, con responsable y fecha
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [PENDIENTE, APROBADA, HECHA, DESCARTADA] } }
+      responses:
+        '200': { description: "De la más reciente a la más antigua", content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PropuestaDeMejora' } } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/agentes/propuestas/resumen:
+    get:
+      summary: Acierto por tipo de propuesta de una marca (cuántas funcionaron, cuántas no y cuántas sin evidencia)
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AciertoPorTipo' } } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/agentes/propuestas/medir:
+    post:
+      summary: >-
+        Mide ahora las propuestas cuyo plazo (7 o 14 días desde que la tarea se marcó hecha) ya venció. La misma medición
+        corre sola cada día; esta ruta sirve para pedirla a mano y para las pruebas
+      responses:
+        '200': { description: Cuántos resultados se guardaron, content: { application/json: { schema: { type: object, properties: { medidos: { type: integer } } } } } }
+  /api/admin/agentes/propuestas/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Una propuesta con su dato, su validación, su tarea y sus resultados
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+    put:
+      summary: Editar el texto de una propuesta pendiente (el Validador la revisa de nuevo)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [cambio, resultadoEsperado], properties: { cambio: { type: string, maxLength: 400 }, resultadoEsperado: { type: string, maxLength: 300 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/aprobar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: >-
+        Aprobar: queda como tarea del equipo con responsable y fecha. No mide nada: la línea base se guarda al marcarla
+        hecha. Una propuesta BLOQUEADA por el Validador solo se puede descartar
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDePropuesta' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente o el Validador la bloqueó }
+        '422': { description: 'Falta el responsable o la fecha', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/descartar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Descartar una propuesta pendiente
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente }
+  /api/admin/agentes/propuestas/{id}/tarea:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Cambiar el responsable o la fecha de una tarea aprobada que todavía no se hizo
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDePropuesta' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: No está aprobada o ya se hizo }
+        '422': { description: 'Falta el responsable o la fecha', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/hecha:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: >-
+        Marcar la tarea como hecha. Se guarda la línea base (la cifra objetivo en las 2 semanas anteriores a «hecha») y
+        desde ese momento corre la medición a los 7 y a los 14 días
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: No está aprobada o ya estaba hecha }
+  /api/admin/marcas:
+    get:
+      summary: >-
+        Marcas (specs/029, fase 1): la lista, con cuántas cuentas de Meta tiene cada una. Las rutas van bajo /api/admin
+        (detrás del basic_auth de Caddy) y existen solo con RENASER_GESTION_EVENTOS
+      parameters:
+        - { name: archivadas, in: query, required: false, schema: { type: boolean, default: true }, description: Incluir las archivadas }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Marca' } } } } }
+    post:
+      summary: Crear una marca. El slug sale del nombre; las iniciales y el color se proponen si no llegan
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '409': { description: "Ya hay una marca con ese nombre (code marca_repetida)" }
+        '422': { description: "Nombre, iniciales o color inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Una marca. No existe DELETE, una marca nunca se elimina, se archiva
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Editar nombre, iniciales y color (el slug no cambia)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+        '422': { description: "Datos inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}/atribucion:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: >-
+        Spec 029 (reglas 16 y 17): registros de los eventos de la marca por la cuenta de Meta que trajo a la gente, incluidas
+        las cuentas de otras marcas. Cada persona cuenta una vez (su primera atribución). Solo conteos, sin datos personales
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date }, description: 'Incluida' }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date }, description: 'Incluida' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  marcaId: { type: string, format: uuid }
+                  marca: { type: string }
+                  desde: { type: string, format: date, nullable: true }
+                  hasta: { type: string, format: date, nullable: true }
+                  totalRegistros: { type: integer, format: int64 }
+                  sinCuenta: { type: integer, format: int64, description: 'Registros sin cuenta (enlace general o directo)' }
+                  porCuenta:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cuentaId: { type: string, format: uuid }
+                        red: { type: string }
+                        usuario: { type: string }
+                        marcaId: { type: string, format: uuid, nullable: true }
+                        marca: { type: string, nullable: true }
+                        deOtraMarca: { type: boolean }
+                        registros: { type: integer, format: int64 }
+                  porMarca:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        marcaId: { type: string, format: uuid, nullable: true }
+                        marca: { type: string }
+                        esLaOrganizadora: { type: boolean }
+                        registros: { type: integer, format: int64 }
+        '404': { description: Esa marca no existe }
+  /api/admin/marcas/{id}/archivar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Archivar la marca. Conserva sus cuentas y su historial
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/marcas/{id}/restaurar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Restaurar una marca archivada
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/cuentas-meta:
+    get:
+      summary: >-
+        Cuentas de Meta (specs/029): páginas de Facebook, Instagram, números de WhatsApp (los lee el bot de la spec 025) y
+        cuentas de anuncios, con su marca y su estado. Nunca lleva el token del portafolio
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CuentasMeta' } } } }
+  /api/admin/cuentas-meta/sincronizar:
+    post:
+      summary: >-
+        Sincronizar ahora con el portafolio comercial. Lo nuevo llega «Sin asignar»; lo que desapareció queda «Por reconectar»
+        o «Sin acceso» y no se borra. Un borde con límite de uso o sin permiso se detiene y los demás siguen
+      responses:
+        '200': { description: El resultado por borde, content: { application/json: { schema: { $ref: '#/components/schemas/SincronizacionMeta' } } } }
+        '409': { description: "meta_apagado (carga automática apagada), meta_sin_clave (falta el token) o sincronizacion_en_curso" }
+  /api/admin/cuentas-meta/{tipo}/{id}/marca:
+    parameters:
+      - { name: tipo, in: path, required: true, schema: { type: string, enum: [facebook, instagram, whatsapp, anuncios] } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Asignar la cuenta a una marca activa, o dejarla «Sin asignar» con marcaId nulo
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { marcaId: { type: string, format: uuid, nullable: true } } } } } }
+      responses:
+        '204': { description: Asignada }
+        '404': { description: "No existe la cuenta, el tipo o la marca" }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '503': { description: "El bot no contesta (code bot_no_disponible)" }
 components:
   parameters:
+    CuentaPlantillas:
+      name: cuentaId
+      in: query
+      required: false
+      schema: { type: string, format: uuid }
+      description: 'La cuenta del número de WhatsApp (GET /api/admin/numeros-whatsapp) cuya cuenta de WhatsApp Business se usa para las plantillas (spec 032). Ausente, o el número principal: la cuenta por defecto del CRM'
     Periodo:
       name: periodo
       in: query
@@ -2097,12 +2475,218 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    Marca:
+      type: object
+      required: [id, nombre, slug, iniciales, color, archivada, cuentas]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        slug: { type: string }
+        iniciales: { type: string }
+        color: { type: string, description: "#rrggbb" }
+        archivada: { type: boolean }
+        archivadaEn: { type: string, format: date-time, nullable: true }
+        cuentas: { type: integer, description: Cuentas de Meta asignadas a la marca }
+        eventos: { type: integer, description: 'Spec 029, fase 2: eventos (activos y archivados) que organiza la marca' }
+    MarcaEntrada:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 80 }
+        iniciales: { type: string, maxLength: 3 }
+        color: { type: string }
+    CuentaMeta:
+      type: object
+      required: [tipo, id, nombre, sinAsignar, compartida]
+      properties:
+        tipo: { type: string, enum: [facebook, instagram, whatsapp, anuncios] }
+        id: { type: string, format: uuid }
+        idExterno: { type: string, nullable: true }
+        nombre: { type: string }
+        usuario: { type: string, nullable: true }
+        marcaId: { type: string, format: uuid, nullable: true }
+        marcaNombre: { type: string, nullable: true }
+        sinAsignar: { type: boolean }
+        estado: { type: string, description: "ACTIVA, PAUSADA, LIMITADA, REQUIERE_RECONEXION (por reconectar), SIN_ACCESO, CONECTADO o POR_CONECTAR" }
+        compartida: { type: boolean }
+        dueno: { type: string, nullable: true }
+    BordeMeta:
+      type: object
+      properties:
+        borde: { type: string }
+        ruta: { type: string }
+        estado: { type: string, enum: [COMPLETA, PERMISO_FALTANTE, LIMITE, EN_ESPERA, CLAVE_INVALIDA, ERROR] }
+        permisoFaltante: { type: string, nullable: true }
+        esperaHasta: { type: string, format: date-time, nullable: true }
+        mensaje: { type: string, nullable: true }
+        encontrados: { type: integer }
+    SincronizacionMeta:
+      type: object
+      properties:
+        en: { type: string, format: date-time }
+        nuevas: { type: integer }
+        porReconectar: { type: integer }
+        bordes: { type: array, items: { $ref: '#/components/schemas/BordeMeta' } }
+        permisosFaltantes: { type: array, items: { type: string } }
+        numerosSinConectar: { type: array, items: { type: object, properties: { nombre: { type: string }, numero: { type: string } } } }
+        botDisponible: { type: boolean }
+    CuentasMeta:
+      type: object
+      properties:
+        sincronizacionHabilitada: { type: boolean }
+        whatsappDisponible: { type: boolean }
+        cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaMeta' } }
+        ultimaSincronizacion: { allOf: [{ $ref: '#/components/schemas/SincronizacionMeta' }], nullable: true }
+        permisosFaltantes: { type: array, items: { type: string } }
+    TareaDePropuesta:
+      type: object
+      required: [responsable, fechaLimite]
+      properties:
+        responsable: { type: string, minLength: 2, maxLength: 80, description: Quién del equipo la hace }
+        fechaLimite: { type: string, format: date, description: "Hasta cuándo (no antes de hoy, hora de Lima)" }
+    PropuestaDeMejora:
+      type: object
+      required: [id, reporteId, marcaId, marca, tipo, tipoTexto, cambio, dato, resultadoEsperado, pocaEvidencia, estado, creadaEn, resultados]
+      properties:
+        id: { type: string, format: uuid }
+        reporteId: { type: string, format: uuid, description: El reporte semanal de la marca de donde salió }
+        marcaId: { type: string, format: uuid }
+        marca: { type: string }
+        semanaDesde: { type: string, format: date }
+        semanaHasta: { type: string, format: date }
+        tipo: { type: string, enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS] }
+        tipoTexto: { type: string, description: El tipo dicho para personas }
+        cambio: { type: string, description: Qué cambiar }
+        dato:
+          type: object
+          required: [cifra, valor]
+          description: La cifra del CRM que respalda la propuesta
+          properties:
+            cifra: { type: string, description: "Nombre de la cifra del contexto, p. ej. inscritos" }
+            valor: { type: number }
+        cifraObjetivo: { type: string, description: La cifra que la propuesta quiere mover }
+        resultadoEsperado: { type: string }
+        pocaEvidencia: { type: boolean, description: "La muestra es menor a 30 visitas y a 10 registros (configurable)" }
+        validacion:
+          type: object
+          nullable: true
+          properties:
+            resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
+            regla: { type: string }
+            reglaTexto: { type: string }
+            detalle: { type: string, nullable: true }
+        estado: { type: string, enum: [PENDIENTE, APROBADA, HECHA, DESCARTADA] }
+        responsable: { type: string, nullable: true }
+        fechaLimite: { type: string, format: date, nullable: true }
+        decididaPor: { type: string, nullable: true }
+        decididaEn: { type: string, format: date-time, nullable: true }
+        hechaEn: { type: string, format: date-time, nullable: true, description: Desde aquí corre la medición }
+        lineaBase:
+          type: object
+          nullable: true
+          description: "La cifra objetivo en las 2 semanas anteriores a marcarla hecha (D-07); ausente hasta entonces"
+          properties:
+            cifra: { type: string }
+            valor: { type: number }
+            desde: { type: string, format: date }
+            hasta: { type: string, format: date }
+        resultados:
+          type: array
+          items: { $ref: '#/components/schemas/ResultadoDePropuesta' }
+        creadaEn: { type: string, format: date-time }
+    ResultadoDePropuesta:
+      type: object
+      required: [plazoDias, veredicto]
+      properties:
+        plazoDias: { type: integer, enum: [7, 14] }
+        medidoEl: { type: string, format: date }
+        veredicto: { type: string, enum: [FUNCIONO, NO_FUNCIONO, SIN_EVIDENCIA] }
+        mejoraPct: { type: number, nullable: true, description: "Contra la línea base, por día; nulo si no hay con qué comparar" }
+        valorAntes: { type: number, nullable: true }
+        valorDespues: { type: number, nullable: true }
+    ErrorConCodigo:
+      type: object
+      required: [code, message]
+      properties: { code: { type: string }, message: { type: string } }
+    CasoDeSeguimiento:
+      type: object
+      description: Un interesado en seguimiento (specs/031); el id es el del interesado
+      required: [id, nombre, telefono, marca, evento, acceso, etapa, puntaje, etiquetas, estado, verificarPago, analisisEnCola, comentarios]
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        telefono: { type: string }
+        marca: { $ref: '#/components/schemas/RefSeguimiento' }
+        evento: { $ref: '#/components/schemas/RefSeguimiento' }
+        acceso: { type: string, enum: [PAGO, GRATIS] }
+        etapa: { type: string, enum: [DATOS, DIA] }
+        ofrecidoEn: { type: string, format: date-time, nullable: true }
+        ultimaActividad: { type: string, format: date-time }
+        puntaje:
+          type: object
+          required: [base, ajuste, total, desglose]
+          properties:
+            base: { type: integer, minimum: 0, maximum: 100 }
+            ajuste: { type: integer, minimum: -10, maximum: 10 }
+            total: { type: integer, minimum: 0, maximum: 100 }
+            motivoAjuste: { type: string, nullable: true }
+            calculadoEn: { type: string, format: date-time }
+            desglose:
+              type: array
+              items: { type: object, required: [senal, etiqueta, puntos, maximo], properties: { senal: { type: string }, etiqueta: { type: string }, puntos: { type: integer }, maximo: { type: integer } } }
+        etiquetas:
+          type: array
+          items: { type: object, required: [codigo, texto, frase], properties: { codigo: { type: string }, texto: { type: string }, frase: { type: string } } }
+        estado: { type: string, enum: [SIN_ANALISIS, BORRADOR, ENVIADO, DESCARTADO, BLOQUEADO] }
+        borrador:
+          type: object
+          nullable: true
+          properties:
+            texto: { type: string }
+            modalidad: { type: string, enum: [TEXTO, PLANTILLA] }
+            plantilla: { type: string, nullable: true, description: "seguimiento_interes cuando salen pasadas las 24 h" }
+        verificarPago: { type: boolean }
+        validacion:
+          type: object
+          nullable: true
+          properties:
+            resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
+            regla: { type: string }
+            descripcion: { type: string }
+            detalle: { type: string, nullable: true }
+        motivoBloqueo: { type: string, nullable: true }
+        ultimoEnvio:
+          type: object
+          nullable: true
+          properties: { resultado: { type: string }, motivo: { type: string, nullable: true }, en: { type: string, format: date-time } }
+        tomadoPor: { type: string, nullable: true }
+        tomadoEn: { type: string, format: date-time, nullable: true }
+        analizadoEn: { type: string, format: date-time, nullable: true }
+        analisisEnCola: { type: boolean }
+        comentarios:
+          type: array
+          items: { type: object, properties: { autor: { type: string }, texto: { type: string }, creadoEn: { type: string, format: date-time } } }
+    RefSeguimiento:
+      type: object
+      required: [id, nombre]
+      properties: { id: { type: string, format: uuid }, nombre: { type: string } }
+    AciertoPorTipo:
+      type: object
+      required: [tipo, tipoTexto, medidas, funcionaron, noFuncionaron, sinEvidencia]
+      properties:
+        tipo: { type: string, enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS] }
+        tipoTexto: { type: string }
+        medidas: { type: integer }
+        funcionaron: { type: integer }
+        noFuncionaron: { type: integer }
+        sinEvidencia: { type: integer }
+        aciertoPct: { type: number, nullable: true, description: "funcionaron sobre las que tuvieron evidencia; nulo si ninguna" }
     ReporteAgente:
       type: object
       required: [id, alcanceTipo, alcanceId, alcanceNombre, desde, hasta, estado, intentos]
       properties:
         id: { type: string, format: uuid }
-        alcanceTipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA], description: Hoy solo EVENTO }
+        alcanceTipo: { type: string, enum: [EVENTO, MARCA, CUENTA], description: EVENTO (spec 028) o MARCA (spec 032) }
         alcanceId: { type: string, format: uuid }
         alcanceNombre: { type: string }
         desde: { type: string, format: date, description: Lunes }
@@ -2131,7 +2715,7 @@ components:
               nullable: true
               properties:
                 resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
-                regla: { type: string, enum: [OK, TEXTO_VACIO, DATO_PERSONAL, INGRESOS_EN_GRATUITO, CIFRA_NO_CALCULADA, LARGO_EXCEDIDO, FUERA_DE_ALCANCE, FALTA_INGRESOS] }
+                regla: { type: string, enum: [OK, TEXTO_VACIO, DATO_PERSONAL, INGRESOS_EN_GRATUITO, CIFRA_NO_CALCULADA, LARGO_EXCEDIDO, FUERA_DE_ALCANCE, FALTA_INGRESOS, TIPO_NO_PERMITIDO, SIN_DATO, DATO_NO_EN_CONTEXTO, POCA_EVIDENCIA, IMPLICA_ACCION_DE_PERSONA] }
                 reglaTexto: { type: string, description: La regla dicha para personas }
                 detalle: { type: string, nullable: true, description: Sin datos personales }
             decision:
@@ -2421,6 +3005,7 @@ components:
       type: object
       required: [nombre]
       properties:
+        marcaId: { type: string, format: uuid, nullable: true, description: 'Spec 029, fase 2: la marca organizadora, solo al crear. Ausente = Paraíso Renaser; en la edición se ignora' }
         numeros:
           type: array
           items: { type: string, format: uuid }
@@ -2478,6 +3063,7 @@ components:
           example: 'Hola {{1}}, {{2}} empieza en {{3}}, en {{4}}. Te esperamos.'
         ejemplos: { type: array, items: { type: string }, description: 'Uno por variable, en orden' }
         botones: { type: array, nullable: true, maxItems: 3, items: { type: string, maxLength: 25 }, description: Respuestas rápidas }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 032: el número de WhatsApp del bot en cuya cuenta de WhatsApp se crea la plantilla (con el token de esa cuenta, que guarda el bot). Ausente: la cuenta por defecto del CRM' }
     PlantillaWhatsApp:
       type: object
       properties:
@@ -2491,15 +3077,19 @@ components:
         botones: { type: array, items: { type: string } }
         actualizadoEn: { type: string, format: date-time }
         origen: { type: string, enum: [CRM, META], description: 'CRM: creada desde la consola; META: llegó por la sincronización' }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 032: el número cuya cuenta de WhatsApp tiene la plantilla; nulo para la cuenta por defecto del CRM' }
     EventoDetalle:
       type: object
       properties:
+        marcaId: { type: string, format: uuid, description: 'Spec 029: la marca organizadora' }
+        marcaNombre: { type: string, nullable: true }
         numeros: { type: array, items: { $ref: '#/components/schemas/EventoNumero' }, description: 'Spec 025, en orden; vacío = el evento es del principal' }
         id: { type: string, format: uuid }
         slug: { type: string }
         nombre: { type: string }
         descripcion: { type: string, nullable: true }
         publicado: { type: boolean }
+        archivado: { type: boolean, description: 'Spec 030: archivado = no se ofrece, no admite inscripciones y no se edita' }
         lugar: { $ref: '#/components/schemas/Lugar' }
         dias:
           type: array
@@ -2566,6 +3156,16 @@ components:
         saludoWa: { type: string, nullable: true }
         rutaUrl: { type: string, nullable: true, description: '«Ruta URL» (V43), ya normalizada' }
         enlacePropio: { type: string, nullable: true, description: 'https://<su dominio>/<rutaUrl>, el link de los anuncios; null sin ruta o si su dominio no está conectado' }
+        cuenta:
+          type: object
+          nullable: true
+          description: 'Spec 029, fase 2: la cuenta de Meta desde la que se anuncia (de cualquier marca) y la marca de esa cuenta'
+          properties:
+            id: { type: string, format: uuid }
+            red: { type: string }
+            usuario: { type: string }
+            marcaId: { type: string, format: uuid, nullable: true }
+            marca: { type: string, nullable: true }
     VarianteDetalle:
       allOf:
         - $ref: '#/components/schemas/VarianteResumen'
@@ -3905,6 +4505,7 @@ components:
         quienDirige: { type: string, minLength: 2, maxLength: 120 }
         quienDirigeRol: { type: string, nullable: true, maxLength: 80 }
         slug: { type: string, nullable: true, description: 'Opcional; por defecto sale del nombre' }
+        marcaId: { type: string, format: uuid, nullable: true, description: 'Spec 029, fase 2: la marca organizadora de un evento nuevo. Ausente = Paraíso Renaser' }
         numeros:
           type: array
           items: { type: string, format: uuid }

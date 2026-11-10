@@ -290,10 +290,15 @@ public class ContactosService {
         }
         return jdbc.sql("""
                         select a.asistente_id, a.campana_id, c.nombre as campana, a.variante_id, v.nombre as variante,
-                               a.version_numero, a.canal, a.utm, a.primera, a.desde_archivada, a.creado_en
+                               a.version_numero, a.canal, a.utm, a.primera, a.desde_archivada, a.creado_en,
+                               mo.nombre as marca_organizadora, rc.usuario as cuenta, mc.nombre as marca_cuenta
                         from crm.campana_atribucion a
                         join crm.campana c on c.id = a.campana_id
+                        join crm.evento e on e.id = c.evento_id
+                        left join crm.marca mo on mo.id = e.marca_id
                         left join crm.campana_variante v on v.id = a.variante_id
+                        left join crm.red_cuenta rc on rc.id = v.red_cuenta_id
+                        left join crm.marca mc on mc.id = rc.marca_id
                         where a.asistente_id in (:ids)
                         order by a.creado_en""")
                 .param("ids", asistentes)
@@ -308,7 +313,8 @@ public class ContactosService {
                             rs.getObject("variante_id", UUID.class), rs.getString("variante"),
                             version == null ? null : version.intValue(), rs.getString("canal"), utm(rs.getString("utm")),
                             rs.getBoolean("primera"), rs.getBoolean("desde_archivada"),
-                            creado == null ? null : creado.toInstant());
+                            creado == null ? null : creado.toInstant(), rs.getString("marca_organizadora"),
+                            rs.getString("cuenta"), rs.getString("marca_cuenta"));
                 })
                 .list();
     }

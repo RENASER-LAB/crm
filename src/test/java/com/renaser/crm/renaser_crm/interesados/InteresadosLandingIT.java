@@ -235,7 +235,7 @@ class InteresadosLandingIT extends PruebaDeIntegracion {
 
         InteresAlBot.Solicitud s = bot.llamadas().getFirst();
         assertThat(s.plantilla().nombre()).isEqualTo("interes_evento_dia");
-        assertThat(s.plantilla().variables().get("3")).matches("[a-zé]{3} \\d\\d/\\d\\d 18:00");
+        assertThat(s.plantilla().variables().get("3")).matches("[a-záéíóú]{3} \\d\\d/\\d\\d 18:00");
         assertThat(s.eventos().getFirst().precio()).isNull();
         assertThat(s.textoNormal()).startsWith("Hola Ana 👋 Vimos que elegiste *Evento taller-gratis* (");
     }

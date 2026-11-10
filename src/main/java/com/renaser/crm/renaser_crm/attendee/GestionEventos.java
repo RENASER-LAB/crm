@@ -46,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class GestionEventos {
 
     private static final String ACTOR = "consola";
+    public static final String ARCHIVADO_NO_SE_EDITA = "Está archivado: restáuralo para editarlo";
     static final String SIN_DIAS_NO_SE_PUBLICA = "Un evento sin días no se puede publicar: aparecería en el "
             + "registro sin ninguna fecha. Agrega un día (o una campaña con fechas) y publícalo después.";
     private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
@@ -151,6 +152,12 @@ public class GestionEventos {
      */
     @Transactional
     public Evento crear(String slug, Datos datos, List<Dia> diasNuevos) {
+        return crear(slug, datos, diasNuevos, null);
+    }
+
+    /** @param marcaId la marca organizadora, ya comprobada ({@link MarcaDelEvento}); {@code null} = Paraíso Renaser */
+    @Transactional
+    public Evento crear(String slug, Datos datos, List<Dia> diasNuevos, UUID marcaId) {
         if (datos != null && datos.mensajeria() == null) {
             datos = new Datos(datos.nombre(), datos.descripcion(), datos.publicado(), datos.lugar(),
                     mensajeriaPorDefecto(), datos.info(), datos.inscripcionWhatsapp(), datos.plantillas());
@@ -174,11 +181,39 @@ public class GestionEventos {
                 datos.mensajeria().topeMensajesDia(), zonaEvento.getId(), reloj.instant()));
         // Un evento nuevo recuerda también a quien no confirmó, salvo que se pida lo contrario (V44).
         evento.recordarSinConfirmar(true);
+        if (marcaId != null) {
+            evento.asignarMarca(marcaId);
+        }
         aplicar(evento, datos);
         (diasNuevos == null ? List.<Dia>of() : diasNuevos).forEach(d -> agregarDia(evento, d));
         auditoria.registrar(ACTOR, Acciones.EVENTO_CREADO, "EVENTO", evento.getId(), null,
                 "{\"slug\":\"" + slug + "\"}");
         elegirPlantillas(evento, datos.plantillas());
+        return evento;
+    }
+
+    /**
+     * Archivar (spec 030): el evento deja de ofrecerse y de admitir inscripciones, y conserva todo lo suyo. Siempre se
+     * puede; sobre uno ya archivado no hace nada (ni deja otra auditoría).
+     */
+    @Transactional
+    public Evento archivar(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (!evento.isArchivado()) {
+            evento.archivar(reloj.instant());
+            auditoria.registrar(ACTOR, Acciones.EVENTO_ARCHIVADO, "EVENTO", evento.getId(), null, null);
+        }
+        return evento;
+    }
+
+    /** Lo contrario: el evento vuelve como estaba, con su {@code publicado} de antes. */
+    @Transactional
+    public Evento restaurar(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (evento.isArchivado()) {
+            evento.restaurar();
+            auditoria.registrar(ACTOR, Acciones.EVENTO_RESTAURADO, "EVENTO", evento.getId(), null, null);
+        }
         return evento;
     }
 
@@ -288,7 +323,7 @@ public class GestionEventos {
     /** El día tal como está; {@code 404} si no es de ese evento. */
     @Transactional(readOnly = true)
     public DiaEvento dia(UUID eventoId, UUID diaId) {
-        return diaDe(evento(eventoId), diaId);
+        return diaDe(eventoSinGuardia(eventoId), diaId);
     }
 
     public long inscritos(UUID diaId) {
@@ -493,7 +528,16 @@ public class GestionEventos {
         }
     }
 
+    /** El evento para editarlo: uno archivado no se toca hasta restaurarlo (spec 030). */
     private Evento evento(UUID eventoId) {
+        Evento evento = eventoSinGuardia(eventoId);
+        if (evento.isArchivado()) {
+            throw new OperacionNoPermitidaException(ARCHIVADO_NO_SE_EDITA);
+        }
+        return evento;
+    }
+
+    private Evento eventoSinGuardia(UUID eventoId) {
         return eventos.findById(eventoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe el evento " + eventoId));
     }

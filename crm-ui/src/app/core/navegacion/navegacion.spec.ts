@@ -19,16 +19,16 @@ describe('navegación agrupada', () => {
     expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
-    expect(porSeccion['campana']).toEqual(['/eventos', '/landings', '/plantillas']);
-    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
+    expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas']);
+    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
-    expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/metricas', '/redes']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
     expect(AJUSTES.ruta).toBe('/ajustes');
     // Las etiquetas que buscan los flujos de Maestro no cambian.
-    expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Eventos', 'Plantillas']));
+    expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Marcas', 'Plantillas']));
 
     const rutas = TODOS.map((i) => i.ruta);
-    for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/metricas', '/kpis', '/redes', '/escaner', '/ajustes']) {
+    for (const r of ['/marcas', '/asistentes', '/conversaciones', '/interesados', '/metricas', '/kpis', '/redes', '/escaner', '/ajustes']) {
       expect(rutas).toContain(r);
     }
     expect(new Set(rutas).size).toBe(rutas.length);
@@ -58,6 +58,11 @@ describe('navegación agrupada', () => {
   });
 
   it('marca activo el item de la ruta y de sus subrutas, pero no el de un prefijo parecido', () => {
+    // Los eventos viven bajo «Marcas» (spec 029, fase 2): sus URLs de siempre dejan marcado ese item.
+    expect(itemActivo('/eventos/e1/tablero')?.etiqueta).toBe('Marcas');
+    expect(itemActivo('/marcas/m1')?.etiqueta).toBe('Marcas');
+    expect(itemActivo('/variantes/v1')?.etiqueta).toBe('Marcas');
+    expect(itemActivo('/cuentas-meta')?.etiqueta).toBe('Cuentas de Meta');
     expect(esActiva('/eventos', '/eventos')).toBe(true);
     expect(esActiva('/eventos/nuevo', '/eventos')).toBe(true);
     expect(esActiva('/eventos/e1/tablero', '/eventos')).toBe(true);
@@ -75,8 +80,8 @@ describe('navegación agrupada', () => {
     expect(seccionActiva('/ajustes')).toBeNull();
   });
 
-  it('el celular tiene Inicio, Conversaciones, Eventos y Escáner; lo demás marca «Más»', () => {
-    expect(itemsTabbar().map((i) => i.etiqueta)).toEqual(['Inicio', 'Conversaciones', 'Eventos', 'Escáner']);
+  it('el celular tiene Inicio, Conversaciones, Marcas y Escáner; lo demás marca «Más»', () => {
+    expect(itemsTabbar().map((i) => i.etiqueta)).toEqual(['Inicio', 'Conversaciones', 'Marcas', 'Escáner']);
     expect(RUTAS_TABBAR).toHaveLength(4);
     expect(masActivo('/eventos/e1')).toBe(false);
     expect(masActivo('/inicio')).toBe(false);
@@ -89,7 +94,7 @@ describe('navegación agrupada', () => {
   it('arma las migas con el grupo y la pantalla', () => {
     expect(migasDe('/asistentes/3')).toEqual(['Personas', 'Asistentes']);
     expect(migasDe('/kpis?desde=2026-09-01')).toEqual(['Resultados', 'KPIs']);
-    expect(migasDe('/eventos/nuevo')).toEqual(['Campaña', 'Eventos']);
+    expect(migasDe('/eventos/nuevo')).toEqual(['Campaña', 'Marcas']);
     expect(migasDe('/plantillas')).toEqual(['Campaña', 'Plantillas']);
     expect(migasDe('/inicio')).toEqual(['Inicio']);
     expect(migasDe('/contactos/abc')).toEqual(['Personas', 'Contactos']);

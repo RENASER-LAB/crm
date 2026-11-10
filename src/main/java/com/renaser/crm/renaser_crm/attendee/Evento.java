@@ -61,6 +61,14 @@ public class Evento extends EntidadBase {
     @Column(name = "config_en_crm", nullable = false)
     private boolean configEnCrm;
 
+    /** La marca organizadora (V59): de ella son el evento y sus inscripciones. Los de antes son de Paraíso Renaser. */
+    @Column(name = "marca_id", nullable = false)
+    private UUID marcaId = MARCA_POR_DEFECTO;
+
+    /** Archivado (V57): no se ofrece ni admite inscripciones, y conserva todo. {@code null} = activo. */
+    @Column(name = "archivado_en")
+    private Instant archivadoEn;
+
     /** Atiende su enlace de WhatsApp: la persona se inscribe en el chat (V10). Apagado por defecto. */
     @Column(name = "inscripcion_whatsapp", nullable = false)
     private boolean inscripcionWhatsapp;
@@ -114,6 +122,9 @@ public class Evento extends EntidadBase {
 
     @Column(name = "quien_dirige_rol")
     private String quienDirigeRol;
+
+    /** Paraíso Renaser (semilla de V58): la marca de los eventos que no dicen otra. */
+    public static final UUID MARCA_POR_DEFECTO = UUID.fromString("0192a000-0000-7000-8000-000000000001");
 
     public static final int QUIEN_DIRIGE_MIN = 2;
     public static final int QUIEN_DIRIGE_MAX = 120;
@@ -217,6 +228,14 @@ public class Evento extends EntidadBase {
         return texto == null || texto.isBlank() ? null : texto.strip().replaceAll("\\s+", " ");
     }
 
+    public UUID getMarcaId() {
+        return marcaId;
+    }
+
+    public void asignarMarca(UUID marcaId) {
+        this.marcaId = marcaId;
+    }
+
     public String getSlug() {
         return slug;
     }
@@ -283,6 +302,27 @@ public class Evento extends EntidadBase {
 
     public boolean isPublicado() {
         return publicado;
+    }
+
+    public boolean isArchivado() {
+        return archivadoEn != null;
+    }
+
+    public Instant getArchivadoEn() {
+        return archivadoEn;
+    }
+
+    public void archivar(Instant cuando) {
+        this.archivadoEn = cuando;
+    }
+
+    public void restaurar() {
+        this.archivadoEn = null;
+    }
+
+    /** Lo que ve el público y el bot: publicado y no archivado. */
+    public boolean isDisponible() {
+        return publicado && archivadoEn == null;
     }
 
     public boolean isConfigEnCrm() {

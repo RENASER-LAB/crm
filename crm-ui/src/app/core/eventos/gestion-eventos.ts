@@ -38,6 +38,11 @@ export interface EventoAdminResumen {
   dias: number;
   registrados: number;
   confirmados: number;
+  /** Archivado (spec 030): no se ofrece ni admite inscripciones; solo se ve con el filtro «Archivados». */
+  archivado?: boolean;
+  /** La marca organizadora (spec 029, fase 2). */
+  marcaId?: string;
+  marcaNombre?: string | null;
 }
 
 export interface Lugar {
@@ -107,6 +112,10 @@ export interface EventoDetalle {
   nombre: string;
   descripcion: string | null;
   publicado: boolean;
+  /** Archivado (spec 030): no se edita hasta restaurarlo. Ausente en un CRM sin la spec. */
+  archivado?: boolean;
+  marcaId?: string;
+  marcaNombre?: string | null;
   lugar: Lugar;
   dias: DiaDetalle[];
   mensajeria: MensajeriaDetalle;
@@ -211,8 +220,32 @@ const BASE = '/api/admin/eventos';
 export class GestionEventos {
   private readonly http = inject(HttpClient);
 
-  listar(): Promise<EventoAdminResumen[]> {
-    return firstValueFrom(this.http.get<EventoAdminResumen[]>(BASE));
+  /** Los eventos activos; con `archivados`, solo los archivados (spec 030). */
+  listar(archivados = false, marcaId?: string | null): Promise<EventoAdminResumen[]> {
+    const q = new URLSearchParams();
+    if (archivados) q.set('archivados', 'true');
+    if (marcaId) q.set('marcaId', marcaId);
+    const texto = q.toString();
+    return firstValueFrom(this.http.get<EventoAdminResumen[]>(texto ? `${BASE}?${texto}` : BASE));
+  }
+
+  /** Los números de WhatsApp que se proponen al crear un evento de esa marca; vacío = el principal. */
+  numerosPropuestos(marcaId: string): Promise<{ cuentaId: string; nombre: string; numeroVisible: string }[]> {
+    return firstValueFrom(this.http.get<{ cuentaId: string; nombre: string; numeroVisible: string }[]>(`${BASE}/numeros-propuestos?marcaId=${marcaId}`));
+  }
+
+  /** Siempre se puede y se deshace con `restaurar`: no pierde ningún dato. */
+  archivar(id: string): Promise<EventoDetalle> {
+    return firstValueFrom(this.http.post<EventoDetalle>(`${BASE}/${id}/archivar`, {}));
+  }
+
+  restaurar(id: string): Promise<EventoDetalle> {
+    return firstValueFrom(this.http.post<EventoDetalle>(`${BASE}/${id}/restaurar`, {}));
+  }
+
+  /** Definitivo, solo si está limpio; si no, 409 `evento_con_datos` (ver `eventoConDatos`). */
+  eliminar(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${BASE}/${id}`));
   }
 
   detalle(id: string): Promise<EventoDetalle> {
@@ -296,6 +329,17 @@ export function errorLegible(e: unknown, respaldo = 'Algo salió mal. Inténtalo
     if (e.status) return `${respaldo} (error ${e.status})`;
   }
   return respaldo;
+}
+
+/**
+ * El 409 `evento_con_datos` de eliminar un evento con personas o pagos: su motivo en llano y los conteos.
+ * `null` si el error es otro.
+ */
+export function eventoConDatos(e: unknown): { mensaje: string; detalle: Record<string, number> } | null {
+  if (!(e instanceof HttpErrorResponse) || e.status !== 409) return null;
+  const cuerpo = e.error as { code?: unknown; message?: unknown; detalle?: unknown } | null;
+  if (cuerpo?.code !== 'evento_con_datos' || typeof cuerpo.message !== 'string') return null;
+  return { mensaje: cuerpo.message, detalle: (cuerpo.detalle ?? {}) as Record<string, number> };
 }
 
 /** Los valores que aplica el backend cuando un evento no dice nada. */

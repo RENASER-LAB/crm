@@ -41,8 +41,13 @@ public abstract class PruebaDeIntegracion {
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
             // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
+            // Marcas (V58): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
+            "cuenta_anuncios", "cuenta_marca",
+            "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
             // Interesados de la landing (V54): apuntan a evento y a su mensaje.
+            // Seguimiento (V63): apuntan al interesado y a la marca.
+            "seguimiento_resultado", "seguimiento_lectura", "seguimiento_comentario", "seguimiento_caso", "seguimiento_puntaje",
             "interes_respuesta_evento", "interesado_landing", "interes_mensaje",
             // Bienvenida (V46): el paso apunta a su bienvenida.
             "bienvenida_paso", "bienvenida",
@@ -71,19 +76,19 @@ public abstract class PruebaDeIntegracion {
             // Automatizaciones de redes (V40): apuntan a campana y entre sí; van antes que campana y después de
             // todo lo que las use (el contacto apunta a la regla y a la cuenta; la regla, a la cuenta).
             "contacto_red", "red_embudo_dia", "red_interaccion_resumen", "red_regla_variacion", "red_regla",
-            "red_cuenta_proposito", "red_cuenta",
+            // (red_cuenta y marca se vacían más abajo: la variante apunta a la cuenta y el evento, a la marca, V59.)
             // Consola única (V37): el borrador con IA apunta a campana y a su variante.
             "borrador_ia", "alta_idempotencia",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             // Medición en Meta y en el CRM (V51): apuntan a la variante; los conteos de Meta no apuntan a nada.
             "campana_medicion", "campana_publicada", "meta_pixel_conteo", "meta_pixel_lectura",
             "campana_atribucion", "campana_etapa", "campana_hallazgo", "campana_revision", "campana_version",
-            "bot_respuesta", "campana_variante", "campana_dia", "campana",
+            "bot_respuesta", "campana_variante", "red_cuenta_proposito", "red_cuenta", "campana_dia", "campana",
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
             // Varios números de WhatsApp (V53): cuelgan del evento.
             "evento_numero",
-            "bot_menu", "bot_estado", "evento", "supresion_global",
+            "bot_menu", "bot_estado", "evento", "marca", "supresion_global",
             // Grupos de WhatsApp (V39): campana y evento los apuntan; van después de ellos.
             "grupo_whatsapp",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
@@ -118,6 +123,25 @@ public abstract class PruebaDeIntegracion {
         // Igual con la respuesta del agente, que apunta al mensaje al que contesta (V22).
         jdbc.sql("delete from crm.flyer_mensaje where autor = 'AGENTE'").update();
         TABLAS.forEach(tabla -> jdbc.sql("delete from crm." + tabla).update());
+        sembrarMarcas();
+    }
+
+    /**
+     * Las cuatro marcas de V58: todo evento es de una marca (V59) y por defecto de Paraíso Renaser, así que sin ellas
+     * ningún evento se podría crear. Se vuelven a poner porque la limpieza las borra con el resto.
+     */
+    private void sembrarMarcas() {
+        String[][] marcas = {
+                {"0192a000-0000-7000-8000-000000000001", "Paraíso Renaser", "paraiso-renaser", "PR", "#0f766e"},
+                {"0192a000-0000-7000-8000-000000000002", "Escuela Renaser", "escuela-renaser", "ER", "#1d4ed8"},
+                {"0192a000-0000-7000-8000-000000000003", "Renaser Consulting", "renaser-consulting", "RC", "#7c3aed"},
+                {"0192a000-0000-7000-8000-000000000004", "Kelin Merma", "kelin-merma", "KM", "#be185d"}};
+        java.sql.Timestamp ahora = java.sql.Timestamp.from(java.time.Instant.now());
+        for (String[] m : marcas) {
+            jdbc.sql("insert into crm.marca (id, nombre, slug, iniciales, color, creada_en, actualizada_en)"
+                    + " values (?, ?, ?, ?, ?, ?, ?)")
+                    .params(UUID.fromString(m[0]), m[1], m[2], m[3], m[4], ahora, ahora).update();
+        }
     }
 
     protected Evento crearEvento(String slug, int cierreRegistroMin, int topeMensajesDia) {

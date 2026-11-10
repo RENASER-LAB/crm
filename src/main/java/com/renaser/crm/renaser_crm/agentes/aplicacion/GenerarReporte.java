@@ -29,15 +29,18 @@ public class GenerarReporte {
 
     private final RepositorioDeAgentes repositorio;
     private final FuenteDeCifras cifras;
+    private final FuenteDeCifrasDeMarca cifrasDeMarca;
     private final AgentesProperties propiedades;
     private final Bitacora bitacora;
     private final Clock reloj;
     private final ZoneId zona;
 
-    public GenerarReporte(RepositorioDeAgentes repositorio, FuenteDeCifras cifras, AgentesProperties propiedades,
+    public GenerarReporte(RepositorioDeAgentes repositorio, FuenteDeCifras cifras, FuenteDeCifrasDeMarca cifrasDeMarca,
+                          AgentesProperties propiedades,
                           Bitacora bitacora, Clock reloj, ZoneId zona) {
         this.repositorio = repositorio;
         this.cifras = cifras;
+        this.cifrasDeMarca = cifrasDeMarca;
         this.propiedades = propiedades;
         this.bitacora = bitacora;
         this.reloj = reloj;
@@ -51,14 +54,35 @@ public class GenerarReporte {
      */
     @Transactional
     public ReporteVista pedir(UUID eventoId, LocalDate semana, String actor) {
+        validarSemana(semana);
+        cifras.nombreDelEvento(eventoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el evento " + eventoId));
+        return encolar(Tarea.EVENTO, eventoId, semana, actor);
+    }
+
+    /**
+     * El reporte semanal de una marca con propuestas (spec 032): mismas reglas que el de un evento (idempotente por marca y
+     * semana, tope de gasto, reintento).
+     *
+     * @throws RecursoNoEncontradoException si la marca no existe
+     */
+    @Transactional
+    public ReporteVista pedirDeMarca(UUID marcaId, LocalDate semana, String actor) {
+        validarSemana(semana);
+        cifrasDeMarca.marca(marcaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la marca " + marcaId));
+        return encolar(Tarea.MARCA, marcaId, semana, actor);
+    }
+
+    private static void validarSemana(LocalDate semana) {
         if (semana == null || semana.getDayOfWeek() != DayOfWeek.MONDAY) {
             throw new IllegalArgumentException("La semana debe empezar un lunes (formato AAAA-MM-DD).");
         }
-        cifras.nombreDelEvento(eventoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el evento " + eventoId));
+    }
 
+    private ReporteVista encolar(String alcanceTipo, UUID alcanceId, LocalDate semana, String actor) {
         Instant ahora = reloj.instant();
-        var existente = repositorio.tareaPorClave(Tarea.EVENTO, eventoId, semana);
+        var existente = repositorio.tareaPorClave(alcanceTipo, alcanceId, semana);
         if (existente.isPresent()) {
             Tarea t = existente.get();
             if (t.estado().sePuedeReintentar() && repositorio.reencolar(t.id(), false, ahora)) {
@@ -69,7 +93,7 @@ public class GenerarReporte {
 
         boolean pausada = repositorio.gastoDesde(ProcesarTareas.inicioDelMes(ahora, zona))
                 .compareTo(propiedades.topeGastoMensualUsd()) >= 0;
-        Tarea nueva = new Tarea(UUID.randomUUID(), Tarea.EVENTO, eventoId, semana, Tarea.domingoDe(semana),
+        Tarea nueva = new Tarea(UUID.randomUUID(), alcanceTipo, alcanceId, semana, Tarea.domingoDe(semana),
                 pausada ? EstadoTarea.PAUSADA_POR_TOPE : EstadoTarea.PENDIENTE,
                 pausada ? ProcesarTareas.MOTIVO_TOPE_MENSUAL : null, 0, false, ahora, ahora);
         var creada = repositorio.crearTarea(nueva);

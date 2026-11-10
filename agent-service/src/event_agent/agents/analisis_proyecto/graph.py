@@ -17,7 +17,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.analisis_proyecto import guards
-from event_agent.agents.analisis_proyecto.prompts import SYSTEM, render_peticion
+from event_agent.agents.analisis_proyecto.prompts import render_peticion, sistema
 from event_agent.proveedores.base import ErrorIA, ProveedorIA, RespuestaIA
 from event_agent.schemas import AnalisisProyectoRequest, AnalisisProyectoResult, MotivoAnalisis
 
@@ -52,7 +52,7 @@ def build_analisis_proyecto_graph(deps: AnalisisProyectoDeps) -> CompiledStateGr
     async def analista(state: EstadoAnalisis) -> dict:
         peticion = req(state["peticion"])
         try:
-            respuesta = await deps.proveedor.generar(SYSTEM, render_peticion(peticion), timeout_s=deps.timeout_s)
+            respuesta = await deps.proveedor.generar(sistema(peticion), render_peticion(peticion), timeout_s=deps.timeout_s)
         except ErrorIA as err:
             log.warning("analisis_proyecto: sin respuesta (%s): %s", err.motivo.value, err.detalle)
             return {"resultado": AnalisisProyectoResult.no_disponible(err.motivo.value).model_dump()}

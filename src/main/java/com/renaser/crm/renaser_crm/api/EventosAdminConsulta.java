@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,12 +55,14 @@ public class EventosAdminConsulta {
     private final GestionEventos gestion;
     private final TableroLector lector;
     private final NumerosDeEvento numeros;
+    private final JdbcClient jdbc;
 
     public EventosAdminConsulta(EventoRepository eventos, DiaEventoRepository dias,
                                 AsistenteRepository asistentes, EventoInfoRepository infos,
                                 ConfiguracionDeEventos configuracion, GestionEventos gestion,
-                                TableroLector lector, NumerosDeEvento numeros) {
+                                TableroLector lector, NumerosDeEvento numeros, JdbcClient jdbc) {
         this.numeros = numeros;
+        this.jdbc = jdbc;
         this.eventos = eventos;
         this.dias = dias;
         this.asistentes = asistentes;
@@ -69,16 +72,37 @@ public class EventosAdminConsulta {
         this.lector = lector;
     }
 
+    /** Los nombres de las marcas por id (spec 029): para mostrar la marca de cada evento sin otra consulta por fila. */
+    private Map<UUID, String> nombresDeMarcas() {
+        Map<UUID, String> nombres = new java.util.HashMap<>();
+        jdbc.sql("select id, nombre from crm.marca").query((rs, n) -> {
+            nombres.put(rs.getObject("id", UUID.class), rs.getString("nombre"));
+            return null;
+        }).list();
+        return nombres;
+    }
+
+    /** La lista de eventos activos; con {@code archivados} (spec 030), solo los archivados. */
     @Transactional(readOnly = true)
-    public List<EventoAdminResumen> listar() {
-        return eventos.findAllByOrderByCreadoEnDesc().stream().map(evento -> {
+    public List<EventoAdminResumen> listar(boolean archivados) {
+        return listar(archivados, null);
+    }
+
+    /** @param marcaId solo los eventos de esa marca (spec 029); {@code null} = de todas */
+    @Transactional(readOnly = true)
+    public List<EventoAdminResumen> listar(boolean archivados, UUID marcaId) {
+        Map<UUID, String> marcas = nombresDeMarcas();
+        return eventos.findAllByOrderByCreadoEnDesc().stream()
+                .filter(evento -> evento.isArchivado() == archivados)
+                .filter(evento -> marcaId == null || marcaId.equals(evento.getMarcaId())).map(evento -> {
             List<DiaEvento> suyos = dias.findByEventoIdOrderByFechaAsc(evento.getId());
             List<Asistente> gente = asistentes.findByEventoId(evento.getId());
             return new EventoAdminResumen(evento.getId(), evento.getSlug(), evento.getNombre(),
                     evento.getSede(), evento.isPublicado(),
                     suyos.isEmpty() ? null : suyos.getFirst().getFecha(),
                     suyos.isEmpty() ? null : suyos.getLast().getFecha(), suyos.size(), gente.size(),
-                    gente.stream().filter(a -> a.getEstado() == Estado.CONFIRMADO).count());
+                    gente.stream().filter(a -> a.getEstado() == Estado.CONFIRMADO).count(),
+                    evento.isArchivado(), evento.getMarcaId(), marcas.get(evento.getMarcaId()));
         }).toList();
     }
 
@@ -107,7 +131,8 @@ public class EventosAdminConsulta {
                 "/pase?evento=" + evento.getSlug(), evento.isInscripcionWhatsapp(), evento.getQuienDirige(),
                 evento.getQuienDirigeRol(),
                 numeros.de(eventoId).stream()
-                        .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList());
+                        .map(n -> new EventoDetalle.Numero(n.cuentaId(), n.nombre(), n.numeroVisible())).toList(),
+                evento.isArchivado(), evento.getMarcaId(), nombresDeMarcas().get(evento.getMarcaId()));
     }
 
     @Transactional(readOnly = true)

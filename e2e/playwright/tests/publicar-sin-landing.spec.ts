@@ -34,7 +34,7 @@ test('crear un evento sin IA y publicarlo sin landing ni flyer', async ({ page, 
   await expect(lista).toBeVisible({ timeout: 30_000 });
   // La landing y el flyer salen como «Opcional», sin «Falta» ni «No salió».
   await expect(lista.locator('[data-opcional="true"]')).toHaveCount(2);
-  await expect(lista.getByText('Opcional')).toHaveCount(2);
+  await expect(lista.getByText('Opcional', { exact: true })).toHaveCount(2);
   await expect(lista.getByText('Sin flyer')).toBeVisible();
   await expect(lista.getByText(/Sin landing: la gente entrará por el enlace de WhatsApp/)).toBeVisible();
   await expect(lista.getByText(/^Faltan? \d/)).toHaveCount(0);
