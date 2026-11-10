@@ -253,8 +253,9 @@ paths:
   /agent/analisis-proyecto:
     post:
       summary: >-
-        Analista de Proyecto (spec 028): redacta el reporte semanal de un alcance (hoy EVENTO; PROYECTO y CUENTA
-        llegan con la spec 029) a partir de cifras YA calculadas por Spring. No consulta la base ni otros servicios.
+        Analista de Proyecto (spec 028, ampliado por la 032): redacta el reporte semanal de un alcance (EVENTO o MARCA;
+        CUENTA llega después) a partir de cifras YA calculadas por Spring. Con alcance MARCA devuelve además hasta
+        `maxPropuestas` propuestas para atraer más gente, cada una respaldada por una cifra del contexto. No consulta la base ni otros servicios.
         Piensa con la suscripción de ChatGPT (Codex, AGENTES_AUTH=chatgpt) y cae a la clave de API si el plan llega
         a su límite o la sesión venció. Puede tardar minutos (AGENTES_ESFUERZO=xhigh): Spring lo llama desde un
         trabajo en segundo plano con su propio timeout. Nunca un 500: si nada responde, disponible=false con motivo.
@@ -273,7 +274,7 @@ components:
           type: object
           required: [tipo, id, nombre]
           properties:
-            tipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA] }
+            tipo: { type: string, enum: [EVENTO, MARCA, CUENTA] }
             id: { type: string, format: uuid }
             nombre: { type: string, maxLength: 160 }
         periodo:
@@ -304,6 +305,45 @@ components:
           properties:
             texto: { type: string, maxLength: 8000, description: Contenido de vault/proyectos/<proyecto>.md o el genérico }
             version: { type: string, maxLength: 64, description: huella de las instrucciones }
+        maxPropuestas:
+          type: integer
+          minimum: 0
+          maximum: 3
+          default: 0
+          description: "Cuántas propuestas pide Spring (spec 032, D-01: hasta 3 por marca y semana). 0 = solo el reporte, como en la spec 028"
+        resultadosPrevios:
+          type: array
+          description: "Cómo les fue a las propuestas anteriores de esa marca (spec 032, FR-010), para no repetir lo que no funcionó"
+          items:
+            type: object
+            required: [tipo, cambio, veredicto]
+            properties:
+              tipo: { $ref: '#/components/schemas/TipoPropuesta' }
+              cambio: { type: string, maxLength: 400 }
+              veredicto: { type: string, enum: [FUNCIONO, NO_FUNCIONO, SIN_EVIDENCIA] }
+    TipoPropuesta:
+      type: string
+      description: >-
+        Conjunto cerrado (spec 032, D-02). CUENTA_O_DIA: anunciar desde la cuenta que mejor convierte, aunque sea de otra
+        marca, o mover el anuncio a los días u horas con más registros. MENSAJE_O_LANDING: cambiar el texto del anuncio o de
+        la landing, o una variante A/B nueva. RECUPERAR_INTERESADOS: enlaza con la bandeja de Seguimiento (spec 031).
+        No hay tipos de precio ni de cupos.
+      enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS]
+    PropuestaDeMejoraIA:
+      type: object
+      required: [tipo, cambio, dato, resultadoEsperado]
+      properties:
+        tipo: { $ref: '#/components/schemas/TipoPropuesta' }
+        cambio: { type: string, maxLength: 400, description: Qué cambiar, dicho para el equipo }
+        dato:
+          type: object
+          description: La cifra del contexto que respalda la propuesta (nombre y valor tal cual en `cifras`)
+          required: [cifra, valor]
+          properties:
+            cifra: { type: string }
+            valor: { type: number }
+        cifraObjetivo: { type: string, nullable: true, description: "La cifra que la propuesta quiere mover; si falta, la del dato" }
+        resultadoEsperado: { type: string, maxLength: 300 }
     AnalisisProyectoResult:
       type: object
       required: [disponible, texto, cifrasCitadas, proveedor, modelo, motivo]
@@ -321,6 +361,13 @@ components:
         tokensSalida: { type: integer, nullable: true }
         costoUsd: { type: number, nullable: true, description: 0 con la suscripción; estimado con la clave }
         motivo: { type: string, nullable: true, enum: [null, sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, sin_clave, timeout, salida_invalida, error], description: por qué disponible=false o por qué se usó el respaldo }
+        propuestas:
+          type: array
+          maxItems: 3
+          description: >-
+            Solo con alcance MARCA y maxPropuestas > 0 (spec 032). El agente descarta las de tipo fuera del conjunto o
+            con un dato que no está en `cifras`; Spring las vuelve a validar y es quien decide
+          items: { $ref: '#/components/schemas/PropuestaDeMejoraIA' }
     FeedbackRequest:
       type: object
       required: [evento_slug, respuestas]

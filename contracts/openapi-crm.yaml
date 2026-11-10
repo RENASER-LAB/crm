@@ -2107,21 +2107,27 @@ paths:
           application/json:
             schema:
               type: object
-              required: [eventoId, semana]
+              required: [semana]
+              description: >-
+                Exactamente uno de eventoId (reporte del evento, spec 028) o marcaId (reporte de la marca con propuestas,
+                spec 032: suma los eventos de la marca y la gente que trajeron sus cuentas, incluidas las de otras marcas)
               properties:
                 eventoId: { type: string, format: uuid }
+                marcaId: { type: string, format: uuid }
                 semana: { type: string, format: date, description: "El lunes de la semana (lunes a domingo, hora de Lima)" }
       responses:
         '202': { description: "La tarea, en la cola", content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
-        '400': { description: La semana no empieza lunes }
-        '404': { description: Ese evento no existe }
+        '400': { description: "La semana no empieza lunes, o no llegó exactamente uno de eventoId y marcaId" }
+        '404': { description: Ese evento o esa marca no existe }
     get:
-      summary: Los reportes de un evento, de la semana más reciente a la más antigua
+      summary: Los reportes de un evento o de una marca, de la semana más reciente a la más antigua
       parameters:
-        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ReporteAgente' } } } } }
-        '404': { description: Ese evento no existe }
+        '400': { description: Falta eventoId o marcaId (o llegaron los dos) }
+        '404': { description: Ese evento o esa marca no existe }
   /api/admin/agentes/reportes/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -2146,6 +2152,86 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ReporteAgente' } } } }
         '404': { description: Ese reporte no existe }
         '409': { description: "Todavía no hay texto, o el Validador bloqueó el texto y solo se puede descartar" }
+  /api/admin/agentes/propuestas:
+    get:
+      summary: >-
+        Propuestas para atraer más gente (specs/032): hasta 3 por marca y semana, cada una con el dato del CRM que la
+        respalda. Se piden con POST /api/admin/agentes/reportes {marcaId, semana}. Una propuesta aprobada NO se ejecuta
+        sola: queda como tarea para el equipo, con responsable y fecha
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [PENDIENTE, APROBADA, HECHA, DESCARTADA] } }
+      responses:
+        '200': { description: "De la más reciente a la más antigua", content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PropuestaDeMejora' } } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/agentes/propuestas/resumen:
+    get:
+      summary: Acierto por tipo de propuesta de una marca (cuántas funcionaron, cuántas no y cuántas sin evidencia)
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AciertoPorTipo' } } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/agentes/propuestas/medir:
+    post:
+      summary: >-
+        Mide ahora las propuestas cuyo plazo (7 o 14 días desde que la tarea se marcó hecha) ya venció. La misma medición
+        corre sola cada día; esta ruta sirve para pedirla a mano y para las pruebas
+      responses:
+        '200': { description: Cuántos resultados se guardaron, content: { application/json: { schema: { type: object, properties: { medidos: { type: integer } } } } } }
+  /api/admin/agentes/propuestas/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Una propuesta con su dato, su validación, su tarea y sus resultados
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+    put:
+      summary: Editar el texto de una propuesta pendiente (el Validador la revisa de nuevo)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [cambio, resultadoEsperado], properties: { cambio: { type: string, maxLength: 400 }, resultadoEsperado: { type: string, maxLength: 300 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/aprobar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: >-
+        Aprobar: queda como tarea del equipo con responsable y fecha y se guarda la línea base (la cifra objetivo en las
+        2 semanas anteriores). Una propuesta BLOQUEADA por el Validador solo se puede descartar
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDePropuesta' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente o el Validador la bloqueó }
+        '422': { description: 'Falta el responsable o la fecha', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/descartar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Descartar una propuesta pendiente
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: Ya no está pendiente }
+  /api/admin/agentes/propuestas/{id}/tarea:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Cambiar el responsable o la fecha de una tarea aprobada que todavía no se hizo
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDePropuesta' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: No está aprobada o ya se hizo }
+        '422': { description: 'Falta el responsable o la fecha', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/agentes/propuestas/{id}/hecha:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Marcar la tarea como hecha. Desde ese momento corre la medición a los 7 y a los 14 días
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PropuestaDeMejora' } } } }
+        '404': { description: Esa propuesta no existe }
+        '409': { description: No está aprobada o ya estaba hecha }
   /api/admin/marcas:
     get:
       summary: >-
@@ -2346,12 +2432,89 @@ components:
         cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaMeta' } }
         ultimaSincronizacion: { allOf: [{ $ref: '#/components/schemas/SincronizacionMeta' }], nullable: true }
         permisosFaltantes: { type: array, items: { type: string } }
+    TareaDePropuesta:
+      type: object
+      required: [responsable, fechaLimite]
+      properties:
+        responsable: { type: string, minLength: 2, maxLength: 80, description: Quién del equipo la hace }
+        fechaLimite: { type: string, format: date, description: "Hasta cuándo (no antes de hoy, hora de Lima)" }
+    PropuestaDeMejora:
+      type: object
+      required: [id, reporteId, marcaId, marca, tipo, tipoTexto, cambio, dato, resultadoEsperado, pocaEvidencia, estado, creadaEn, resultados]
+      properties:
+        id: { type: string, format: uuid }
+        reporteId: { type: string, format: uuid, description: El reporte semanal de la marca de donde salió }
+        marcaId: { type: string, format: uuid }
+        marca: { type: string }
+        semanaDesde: { type: string, format: date }
+        semanaHasta: { type: string, format: date }
+        tipo: { type: string, enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS] }
+        tipoTexto: { type: string, description: El tipo dicho para personas }
+        cambio: { type: string, description: Qué cambiar }
+        dato:
+          type: object
+          required: [cifra, valor]
+          description: La cifra del CRM que respalda la propuesta
+          properties:
+            cifra: { type: string, description: "Nombre de la cifra del contexto, p. ej. inscritos" }
+            valor: { type: number }
+        cifraObjetivo: { type: string, description: La cifra que la propuesta quiere mover }
+        resultadoEsperado: { type: string }
+        pocaEvidencia: { type: boolean, description: "La muestra es menor a 30 visitas y a 10 registros (configurable)" }
+        validacion:
+          type: object
+          nullable: true
+          properties:
+            resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
+            regla: { type: string }
+            reglaTexto: { type: string }
+            detalle: { type: string, nullable: true }
+        estado: { type: string, enum: [PENDIENTE, APROBADA, HECHA, DESCARTADA] }
+        responsable: { type: string, nullable: true }
+        fechaLimite: { type: string, format: date, nullable: true }
+        decididaPor: { type: string, nullable: true }
+        decididaEn: { type: string, format: date-time, nullable: true }
+        hechaEn: { type: string, format: date-time, nullable: true, description: Desde aquí corre la medición }
+        lineaBase:
+          type: object
+          nullable: true
+          description: La cifra objetivo en las 2 semanas anteriores a la aprobación
+          properties:
+            cifra: { type: string }
+            valor: { type: number }
+            desde: { type: string, format: date }
+            hasta: { type: string, format: date }
+        resultados:
+          type: array
+          items: { $ref: '#/components/schemas/ResultadoDePropuesta' }
+        creadaEn: { type: string, format: date-time }
+    ResultadoDePropuesta:
+      type: object
+      required: [plazoDias, veredicto]
+      properties:
+        plazoDias: { type: integer, enum: [7, 14] }
+        medidoEl: { type: string, format: date }
+        veredicto: { type: string, enum: [FUNCIONO, NO_FUNCIONO, SIN_EVIDENCIA] }
+        mejoraPct: { type: number, nullable: true, description: "Contra la línea base, por día; nulo si no hay con qué comparar" }
+        valorAntes: { type: number, nullable: true }
+        valorDespues: { type: number, nullable: true }
+    AciertoPorTipo:
+      type: object
+      required: [tipo, tipoTexto, medidas, funcionaron, noFuncionaron, sinEvidencia]
+      properties:
+        tipo: { type: string, enum: [CUENTA_O_DIA, MENSAJE_O_LANDING, RECUPERAR_INTERESADOS] }
+        tipoTexto: { type: string }
+        medidas: { type: integer }
+        funcionaron: { type: integer }
+        noFuncionaron: { type: integer }
+        sinEvidencia: { type: integer }
+        aciertoPct: { type: number, nullable: true, description: "funcionaron sobre las que tuvieron evidencia; nulo si ninguna" }
     ReporteAgente:
       type: object
       required: [id, alcanceTipo, alcanceId, alcanceNombre, desde, hasta, estado, intentos]
       properties:
         id: { type: string, format: uuid }
-        alcanceTipo: { type: string, enum: [EVENTO, PROYECTO, CUENTA], description: Hoy solo EVENTO }
+        alcanceTipo: { type: string, enum: [EVENTO, MARCA, CUENTA], description: EVENTO (spec 028) o MARCA (spec 032) }
         alcanceId: { type: string, format: uuid }
         alcanceNombre: { type: string }
         desde: { type: string, format: date, description: Lunes }
@@ -2380,7 +2543,7 @@ components:
               nullable: true
               properties:
                 resultado: { type: string, enum: [AUTOMATICO, REVISION, BLOQUEADO] }
-                regla: { type: string, enum: [OK, TEXTO_VACIO, DATO_PERSONAL, INGRESOS_EN_GRATUITO, CIFRA_NO_CALCULADA, LARGO_EXCEDIDO, FUERA_DE_ALCANCE, FALTA_INGRESOS] }
+                regla: { type: string, enum: [OK, TEXTO_VACIO, DATO_PERSONAL, INGRESOS_EN_GRATUITO, CIFRA_NO_CALCULADA, LARGO_EXCEDIDO, FUERA_DE_ALCANCE, FALTA_INGRESOS, TIPO_NO_PERMITIDO, SIN_DATO, DATO_NO_EN_CONTEXTO, POCA_EVIDENCIA, IMPLICA_ACCION_DE_PERSONA] }
                 reglaTexto: { type: string, description: La regla dicha para personas }
                 detalle: { type: string, nullable: true, description: Sin datos personales }
             decision:
