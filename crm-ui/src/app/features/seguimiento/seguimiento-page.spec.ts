@@ -115,6 +115,18 @@ describe('SeguimientoPage', () => {
     ]);
   });
 
+  it('pasadas las 24 h avisa que saldrá la plantilla y no el texto editado; dentro de las 24 h no avisa', async () => {
+    const f = await conMarca([
+      caso({ borrador: { texto: 'Hola Ana', modalidad: 'PLANTILLA', plantilla: 'seguimiento_interes' } }),
+      caso({ id: 'c2' }),
+    ]);
+    const tarjetas = [...el(f).querySelectorAll('[data-caso]')];
+    const aviso = tarjetas[0].querySelector('[data-aviso-plantilla]');
+    expect(aviso?.textContent).toContain('no saldrá el texto que ves arriba');
+    expect(aviso?.textContent).toContain('seguimiento_interes');
+    expect(tarjetas[1].querySelector('[data-aviso-plantilla]')).toBeNull();
+  });
+
   it('un caso bloqueado muestra el aviso con su motivo y no ofrece enviar', async () => {
     const f = await conMarca([caso({ estado: 'BLOQUEADO', motivoBloqueo: 'Pidió que no le escriban', borrador: null })]);
     expect(el(f).querySelector('[data-bloqueado]')?.textContent).toContain('Pidió que no le escriban');

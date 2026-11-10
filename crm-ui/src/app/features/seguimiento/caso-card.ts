@@ -89,6 +89,12 @@ type Modo = 'ninguno' | 'enviar' | 'descartar' | 'recalcular';
             (input)="texto.set($any($event.target).value)"
           ></textarea>
           <p class="muted" data-modalidad>{{ modalidad(b) }}</p>
+          @if (b.modalidad === 'PLANTILLA') {
+            <p class="aviso-plantilla" role="note" data-aviso-plantilla>
+              <strong>Ojo:</strong> pasaron las 24 horas, así que <strong>no saldrá el texto que ves arriba</strong>, aunque lo edites.
+              Saldrá la plantilla «{{ b.plantilla ?? 'seguimiento_interes' }}» solo con el nombre y el evento.
+            </p>
+          }
         </div>
       }
 
@@ -172,6 +178,8 @@ type Modo = 'ninguno' | 'enviar' | 'descartar' | 'recalcular';
     .estado[data-estado='ENVIADO'] { background: var(--ok-fondo); color: var(--ok-texto); }
     .estado[data-estado='BLOQUEADO'] { background: var(--mal-fondo); color: var(--mal-texto); }
     .estado[data-estado='DESCARTADO'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
+    .aviso-plantilla { margin: 0; padding: var(--e-2) var(--e-3); border: 1px solid currentColor; border-radius: 0.5rem;
+                       background: var(--aviso-fondo); color: var(--aviso-texto); }
     .verificar { background: var(--aviso-fondo); color: var(--aviso-texto); border: 1px solid currentColor; }
     .meta, .ajuste, .tomado { margin: 0; }
     .bloqueado { margin: 0; padding: var(--e-2) var(--e-3); border-radius: 8px; background: var(--mal-fondo); color: var(--mal-texto);
