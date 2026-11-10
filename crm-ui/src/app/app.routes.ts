@@ -116,6 +116,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/agentes/propuestas-page').then((m) => m.PropuestasPage),
   },
   {
+    // Seguimiento (specs/031): interesados que no terminaron, con puntaje, borrador de la IA y aprobación del equipo. Su API
+    // es /api/admin/seguimiento, detras del basic_auth de Caddy.
+    path: 'seguimiento',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/seguimiento/seguimiento-page').then((m) => m.SeguimientoPage),
+  },
+  {
     // Redes sociales (specs/006): Instagram del equipo, el pipeline de contenido, su calendario y el
     // generador de guiones. Su API es /api/admin/redes, detras del basic_auth de Caddy.
     path: 'redes',

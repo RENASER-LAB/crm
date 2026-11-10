@@ -20,7 +20,7 @@ describe('navegación agrupada', () => {
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
     expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas']);
-    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
+    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
     expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
     expect(AJUSTES.ruta).toBe('/ajustes');

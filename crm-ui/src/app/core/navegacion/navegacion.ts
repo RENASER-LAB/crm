@@ -62,6 +62,8 @@ export const SECCIONES: readonly SeccionNav[] = [
     items: [
       { ruta: '/contactos', etiqueta: 'Contactos', icono: 'contactos' },
       { ruta: '/interesados', etiqueta: 'Interesados', icono: 'interesados' },
+      // Quién no terminó, con puntaje y un mensaje propuesto por la IA para aprobar (specs/031).
+      { ruta: '/seguimiento', etiqueta: 'Seguimiento', icono: 'interesados' },
       { ruta: '/asistentes', etiqueta: 'Asistentes', icono: 'asistentes' },
       { ruta: '/oportunidades', etiqueta: 'Oportunidades', icono: 'oportunidades' },
     ],
