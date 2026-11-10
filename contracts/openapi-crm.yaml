@@ -184,6 +184,7 @@ paths:
       summary: 'Lista de eventos de la consola. Por defecto los activos; con archivados=true solo los archivados (spec 030)'
       parameters:
         - { name: archivados, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid }, description: 'Spec 029: solo los eventos de esa marca' }
       responses:
         '200':
           description: OK
@@ -194,6 +195,8 @@ paths:
                 items:
                   type: object
                   properties:
+                    marcaId: { type: string, format: uuid, description: 'Spec 029: la marca organizadora' }
+                    marcaNombre: { type: string, nullable: true }
                     id: { type: string, format: uuid }
                     slug: { type: string }
                     nombre: { type: string }
@@ -211,7 +214,15 @@ paths:
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
         '400': { description: Nombre vacío o slug inválido }
-        '409': { description: 'Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español)' }
+        '409': { description: 'Slug repetido, publicado sin ningún día (ProblemDetail con detail en español) o marca archivada (code marca_archivada)' }
+        '422': { description: 'La marca no existe (code marca_desconocida) o un número que el bot no conoce (code numero_desconocido)' }
+  /api/admin/eventos/numeros-propuestos:
+    get:
+      summary: 'Spec 029: los números de WhatsApp que se proponen al crear un evento de esa marca (los asignados a la marca); vacío = el principal'
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EventoNumero' } } } } }
   /api/admin/eventos/{eventoId}:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } } } }
@@ -385,9 +396,10 @@ paths:
                 nombre: { type: string, maxLength: 80, nullable: true, description: 'Opcional (nombre del anuncio); por defecto «Landing N»' }
                 saludoWa: { type: string, nullable: true }
                 prepararConIA: { type: boolean, default: true }
+                redCuentaId: { type: string, format: uuid, nullable: true, description: 'Spec 029: la cuenta de Meta (de cualquier marca) desde la que se anuncia esta landing. Ausente = sin cuenta. 422 cuenta_desconocida si no existe' }
       responses:
         '201':
-          description: 'Creada: id (= varianteId), codigo y enlace'
+          description: 'Creada: id (= varianteId), codigo y enlace; con cuenta, `cuenta` {id, red, usuario, marcaId, marca}'
           content:
             application/json:
               schema:
@@ -2164,6 +2176,51 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
         '404': { description: Esa marca no existe }
         '422': { description: "Datos inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}/atribucion:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: >-
+        Spec 029 (reglas 16 y 17): registros de los eventos de la marca por la cuenta de Meta que trajo a la gente, incluidas
+        las cuentas de otras marcas. Cada persona cuenta una vez (su primera atribución). Solo conteos, sin datos personales
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date }, description: 'Incluida' }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date }, description: 'Incluida' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  marcaId: { type: string, format: uuid }
+                  marca: { type: string }
+                  desde: { type: string, format: date, nullable: true }
+                  hasta: { type: string, format: date, nullable: true }
+                  totalRegistros: { type: integer, format: int64 }
+                  sinCuenta: { type: integer, format: int64, description: 'Registros sin cuenta (enlace general o directo)' }
+                  porCuenta:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        cuentaId: { type: string, format: uuid }
+                        red: { type: string }
+                        usuario: { type: string }
+                        marcaId: { type: string, format: uuid, nullable: true }
+                        marca: { type: string, nullable: true }
+                        deOtraMarca: { type: boolean }
+                        registros: { type: integer, format: int64 }
+                  porMarca:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        marcaId: { type: string, format: uuid, nullable: true }
+                        marca: { type: string }
+                        esLaOrganizadora: { type: boolean }
+                        registros: { type: integer, format: int64 }
+        '404': { description: Esa marca no existe }
   /api/admin/marcas/{id}/archivar:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
@@ -2238,6 +2295,7 @@ components:
         archivada: { type: boolean }
         archivadaEn: { type: string, format: date-time, nullable: true }
         cuentas: { type: integer, description: Cuentas de Meta asignadas a la marca }
+        eventos: { type: integer, description: 'Spec 029, fase 2: eventos (activos y archivados) que organiza la marca' }
     MarcaEntrada:
       type: object
       required: [nombre]
@@ -2612,6 +2670,7 @@ components:
       type: object
       required: [nombre]
       properties:
+        marcaId: { type: string, format: uuid, nullable: true, description: 'Spec 029, fase 2: la marca organizadora, solo al crear. Ausente = Paraíso Renaser; en la edición se ignora' }
         numeros:
           type: array
           items: { type: string, format: uuid }
@@ -2685,6 +2744,8 @@ components:
     EventoDetalle:
       type: object
       properties:
+        marcaId: { type: string, format: uuid, description: 'Spec 029: la marca organizadora' }
+        marcaNombre: { type: string, nullable: true }
         numeros: { type: array, items: { $ref: '#/components/schemas/EventoNumero' }, description: 'Spec 025, en orden; vacío = el evento es del principal' }
         id: { type: string, format: uuid }
         slug: { type: string }
@@ -4097,6 +4158,7 @@ components:
         quienDirige: { type: string, minLength: 2, maxLength: 120 }
         quienDirigeRol: { type: string, nullable: true, maxLength: 80 }
         slug: { type: string, nullable: true, description: 'Opcional; por defecto sale del nombre' }
+        marcaId: { type: string, format: uuid, nullable: true, description: 'Spec 029, fase 2: la marca organizadora de un evento nuevo. Ausente = Paraíso Renaser' }
         numeros:
           type: array
           items: { type: string, format: uuid }
