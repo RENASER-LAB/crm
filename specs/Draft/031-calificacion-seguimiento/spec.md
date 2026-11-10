@@ -139,3 +139,9 @@ Envío automático sin aprobación, búsqueda web de personas, puntaje 100 % por
 - **D-14 Umbrales por confirmar con Ricardo:** «pocos cupos ≤ 10» y «cuenta que convierte ≥ 30 % con muestra de 5» son valores por
   defecto configurables (`renaser.seguimiento.pesos.cupos-pocos`, `umbral-conversion`, `muestra-conversion`).
 - **Fuera de las 24 h** la consola avisa junto al borrador que saldrá la plantilla `seguimiento_interes` y no el texto editado.
+- **D-15 Prioridad de la cola de IA (decidido por Ricardo el 10/11/2026):** una tarea que una persona pidió desde la consola (un
+  reporte de evento o de marca en `agente_tarea`, «Generar reporte») va **antes** que el Seguimiento automático. En cada vuelta de
+  `ProcesarLecturas` (que comparte el candado `agentes-procesar-tareas`), si hay tareas de agentes `PENDIENTE` (y los agentes están
+  encendidos) cede el turno; la lectura de Seguimiento solo toma la vuelta cuando no hay. Entre los de Seguimiento, el pedido con
+  «Analizar» o «Recalcular» (`analisis_manual`, V64) va antes que la lectura diaria. El candado único, el tope de gasto y la caché por
+  huella no cambian.

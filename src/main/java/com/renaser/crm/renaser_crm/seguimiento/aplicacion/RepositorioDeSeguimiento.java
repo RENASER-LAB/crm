@@ -122,9 +122,12 @@ public interface RepositorioDeSeguimiento {
     void liberarEnvio(UUID interesadoId);
 
     /** Marca que hay una lectura pedida (botón o lectura diaria). */
-    void pedirAnalisis(UUID interesadoId, Instant ahora);
+    void pedirAnalisis(UUID interesadoId, Instant ahora, boolean manual);
 
-    /** Los que tienen una lectura pedida, los más antiguos primero. */
+    /** Hay tareas de agentes (reportes de la spec 028 y 032) esperando en la cola: tienen prioridad sobre el Seguimiento. */
+    boolean hayTareasDeAgentesPendientes();
+
+    /** Los que tienen una lectura pedida: primero las que pidió una persona («Analizar», «Recalcular») y luego la diaria; cada grupo, de la más antigua a la más nueva. */
     List<UUID> analisisPedidos(int lote);
 
     /** Los {@code n} de mayor puntaje base de cada marca, entre los que siguen sin decidir y con puntaje. */

@@ -51,7 +51,7 @@ class TrabajosDeSeguimiento {
     }
 
     @Scheduled(fixedDelayString = "${renaser.seguimiento.intervalo:5s}", initialDelayString = "${renaser.seguimiento.intervalo:5s}")
-    @SchedulerLock(name = COLA, lockAtMostFor = "PT40M", lockAtLeastFor = "PT1S")
+    @SchedulerLock(name = COLA, lockAtMostFor = "PT40M", lockAtLeastFor = "PT0S")
     void cola() {
         try {
             procesar.procesarSiguiente();

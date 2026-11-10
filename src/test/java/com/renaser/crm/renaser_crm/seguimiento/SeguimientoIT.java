@@ -395,6 +395,57 @@ class SeguimientoIT extends PruebaDeIntegracion {
         assertThat(bot.llamadas()).hasSize(1);
     }
 
+    UUID tareaDeAgentePendiente() {
+        UUID id = UUID.randomUUID();
+        Timestamp t = ts(relojMovil.ahora);
+        jdbc.sql("insert into crm.agente_tarea (id, tipo, alcance_tipo, alcance_id, desde, hasta, estado, intentos, regenerar,"
+                + " creada_en, actualizada_en) values (?, 'PROYECTO', 'MARCA', ?, ?, ?, 'PENDIENTE', 0, false, ?, ?)")
+                .params(id, PARAISO, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 8), t, t).update();
+        return id;
+    }
+
+    @Test
+    @DisplayName("D-15: una tarea de agentes pendiente sale antes que el Seguimiento; sin ellas, sale el Seguimiento")
+    void lasTareasDeAgentesVanPrimero() throws Exception {
+        Evento e = evento("taller-prioridad", null);
+        UUID id = interesado(e, "+51999000111", "Ana", "DIA", "SI", 5);
+        dice("+51999000111", true, "Cuánto cuesta?");
+        recalcular.todos();
+        pedir.recalcular(id, null, "Rosa");
+        UUID tarea = tareaDeAgentePendiente();
+
+        assertThat(procesar.procesarSiguiente()).isFalse(); // cede el turno
+        assertThat(analista.llamadas.get()).isZero();
+        assertThat(repositorio.analisisPedidos(10)).containsExactly(id);
+
+        // La cola de agentes la atiende: sale de PENDIENTE y recién entonces le toca al Seguimiento.
+        jdbc.sql("update crm.agente_tarea set estado = 'LISTA' where id = ?").param(tarea).update();
+        assertThat(procesar.procesarSiguiente()).isTrue();
+        assertThat(analista.llamadas.get()).isEqualTo(1);
+        assertThat(repositorio.analisisPedidos(10)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("D-15: entre los de Seguimiento, «Analizar» va antes que la lectura diaria")
+    void analizarVaAntesQueLaDiaria() throws Exception {
+        Evento e = evento("taller-orden", null);
+        UUID diaria = interesado(e, "+51999000111", "Ana", "DIA", "SI", 5);
+        UUID otraDiaria = interesado(e, "+51999000222", "Luis", "DIA", "SI", 5);
+        UUID manual = interesado(e, "+51999000333", "Eva", "DATOS", null, 5);
+        recalcular.todos();
+        pedir.lecturaDiaria(10);                       // las tres quedan pedidas por la diaria
+        assertThat(repositorio.analisisPedidos(10)).hasSize(3);
+        relojMovil.ahora = relojMovil.ahora.plusSeconds(60);
+        pedir.recalcular(manual, null, "Rosa");        // «Recalcular» la sube a manual, aunque la diaria la pidió antes
+        assertThat(repositorio.analisisPedidos(1)).containsExactly(manual);
+        assertThat(repositorio.analisisPedidos(10)).startsWith(manual);
+        assertThat(repositorio.analisisPedidos(10)).containsExactlyInAnyOrder(manual, diaria, otraDiaria);
+        // Al procesarla, la manual sale de la cola y vuelve la diaria más antigua.
+        dice("+51999000333", true, "Dónde es?");
+        procesar.procesarSiguiente();
+        assertThat(repositorio.analisisPedidos(10)).doesNotContain(manual).hasSize(2);
+    }
+
     @Test
     @DisplayName("la lista ordena por el puntaje total acotado a 0-100")
     void totalAcotado() throws Exception {

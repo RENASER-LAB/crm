@@ -298,7 +298,7 @@ public class SeguimientoJdbc implements RepositorioDeSeguimiento {
                   detalle = :detalle, motivo_bloqueo = :bloqueo, tomado_por = :tomadoPor, tomado_en = :tomadoEn,
                   decidido_por = :decididoPor, decidido_en = :decididoEn, texto_final = :textoFinal,
                   huella_aprobada = :huella, envio_resultado = :envioResultado, envio_motivo = :envioMotivo,
-                  envio_en = :envioEn, envio_id = :envioId, analisis_pedido_en = :pedido, analizado_en = :analizado,
+                  envio_en = :envioEn, envio_id = :envioId, analisis_pedido_en = :pedido, analisis_manual = (analisis_manual and :hayPedido), analizado_en = :analizado,
                   actualizado_en = :ahora
                 where interesado_id = :id
                 """).param("estado", c.estado().name()).param("borrador", c.borrador()).param("modalidad", c.modalidad())
@@ -308,7 +308,7 @@ public class SeguimientoJdbc implements RepositorioDeSeguimiento {
                 .param("decididoPor", c.decididoPor()).param("decididoEn", ts(c.decididoEn()))
                 .param("textoFinal", c.textoFinal()).param("huella", c.huellaAprobada())
                 .param("envioResultado", c.envioResultado()).param("envioMotivo", c.envioMotivo())
-                .param("envioEn", ts(c.envioEn())).param("envioId", c.envioId()).param("pedido", ts(c.analisisPedidoEn()))
+                .param("envioEn", ts(c.envioEn())).param("envioId", c.envioId()).param("pedido", ts(c.analisisPedidoEn())).param("hayPedido", c.analisisPedidoEn() != null)
                 .param("analizado", ts(c.analizadoEn())).param("ahora", ts(ahora)).param("id", c.interesadoId()).update();
     }
 
@@ -327,16 +327,23 @@ public class SeguimientoJdbc implements RepositorioDeSeguimiento {
     }
 
     @Override
-    public void pedirAnalisis(UUID interesadoId, Instant ahora) {
-        jdbc.sql("update crm.seguimiento_caso set analisis_pedido_en = :ahora, actualizado_en = :ahora"
-                + " where interesado_id = :id and analisis_pedido_en is null and estado in ('SIN_ANALISIS', 'BORRADOR', 'DESCARTADO')")
-                .param("ahora", ts(ahora)).param("id", interesadoId).update();
+    public void pedirAnalisis(UUID interesadoId, Instant ahora, boolean manual) {
+        // Si ya estaba pedida por la lectura diaria y ahora la pide una persona, pasa a ser manual (va antes).
+        jdbc.sql("update crm.seguimiento_caso set analisis_pedido_en = coalesce(analisis_pedido_en, :ahora),"
+                + " analisis_manual = (analisis_manual or :manual), actualizado_en = :ahora"
+                + " where interesado_id = :id and estado in ('SIN_ANALISIS', 'BORRADOR', 'DESCARTADO')")
+                .param("ahora", ts(ahora)).param("manual", manual).param("id", interesadoId).update();
+    }
+
+    @Override
+    public boolean hayTareasDeAgentesPendientes() {
+        return jdbc.sql("select count(*) from crm.agente_tarea where estado = 'PENDIENTE'").query(Long.class).single() > 0;
     }
 
     @Override
     public List<UUID> analisisPedidos(int lote) {
         return jdbc.sql("select interesado_id from crm.seguimiento_caso where analisis_pedido_en is not null"
-                + " order by analisis_pedido_en, interesado_id limit :lote").param("lote", lote)
+                + " order by analisis_manual desc, analisis_pedido_en, interesado_id limit :lote").param("lote", lote)
                 .query(UUID.class).list();
     }
 

@@ -9,6 +9,12 @@ import org.springframework.stereotype.Service;
 /**
  * Procesa <b>una</b> lectura pedida de la cola (spec 031, D-06: una tarea a la vez). Si la lectura falla, se cierra el pedido
  * para no repetirla en bucle: el interesado queda con su puntaje base.
+ *
+ * <p><b>Prioridad (D-15):</b> una tarea que una persona pidió desde la consola (un reporte de la spec 028 o 032 en
+ * {@code agente_tarea}) va antes que el Seguimiento automático. Este orquestador comparte el candado con la cola de
+ * agentes; en su vuelta cede el turno mientras haya tareas de agentes pendientes (y los agentes estén encendidos, para no
+ * esperar a una cola que nadie procesa). Entre los pedidos de Seguimiento, el de «Analizar» o «Recalcular» va antes que la
+ * lectura diaria. El tope de gasto y la caché por huella siguen en {@link AnalizarInteresado}.
  */
 @Service
 public class ProcesarLecturas {
@@ -18,13 +24,20 @@ public class ProcesarLecturas {
     private final RepositorioDeSeguimiento repositorio;
     private final AnalizarInteresado analizar;
 
-    public ProcesarLecturas(RepositorioDeSeguimiento repositorio, AnalizarInteresado analizar) {
+    private final boolean agentesEncendidos;
+
+    public ProcesarLecturas(RepositorioDeSeguimiento repositorio, AnalizarInteresado analizar,
+                            @org.springframework.beans.factory.annotation.Value("${renaser.agentes.habilitado:false}") boolean agentesEncendidos) {
         this.repositorio = repositorio;
         this.analizar = analizar;
+        this.agentesEncendidos = agentesEncendidos;
     }
 
     /** @return falso si no había ninguna lectura pedida */
     public boolean procesarSiguiente() {
+        if (agentesEncendidos && repositorio.hayTareasDeAgentesPendientes()) {
+            return false; // D-15: primero lo que pidió una persona en la cola de agentes
+        }
         List<UUID> pedidos = repositorio.analisisPedidos(1);
         if (pedidos.isEmpty()) {
             return false;

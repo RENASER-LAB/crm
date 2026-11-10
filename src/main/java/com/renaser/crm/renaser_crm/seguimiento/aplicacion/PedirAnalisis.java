@@ -48,7 +48,7 @@ public class PedirAnalisis {
             repositorio.guardarComentario(interesadoId, actor, limpio, ahora);
             auditoria.registrar(actor, Acciones.SEGUIMIENTO_COMENTARIO, "INTERESADO", interesadoId, "RECALCULAR", "{}");
         }
-        repositorio.pedirAnalisis(interesadoId, ahora);
+        repositorio.pedirAnalisis(interesadoId, ahora, true);
     }
 
     /** «Analizar» la lista: los de la marca (y evento) que siguen sin decidir; devuelve cuántos quedaron en la cola. */
@@ -58,10 +58,10 @@ public class PedirAnalisis {
         List<RepositorioDeSeguimiento.Fila> filas = repositorio.listar(marcaId, eventoId, null);
         int pedidos = 0;
         for (var f : filas) {
-            if (f.caso().estado() == EstadoCaso.BLOQUEADO || f.caso().analisisPedidoEn() != null) {
+            if (f.caso().estado() == EstadoCaso.BLOQUEADO) {
                 continue;
             }
-            repositorio.pedirAnalisis(f.interesadoId(), ahora);
+            repositorio.pedirAnalisis(f.interesadoId(), ahora, true);
             pedidos++;
         }
         auditoria.registrar(actor, Acciones.SEGUIMIENTO_COMENTARIO, "MARCA", marcaId, "ANALIZAR", "{\"casos\":" + pedidos + "}");
@@ -74,7 +74,7 @@ public class PedirAnalisis {
         Instant ahora = reloj.instant();
         int pedidos = 0;
         for (UUID id : repositorio.topPorMarca(topPorMarca)) {
-            repositorio.pedirAnalisis(id, ahora);
+            repositorio.pedirAnalisis(id, ahora, false);
             pedidos++;
         }
         return pedidos;

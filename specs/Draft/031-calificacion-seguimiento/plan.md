@@ -53,3 +53,7 @@ desglose JSON, ajuste IA, etiquetas JSON, huella, calculado_en), `seguimiento_ca
 Ver «Decisiones de Ricardo del 11/11/2026» en `spec.md` (D-10 a D-14). Resumen técnico: cola de IA propia con el candado y el tope de la
 028; `FrasesDeBaja` (dominio puro) + evento `AsistenteSolicitoBaja` hacia `consent` para la baja; `reclamarEnvio` (UPDATE condicional)
 como candado de aprobaciones simultáneas; auditoría con Jackson.
+
+D-15 (prioridad de la cola): `ProcesarLecturas` cede el turno si `agente_tarea` tiene PENDIENTE; `analisis_manual` (V64) ordena
+«Analizar» antes que la lectura diaria. El trabajo de seguimiento suelta el candado al instante (`lockAtLeastFor=PT0S`) para no
+quitarle vueltas a los agentes.
