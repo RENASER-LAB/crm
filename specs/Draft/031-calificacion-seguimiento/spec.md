@@ -121,3 +121,21 @@ Envío automático sin aprobación, búsqueda web de personas, puntaje 100 % por
 - **D-09 Con la spec 026 (A-09):** el flujo actual no cambia: quien se inscribe va al bot, y el bot escribe una vez a
   quien dejó sus datos (landing o Pixel) y no terminó. Seguimiento solo lista a quien **ya recibió ese mensaje único
   hace más de 3 días y no se inscribió**.
+
+## Decisiones de Ricardo del 11/11/2026 (revisión del PR #94)
+
+- **D-10 Cola propia:** la lectura con IA del Seguimiento tiene su propia cola (`analisis_pedido_en` en `seguimiento_caso`), no filas de
+  `agente_tarea`. Comparte con la cola de agentes de la spec 028 el candado (`agentes-procesar-tareas`: una tarea de IA a la vez) y el
+  tope de gasto mensual (`seguimiento_lectura` se suma a `agente_propuesta`). Las reglas nuevas del Validador viven en
+  `seguimiento/dominio`.
+- **D-11 Baja automática ante «no me escriban» claro:** una regla de código determinista (no la IA, `FrasesDeBaja`) reconoce frases
+  inequívocas («no me escriban», «no quiero que me escriban», «ya no quiero mensajes», «bórrenme», «stop», «dame de baja», …) sin
+  importar tildes ni mayúsculas, registra la BAJA por el mecanismo existente de consentimiento (supresión global por teléfono,
+  irreversible y auditada) y deja el caso `BLOQUEADO`, sin llamar a la IA. Una frase con aplazamiento («no me escriban más tarde,
+  ahora estoy ocupado») **no** es inequívoca: si la IA la etiqueta `pidio_no_contacto`, el caso queda `BLOQUEADO` pero sin baja.
+- **D-12 «Ya pagué» fuera de las 24 h:** no se envía nada (ni texto ni plantilla comercial); el caso queda marcado «verificar pago» sin
+  borrador. Dentro de las 24 h sigue el texto amable fijo.
+- **D-13 Tomar caso:** queda a nombre de «equipo» (la consola no manda el nombre de quien opera). La cabecera `X-Operador` es opcional.
+- **D-14 Umbrales por confirmar con Ricardo:** «pocos cupos ≤ 10» y «cuenta que convierte ≥ 30 % con muestra de 5» son valores por
+  defecto configurables (`renaser.seguimiento.pesos.cupos-pocos`, `umbral-conversion`, `muestra-conversion`).
+- **Fuera de las 24 h** la consola avisa junto al borrador que saldrá la plantilla `seguimiento_interes` y no el texto editado.

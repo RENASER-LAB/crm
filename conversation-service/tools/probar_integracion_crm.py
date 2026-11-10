@@ -5819,7 +5819,12 @@ async def probar_seguimiento(salida):
                 # (d) «No me escriban»: el caso queda BLOQUEADO, no se puede tomar ni aprobar y el bot no recibe nada.
                 elio = caso(ids[5])
                 assert elio["estado"] == "BLOQUEADO" and elio["motivoBloqueo"], elio
-                assert "pidio_no_contacto" in {e["codigo"] for e in elio["etiquetas"]}, elio
+                # Decisión del 11/11/2026: frase inequívoca = regla determinista (sin IA) que registra la BAJA.
+                assert elio["validacion"]["regla"] == "BAJA_AUTOMATICA", elio
+                baja = en_crm_seg(
+                    "SELECT count(*) FROM crm.supresion_global WHERE telefono_normalizado = %s", "+" + tel[5]
+                )
+                assert baja[0][0] == 1, "la baja de Elio no quedó registrada en supresion_global"
                 antes = len(canal.salidas)
                 tomar = accion(ids[5], "tomar", operador="Lucia")
                 assert tomar.status_code == 409 and tomar.json()["code"] == "caso_bloqueado", tomar.text

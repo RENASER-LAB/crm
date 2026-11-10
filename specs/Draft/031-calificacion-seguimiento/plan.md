@@ -47,3 +47,9 @@ desglose JSON, ajuste IA, etiquetas JSON, huella, calculado_en), `seguimiento_ca
 ## Verificación
 
 `scripts/verificar.sh` (CRM, consola, bot y agente) con `pesado.sh`, y las e2e. Memoria: arrancar con ≥ 4 GB libres.
+
+## Notas de la revisión (11/11/2026)
+
+Ver «Decisiones de Ricardo del 11/11/2026» en `spec.md` (D-10 a D-14). Resumen técnico: cola de IA propia con el candado y el tope de la
+028; `FrasesDeBaja` (dominio puro) + evento `AsistenteSolicitoBaja` hacia `consent` para la baja; `reclamarEnvio` (UPDATE condicional)
+como candado de aprobaciones simultáneas; auditoría con Jackson.
