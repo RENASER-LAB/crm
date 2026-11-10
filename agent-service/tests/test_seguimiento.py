@@ -286,11 +286,27 @@ async def test_el_proveedor_falso_da_un_borrador_que_pasa_el_guardarrail():
     graph = build_seguimiento_graph(SeguimientoDeps(ProveedorFalso(), 5))
     salida = await graph.ainvoke({"peticion": r.model_dump(mode="json")})
     res = SeguimientoResult.model_validate(salida["resultado"])
-    assert res.disponible and res.proveedor == "FALSO" and res.etiquetas == [] and "María" in res.borrador
+    # El falso es determinista: etiquetas con la frase literal de los mensajes de la persona (sirve para las e2e).
+    assert res.disponible and res.proveedor == "FALSO" and "María" in res.borrador
+    assert {(e.etiqueta, e.frase) for e in res.etiquetas} == {
+        ("duda_precio", "cuánto cuesta"), ("pide_fecha_o_lugar", "dónde es"), ("dice_que_ya_pago", "Ya pagué")}
     assert guards.problema_borrador(res.borrador, r) is None
     corta = req(peticion(ventanaAbierta=False))
     salida = await graph.ainvoke({"peticion": corta.model_dump(mode="json")})
     assert len(salida["resultado"]["borrador"]) < len(res.borrador)
+
+
+async def test_el_falso_no_contacto_sin_borrador_y_ya_pague_con_texto_fijo():
+    graph = build_seguimiento_graph(SeguimientoDeps(ProveedorFalso(), 5))
+    no = req(peticion(conversacion=[{"direccion": "ENTRANTE", "texto": "Por favor no me escriban más"}]))
+    salida = await graph.ainvoke({"peticion": no.model_dump(mode="json")})
+    res = SeguimientoResult.model_validate(salida["resultado"])
+    assert [e.etiqueta for e in res.etiquetas] == ["pidio_no_contacto"] and res.borrador is None
+    pago = req(peticion(senales={"pagoPendiente": True, "asistioAntes": False, "cuposQueQuedan": None},
+                        conversacion=[{"direccion": "ENTRANTE", "texto": "ya pagué por Yape"}]))
+    salida = await graph.ainvoke({"peticion": pago.model_dump(mode="json")})
+    res = SeguimientoResult.model_validate(salida["resultado"])
+    assert res.borrador == "¡Gracias, María! Estamos validando tu pago y te confirmamos apenas se refleje."
 
 
 def test_normalizar_y_prompt():

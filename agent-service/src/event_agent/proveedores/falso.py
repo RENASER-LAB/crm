@@ -38,6 +38,27 @@ def _propuestas(cifras: dict[str, float], maximo: int) -> str:
               "cifraObjetivo": objetivo, "resultadoEsperado": p["resultadoEsperado"]} for p in previstas[:maximo]]
     return f"\n\n<<PROPUESTAS_JSON>>{json.dumps(lista, ensure_ascii=False)}<<FIN_PROPUESTAS_JSON>>"
 
+# Frases que el falso reconoce en los mensajes ENTRANTES de Seguimiento (spec 031): determinista, sin IA.
+_FRASES_SEG = (
+    ("pidio_no_contacto", re.compile(r"no me escriban(?: m[aá]s)?", re.IGNORECASE)),
+    ("dice_que_ya_pago", re.compile(r"ya pagu[eé]", re.IGNORECASE)),
+    ("duda_precio", re.compile(r"cu[aá]nto cuesta", re.IGNORECASE)),
+    ("pide_fecha_o_lugar", re.compile(r"d[oó]nde es", re.IGNORECASE)),
+)
+
+
+def _etiquetas_seguimiento(usuario: str) -> list[dict]:
+    """Una etiqueta por frase conocida, con el fragmento literal tal como lo escribió la persona."""
+    entrantes = [linea[len("[ENTRANTE] "):] for linea in usuario.splitlines() if linea.startswith("[ENTRANTE] ")]
+    etiquetas: list[dict] = []
+    for etiqueta, patron in _FRASES_SEG:
+        for mensaje in entrantes:
+            hallada = patron.search(mensaje)
+            if hallada:
+                etiquetas.append({"etiqueta": etiqueta, "frase": hallada.group(0)})
+                break
+    return etiquetas
+
 
 def _fmt(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.2f}"
@@ -46,13 +67,18 @@ def _fmt(v: float) -> str:
 class ProveedorFalso:
     async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
         seg = _RE_SEG.search(usuario)
-        if seg:  # agente de Seguimiento (spec 031): sin etiquetas ni ajuste, con un borrador cálido y sin datos inventados
+        if seg:  # agente de Seguimiento (spec 031): etiquetas deterministas con frase literal de los mensajes de la persona, sin ajuste
             meta_seg = json.loads(seg.group(1))
             borrador = (f"Hola {meta_seg['nombre']}, gracias por tu interés en {meta_seg['evento']}. "
                         "¿Te ayudamos a reservar tu lugar? Quedamos atentos a tu respuesta.")
             if not meta_seg.get("ventanaAbierta", True):
                 borrador = f"Hola {meta_seg['nombre']}, ¿te animas a {meta_seg['evento']}?"
-            texto_seg = json.dumps({"etiquetas": [], "ajuste": None, "borrador": borrador, "eventoOfrecidoId": None},
+            etiquetas = _etiquetas_seguimiento(usuario)
+            if any(e["etiqueta"] == "pidio_no_contacto" for e in etiquetas):
+                borrador = None
+            elif meta_seg.get("pagoPendiente") and any(e["etiqueta"] == "dice_que_ya_pago" for e in etiquetas):
+                borrador = f"¡Gracias, {meta_seg['nombre']}! Estamos validando tu pago y te confirmamos apenas se refleje."
+            texto_seg = json.dumps({"etiquetas": etiquetas, "ajuste": None, "borrador": borrador, "eventoOfrecidoId": None},
                                    ensure_ascii=False)
             return RespuestaIA(texto=texto_seg, proveedor=Proveedor.FALSO, modelo="falso", costo_usd=0.0)
         m = _RE_BLOQUE.search(usuario)
