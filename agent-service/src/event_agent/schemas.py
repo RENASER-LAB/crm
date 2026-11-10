@@ -465,7 +465,7 @@ LIMITE_ANALISIS = 1200
 
 class TipoAlcance(str, Enum):
     EVENTO = "EVENTO"
-    PROYECTO = "PROYECTO"
+    MARCA = "MARCA"
     CUENTA = "CUENTA"
 
 
@@ -502,6 +502,43 @@ class InstruccionesAnalisis(BaseModel):
     version: str = Field(max_length=64, description="Huella de las instrucciones")
 
 
+class TipoPropuesta(str, Enum):
+    """Conjunto cerrado (spec 032, D-02): nada de precio ni de cupos."""
+    CUENTA_O_DIA = "CUENTA_O_DIA"
+    MENSAJE_O_LANDING = "MENSAJE_O_LANDING"
+    RECUPERAR_INTERESADOS = "RECUPERAR_INTERESADOS"
+
+
+class VeredictoPrevio(str, Enum):
+    FUNCIONO = "FUNCIONO"
+    NO_FUNCIONO = "NO_FUNCIONO"
+    SIN_EVIDENCIA = "SIN_EVIDENCIA"
+
+
+class ResultadoPrevio(BaseModel):
+    tipo: TipoPropuesta
+    cambio: str = Field(max_length=400)
+    veredicto: VeredictoPrevio
+
+
+class DatoPropuesta(BaseModel):
+    cifra: str = Field(description="Nombre de la cifra del contexto que respalda la propuesta")
+    valor: float
+
+
+class PropuestaDeMejora(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    tipo: TipoPropuesta
+    cambio: str = Field(max_length=400, description="Qué cambiar, dicho para el equipo")
+    dato: DatoPropuesta
+    cifraObjetivo: str | None = Field(default=None, description="La cifra que quiere mover; si falta, la del dato")
+    resultadoEsperado: str = Field(max_length=300)
+
+
+MAX_PROPUESTAS = 3
+
+
 class AnalisisProyectoRequest(BaseModel):
     tareaId: UUID
     alcance: AlcanceAnalisis
@@ -510,6 +547,9 @@ class AnalisisProyectoRequest(BaseModel):
     cifras: dict[str, float] = Field(description="Métrica -> número, calculados por Spring")
     desglose: list[FilaDesglose] = Field(default_factory=list)
     instrucciones: InstruccionesAnalisis
+    maxPropuestas: int = Field(default=0, ge=0, le=MAX_PROPUESTAS,
+                               description="Cuántas propuestas pide Spring (0 = solo el reporte)")
+    resultadosPrevios: list[ResultadoPrevio] = Field(default_factory=list)
 
     @field_validator("cifras")
     @classmethod
@@ -550,6 +590,7 @@ class AnalisisProyectoResult(BaseModel):
     tokensSalida: int | None = None
     costoUsd: float | None = None
     motivo: MotivoAnalisis | None = Field(default=None, description="Por qué disponible=false o por qué se usó el respaldo")
+    propuestas: list[PropuestaDeMejora] = Field(default_factory=list, max_length=MAX_PROPUESTAS)
 
     @classmethod
     def no_disponible(cls, motivo: MotivoAnalisis | str, **uso) -> "AnalisisProyectoResult":

@@ -15,6 +15,29 @@ _RE_META = re.compile(r"<<META_JSON>>(\{.*?\})<<FIN_META_JSON>>", re.DOTALL)
 _DINERO = re.compile(r"ingres|pago|precio|monto|venta|soles|pen", re.IGNORECASE)
 
 
+_CIFRAS_GENTE = ("registros", "inscritos", "interesados")
+
+
+def _propuestas(cifras: dict[str, float], maximo: int) -> str:
+    """Hasta `maximo` propuestas deterministas, una por tipo, con cifras reales y textos sin dígitos."""
+    objetivo = next((k for k in ("registros", "inscritos") if k in cifras), None)
+    previstas: list[dict] = []
+    gente = next((k for k in _CIFRAS_GENTE if k in cifras), None)
+    if gente:
+        previstas.append({"tipo": "CUENTA_O_DIA", "cambio": "Anunciar desde la cuenta que mejor convierte y en los días con más registros.",
+                          "cifra": gente, "resultadoEsperado": "Más registros con la misma inversión."})
+    clave = next((k for k in ("conversionPct", "visitasLanding") if k in cifras), None)
+    if clave:
+        previstas.append({"tipo": "MENSAJE_O_LANDING", "cambio": "Probar una variante A/B del texto de la landing con el beneficio principal al inicio.",
+                          "cifra": clave, "resultadoEsperado": "Que más visitas terminen registrándose."})
+    if "interesados" in cifras:
+        previstas.append({"tipo": "RECUPERAR_INTERESADOS", "cambio": "Escribirles esta semana a los interesados que no se inscribieron, desde Seguimiento.",
+                          "cifra": "interesados", "resultadoEsperado": "Recuperar a una parte de quienes no se inscribieron."})
+    lista = [{"tipo": p["tipo"], "cambio": p["cambio"], "dato": {"cifra": p["cifra"], "valor": cifras[p["cifra"]]},
+              "cifraObjetivo": objetivo, "resultadoEsperado": p["resultadoEsperado"]} for p in previstas[:maximo]]
+    return f"\n\n<<PROPUESTAS_JSON>>{json.dumps(lista, ensure_ascii=False)}<<FIN_PROPUESTAS_JSON>>"
+
+
 def _fmt(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.2f}"
 
@@ -24,7 +47,7 @@ class ProveedorFalso:
         m = _RE_BLOQUE.search(usuario)
         cifras: dict[str, float] = json.loads(m.group(1)) if m else {}
         mm = _RE_META.search(usuario)
-        meta: dict[str, str] = json.loads(mm.group(1)) if mm else {}
+        meta: dict = json.loads(mm.group(1)) if mm else {}
         gratis = meta.get("acceso") == "GRATIS"
         # Imita lo que piden las reglas: nombra el alcance y la semana; en pago habla de ingresos; en gratis, nada de dinero.
         encabezado = (f"Semana del {meta['desde']} al {meta['hasta']} de {meta['nombre']}.\n\n"
@@ -45,4 +68,7 @@ class ProveedorFalso:
             "**Lo que preocupa:** conviene vigilar que el ritmo no baje.\n\n"
             "**Acción sugerida:** revisar con el equipo qué canal trajo más gente y repetirlo."
         )
+        maximo = meta.get("maxPropuestas", 0)
+        if isinstance(maximo, int) and maximo > 0:
+            texto += _propuestas(cifras, maximo)
         return RespuestaIA(texto=texto, proveedor=Proveedor.FALSO, modelo="falso", costo_usd=0.0)

@@ -257,6 +257,21 @@ era quien llamaba a `/agent/invoke` y a `/agent/responder-con-contexto`, se quit
 **Verificado.** `uv run pytest -q`: 159 pasan (antes 243; la diferencia son las pruebas del chatbot y
 del rescate). `test_api.py` comprueba que `/agent/invoke` y `/agent/responder-con-contexto` dan 404.
 
+## 2026-11-10 — Spec 032 (T003): el Analista propone mejoras por marca
+
+**Avance**
+- `TipoAlcance` pasa de `PROYECTO` a `MARCA`. Nuevos modelos espejo del contrato: `TipoPropuesta`, `PropuestaDeMejora`, `ResultadoPrevio`; la petición suma `maxPropuestas` (0 a 3) y `resultadosPrevios`; el resultado suma `propuestas`.
+- Con `maxPropuestas > 0` el prompt pide, después del reporte, un bloque `<<PROPUESTAS_JSON>>[...]<<FIN_PROPUESTAS_JSON>>`. El guardarraíl lo separa ANTES de validar el reporte y descarta toda propuesta con tipo fuera del conjunto, cifra inexistente, valor distinto, números inventados o teléfonos/correos; recorta a `maxPropuestas`. JSON roto: reporte sin propuestas.
+- El proveedor falso agrega propuestas deterministas (sin dígitos en los textos) para la e2e.
+
+**Decisiones**
+- El guardarraíl nunca lanza y solo loguea conteos (nada de textos ni cifras). Spring vuelve a validar y es quien decide.
+- Sin `maxPropuestas` todo queda como en la spec 028 (mismo prompt, `propuestas=[]`).
+
+**Sin verificar**: no se corrió pytest ni ruff (poca RAM); solo `py_compile` y una pasada manual del falso + guardarraíl.
+
+---
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)

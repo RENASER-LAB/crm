@@ -6,9 +6,13 @@ si pasa del límite o si, en un proyecto GRATIS, habla de ingresos.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 
+from pydantic import ValidationError
+
+from event_agent.agents.analisis_proyecto.prompts import MARCA_PROPUESTAS_FIN, MARCA_PROPUESTAS_INICIO
 from event_agent.proveedores.base import RespuestaIA
 from event_agent.schemas import (
     LIMITE_ANALISIS,
@@ -16,6 +20,8 @@ from event_agent.schemas import (
     AnalisisProyectoRequest,
     AnalisisProyectoResult,
     MotivoAnalisis,
+    PropuestaDeMejora,
+    TipoPropuesta,
 )
 
 log = logging.getLogger(__name__)
@@ -86,19 +92,89 @@ def cifras_citadas(texto: str, req: AnalisisProyectoRequest) -> list[str]:
             if any(_coincide(v, d, valor) for lectura in lecturas for v, d in lectura)]
 
 
+_RE_CORREO = re.compile(r"\S+@\S+\.\S+")
+_RE_TELEFONO = re.compile(r"\+?\d[\d\s().-]{7,}\d")
+_TIPOS = {t.value for t in TipoPropuesta}
+
+
+def separar_propuestas(texto: str) -> tuple[str, str | None]:
+    """(reporte, bloque): el reporte es lo de antes de `<<PROPUESTAS_JSON>>`; el bloque, lo de adentro (o None)."""
+    i = texto.find(MARCA_PROPUESTAS_INICIO)
+    if i < 0:
+        return texto, None
+    resto = texto[i + len(MARCA_PROPUESTAS_INICIO):]
+    j = resto.find(MARCA_PROPUESTAS_FIN)
+    return texto[:i], (resto if j < 0 else resto[:j])
+
+
+def _json_del_bloque(bloque: str) -> list | None:
+    t = bloque.strip()
+    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t, flags=re.IGNORECASE).strip()
+    try:
+        datos = json.loads(t)
+    except ValueError:
+        return None
+    return datos if isinstance(datos, list) else None
+
+
+def _texto_limpio(texto: object, req: AnalisisProyectoRequest) -> bool:
+    return (isinstance(texto, str) and bool(texto.strip()) and not numeros_inventados(texto, req)
+            and not _RE_CORREO.search(texto) and not _RE_TELEFONO.search(texto))
+
+
+def _propuesta_valida(item: object, req: AnalisisProyectoRequest) -> PropuestaDeMejora | None:
+    if not isinstance(item, dict) or item.get("tipo") not in _TIPOS:
+        return None
+    dato = item.get("dato")
+    if not isinstance(dato, dict) or not isinstance(dato.get("cifra"), str) or dato["cifra"] not in req.cifras:
+        return None
+    valor = dato.get("valor")
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or abs(valor - req.cifras[dato["cifra"]]) > 1e-6:
+        return None
+    if not _texto_limpio(item.get("cambio"), req) or not _texto_limpio(item.get("resultadoEsperado"), req):
+        return None
+    objetivo = item.get("cifraObjetivo")
+    if not isinstance(objetivo, str) or objetivo not in req.cifras:
+        objetivo = None
+    try:
+        return PropuestaDeMejora(tipo=item["tipo"], cambio=item["cambio"].strip(), dato=dato | {"valor": float(valor)},
+                                 cifraObjetivo=objetivo, resultadoEsperado=item["resultadoEsperado"].strip())
+    except (ValidationError, TypeError, ValueError):
+        return None
+
+
+def propuestas_validas(bloque: str | None, req: AnalisisProyectoRequest) -> list[PropuestaDeMejora]:
+    """Las propuestas del bloque que cumplen las reglas; nunca lanza. Si no se puede leer, lista vacía."""
+    if bloque is None or req.maxPropuestas <= 0:
+        return []
+    try:
+        datos = _json_del_bloque(bloque)
+        if datos is None:
+            log.warning("analisis_proyecto: bloque de propuestas ilegible")
+            return []
+        validas = [p for p in (_propuesta_valida(d, req) for d in datos) if p is not None]
+        log.info("analisis_proyecto: propuestas %d de %d válidas", len(validas), len(datos))
+        return validas[:req.maxPropuestas]
+    except Exception as exc:  # un guardarraíl nunca lanza
+        log.warning("analisis_proyecto: error al revisar propuestas (%s)", type(exc).__name__)
+        return []
+
+
 def salida(respuesta: RespuestaIA, req: AnalisisProyectoRequest) -> AnalisisProyectoResult:
     """El texto del modelo → el resultado del contrato. Si no cumple, disponible=false con `salida_invalida`
     (pero con el uso: esa llamada se pagó o gastó cupo del plan)."""
     uso = dict(modelo=respuesta.modelo, esfuerzo=respuesta.esfuerzo, tokensEntrada=respuesta.tokens_entrada,
                tokensSalida=respuesta.tokens_salida, costoUsd=respuesta.costo_usd)
-    texto = respuesta.texto.strip()
+    texto, bloque = separar_propuestas(respuesta.texto)
+    texto = texto.strip()
     problema = _problema(texto, req)
     if problema:
         log.warning("analisis_proyecto: salida inválida (%s)", problema)  # sin el texto
         return AnalisisProyectoResult.no_disponible(MotivoAnalisis.salida_invalida, **uso)
     return AnalisisProyectoResult(
         disponible=True, texto=texto, cifrasCitadas=cifras_citadas(texto, req),
-        proveedor=respuesta.proveedor.value, motivo=respuesta.motivo.value if respuesta.motivo else None, **uso)
+        proveedor=respuesta.proveedor.value, motivo=respuesta.motivo.value if respuesta.motivo else None,
+        propuestas=propuestas_validas(bloque, req), **uso)
 
 
 def _problema(texto: str, req: AnalisisProyectoRequest) -> str | None:
