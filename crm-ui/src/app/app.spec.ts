@@ -112,14 +112,14 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     await responderCanales();
     expect(lateral()!.querySelector('.marca-sub')?.textContent).toBe('CRM de eventos');
     const titulos = [...lateral()!.querySelectorAll('.menu .grupo-titulo')].map((t) => t.textContent?.trim());
-    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Marcas', 'Próximamente']);
+    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Próximamente']);
   });
 
   it('marca como activo el ítem de la ruta abierta, también en sus subrutas', async () => {
     await montar('/eventos/e1/tablero');
     await responderCanales();
     const activos = [...lateral()!.querySelectorAll('a.activo')].map((a) => a.textContent?.trim());
-    expect(activos).toEqual(['Eventos']);
+    expect(activos).toEqual(['Marcas']);
     expect(lateral()!.querySelector('a.activo')?.getAttribute('aria-current')).toBe('page');
   });
 

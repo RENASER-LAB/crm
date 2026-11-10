@@ -40,6 +40,9 @@ export interface EventoAdminResumen {
   confirmados: number;
   /** Archivado (spec 030): no se ofrece ni admite inscripciones; solo se ve con el filtro «Archivados». */
   archivado?: boolean;
+  /** La marca organizadora (spec 029, fase 2). */
+  marcaId?: string;
+  marcaNombre?: string | null;
 }
 
 export interface Lugar {
@@ -111,6 +114,8 @@ export interface EventoDetalle {
   publicado: boolean;
   /** Archivado (spec 030): no se edita hasta restaurarlo. Ausente en un CRM sin la spec. */
   archivado?: boolean;
+  marcaId?: string;
+  marcaNombre?: string | null;
   lugar: Lugar;
   dias: DiaDetalle[];
   mensajeria: MensajeriaDetalle;
@@ -216,9 +221,17 @@ export class GestionEventos {
   private readonly http = inject(HttpClient);
 
   /** Los eventos activos; con `archivados`, solo los archivados (spec 030). */
-  listar(archivados = false): Promise<EventoAdminResumen[]> {
-    const url = archivados ? `${BASE}?archivados=true` : BASE;
-    return firstValueFrom(this.http.get<EventoAdminResumen[]>(url));
+  listar(archivados = false, marcaId?: string | null): Promise<EventoAdminResumen[]> {
+    const q = new URLSearchParams();
+    if (archivados) q.set('archivados', 'true');
+    if (marcaId) q.set('marcaId', marcaId);
+    const texto = q.toString();
+    return firstValueFrom(this.http.get<EventoAdminResumen[]>(texto ? `${BASE}?${texto}` : BASE));
+  }
+
+  /** Los números de WhatsApp que se proponen al crear un evento de esa marca; vacío = el principal. */
+  numerosPropuestos(marcaId: string): Promise<{ cuentaId: string; nombre: string; numeroVisible: string }[]> {
+    return firstValueFrom(this.http.get<{ cuentaId: string; nombre: string; numeroVisible: string }[]>(`${BASE}/numeros-propuestos?marcaId=${marcaId}`));
   }
 
   /** Siempre se puede y se deshace con `restaurar`: no pierde ningún dato. */

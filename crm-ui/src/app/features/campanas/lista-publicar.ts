@@ -14,6 +14,7 @@ import {
   sinCodigoDelCrm,
 } from '../../core/campanas/campanas-api';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
+import { CuentaMeta, MarcasApi, estadoConProblema } from '../../core/marcas/marcas';
 import { ConversacionBotValidacion, RecorridosApi } from '../../core/recorridos/recorridos-api';
 import { Etiqueta, TonoEtiqueta } from '../../shared/ui/etiqueta';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
@@ -225,6 +226,17 @@ const SONDEO_MS = 5000;
           }
         </ul>
 
+        @if (variantesConCuenta().length) {
+          <ul class="cuentas-anuncian" aria-label="Cuentas que anuncian esta campaña">
+            @for (v of variantesConCuenta(); track v.id) {
+              <li [attr.data-variante]="v.nombre">
+                <strong>{{ v.nombre }}</strong> · {{ v.cuenta?.usuario }}
+                <span class="muted">({{ v.cuenta?.marca || 'Sin asignar' }})</span> · código <code>{{ v.codigo }}</code>
+              </li>
+            }
+          </ul>
+        }
+
         <form class="otra" (submit)="$event.preventDefault(); otraLanding()">
           <label class="campo">
             <span class="etiqueta">Otra landing para otro anuncio</span>
@@ -232,6 +244,18 @@ const SONDEO_MS = 5000;
                    placeholder="Nombre del anuncio (opcional), ej.: Anuncio TikTok" />
             <small class="muted">Tiene su propio enlace: así se sabe cuántos vinieron de cada anuncio.</small>
           </label>
+          @if (cuentasQueAnuncian().length) {
+            <label class="campo">
+              <span class="etiqueta">Para la cuenta <span class="muted">(opcional)</span></span>
+              <select id="otra-cuenta" [value]="cuentaOtra()" (change)="cuentaOtra.set(valor($event))">
+                <option value="">Sin cuenta</option>
+                @for (c of cuentasQueAnuncian(); track c.id) {
+                  <option [value]="c.id">{{ c.usuario || c.nombre }} · {{ c.marcaNombre || 'Sin asignar' }}</option>
+                }
+              </select>
+              <small class="muted">De cualquier marca. Misma landing, mismo formulario y mismo bot: el código distingue de qué cuenta vino cada registro.</small>
+            </label>
+          }
           <label class="ia"><input type="checkbox" [checked]="otraConIa()" (change)="otraConIa.set(marcado($event))" />
             Prepararla con IA</label>
           <button type="submit" [disabled]="ocupado() !== null">+ Otra landing</button>
@@ -328,6 +352,7 @@ const SONDEO_MS = 5000;
 export class ListaPublicar {
   private readonly api = inject(CampanasApi);
   private readonly recorridos = inject(RecorridosApi);
+  private readonly marcas = inject(MarcasApi);
 
   readonly campana = input.required<Campana>();
   /** Cambió algo que la página debe volver a leer (una landing nueva, la campaña publicada). */
@@ -360,6 +385,10 @@ export class ListaPublicar {
   protected readonly publicando = signal(false);
   protected readonly nombreOtra = signal('');
   protected readonly otraConIa = signal(true);
+  /** Las páginas y los Instagram desde los que se puede anunciar (spec 029, fase 2); vacío si no cargaron. */
+  protected readonly cuentasQueAnuncian = signal<CuentaMeta[]>([]);
+  protected readonly cuentaOtra = signal('');
+  protected readonly variantesConCuenta = computed(() => (this.campana().variantes ?? []).filter((v) => !!v.cuenta));
   protected readonly creandoLanding = signal<string[]>([]);
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
   /** La misma clave en los reintentos de una misma publicación. */
@@ -384,6 +413,10 @@ export class ListaPublicar {
     effect(() => {
       if (this.refrescoGrupo() > 0) untracked(() => void this.cargar());
     });
+    void this.marcas.cuentas().then(
+      (r) => this.cuentasQueAnuncian.set(r.cuentas.filter((c) => (c.tipo === 'instagram' || c.tipo === 'facebook') && !estadoConProblema(c.estado))),
+      () => undefined,
+    );
     inject(DestroyRef).onDestroy(() => this.parar());
   }
 
@@ -521,8 +554,13 @@ export class ListaPublicar {
     this.creandoLanding.update((l) => [...l, visible]);
     await this.hacer('otra', async () => {
       try {
-        const v = await this.api.crearVariante(this.campana().id, { nombre: nombre || null, prepararConIA: this.otraConIa() });
+        const v = await this.api.crearVariante(this.campana().id, {
+          nombre: nombre || null,
+          prepararConIA: this.otraConIa(),
+          ...(this.cuentaOtra() ? { redCuentaId: this.cuentaOtra() } : {}),
+        });
         this.nombreOtra.set('');
+        this.cuentaOtra.set('');
         this.cambio.emit();
         return `«${v.nombre}» creada.${this.otraConIa() ? ' La IA la está preparando.' : ' Sube su página cuando la tengas.'}`;
       } finally {

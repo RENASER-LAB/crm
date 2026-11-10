@@ -42,6 +42,7 @@ import { formatoDia } from '../../shared/fechas';
                   {{ e.archivado ? 'Archivado' : e.publicado ? 'Publicado' : 'Borrador' }}
                 </span>
               </span>
+              @if (e.marcaNombre) { <span class="muted marca-evento">{{ e.marcaNombre }}</span> }
               <span class="muted">{{ fechas(e) }}{{ e.sede ? ' · ' + e.sede : '' }}</span>
               <span class="cifras num">
                 <span><b>{{ e.registrados }}</b> registrados</span>

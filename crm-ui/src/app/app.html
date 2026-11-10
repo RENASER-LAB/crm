@@ -34,7 +34,7 @@
             <ul>
               @for (i of s.items; track i.ruta) {
                 <li>
-                  <a [routerLink]="i.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page"
+                  <a [routerLink]="i.ruta" [class.activo]="esActivo(i)" [attr.aria-current]="esActivo(i) ? 'page' : null"
                      [class.puerta]="i.puerta" [attr.title]="colapsado() ? i.etiqueta : null">
                     <app-icono [nombre]="i.icono" />
                     <span class="texto">{{ i.etiqueta }}</span>

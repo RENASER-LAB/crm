@@ -48,6 +48,8 @@ export interface VarianteResumen {
   rutaUrl?: string | null;
   /** `https://<subdominio de landings>/<ruta>`: el link de los anuncios, si hay ruta y subdominio. */
   enlacePropio?: string | null;
+  /** La cuenta de Meta desde la que se anuncia esta landing y su marca, que puede ser otra que la del evento (spec 029). */
+  cuenta?: { id: string; red: string; usuario: string; marcaId: string | null; marca: string | null } | null;
 }
 
 /**
@@ -546,7 +548,7 @@ export class CampanasApi {
    */
   crearVariante(
     campanaId: string,
-    v: { nombre?: string | null; saludoWa?: string | null; prepararConIA?: boolean },
+    v: { nombre?: string | null; saludoWa?: string | null; prepararConIA?: boolean; redCuentaId?: string | null },
     clave: string = nuevaClave(),
   ): Promise<VarianteDetalle> {
     return traducido(

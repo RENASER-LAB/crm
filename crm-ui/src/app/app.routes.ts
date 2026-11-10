@@ -122,6 +122,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/marcas/marcas-page').then((m) => m.MarcasPage),
   },
   {
+    // Una marca por dentro (specs/029, fase 2): sus eventos, sus cuentas y la atribución de sus registros.
+    path: 'marcas/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marca-detalle').then((m) => m.MarcaDetalle),
+  },
+  {
+    // Una marca por dentro (specs/029, fase 2): sus eventos, sus cuentas y la atribución de sus registros.
+    path: 'marcas/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/marcas/marca-detalle').then((m) => m.MarcaDetalle),
+  },
+  {
     // Cuentas de Meta (specs/029): paginas, Instagram, numeros de WhatsApp y cuentas de anuncios con su marca.
     path: 'cuentas-meta',
     canActivate: [conSesion],
