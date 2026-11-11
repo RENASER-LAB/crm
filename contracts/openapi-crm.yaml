@@ -550,7 +550,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { direccion: { type: string, nullable: true, example: 'https://renaser.systeme.io/arequipa-ig' } } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PasosLanding' } } } }
-        '409': { description: Es del generador, está archivada o ya está Publicada }
+        '409': { description: 'Es del generador, está archivada o ya está Publicada' }
         '422': { description: No es una dirección https con dominio }
   /api/admin/variantes/{varianteId}/pasos/enlace-prueba:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
