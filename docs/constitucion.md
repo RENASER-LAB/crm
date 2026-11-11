@@ -1,5 +1,8 @@
 <!--
 Sync Impact Report
+- Version: 3.0.0 → 3.0.1 (PATCH, 2026-11-11): se retira Spec Kit. La constitución pasa de
+  .specify/memory/constitution.md a docs/constitucion.md; el flujo usa specs/plantilla-spec.md y el
+  harness. Ningún principio cambia.
 - Version: 2.0.1 → 3.0.0 (MAJOR, 2026-10-14, spec 011 «Consola única y fácil de usar»): se redefine VIII.
   Motivo: decisión del dueño del 14/10/2026 de atender con UNA sola consola, la del CRM, y quitar la bandeja
   aparte del bot (su aplicación propia y su puerto). VIII ya no exige «atención humana sin CRM disponible»:
@@ -21,7 +24,7 @@ Sync Impact Report
 - 1.0.1 (2026-10-07, en main): «Java 21» → «Java 25» y el reparto P1–P4 → el reparto por frentes
   (specs/Draft/003-flyers-de-campana/research.md, R13). La regla de un único dueño por paquete no cambia.
 - Documentos que siguen con el dato viejo: README.md (columna «Dueño» con P1–P4),
-  docs/20-plan-mejora-crm-y-landings.md y docs/07-speckit.md (registro histórico del 14/09).
+  docs/20-plan-mejora-crm-y-landings.md y docs/07-speckit.md (registro histórico del 14/09, retirado el 11/11/2026).
 - TODO(REPARTO_PAQUETES): no está escrito a qué frente pasa cada paquete fuera de `agent-service/`,
   `whatsapp/` y `conversation-service/` (p. ej. `scheduling/`, `agentclient/`, `crm-ui/`, la landing).
 -->
@@ -124,8 +127,8 @@ recuperación, toma humana y retorno con un único emisor por número.
   flyers, Andy; chatbots, Kuchao; ManyChat, Edson; landing y videos, N4ND0. `agent-service/` es
   del frente de chatbots, así que lo que lo toque pasa por la revisión de Kuchao; `whatsapp/` es
   de Edson. TODO(REPARTO_PAQUETES): falta escribir a qué frente pasan los demás paquetes.
-- Orden de Spec Kit: constitution → specify → plan → tasks → analyze → implement → converge;
-  una tarea a la vez y revisada, registrando solo las tareas realmente terminadas.
+- Las specs se escriben con la plantilla `specs/plantilla-spec.md` y se implementan con el harness
+  (`CLAUDE.md`, `docs/harness-claude-spec.md`); Spec Kit se retiró el 11/11/2026.
 - No se publica si falla alguno de estos: `./mvnw verify`, `ng test` o `uv run pytest`.
 - Cada commit sigue Conventional Commits y va sin líneas de atribución.
 - Al cerrar cada sesión de agent-service se actualiza `docs/bitacora.md`.
@@ -135,7 +138,7 @@ recuperación, toma humana y retorno con un único emisor por número.
 Esta constitución está por encima de cualquier otra práctica del repo. Para enmendarla hace falta
 un PR que la modifique, explique el motivo y suba la versión: MAJOR si quita o redefine un
 principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción. En cada revisión
-de un plan (`/speckit-plan`) se ejecuta el Constitution Check contra estos principios. Cualquier
-violación se justifica en la tabla de complejidad del plan o no entra.
+de una spec se comprueba que respete estos principios. Cualquier violación se justifica en la
+spec o no entra.
 
-**Version**: 3.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-14
+**Version**: 3.0.1 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-11-11
