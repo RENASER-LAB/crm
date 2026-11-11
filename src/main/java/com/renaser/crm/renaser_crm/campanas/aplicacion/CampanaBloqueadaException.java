@@ -12,7 +12,13 @@ public class CampanaBloqueadaException extends RuntimeException {
         HALLAZGOS_ABIERTOS,
         MAPEO_INCOMPLETO,
         FALTA_CONFIRMACION_MANUAL,
-        ARCHIVADA
+        ARCHIVADA,
+        /** specs/033, paso 3: falta guardar el Pixel y las etapas. */
+        MEDICION_PENDIENTE,
+        /** specs/033, paso 4: falta decir dónde vivirá la página. */
+        DIRECCION_PENDIENTE,
+        /** specs/033, paso 4: su dominio todavía no puede inscribir (CORS_ORIGENES). */
+        DOMINIO_NO_HABILITADO
     }
 
     private final List<Motivo> motivos;

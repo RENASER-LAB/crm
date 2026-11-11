@@ -1,7 +1,7 @@
 /**
  * Conecta el HTML que pinta Registro.astro con el motor. Se carga como módulo en el navegador.
  */
-import { crearMotor, ID_PRIVACIDAD, ID_TRAMPA, type ConfigMotor, type Entorno, type Motor, type Rastreo } from './motor';
+import { crearMotor, ID_PRIVACIDAD, ID_TRAMPA, marcaDePrueba, type ConfigMotor, type Entorno, type Motor, type Rastreo } from './motor';
 import type { Respuesta } from '@rn/contratos';
 
 type Fbq = (...args: unknown[]) => void;
@@ -31,7 +31,10 @@ const cookie = (n: string) => document.cookie.split('; ').find(c => c.startsWith
 
 function rastreoNavegador(): Rastreo {
   const q = new URLSearchParams(location.search);
+  // Se lee al cargar, para que la marca quede guardada aunque la persona navegue antes de inscribirse.
+  const prueba = marcaDePrueba(location.search, almacen('sessionStorage'));
   return {
+    prueba: () => prueba,
     utm() {
       const crudo = win().rn?.utm?.() ?? {};
       const out: Record<string, string> = {};

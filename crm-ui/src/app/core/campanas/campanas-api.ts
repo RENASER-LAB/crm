@@ -31,7 +31,66 @@ export type MotivoBloqueo =
   | 'HALLAZGOS_ABIERTOS'
   | 'MAPEO_INCOMPLETO'
   | 'FALTA_CONFIRMACION_MANUAL'
-  | 'ARCHIVADA';
+  | 'ARCHIVADA'
+  | 'MEDICION_PENDIENTE'
+  | 'DIRECCION_PENDIENTE'
+  | 'DOMINIO_NO_HABILITADO';
+
+// ------------------------------------------------------------------ los seis pasos (spec 033)
+
+export type EstadoPasos = 'ARCHIVADA' | 'PREPARANDO' | 'APROBADA' | 'PUBLICADA';
+export type ClavePaso = 'PAGINA' | 'REVISION' | 'MEDICION' | 'DIRECCION' | 'APROBAR' | 'COMPROBAR';
+export type EstadoPaso = 'HECHO' | 'ACTUAL' | 'BLOQUEADO';
+export type ClaveComprobacion = 'ABRIO' | 'META' | 'PRUEBA';
+
+export interface PasoLanding {
+  n: number;
+  clave: ClavePaso;
+  /** «Página», «Revisión», «Medición», «Dirección» (subida) o «Link» (generador), «Aprobar», «Comprobar». */
+  titulo: string;
+  estado: EstadoPaso;
+  /** Lo hecho dice qué se hizo; lo bloqueado, «Después del paso N». */
+  nota: string;
+}
+
+export interface DireccionLanding {
+  /** `OTRA_WEB`: la página vive en Systeme.io; `LINK_DEL_CRM`: la sirve el CRM en su link. */
+  modo: 'OTRA_WEB' | 'LINK_DEL_CRM' | null;
+  direccion: string | null;
+  dominio: string | null;
+  /** Si el dominio está en `renaser.cors.origenes`; `null` si no hay dominio. */
+  habilitado: boolean | null;
+  link: string | null;
+}
+
+export interface Comprobacion {
+  clave: ClaveComprobacion;
+  ok: boolean;
+  titulo: string;
+  detalle: string;
+}
+
+/** `GET /api/admin/variantes/{id}/pasos`: en qué paso va la landing, decidido en el servidor. */
+export interface Pasos {
+  varianteId: string;
+  origen: 'SUBIDA' | 'GENERADOR' | null;
+  estado: EstadoPasos;
+  /** «Paso 4 de 6», «Aprobada · falta comprobar», «Publicada» o «Archivada». */
+  etiqueta: string;
+  pasoActual: number;
+  pasos: PasoLanding[];
+  direccion: DireccionLanding;
+  comprobaciones: Comprobacion[];
+  publicadaAntes: boolean;
+  publicadaEn: string | null;
+  aprobadaEn: string | null;
+}
+
+/** El enlace de «Abrir la página para probar»: la dirección con la marca de prueba, válido 24 horas. */
+export interface EnlacePrueba {
+  url: string;
+  venceEn: string;
+}
 
 export interface VarianteResumen {
   id: string;
@@ -577,6 +636,31 @@ export class CampanasApi {
     return traducido(firstValueFrom(this.http.put<VarianteDetalle>(`/api/admin/variantes/${id}/ruta-url`, cuerpo)));
   }
 
+  /** Los seis pasos de la landing (spec 033). Un backend sin pasos responde 404: la pantalla sigue como antes. */
+  pasos(id: string): Promise<Pasos> {
+    return firstValueFrom(this.http.get<Pasos>(`/api/admin/variantes/${id}/pasos`));
+  }
+
+  /** Paso 4 de una subida: la dirección completa en Systeme.io. `null` la quita. 422 si no es una https válida. */
+  fijarDireccion(id: string, direccion: string | null): Promise<Pasos> {
+    return firstValueFrom(this.http.put<Pasos>(`/api/admin/variantes/${id}/direccion`, { direccion }));
+  }
+
+  /** Paso 6: la dirección con la marca de prueba (24 h). 409 si la landing no está aprobada. */
+  enlacePrueba(id: string): Promise<EnlacePrueba> {
+    return firstValueFrom(this.http.post<EnlacePrueba>(`/api/admin/variantes/${id}/pasos/enlace-prueba`, null));
+  }
+
+  /** Paso 6: «Ya lo vi en Meta». Idempotente. */
+  marcarMetaVisto(id: string): Promise<Pasos> {
+    return firstValueFrom(this.http.post<Pasos>(`/api/admin/variantes/${id}/pasos/meta-visto`, null));
+  }
+
+  /** Paso 6 de un link del CRM: el CRM abre el link. 409 «No pudimos abrir el link…» si no respondió. */
+  comprobarLink(id: string): Promise<Pasos> {
+    return firstValueFrom(this.http.post<Pasos>(`/api/admin/variantes/${id}/pasos/comprobar-link`, null));
+  }
+
   archivarVariante(id: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`/api/admin/variantes/${id}/archivar`, null));
   }
@@ -680,6 +764,10 @@ export const MOTIVOS_LLANOS: Record<MotivoBloqueo, string> = {
   FALTA_CONFIRMACION_MANUAL:
     'La revisión con IA no estuvo disponible: marca «Revisé las fechas a mano» después de comprobarlas.',
   ARCHIVADA: 'La landing está archivada: no se puede aprobar.',
+  MEDICION_PENDIENTE: 'Falta la medición: elige el Pixel y las etapas en el paso 3.',
+  DIRECCION_PENDIENTE: 'Falta decir dónde va a estar la página (la dirección o el link del paso 4).',
+  DOMINIO_NO_HABILITADO:
+    'El dominio de la dirección todavía no puede inscribir. Pídele al equipo técnico que lo habilite.',
 };
 
 export function motivoLlano(m: string): string {
@@ -726,7 +814,9 @@ export function tonoDeEtiqueta(etiqueta: string | null | undefined): Tono {
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/_/g, ' ');
-  if (t.startsWith('aprobada')) return t.includes('sin aprobar') ? 'aviso' : 'ok';
+  if (t.startsWith('publicada')) return t.includes('sin aprobar') ? 'info' : 'ok';
+  if (t.startsWith('aprobada')) return t.includes('sin aprobar') ? 'aviso' : t.includes('falta comprobar') ? 'info' : 'ok';
+  if (/^paso \d+ de \d+/.test(t)) return 'aviso';
   if (t.startsWith('lista')) return 'info';
   if (t.startsWith('con hallazgos')) return 'mal';
   if (t.startsWith('revision desactualizada') || t.startsWith('mapeo pendiente') || t.startsWith('faltan las fechas')) return 'aviso';

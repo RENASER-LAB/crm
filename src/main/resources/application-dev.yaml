@@ -48,6 +48,8 @@ renaser:
     # Si el jar se construyó sin la consola (sin static/landing/registro.js), el guion de registro se lee de aquí:
     # `npm --prefix crm-ui run landing:guion` lo deja listo para descargar la página final en local.
     guion-dir: ${RENASER_CAMPANAS_GUION_DIR:crm-ui/public/landing}
+    # El paso 6 de una landing del generador abre su link (specs/033): en local los dominios no resuelven.
+    comprobar-link: ${RENASER_CAMPANAS_COMPROBAR_LINK:falso}
   mensajes:
     libres:
       habilitado: ${RENASER_MENSAJES_LIBRES:true}

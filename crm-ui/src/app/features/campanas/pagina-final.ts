@@ -20,24 +20,26 @@ export const RECORDATORIO_CORS =
   selector: 'app-pagina-final',
   template: `
     @let v = variante();
-    <h3>La página final para Systeme.io</h3>
+    @if (!enPasos()) { <h3>La página final para Systeme.io</h3> }
     @if (v.versionAprobada === null) {
       <p class="caja">Aparece aquí cuando apruebes una versión en el Paso 3.</p>
     } @else {
-      <p class="ayuda">Cópiala cuando hayas terminado de revisar todo. Pégala en el bloque de código de Systeme.io, en lugar
-        de todo lo que tenía.</p>
+      @if (!enPasos()) {
+        <p class="ayuda">Cópiala cuando hayas terminado de revisar todo. Pégala en el bloque de código de Systeme.io, en lugar
+          de todo lo que tenía.</p>
+      }
       @if (v.versionVigente && v.versionVigente > v.versionAprobada) {
         <p class="caja aviso">La página final sigue siendo la v{{ v.versionAprobada }} hasta que apruebes la
           v{{ v.versionVigente }}.</p>
       }
       <span class="acciones">
         <button type="button" class="primary" (click)="copiarPagina()" [disabled]="copiando()">
-          {{ copiando() ? 'Copiando…' : 'Copiar la página final (v' + v.versionAprobada + ')' }}</button>
+          {{ copiando() ? 'Copiando…' : enPasos() ? 'Copiar código final' : 'Copiar la página final (v' + v.versionAprobada + ')' }}</button>
         <button type="button" (click)="descargar()" [disabled]="descargando()">
           {{ descargando() ? 'Preparando…' : 'Descargar' }}</button>
       </span>
 
-      @if (v.endpointRegistro; as ep) {
+      @if (!enPasos() && v.endpointRegistro; as ep) {
         <!-- Lo que la página final trae dentro, a la vista: a qué evento y a qué día registra cada opción. -->
         <div class="vinculo" aria-labelledby="t-vinculo">
           <h3 id="t-vinculo">Registro vinculado</h3>
@@ -77,7 +79,7 @@ export const RECORDATORIO_CORS =
           </dl>
         </div>
       }
-      <p class="caja aviso">{{ RECORDATORIO_CORS }}</p>
+      @if (!enPasos()) { <p class="caja aviso">{{ RECORDATORIO_CORS }}</p> }
     }
     <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
   `,
@@ -105,6 +107,11 @@ export class PaginaFinal {
   readonly diaCampana = input<string | null>(null);
   /** El evento de la campaña, para decir a cuál registra la página final. */
   readonly evento = input<{ nombre: string; slug: string } | null>(null);
+  /**
+   * Dentro del paso 5 de la spec 033: solo «Copiar código final» (y descargar). El dominio ya se comprobó en el paso 4,
+   * así que sobra el recordatorio de habilitarlo.
+   */
+  readonly enPasos = input(false);
 
   protected readonly RECORDATORIO_CORS = RECORDATORIO_CORS;
   protected readonly descargando = signal(false);

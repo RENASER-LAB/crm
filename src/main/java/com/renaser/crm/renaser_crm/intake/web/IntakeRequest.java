@@ -18,7 +18,18 @@ public record IntakeRequest(
         List<LocalDate> dias,
         @NotNull @Valid Consentimiento consentimiento,
         Origen origen,
-        Boolean requierePago) {
+        Boolean requierePago,
+        String prueba) {
+
+    /**
+     * La forma de antes de la inscripción de prueba. {@code prueba} es opcional (constitución VI): la marca del enlace
+     * «Abrir la página para probar» del paso 6 de una landing (specs/033). Con una marca vigente, el registro no crea
+     * a nadie ni manda nada.
+     */
+    public IntakeRequest(String eventoSlug, String nombre, String telefono, String email, List<LocalDate> dias,
+                         Consentimiento consentimiento, Origen origen, Boolean requierePago) {
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, origen, requierePago, null);
+    }
 
     /**
      * La forma de antes del pago con Hotmart. {@code requierePago} es opcional (constitución VI): en
@@ -27,7 +38,7 @@ public record IntakeRequest(
      */
     public IntakeRequest(String eventoSlug, String nombre, String telefono, String email, List<LocalDate> dias,
                          Consentimiento consentimiento, Origen origen) {
-        this(eventoSlug, nombre, telefono, email, dias, consentimiento, origen, null);
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, origen, null, null);
     }
 
     public record Consentimiento(

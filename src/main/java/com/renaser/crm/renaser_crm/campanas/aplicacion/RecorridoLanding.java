@@ -63,12 +63,21 @@ public class RecorridoLanding {
      * Lo que manda la landing por cada etapa. {@code pagina}: solo con «entró» de una landing subida, dónde está
      * publicada y qué Pixel tiene activos (specs/025).
      */
+    /**
+     * @param prueba la visita viene del enlace de prueba del paso 6 (specs/033): cuenta para comprobar que abre, pero
+     *               no entra en las cifras
+     */
     public record EtapaRecibida(Integer v, String visita, String evento, String nombre, Integer orden, String disparador,
-                                Map<String, String> utm, MedicionVariantes.Pagina pagina) {
+                                Map<String, String> utm, MedicionVariantes.Pagina pagina, Boolean prueba) {
+
+        public EtapaRecibida(Integer v, String visita, String evento, String nombre, Integer orden, String disparador,
+                             Map<String, String> utm, MedicionVariantes.Pagina pagina) {
+            this(v, visita, evento, nombre, orden, disparador, utm, pagina, null);
+        }
 
         public EtapaRecibida(Integer v, String visita, String evento, String nombre, Integer orden, String disparador,
                              Map<String, String> utm) {
-            this(v, visita, evento, nombre, orden, disparador, utm, null);
+            this(v, visita, evento, nombre, orden, disparador, utm, null, null);
         }
     }
 
@@ -167,9 +176,12 @@ public class RecorridoLanding {
     private final MedicionVariantes medicion;
     private final LecturasMeta lecturas;
     private final Clock reloj;
+    private final PasosDeLanding pasos;
 
     public RecorridoLanding(CampanaRepository campanas, VarianteRepository variantes, VersionRepository versiones,
-                            JdbcClient jdbc, MedicionVariantes medicion, LecturasMeta lecturas, Clock reloj) {
+                            JdbcClient jdbc, MedicionVariantes medicion, LecturasMeta lecturas, Clock reloj,
+                            PasosDeLanding pasos) {
+        this.pasos = pasos;
         this.campanas = campanas;
         this.variantes = variantes;
         this.versiones = versiones;
@@ -209,7 +221,11 @@ public class RecorridoLanding {
             disparador = configurada.disparador();
             if ("entro".equals(disparador) && e.pagina() != null) {
                 medicion.anotarPublicada(variante.getId(), e.pagina());
+                pasos.visita(variante.getId(), e.pagina().dominio());
             }
+        }
+        if (Boolean.TRUE.equals(e.prueba())) {
+            return false; // la visita de prueba ya sirvió para comprobar que abre: no entra en las cifras
         }
         UUID visita = UUID.fromString(e.visita());
         long yaTiene = jdbc.sql("select count(*) from crm.campana_etapa where variante_id = :v and visita = :visita")

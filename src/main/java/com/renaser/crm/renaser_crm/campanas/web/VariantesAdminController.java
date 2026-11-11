@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.ArreglosDeHtml;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DescarteDeHallazgos;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.PasosDeLanding;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.MapeoJson;
 import com.renaser.crm.renaser_crm.campanas.medicion.MedicionDelGenerador;
@@ -67,10 +68,12 @@ public class VariantesAdminController {
     private final DescarteDeHallazgos descartes;
     private final Aprobacion aprobacion;
     private final ArreglosDeHtml arreglos;
+    private final PasosDeLanding pasos;
 
     public VariantesAdminController(GestionVariantes variantes, ConsultasCampanas consultas,
                                     DescarteDeHallazgos descartes, Aprobacion aprobacion,
-                                    ArreglosDeHtml arreglos) {
+                                    ArreglosDeHtml arreglos, PasosDeLanding pasos) {
+        this.pasos = pasos;
         this.variantes = variantes;
         this.consultas = consultas;
         this.descartes = descartes;
@@ -95,6 +98,7 @@ public class VariantesAdminController {
     public ConsultasCampanas.VarianteDetalle rutaUrl(@PathVariable UUID varianteId, @RequestBody RutaUrl peticion) {
         variantes.fijarRutaUrl(varianteId, peticion == null ? null : peticion.rutaUrl(),
                 peticion == null ? null : peticion.dominio());
+        pasos.linkCambiado(varianteId);
         return consultas.variante(varianteId);
     }
 

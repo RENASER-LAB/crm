@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.intake.web;
 
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.ports.PruebasDeLanding;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.PoliticaEntrada;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,9 +45,11 @@ public class IntakeController {
     private final DiaEventoRepository dias;
     private final CorreoEntradaService correo;
     private final PoliticaEntrada politica;
+    private final PruebasDeLanding pruebas;
 
     public IntakeController(IntakeService intake, TicketService tickets, DiaEventoRepository dias,
-                            CorreoEntradaService correo, PoliticaEntrada politica) {
+                            CorreoEntradaService correo, PoliticaEntrada politica, PruebasDeLanding pruebas) {
+        this.pruebas = pruebas;
         this.intake = intake;
         this.tickets = tickets;
         this.dias = dias;
@@ -53,7 +58,15 @@ public class IntakeController {
     }
 
     @PostMapping
-    public ResponseEntity<IntakeResponse> registrar(@Valid @RequestBody IntakeRequest peticion) {
+    public ResponseEntity<IntakeResponse> registrar(@Valid @RequestBody IntakeRequest peticion,
+                                                    @RequestHeader(value = "Origin", required = false) String origen) {
+        // La inscripción de prueba del paso 6 de una landing (specs/033): no crea asistente, no emite entrada ni manda
+        // nada. A la página se le contesta como a una inscripción correcta para que enseñe su «gracias».
+        if (peticion.prueba() != null && pruebas.recibir(peticion.prueba(),
+                peticion.origen() == null ? null : peticion.origen().campana(), origen)) {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(new IntakeResponse(null, Estado.REGISTRADO, List.of(), List.of()));
+        }
         ResultadoIntake resultado = intake.registrar(aSolicitud(peticion));
         // Importación (una hoja de cálculo, gente que atiende otro número): queda registrada sin
         // entrada todavía, así que la agenda no le programa el QR. Si escribe al bot y la pide,

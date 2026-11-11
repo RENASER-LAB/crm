@@ -105,6 +105,54 @@ describe('CampanasApi', () => {
     expect((error as AprobacionBloqueada).motivos).toEqual(['HALLAZGOS_ABIERTOS', 'MAPEO_INCOMPLETO']);
   });
 
+  it('un 409 al aprobar trae también los motivos de la spec 033 y se dicen en llano', async () => {
+    const p = api.aprobar('v1', false);
+    http.expectOne('/api/admin/variantes/v1/aprobar').flush(
+      { motivos: ['MEDICION_PENDIENTE', 'DIRECCION_PENDIENTE', 'DOMINIO_NO_HABILITADO'] },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const error = (await p.catch((e) => e)) as AprobacionBloqueada;
+    expect(error.motivos).toEqual(['MEDICION_PENDIENTE', 'DIRECCION_PENDIENTE', 'DOMINIO_NO_HABILITADO']);
+    const textos = error.motivos.map(motivoLlano);
+    // Ninguno cae en el texto de respaldo, que enseña el código tal cual.
+    textos.forEach((t, i) => expect(t).not.toContain(error.motivos[i]));
+    expect(textos[0]).toContain('medición');
+    expect(textos[1]).toContain('paso 4');
+    expect(textos[2]).toContain('equipo técnico');
+  });
+
+  it('los seis pasos: leer, guardar la dirección, el enlace de prueba, Meta y el link', async () => {
+    const pasos = api.pasos('v1');
+    http.expectOne({ method: 'GET', url: '/api/admin/variantes/v1/pasos' }).flush({ varianteId: 'v1' });
+    expect((await pasos).varianteId).toBe('v1');
+
+    const dir = api.fijarDireccion('v1', 'https://renaser.systeme.io/x');
+    const put = http.expectOne({ method: 'PUT', url: '/api/admin/variantes/v1/direccion' });
+    expect(put.request.body).toEqual({ direccion: 'https://renaser.systeme.io/x' });
+    put.flush({ varianteId: 'v1' });
+    await dir;
+
+    const quitar = api.fijarDireccion('v1', null);
+    const sinDireccion = http.expectOne('/api/admin/variantes/v1/direccion');
+    expect(sinDireccion.request.body).toEqual({ direccion: null });
+    sinDireccion.flush({ varianteId: 'v1' });
+    await quitar;
+
+    const enlace = api.enlacePrueba('v1');
+    http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/pasos/enlace-prueba' })
+      .flush({ url: 'https://renaser.systeme.io/x?renaser_prueba=m', venceEn: '2026-11-12T10:00:00Z' });
+    expect((await enlace).url).toContain('renaser_prueba=');
+
+    const meta = api.marcarMetaVisto('v1');
+    http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/pasos/meta-visto' }).flush({ varianteId: 'v1' });
+    await meta;
+
+    const link = api.comprobarLink('v1');
+    http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/pasos/comprobar-link' })
+      .flush({ detail: 'No pudimos abrir el link' }, { status: 409, statusText: 'Conflict' });
+    expect(await link.catch(() => 'falló')).toBe('falló');
+  });
+
   it('descarga el HTML final con el nombre del Content-Disposition', async () => {
     const p = api.htmlFinal('v1');
     // Listo para el bloque de código de Systeme.io: sin <html>, <head> ni <body>.
@@ -148,6 +196,11 @@ describe('utilidades de campañas', () => {
     expect(tonoDeEtiqueta('En revisión')).toBe('info');
     expect(tonoDeEtiqueta('Revisión desactualizada')).toBe('aviso');
     expect(tonoDeEtiqueta('Sin HTML')).toBe('neutro');
+    // Spec 033: los estados de los seis pasos.
+    expect(tonoDeEtiqueta('Publicada')).toBe('ok');
+    expect(tonoDeEtiqueta('Publicada v1 · v2 sin aprobar')).toBe('info');
+    expect(tonoDeEtiqueta('Aprobada · falta comprobar')).toBe('info');
+    expect(tonoDeEtiqueta('Paso 4 de 6')).toBe('aviso');
   });
 
   it('calcula el estado derivado como la tabla del modelo de datos', () => {

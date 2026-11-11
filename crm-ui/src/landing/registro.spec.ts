@@ -7,6 +7,7 @@ import {
   cuerpoIntake,
   hojasDelDiseno,
   iniciarRegistro,
+  marcaDePrueba,
   normalizarTelefono,
   telefonoValido,
   validar,
@@ -147,9 +148,61 @@ describe('cuerpo del intake (contrato)', () => {
     });
   });
 
+  it('con marca de prueba (specs/033) añade `prueba` al final; sin marca el campo no aparece', () => {
+    const conMarca = cuerpoIntake({ consentimiento }, datos, sesion, '', 'aB3_-x9');
+    expect(conMarca['prueba']).toBe('aB3_-x9');
+    expect(Object.keys(conMarca).at(-1)).toBe('prueba');
+    const { prueba, ...resto } = conMarca;
+    expect(prueba).toBeDefined();
+    expect(JSON.stringify(resto)).toBe(JSON.stringify(cuerpoIntake({ consentimiento }, datos, sesion, '')));
+    expect('prueba' in cuerpoIntake({ consentimiento }, datos, sesion, '', null)).toBe(false);
+  });
+
   it('con campaña y sin UTM en la URL, las UTM van nulas', () => {
     const cuerpo = cuerpoIntake({ consentimiento, campana: { codigo: '7k2m9qxa', version: 1 } }, datos, sesion, '');
     expect(cuerpo['origen']).toMatchObject({ utm_campaign: null, utm_content: null, campana: '7k2m9qxa', campana_version: 1 });
+  });
+});
+
+describe('marca de la inscripción de prueba (specs/033)', () => {
+  function almacen(inicial: Record<string, string> = {}) {
+    const m = new Map(Object.entries(inicial));
+    return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  }
+
+  it('la lee de la URL y la guarda para el resto de la visita', () => {
+    const a = almacen();
+    expect(marcaDePrueba('?utm_source=fb&renaser_prueba=Zx_9-k', a)).toBe('Zx_9-k');
+    expect(a.m.get('renaser_prueba')).toBe('Zx_9-k');
+    // En otra página del sitio, ya sin el parámetro.
+    expect(marcaDePrueba('?utm_source=fb', a)).toBe('Zx_9-k');
+  });
+
+  it('sin marca en la URL ni guardada, no hay prueba', () => {
+    expect(marcaDePrueba('?utm_source=fb', almacen())).toBeNull();
+    expect(marcaDePrueba('', null)).toBeNull();
+  });
+
+  it('ignora lo que no tiene la forma de una marca (base64url, hasta 64)', () => {
+    const a = almacen();
+    expect(marcaDePrueba('?renaser_prueba=' + 'a'.repeat(65), a)).toBeNull();
+    expect(marcaDePrueba('?renaser_prueba=con%20espacio', a)).toBeNull();
+    expect(marcaDePrueba('?renaser_prueba=', a)).toBeNull();
+    expect(a.m.size).toBe(0);
+    expect(marcaDePrueba('', almacen({ renaser_prueba: '<script>' }))).toBeNull();
+  });
+
+  it('un almacenamiento que falla no rompe nada: vale la de la URL', () => {
+    const roto = {
+      getItem: () => {
+        throw new Error('bloqueado');
+      },
+      setItem: () => {
+        throw new Error('bloqueado');
+      },
+    };
+    expect(marcaDePrueba('?renaser_prueba=abc', roto)).toBe('abc');
+    expect(marcaDePrueba('', roto)).toBeNull();
   });
 });
 
@@ -415,6 +468,46 @@ describe('formulario detectado por el CRM', () => {
     expect(urls.filter((u) => u.endsWith('/api/intake')).length).toBe(2);
   });
 
+  it('abierta con la marca de prueba: el intake la lleva, y no se copia a las hojas de diseño', async () => {
+    sessionStorage.removeItem('renaser_prueba');
+    window.history.replaceState({}, '', '/?renaser_prueba=Pr0eba_x');
+    const fetch = responder({ asistenteId: null, estado: 'REGISTRADO', diasInscritos: [], tickets: [] });
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    const diseno = document.createElement('script');
+    diseno.type = 'text/x-no-ejecutar';
+    diseno.textContent = GUION_DE_DISENO;
+    document.body.append(diseno);
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const urls = fetch.mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual(['https://crm.example/api/intake']);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).prueba).toBe('Pr0eba_x');
+    // La página de gracias de siempre.
+    expect(document.querySelector('.renaser-listo')).not.toBeNull();
+    sessionStorage.removeItem('renaser_prueba');
+  });
+
+  it('sin la marca, el intake no lleva `prueba`', async () => {
+    sessionStorage.removeItem('renaser_prueba');
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect('prueba' in JSON.parse(fetch.mock.calls[0][1].body)).toBe(false);
+  });
+
   it('en la vista previa no sale ningún envío, ni siquiera los de diseño', async () => {
     const fetch = responder();
     vi.stubGlobal('fetch', fetch);
@@ -459,5 +552,14 @@ describe('las hojas de Google del guion de diseño', () => {
       nombre: 'Luz', apellido: '', nombre_completo: 'Luz', email: 'luz@correo.pe', correo: 'luz@correo.pe',
       telefono: '+51999888777', sesion: 'Sábado 24', origen: 'landing | c1 | destino=grupo',
     });
+  });
+});
+
+describe('panelDePrueba (specs/033)', () => {
+  it('dice que es una prueba y no promete QR ni mensajes', async () => {
+    const { panelDePrueba } = await import('./registro');
+    const html = panelDePrueba();
+    expect(html).toContain('Inscripción de prueba');
+    expect(html).not.toContain('QR');
   });
 });

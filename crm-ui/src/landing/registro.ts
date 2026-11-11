@@ -88,6 +88,48 @@ export interface DatosFormulario {
 
 export const AVISO_VISTA_PREVIA = 'Vista previa: el registro está desactivado.';
 
+/**
+ * La marca de la inscripción de prueba (specs/033): el enlace «Abrir la página para probar» del CRM abre la
+ * landing con `?renaser_prueba=<marca>`. Se guarda en `sessionStorage` con esta misma clave para que siga
+ * valiendo si la persona navega dentro del sitio. `medicion.js` lee el mismo parámetro y la misma clave.
+ */
+export const PARAMETRO_PRUEBA = 'renaser_prueba';
+/** Opaca, base64url, de 1 a 64 caracteres. Lo demás no es una marca nuestra y se ignora. */
+const FORMA_MARCA = /^[A-Za-z0-9_-]{1,64}$/;
+
+type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
+
+function sesionDelNavegador(): Almacen | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * La marca de prueba de esta visita: la de la URL (y entonces se guarda) o, si no viene, la guardada antes en la
+ * pestaña. `null` si no hay ninguna válida: entonces la inscripción es normal.
+ */
+export function marcaDePrueba(busqueda: string, almacen: Almacen | null = sesionDelNavegador()): string | null {
+  const enUrl = new URLSearchParams(busqueda).get(PARAMETRO_PRUEBA);
+  if (enUrl && FORMA_MARCA.test(enUrl)) {
+    try {
+      almacen?.setItem(PARAMETRO_PRUEBA, enUrl);
+    } catch {
+      // Sin almacenamiento (modo privado estricto): vale para esta página.
+    }
+    return enUrl;
+  }
+  let guardada: string | null = null;
+  try {
+    guardada = almacen?.getItem(PARAMETRO_PRUEBA) ?? null;
+  } catch {
+    guardada = null;
+  }
+  return guardada && FORMA_MARCA.test(guardada) ? guardada : null;
+}
+
 interface RespuestaIntake {
   asistenteId?: string;
   estado?: string;
@@ -125,8 +167,11 @@ export function iniciarRegistro(config: ConfigRegistro): void {
   const aviso = montarAviso(formulario);
   if (vistaPrevia) mostrar(aviso, AVISO_VISTA_PREVIA, false);
   let enviando = false;
+  // Se lee al cargar: así la marca de la URL queda guardada aunque la persona navegue antes de inscribirse.
+  const prueba = vistaPrevia ? null : marcaDePrueba(location.search);
   // Las hojas de Google a las que el guion de diseño mandaba cada inscripción: siguen recibiendo su copia.
-  const hojas = vistaPrevia ? null : hojasDelDiseno(guionesDeLaPagina());
+  // Menos la de prueba (specs/033): no escribe a nadie, tampoco a la hoja.
+  const hojas = vistaPrevia || prueba ? null : hojasDelDiseno(guionesDeLaPagina());
   let copiaEnviada = false;
 
   const enviar = async (evento: Event): Promise<void> => {
@@ -166,8 +211,8 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     mostrar(aviso, 'Registrando…', false);
 
     try {
-      const respuesta = await registrar(config, datos);
-      exito(formulario, config, datos, respuesta);
+      const respuesta = await registrar(config, datos, prueba);
+      exito(formulario, config, datos, respuesta, prueba);
     } catch (error) {
       mostrar(aviso, textoDeError(error), true);
       botones();
@@ -404,13 +449,15 @@ function copiarAHojas(hojas: HojasDeDiseno, datos: DatosFormulario, busqueda: st
 
 /**
  * El cuerpo de `POST /api/intake`. Es contrato (constitución VI): sin campaña tiene que salir
- * idéntico al de siempre, y con campaña solo se le añaden campos opcionales en `origen`.
+ * idéntico al de siempre, y con campaña solo se le añaden campos opcionales en `origen`. Con la
+ * marca de prueba (specs/033) se añade `prueba` al final, y solo entonces.
  */
 export function cuerpoIntake(
   config: Pick<ConfigRegistro, 'consentimiento' | 'campana'>,
   datos: DatosFormulario,
   sesion: Sesion,
   busqueda: string,
+  prueba: string | null = null,
 ): Record<string, unknown> {
   const parametros = new URLSearchParams(busqueda);
   const origen: Record<string, unknown> = {
@@ -437,17 +484,19 @@ export function cuerpoIntake(
       canalOrigen: 'LANDING',
     },
     origen,
+    // Sin marca no se manda el campo: el cuerpo de siempre, byte a byte.
+    ...(prueba ? { prueba } : {}),
   };
 }
 
-async function registrar(config: ConfigRegistro, datos: DatosFormulario): Promise<RespuestaIntake> {
+async function registrar(config: ConfigRegistro, datos: DatosFormulario, prueba: string | null): Promise<RespuestaIntake> {
   const sesion = config.sesiones[datos.sesion];
   if (!sesion) throw new ErrorIntake(0, 'SESION_DESCONOCIDA');
 
   const respuesta = await fetch(`${config.apiBase.replace(/\/+$/, '')}/api/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(cuerpoIntake(config, datos, sesion, location.search)),
+    body: JSON.stringify(cuerpoIntake(config, datos, sesion, location.search, prueba)),
   });
 
   if (!respuesta.ok) {
@@ -530,16 +579,21 @@ function exito(
   config: ConfigRegistro,
   datos: { nombre: string; sesion: string; correo?: string },
   respuesta: RespuestaIntake,
+  prueba: string | null = null,
 ): void {
   const token = respuesta.tickets?.find((t) => t.token)?.token;
+  // Una prueba que el CRM aceptó (specs/033) no deja asistente: se dice así, sin prometer QR ni mensajes.
+  const deprueba = !!prueba && !respuesta.asistenteId;
   const fecha = config.sesiones[datos.sesion]?.fecha;
 
   const panel = document.createElement('div');
   panel.className = 'renaser-listo';
   panel.setAttribute('role', 'status');
-  panel.innerHTML = token
-    ? panelConEntrada(config, datos, token, fecha)
-    : panelSinEntrada(datos, config);
+  panel.innerHTML = deprueba
+    ? panelDePrueba()
+    : token
+      ? panelConEntrada(config, datos, token, fecha)
+      : panelSinEntrada(datos, config);
 
   formulario.replaceWith(panel);
   // La medición (specs/025, /l/<código>/medicion.js) cuenta «Se registró» cuando el CRM confirma la inscripción.
@@ -590,6 +644,14 @@ function panelConEntrada(
  * Cuando el CRM todavía no devuelve el ticket en la respuesta del intake, el
  * registro sí quedó guardado: se dice eso y no se finge una entrada.
  */
+/** La inscripción de prueba del paso 6: llegó al CRM, no se guardó a nadie ni se mandó nada. */
+export function panelDePrueba(): string {
+  return `
+    <p class="renaser-kicker">Inscripción de prueba</p>
+    <h3>La prueba llegó al CRM</h3>
+    <p class="renaser-captura">No se guardó a nadie ni se mandó ningún mensaje. Vuelve al CRM para ver la comprobación.</p>`;
+}
+
 function panelSinEntrada(datos: { nombre: string; sesion: string }, config: ConfigRegistro): string {
   return `
     <p class="renaser-kicker">Registro confirmado</p>

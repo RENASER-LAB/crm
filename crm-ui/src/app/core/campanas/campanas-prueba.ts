@@ -1,4 +1,4 @@
-import { Campana, Medicion, PixelesMeta, VarianteDetalle } from './campanas-api';
+import { Campana, ClavePaso, Medicion, Pasos, PixelesMeta, VarianteDetalle } from './campanas-api';
 
 /** Datos de prueba de los specs de campañas (no los usa la aplicación). */
 export function varianteDePrueba(cambios: Partial<VarianteDetalle> = {}): VarianteDetalle {
@@ -105,5 +105,46 @@ export function generadorDePrueba(modo: 'real' | 'prueba' | null): Medicion {
     pixelId: modo ? '778440021931735' : null, pixelDelHtml: false, pixelNombre: 'Pixel de Alto Rendimiento',
     prefijo: modo ? 'Crea_Reino' : null, etapas: modo ? etapas : [], disparadores: [], secciones: [], publicada: null,
     version: 1, generador: modo ? { pixelId: '778440021931735', modo, prefijo: 'Crea_Reino', etapas } : null,
+  };
+}
+
+const CLAVES_PASO: ClavePaso[] = ['PAGINA', 'REVISION', 'MEDICION', 'DIRECCION', 'APROBAR', 'COMPROBAR'];
+const NOTAS_HECHO = ['Código pegado', 'Todo coincide', 'Landings Renaser · 4 etapas', 'Dominio habilitado', 'Aprobada', 'Publicada'];
+
+/**
+ * Los seis pasos de una landing de Systeme.io que va en el paso `actual` (spec 033): los anteriores hechos, los
+ * siguientes bloqueados. Con `actual` 7 están todos hechos.
+ */
+export function pasosDePrueba(actual: number, cambios: Partial<Pasos> = {}): Pasos {
+  const titulos = ['Página', 'Revisión', 'Medición', 'Dirección', 'Aprobar', 'Comprobar'];
+  return {
+    varianteId: 'v1',
+    origen: 'SUBIDA',
+    estado: actual <= 5 ? 'PREPARANDO' : actual === 6 ? 'APROBADA' : 'PUBLICADA',
+    etiqueta: actual <= 5 ? `Paso ${actual} de 6` : actual === 6 ? 'Aprobada · falta comprobar' : 'Publicada',
+    pasoActual: Math.min(actual, 6),
+    pasos: titulos.map((titulo, i) => {
+      const n = i + 1;
+      const estado = n < actual ? 'HECHO' : n === actual ? 'ACTUAL' : 'BLOQUEADO';
+      return {
+        n,
+        clave: CLAVES_PASO[i],
+        titulo,
+        estado,
+        nota: estado === 'HECHO' ? NOTAS_HECHO[i] : estado === 'ACTUAL' ? 'Toca ahora' : `Después del paso ${n - 1}`,
+      };
+    }),
+    direccion: actual > 4
+      ? { modo: 'OTRA_WEB', direccion: 'https://renaser.systeme.io/arequipa-ig', dominio: 'renaser.systeme.io', habilitado: true, link: null }
+      : { modo: null, direccion: null, dominio: null, habilitado: null, link: null },
+    comprobaciones: [
+      { clave: 'ABRIO', ok: actual > 6, titulo: 'Se abrió en renaser.systeme.io', detalle: actual > 6 ? 'Visto hace 1 min' : 'Falta: abrir la página desde aquí' },
+      { clave: 'META', ok: actual > 6, titulo: 'Meta recibió «Entró» con Landings Renaser', detalle: actual > 6 ? 'Lo marcó una persona' : 'Falta: míralo en Meta' },
+      { clave: 'PRUEBA', ok: actual > 6, titulo: 'Una inscripción de prueba llegó al CRM', detalle: actual > 6 ? 'No cuenta en los números' : 'Falta: una inscripción de prueba · Llena el formulario de la página que abriste' },
+    ],
+    publicadaAntes: false,
+    publicadaEn: actual > 6 ? '2026-11-11T15:00:00Z' : null,
+    aprobadaEn: actual > 5 ? '2026-11-11T14:00:00Z' : null,
+    ...cambios,
   };
 }

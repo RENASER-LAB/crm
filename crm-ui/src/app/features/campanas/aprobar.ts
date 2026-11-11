@@ -35,7 +35,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
   selector: 'app-aprobar',
   template: `
     @let v = variante();
-    <h2>{{ esSitio() ? 'Aprobar y publicar' : 'Aprobar la versión' }}</h2>
+    @if (!enPasos()) { <h2>{{ esSitio() ? 'Aprobar y publicar' : 'Aprobar la versión' }}</h2> }
 
     <!-- 1. A qué día va cada opción -->
     @if (v.opciones.length) {
@@ -91,13 +91,13 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
         }
         <span class="acciones">
           <button type="button" class="primary" (click)="aprobar()" [disabled]="motivos().length > 0 || aprobando()">
-            {{ aprobando() ? 'Aprobando…' : 'Aprobar v' + v.versionVigente + (esSitio() ? ' y publicar' : '') }}</button>
+            {{ aprobando() ? 'Aprobando…' : enPasos() ? 'Aprobar' : 'Aprobar v' + v.versionVigente + (esSitio() ? ' y publicar' : '') }}</button>
         </span>
       </div>
     }
 
     <!-- 3. Después de aprobar -->
-    @if (v.versionAprobada) {
+    @if (v.versionAprobada && !enPasos()) {
       <div class="bloque entrega">
         <p class="caja ok">Aprobada la v{{ v.versionAprobada }}.
           @if (v.versionVigente && v.versionVigente > v.versionAprobada) {
@@ -171,6 +171,11 @@ export class Aprobar {
   readonly diaCampana = input<string | null>(null);
   /** El evento de la campaña, para decir a cuál registra el sitio publicado. */
   readonly evento = input<{ nombre: string; slug: string } | null>(null);
+  /**
+   * Dentro del paso 5 de la spec 033: sin título propio (lo pone la tarjeta del paso), el botón dice «Aprobar» y lo
+   * de después de aprobar lo enseña el paso (pegar en Systeme.io o el link que ya abre).
+   */
+  readonly enPasos = input(false);
   readonly cambio = output<void>();
 
   protected readonly llano = motivoLlano;

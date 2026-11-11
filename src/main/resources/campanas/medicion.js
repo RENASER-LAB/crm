@@ -12,12 +12,23 @@
   var a = d.createElement('a');
   a.href = src || C.base || '';
   var url = a.protocol + '//' + a.host + '/l/' + C.codigo + '/etapas';
-  var E = C.etapas, clave = 'rn-etapas:' + C.codigo, hechas, visita = null, agregado = false;
+  var E = C.etapas, hechas, visita = null, agregado = false;
 
   function ss(k, v) {
     try { if (v === undefined) return w.sessionStorage.getItem(k); w.sessionStorage.setItem(k, v); } catch (e) { }
     return null;
   }
+
+  // Inscripción de prueba (specs/033): el CRM abre la página con ?renaser_prueba=<marca>. registro.js la guarda con la
+  // misma clave para que siga al navegar dentro del sitio. Con marca, «entró» va a Meta como siempre (es lo que se
+  // comprueba) y al CRM con prueba: true, que no cuenta en las cifras; «Se registró» y Lead no salen.
+  var FORMA = /^[A-Za-z0-9_-]{1,64}$/, prueba = false;
+  try {
+    var mp = /[?&]renaser_prueba=([^&#]*)/.exec(w.location.search || ''), marca = mp ? decodeURIComponent(mp[1]) : '';
+    if (FORMA.test(marca)) { ss('renaser_prueba', marca); prueba = true; } else prueba = FORMA.test(ss('renaser_prueba') || '');
+  } catch (e) { }
+  // Las etapas de una prueba se llevan aparte: una visita normal anterior en la pestaña no le quita el «entró».
+  var clave = (prueba ? 'rn-etapas-prueba:' : 'rn-etapas:') + C.codigo, claveVisita = prueba ? 'rn-visita-prueba' : 'rn-visita';
   try { hechas = JSON.parse(ss(clave) || '[]') || []; } catch (e) { hechas = []; }
 
   function utms() {
@@ -72,9 +83,10 @@
   }
 
   function alCrm(s, pagina) {
-    if (!visita) { visita = ss('rn-visita') || azar(); ss('rn-visita', visita); }
+    if (!visita) { visita = ss(claveVisita) || azar(); ss(claveVisita, visita); }
     var cuerpo = { v: C.v, visita: visita, evento: s.e, nombre: s.n, orden: s.o, disparador: s.d, utm: utm };
     if (pagina) cuerpo.pagina = pagina;
+    if (prueba) cuerpo.prueba = true;
     var texto = JSON.stringify(cuerpo);
     try { if (w.navigator && w.navigator.sendBeacon && w.navigator.sendBeacon(url, texto)) return; } catch (e) { }
     try { if (w.fetch) w.fetch(url, { method: 'POST', body: texto, keepalive: true, mode: 'no-cors', headers: { 'Content-Type': 'text/plain' } })['catch'](function () { }); } catch (e) { }
@@ -102,6 +114,7 @@
 
     // «Se registró»: registro.js lo avisa cuando el CRM confirma la inscripción.
     w.addEventListener('renaser:registro', function () {
+      if (prueba) return; // la inscripción de prueba no es un registro: ni «Se registró» ni Lead
       etapa('registro');
       if (agregado && !ss('rn-lead:' + C.codigo)) {
         ss('rn-lead:' + C.codigo, '1');

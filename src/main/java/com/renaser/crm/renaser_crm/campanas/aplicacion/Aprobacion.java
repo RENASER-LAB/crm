@@ -74,11 +74,14 @@ public class Aprobacion {
     private final AuditoriaService auditoria;
     private final TransactionTemplate lectura;
     private final Clock reloj;
+    private final PasosDeLanding pasos;
 
     public Aprobacion(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                       Situaciones situaciones, EventosDeCampanas eventos, AlmacenLandings almacen,
                       MontadorLanding montador, ConfigDelRegistro registro, MapeoJson json,
-                      AuditoriaService auditoria, PlatformTransactionManager transacciones, Clock reloj) {
+                      AuditoriaService auditoria, PlatformTransactionManager transacciones, Clock reloj,
+                      PasosDeLanding pasos) {
+        this.pasos = pasos;
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -159,12 +162,17 @@ public class Aprobacion {
         Variante variante = variantes.bloquear(varianteId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
         Situaciones.Situacion s = situaciones.de(variante);
-        List<Motivo> motivos = s.motivos(confirmoRevisionManual);
+        List<Motivo> motivos = new ArrayList<>(s.motivos(confirmoRevisionManual));
+        // specs/033: antes de aprobar, los pasos 3 (medición) y 4 (dónde vivirá, con su dominio habilitado).
+        if (!s.archivada()) {
+            motivos.addAll(pasos.motivosParaAprobar(s));
+        }
         if (!motivos.isEmpty()) {
             throw new CampanaBloqueadaException(motivos);
         }
         int numero = s.vigente().orElseThrow().getNumero();
         variante.aprobar(numero, reloj.instant());
+        pasos.alAprobar(varianteId);
         boolean sinIa = s.revision().getEstado() == Revision.Estado.NO_DISPONIBLE;
         auditoria.registrar(ACTOR, sinIa ? Acciones.VARIANTE_APROBADA_SIN_IA : Acciones.VARIANTE_APROBADA,
                 "VARIANTE", varianteId, sinIa ? "CONFIRMO_REVISION_MANUAL" : null,

@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.campanas.infraestructura;
 
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenDelContacto;
+import com.renaser.crm.renaser_crm.shared.ports.PruebasDeLanding;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,5 +25,11 @@ class PuertosCampanasConfig {
     @ConditionalOnMissingBean
     OrigenDelContacto origenNinguno() {
         return OrigenDelContacto.NINGUNO;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    PruebasDeLanding pruebasNinguna() {
+        return PruebasDeLanding.NINGUNA;
     }
 }
