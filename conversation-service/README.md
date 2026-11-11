@@ -145,7 +145,7 @@ una solicitud vencida. BAJA cancela pendientes para el mismo sujeto en todas las
 ámbito; un envío ya iniciado no se puede retirar del proveedor.
 
 La publicación de autorizaciones/plantillas desde CRM/Meta, integración comercial, bandeja,
-audio, presupuesto, métricas y migración siguen abiertos en Spec Kit. Las tablas preparadas
+audio, presupuesto, métricas y migración siguen abiertos en sus specs. Las tablas preparadas
 para esas historias no significan que sus funciones estén implementadas.
 `sesion`, `intento_login` y `schema_migrations` son tablas de
 detalle con claves hash/natural; las entidades nuevas tienen UUIDv7 y ámbito.
