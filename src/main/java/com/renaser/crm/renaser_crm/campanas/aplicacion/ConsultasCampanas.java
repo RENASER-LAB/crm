@@ -127,11 +127,14 @@ public class ConsultasCampanas {
     private final DiasDeCampana diasDeCampana;
     private final MedicionVariantes medicion;
     private final DominioLandings dominioLandings;
+    private final PasosDeLanding pasos;
 
     public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                              EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc,
                              PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana, MedicionVariantes medicion,
-                             DominioLandings dominioLandings) {
+                             DominioLandings dominioLandings,
+                              PasosDeLanding pasos) {
+        this.pasos = pasos;
         this.diasDeCampana = diasDeCampana;
         this.medicion = medicion;
         this.dominioLandings = dominioLandings;
@@ -164,7 +167,7 @@ public class ConsultasCampanas {
     public VarianteDetalle variante(UUID varianteId) {
         Situaciones.Situacion s = situaciones.de(varianteId);
         Variante v = s.variante();
-        return new VarianteDetalle(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(), s.etiqueta(),
+        return new VarianteDetalle(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(), pasos.etiquetaConPasos(s),
                 v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(), v.getRutaUrl(),
                 dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()), dominioLandings.conectado(v.getDominioUrl()),
                 dominioLandings.dominios(), v.getCampanaId(), false,
@@ -206,7 +209,7 @@ public class ConsultasCampanas {
                 .map(v -> {
                     Situaciones.Situacion s = situaciones.de(v, c, suyo);
                     return new VarianteResumen(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(),
-                            s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(),
+                            pasos.etiquetaConPasos(s), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(),
                             v.getRutaUrl(), dominioLandings.enlace(v.getDominioUrl(), v.getRutaUrl()),
                             cuentaDe(v.getRedCuentaId()));
                 })

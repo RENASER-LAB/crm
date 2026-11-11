@@ -44,7 +44,14 @@ export interface ConfigMotor {
   pago?: boolean;
 }
 
-export interface Rastreo { utm(): Record<string, string>; fbclid(): string | null; fbp(): string | null; fbc(): string | null }
+export interface Rastreo {
+  utm(): Record<string, string>; fbclid(): string | null; fbp(): string | null; fbc(): string | null;
+  /**
+   * Marca de la inscripción de prueba del CRM (specs/033 del CRM: `?renaser_prueba=<marca>`), o null. Con marca el
+   * registro va al CRM con `prueba` y no se mide ni se guarda en ningún otro sitio.
+   */
+  prueba?(): string | null;
+}
 export interface Pixel {
   estandar(nombre: string, datos: Record<string, unknown>, eventID?: string): void;
   /** Recibe el nombre sin prefijo ("Lead"); el prefijo lo agrega quien lo implementa. */
@@ -76,6 +83,19 @@ export const CLAVE_PENDIENTES_CRM = 'rn-pendientes-crm';
 /** Datos del registro para rellenar el checkout de Hotmart en gracias (solo eventos de pago). */
 export const CLAVE_COMPRADOR = 'rn-comprador';
 
+/** Parámetro y clave de sessionStorage de la inscripción de prueba del CRM (los mismos que medicion.js y registro.ts). */
+export const PARAMETRO_PRUEBA = 'renaser_prueba';
+const FORMA_MARCA = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** La marca de la URL (y se guarda para el resto de la visita) o la guardada antes en la pestaña. */
+export function marcaDePrueba(busqueda: string, almacen: Pick<Storage, 'getItem' | 'setItem'> | null): string | null {
+  const enUrl = new URLSearchParams(busqueda).get(PARAMETRO_PRUEBA);
+  if (enUrl && FORMA_MARCA.test(enUrl)) { try { almacen?.setItem(PARAMETRO_PRUEBA, enUrl); } catch { /* vale para esta página */ } return enUrl; }
+  let guardada: string | null = null;
+  try { guardada = almacen?.getItem(PARAMETRO_PRUEBA) ?? null; } catch { /* sin almacenamiento */ }
+  return guardada && FORMA_MARCA.test(guardada) ? guardada : null;
+}
+
 /** Cuerpo de POST /api/intake del CRM. */
 export interface EnvioCrm {
   eventoSlug: string;
@@ -86,13 +106,15 @@ export interface EnvioCrm {
   consentimiento: { aceptado: true; textoVersion: string; textoAceptado: string; canalOrigen: 'LANDING' };
   origen: { utm_source: string | null; utm_campaign: string | null; utm_content: string | null; campana?: string };
   requierePago?: true;
+  /** Marca de la inscripción de prueba: el CRM responde como a una inscripción y no crea a nadie. */
+  prueba?: string;
 }
 const MAX_PENDIENTES = 50;
 
 export type Resultado =
   | { tipo: 'errores'; errores: Record<string, string> }
   | { tipo: 'paso'; paso: number }
-  | { tipo: 'fin'; calificado: boolean; destino: string; envio: 'enviado' | 'pendiente' | 'demo' | 'ninguno' }
+  | { tipo: 'fin'; calificado: boolean; destino: string; envio: 'enviado' | 'pendiente' | 'demo' | 'prueba' | 'ninguno' }
   | { tipo: 'pasado' };
 
 interface Estado { registro_id: string; paso: number; respuestas: Respuestas; parcial: boolean }
@@ -103,6 +125,8 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
   let estado: Estado = leerEstado() ?? { registro_id: env.uuid(), paso: 0, respuestas: {}, parcial: false };
   if (estado.paso >= pasos.length) estado.paso = 0;
   let trampa = '';
+  /** Inscripción de prueba del CRM: solo va al CRM, con su marca; ni registros, ni pendientes, ni Pixel. */
+  const prueba = (() => { try { return env.rastreo.prueba?.() || null; } catch { return null; } })();
 
   function leerEstado(): Estado | null {
     try { const v = env.sesion?.getItem(clave); return v ? (JSON.parse(v) as Estado) : null; } catch { return null; }
@@ -216,6 +240,7 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
       consentimiento: { aceptado: true, textoVersion: c.textoVersion, textoAceptado: c.textoAceptado, canalOrigen: 'LANDING' },
       origen: { utm_source: utm.source ?? null, utm_campaign: utm.campaign ?? null, utm_content: utm.content ?? null, ...(c.campana ? { campana: c.campana } : {}) },
       ...(c.requierePago ? { requierePago: true as const } : {}),
+      ...(prueba ? { prueba } : {}),
     };
   }
 
@@ -238,6 +263,9 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
     if (r === 'error') { await new Promise(x => setTimeout(x, env.esperaReintento ?? 1200)); r = await postCrm(c.url, body); }
     if (r === 'ok') return 'enviado';
     if (r === 'rechazado') { env.consola.warn('[registro] El CRM no aceptó el registro.'); return 'rechazado'; }
+    // Una prueba no se guarda para reintentar: en la próxima visita la marca puede haber vencido y el CRM la
+    // tomaría por una inscripción de verdad. Quien prueba vuelve a abrir la página desde el CRM.
+    if (prueba) { env.consola.warn('[registro] La inscripción de prueba no llegó al CRM; vuelve a abrir la página desde el CRM.'); return 'rechazado'; }
     try {
       const lista: { url: string; body: EnvioCrm }[] = JSON.parse(env.local?.getItem(CLAVE_PENDIENTES_CRM) || '[]');
       env.local?.setItem(CLAVE_PENDIENTES_CRM, JSON.stringify([...lista.filter(x => x.body.telefono !== body.telefono || x.body.eventoSlug !== body.eventoSlug), { url: c.url, body }].slice(-MAX_PENDIENTES)));
@@ -261,7 +289,9 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
   }
 
   /** Manda el cuerpo; si falla, reintenta una vez y lo deja en pendientes. */
-  async function enviar(body: EnvioRegistro): Promise<'enviado' | 'pendiente' | 'demo'> {
+  async function enviar(body: EnvioRegistro): Promise<'enviado' | 'pendiente' | 'demo' | 'prueba'> {
+    // La inscripción de prueba no escribe a nadie más que al CRM (que tampoco guarda sus datos).
+    if (prueba) { env.consola.info('[registro] Inscripción de prueba: solo va al CRM.'); return 'prueba'; }
     if (!cfg.registroUrl) { env.consola.info('[registro] Modo demo: no hay PUBLIC_REGISTRO_URL, no se envía nada.', body); return 'demo'; }
     if (await post(body)) return 'enviado';
     await new Promise(r => setTimeout(r, env.esperaReintento ?? 1200));
@@ -297,6 +327,8 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
   }
 
   function emitirPixel(calificado: boolean, ids: EnvioRegistro['event_ids']) {
+    // Con la marca de prueba ni Lead ni «Se registró»: no es un registro (specs/033 del CRM).
+    if (prueba) return;
     const datos = { content_name: cfg.campana, content_category: 'evento' };
     try {
       env.pixel.etapa?.('registro');
@@ -340,7 +372,8 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
         }
         estado.paso++;
         guardar();
-        try { env.pixel.etapa?.(`paso:${estado.paso}`); } catch { /* el Pixel no frena el registro */ }
+        // Las etapas de una prueba no cuentan en las cifras del CRM.
+        try { if (!prueba) env.pixel.etapa?.(`paso:${estado.paso}`); } catch { /* el Pixel no frena el registro */ }
         return { tipo: 'paso', paso: estado.paso };
       }
 

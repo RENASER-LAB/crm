@@ -135,6 +135,10 @@ public class EliminacionDeEventos {
         // Variantes y todo lo que cuelga de ellas.
         borrar("delete from crm.borrador_ia where campana_id in " + CAMPANAS, eventoId);
         borrar("delete from crm.campana_etapa where variante_id in " + VARIANTES, eventoId);
+        // Los pasos de cada landing (specs/033): su estado, las marcas y las pruebas recibidas, sin datos de nadie.
+        borrar("delete from crm.campana_prueba_recibida where variante_id in " + VARIANTES, eventoId);
+        borrar("delete from crm.campana_marca_prueba where variante_id in " + VARIANTES, eventoId);
+        borrar("delete from crm.campana_paso where variante_id in " + VARIANTES, eventoId);
         String versiones = "(select id from crm.campana_version where variante_id in " + VARIANTES + ")";
         borrar("delete from crm.campana_hallazgo where revision_id in "
                 + "(select id from crm.campana_revision where version_id in " + versiones + ")", eventoId);

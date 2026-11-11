@@ -5,9 +5,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Preparacion } from '../../core/campanas/campanas-api';
-import { PIXELES, campanaDePrueba, generadorDePrueba, medicionDePrueba, varianteDePrueba } from '../../core/campanas/campanas-prueba';
+import { PIXELES, campanaDePrueba, generadorDePrueba, medicionDePrueba, pasosDePrueba, varianteDePrueba } from '../../core/campanas/campanas-prueba';
 import { AltaEvento } from '../eventos/alta-evento';
 import { Aprobar } from './aprobar';
 import { CampanaForm } from './campana-form';
@@ -157,13 +157,42 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba());
     await Promise.resolve();
     http.expectOne('/api/admin/campanas/c1').flush(campanaDePrueba());
-    await f.whenStable();
-    http.expectOne('/api/admin/eventos').flush([]);
+    http.expectOne('/api/admin/variantes/v1/pasos').flush(null, { status: 404, statusText: 'Not Found' });
+    await vi.waitFor(() => {
+      const [r] = http.match('/api/admin/eventos');
+      if (!r) throw new Error('Todavía no se pidieron los eventos');
+      r.flush([]);
+    });
     http.expectOne('/api/admin/eventos/e1/campanas').flush([campanaDePrueba()]);
     await asentar(f);
     http.expectOne('/api/admin/variantes/v1/versiones/1/vista-previa').flush('<html><body></body></html>');
     await asentar(f);
     expect(prohibidas((f.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
+  });
+
+  it('el detalle de una landing por pasos, en cada uno de los seis', async () => {
+    const f = TestBed.createComponent(VarianteDetallePage);
+    f.detectChanges();
+    http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba({ medicion: medicionDePrueba() }));
+    await Promise.resolve();
+    http.expectOne('/api/admin/campanas/c1').flush(campanaDePrueba());
+    http.expectOne('/api/admin/variantes/v1/pasos').flush(pasosDePrueba(5));
+    await vi.waitFor(() => {
+      const [r] = http.match('/api/admin/eventos');
+      if (!r) throw new Error('Todavía no se pidieron los eventos');
+      r.flush([]);
+    });
+    http.expectOne('/api/admin/eventos/e1/campanas').flush([campanaDePrueba()]);
+    await asentar(f);
+    const el = f.nativeElement as HTMLElement;
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      el.querySelectorAll<HTMLButtonElement>('app-pasos-landing .escritorio button')[n - 1].click();
+      await asentar(f);
+      http.match('/api/admin/meta/pixeles').forEach((r) => r.flush(PIXELES));
+      http.match(() => true).forEach((r) => r.flush(r.request.responseType === 'text' ? '<html></html>' : {}));
+      await asentar(f);
+      expect(prohibidas(el.textContent ?? '')).toEqual([]);
+    }
   });
 
   it('la conversación del bot, vacía, con pasos, en pago, con historial y con la confirmación abierta', async () => {

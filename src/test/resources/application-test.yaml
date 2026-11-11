@@ -56,6 +56,9 @@ renaser:
     api-base: https://crm.prueba
     # La revisión corre en el hilo de la subida: los tests leen su resultado sin esperar.
     revision-async: false
+    comprobar-link: falso
+    # Las pruebas de antes de la spec 033 aprueban sin pasar por los pasos 3 y 4; PasosLandingIT los enciende.
+    pasos-obligatorios: false
   zona-horaria: America/Lima
   interesados:
     # El programador no corre solo en las pruebas: se llama a mano con el reloj que toque (specs/026).

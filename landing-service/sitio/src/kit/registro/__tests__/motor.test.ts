@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { cuestionarioCorto } from '@rn/contratos';
-import { crearMotor, CLAVE_PENDIENTES, ID_PRIVACIDAD } from '../motor';
-import { config, entorno, plantilla, RESPUESTAS_OK, FIN } from './ayudas';
+import { crearMotor, CLAVE_PENDIENTES, ID_PRIVACIDAD, marcaDePrueba } from '../motor';
+import { almacen, config, entorno, plantilla, RESPUESTAS_OK, FIN } from './ayudas';
 
 /** Avanza el cuestionario hasta el final con las respuestas dadas. */
 async function completar(m: ReturnType<typeof crearMotor>, cambios: Record<string, string> = {}) {
@@ -270,5 +270,56 @@ describe('CRM', () => {
     const m = crearMotor(config({ crm: CRM }), red.env);
     expect(await m.reintentarPendientes()).toBe(1);
     expect(red.env.local!.getItem('rn-pendientes-crm')).toBeNull();
+  });
+  describe('inscripción de prueba del CRM (specs/033 del CRM)', () => {
+    const conMarca = (estado?: (url: string) => number) => {
+      const t = conUrl(estado);
+      t.env.rastreo = { ...t.env.rastreo, prueba: () => 'Pr0eba_x' };
+      return t;
+    };
+
+    it('el cuerpo al CRM lleva la marca al final; sin marca, el de siempre', async () => {
+      const t = conMarca();
+      const r = await completar(crearMotor(config({ crm: CRM }), t.env));
+      expect(r).toMatchObject({ tipo: 'fin', calificado: true, destino: '/gracias/', envio: 'prueba' });
+      expect(t.alCrm()).toHaveLength(1);
+      const { prueba, ...resto } = t.alCrm()[0];
+      expect(prueba).toBe('Pr0eba_x');
+      expect(Object.keys(t.alCrm()[0]).at(-1)).toBe('prueba');
+      const normal = conUrl();
+      await completar(crearMotor(config({ crm: CRM }), normal.env));
+      expect(normal.alCrm()[0]).toEqual(resto);
+      expect('prueba' in normal.alCrm()[0]).toBe(false);
+    });
+
+    it('no escribe en PUBLIC_REGISTRO_URL ni mide: ni Lead, ni «Se registró», ni etapas', async () => {
+      const t = conMarca();
+      await completar(crearMotor(config({ crm: CRM }), t.env));
+      expect(t.llamadas.filter(x => x.url === 'https://registros.example/api')).toEqual([]);
+      expect(t.pixel).toEqual([]);
+      expect(t.etapas).toEqual([]);
+      expect(t.navegaciones).toEqual(['/gracias/']);
+    });
+
+    it('si el CRM no responde, no la deja pendiente para otra visita', async () => {
+      const t = conMarca(u => (u === CRM.url ? 503 : 200));
+      const r = await completar(crearMotor(config({ crm: CRM }), t.env));
+      expect(r).toMatchObject({ tipo: 'fin', calificado: true });
+      expect(t.alCrm()).toHaveLength(2); // el reintento de siempre, en la misma visita
+      expect(t.env.local!.getItem('rn-pendientes-crm')).toBeNull();
+      expect(t.env.local!.getItem(CLAVE_PENDIENTES)).toBeNull();
+    });
+
+    it('la marca se lee de la URL, se guarda para la visita y se ignora si no tiene la forma', () => {
+      const a = almacen();
+      expect(marcaDePrueba('?utm_source=fb&renaser_prueba=Ab_9-z', a)).toBe('Ab_9-z');
+      expect(marcaDePrueba('?utm_source=fb', a)).toBe('Ab_9-z');
+      expect(marcaDePrueba('', almacen())).toBeNull();
+      expect(marcaDePrueba('?renaser_prueba=' + 'a'.repeat(65), almacen())).toBeNull();
+      expect(marcaDePrueba('?renaser_prueba=a%20b', null)).toBeNull();
+      const roto = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
+      expect(marcaDePrueba('?renaser_prueba=abc', roto)).toBe('abc');
+      expect(marcaDePrueba('', roto)).toBeNull();
+    });
   });
 });

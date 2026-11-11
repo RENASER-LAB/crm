@@ -69,9 +69,13 @@ public class Preparacion {
     private final JdbcClient jdbc;
     private final NumeroDelEvento numeros;
 
+    private final PasosDeLanding pasos;
+
     public Preparacion(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                        EventosDeCampanas eventos, FlyerRepository flyers, VersionFlyerRepository versionesFlyer,
-                       BorradoresIA borradores, CampanasProperties propiedades, JdbcClient jdbc, NumeroDelEvento numeros) {
+                       BorradoresIA borradores, CampanasProperties propiedades, JdbcClient jdbc, NumeroDelEvento numeros,
+                       PasosDeLanding pasos) {
+        this.pasos = pasos;
         this.numeros = numeros;
         this.campanas = campanas;
         this.variantes = variantes;
@@ -143,8 +147,12 @@ public class Preparacion {
                     "Todavía no tiene página: pídela a la IA o sube una hecha afuera.", Accion.SUBIR, borrador, v.getId());
         }
         Integer aprobada = v.getVersionAprobada();
+        boolean publicada = pasos.publicada(v.getId());
         if (aprobada != null && aprobada == s.vigente().get().getNumero()) {
-            return new Pieza(clave, titulo, Estado.LISTO, null, null, borrador, v.getId());
+            // specs/033: «Lista» solo cuando está Publicada (se comprobó en su dirección), no al aprobarla.
+            return publicada ? new Pieza(clave, titulo, Estado.LISTO, null, null, borrador, v.getId())
+                    : new Pieza(clave, titulo, Estado.PENDIENTE, "Aprobada · falta comprobar que funciona en su "
+                    + "dirección (paso 6).", Accion.APROBAR, borrador, v.getId());
         }
         List<Motivo> motivos = s.motivos(false);
         if (motivos.contains(Motivo.REVISION_EN_CURSO)) {
@@ -169,6 +177,21 @@ public class Preparacion {
         if (motivos.contains(Motivo.FALTA_CONFIRMACION_MANUAL)) {
             return new Pieza(clave, titulo, Estado.PENDIENTE, "La revisión automática no estuvo disponible: mira las "
                     + "fechas a mano y apruébala.", Accion.APROBAR, borrador, v.getId());
+        }
+        if (!publicada) {
+            List<Motivo> faltan = pasos.motivosParaAprobar(s);
+            if (faltan.contains(Motivo.MEDICION_PENDIENTE)) {
+                return new Pieza(clave, titulo, Estado.PENDIENTE, "Paso 3 de 6: falta elegir el Pixel y las etapas.",
+                        Accion.APROBAR, borrador, v.getId());
+            }
+            if (faltan.contains(Motivo.DIRECCION_PENDIENTE)) {
+                return new Pieza(clave, titulo, Estado.PENDIENTE, "Paso 4 de 6: falta decir dónde vivirá la página.",
+                        Accion.APROBAR, borrador, v.getId());
+            }
+            if (faltan.contains(Motivo.DOMINIO_NO_HABILITADO)) {
+                return new Pieza(clave, titulo, Estado.PENDIENTE, "Paso 4 de 6: su dominio todavía no puede inscribir; "
+                        + "pide al equipo técnico que lo habilite.", Accion.APROBAR, borrador, v.getId());
+            }
         }
         String motivo = aprobada != null ? "Hay una página nueva sin aprobar; la anterior sigue publicada."
                 : "Revisada y sin problemas: apruébala.";

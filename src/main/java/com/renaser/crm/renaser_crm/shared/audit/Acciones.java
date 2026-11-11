@@ -98,6 +98,18 @@ public final class Acciones {
     public static final String VARIANTE_HTML_DESCARGADO = "VARIANTE_HTML_DESCARGADO";
     /** La medición de una landing subida (specs/025): Pixel, prefijo y etapas. */
     public static final String VARIANTE_MEDICION_GUARDADA = "VARIANTE_MEDICION_GUARDADA";
+    /** Landings por pasos (specs/033): la dirección del paso 4 de una landing subida. */
+    public static final String VARIANTE_DIRECCION_GUARDADA = "VARIANTE_DIRECCION_GUARDADA";
+    /** Se pidió el enlace con la marca de prueba del paso 6. */
+    public static final String VARIANTE_PRUEBA_PEDIDA = "VARIANTE_PRUEBA_PEDIDA";
+    /** Llegó una inscripción de prueba: no creó a nadie ni mandó nada. */
+    public static final String VARIANTE_PRUEBA_RECIBIDA = "VARIANTE_PRUEBA_RECIBIDA";
+    /** Llegó un registro con una marca de prueba vencida o de otra landing: se procesó como uno normal. */
+    public static final String VARIANTE_PRUEBA_NO_VALIDA = "VARIANTE_PRUEBA_NO_VALIDA";
+    /** Una comprobación del paso 6 quedó en verde (cuál y cómo, en el detalle). */
+    public static final String VARIANTE_COMPROBADA = "VARIANTE_COMPROBADA";
+    /** Las tres comprobaciones en verde: la landing quedó Publicada. */
+    public static final String VARIANTE_PUBLICADA = "VARIANTE_PUBLICADA";
     public static final String HALLAZGO_DESCARTADO = "HALLAZGO_DESCARTADO";
     public static final String CAMPANA_ATRIBUIDA = "CAMPANA_ATRIBUIDA";
 

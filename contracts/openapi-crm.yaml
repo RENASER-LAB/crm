@@ -536,7 +536,39 @@ paths:
               schema:
                 type: object
                 properties:
-                  motivos: { type: array, items: { type: string, enum: [SIN_VERSION, REVISION_EN_CURSO, REVISION_DESACTUALIZADA, HALLAZGOS_ABIERTOS, MAPEO_INCOMPLETO, FALTA_CONFIRMACION_MANUAL, ARCHIVADA] } }
+                  motivos: { type: array, items: { type: string, enum: [SIN_VERSION, REVISION_EN_CURSO, REVISION_DESACTUALIZADA, HALLAZGOS_ABIERTOS, MAPEO_INCOMPLETO, FALTA_CONFIRMACION_MANUAL, ARCHIVADA, MEDICION_PENDIENTE, DIRECCION_PENDIENTE, DOMINIO_NO_HABILITADO] }, description: 'MEDICION_PENDIENTE, DIRECCION_PENDIENTE y DOMINIO_NO_HABILITADO (specs/033, pasos 3 y 4) no aplican a una landing ya Publicada' }
+  /api/admin/variantes/{varianteId}/pasos:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    get:
+      summary: Los seis pasos de la landing y las comprobaciones del paso 6 (specs/033)
+      description: Si Meta ya registró «Entró» de su Pixel después de aprobarla, marca esa comprobación (y, con las otras dos, la publica).
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PasosLanding' } } } }, '404': { description: No existe } }
+  /api/admin/variantes/{varianteId}/direccion:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    put:
+      summary: Paso 4 de una landing subida, la dirección https donde vivirá en otra web (vacía la quita)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { direccion: { type: string, nullable: true, example: 'https://renaser.systeme.io/arequipa-ig' } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PasosLanding' } } } }
+        '409': { description: Es del generador, está archivada o ya está Publicada }
+        '422': { description: No es una dirección https con dominio }
+  /api/admin/variantes/{varianteId}/pasos/enlace-prueba:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: Paso 6, su dirección con la marca de prueba (renaser_prueba), válida 24 horas
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { url: { type: string }, venceEn: { type: string, format: date-time } } } } } }
+        '409': { description: Sin aprobar o sin dirección }
+  /api/admin/variantes/{varianteId}/pasos/meta-visto:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: Paso 6, «Ya lo vi en Meta»
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PasosLanding' } } } }, '409': { description: Sin aprobar } }
+  /api/admin/variantes/{varianteId}/pasos/comprobar-link:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: Paso 6, el CRM abre el link (landing del generador o que vive en el link del CRM)
+      responses: { '200': { description: Abrió, content: { application/json: { schema: { $ref: '#/components/schemas/PasosLanding' } } } }, '409': { description: 'Sin aprobar, vive en otra web, o el link no respondió con esta landing (mensaje en llano)' } }
   /api/admin/variantes/{varianteId}/html-final:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     get:
@@ -2797,6 +2829,39 @@ components:
         orden: { type: integer, minimum: 1, maximum: 7 }
         disparador: { type: string, description: 'entro | seccion:<id> | bajo:<n> | clic:<registro|whatsapp|pago> | formulario | paso:<n> | registro | califico' }
         utm: { type: object, properties: { source: { type: string }, medium: { type: string }, campaign: { type: string }, content: { type: string } } }
+        prueba: { type: boolean, nullable: true, description: 'Visita abierta con el enlace de prueba (specs/033): sirve para comprobar que abre y no entra en las cifras' }
+    PasosLanding:
+      type: object
+      properties:
+        varianteId: { type: string, format: uuid }
+        origen: { type: string, nullable: true, enum: [SUBIDA, GENERADOR] }
+        estado: { type: string, enum: [ARCHIVADA, PREPARANDO, APROBADA, PUBLICADA] }
+        etiqueta: { type: string, example: 'Paso 4 de 6' }
+        pasoActual: { type: integer, minimum: 1, maximum: 6 }
+        pasos:
+          type: array
+          items:
+            type: object
+            properties:
+              n: { type: integer }
+              clave: { type: string, enum: [PAGINA, REVISION, MEDICION, DIRECCION, APROBAR, COMPROBAR] }
+              titulo: { type: string }
+              estado: { type: string, enum: [HECHO, ACTUAL, BLOQUEADO] }
+              nota: { type: string }
+        direccion:
+          type: object
+          properties:
+            modo: { type: string, nullable: true, enum: [OTRA_WEB, LINK_DEL_CRM] }
+            direccion: { type: string, nullable: true }
+            dominio: { type: string, nullable: true }
+            habilitado: { type: boolean, nullable: true }
+            link: { type: string, nullable: true }
+        comprobaciones:
+          type: array
+          items: { type: object, properties: { clave: { type: string, enum: [ABRIO, META, PRUEBA] }, ok: { type: boolean }, titulo: { type: string }, detalle: { type: string } } }
+        publicadaAntes: { type: boolean }
+        publicadaEn: { type: string, format: date-time, nullable: true }
+        aprobadaEn: { type: string, format: date-time, nullable: true }
     EtapaContada:
       type: object
       properties:
@@ -2855,6 +2920,14 @@ components:
           description: >-
             Opcional (specs/009). En true el evento se paga aparte: el registro queda hecho, pero la respuesta
             no trae tickets y no se manda la entrada; la emite el webhook de Hotmart cuando el pago se aprueba.
+        prueba:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: >-
+            Opcional (specs/033). La marca del enlace «Abrir la página para probar» (parámetro renaser_prueba). Con una
+            marca vigente de esa landing responde 201 sin crear asistente, sin entrada y sin mensajes (asistenteId nulo,
+            tickets vacíos). Vencida o de otra landing, se procesa como un registro normal.
     IntakeResponse:
       type: object
       properties:
