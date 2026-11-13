@@ -142,6 +142,19 @@ services:
       RENASER_META_ANUNCIOS_CUENTAS: ${RENASER_META_ANUNCIOS_CUENTAS:-}
       RENASER_META_ANUNCIOS_CRON: ${RENASER_META_ANUNCIOS_CRON:-0 */30 * * * *}
 
+      # Marcas y cuentas de Meta (specs/029). Apagado si no se pone nada. El token es el del usuario del sistema del
+      # portafolio; vacío cae al de Redes (RENASER_REDES_META_TOKEN).
+      RENASER_MARCAS_META_HABILITADO: ${RENASER_MARCAS_META_HABILITADO:-false}
+      RENASER_MARCAS_META_MODO: ${RENASER_MARCAS_META_MODO:-meta}
+      RENASER_MARCAS_META_TOKEN: ${RENASER_MARCAS_META_TOKEN:-}
+      RENASER_MARCAS_META_PORTAFOLIO: ${RENASER_MARCAS_META_PORTAFOLIO:-1528892082259280}
+      RENASER_MARCAS_META_CRON: ${RENASER_MARCAS_META_CRON:-0 30 4 * * *}
+
+      # Agentes por marca (specs/028 y 032). Apagado si no se pone nada. El tope corta las tareas nuevas al pasarlo.
+      RENASER_AGENTES_HABILITADO: ${RENASER_AGENTES_HABILITADO:-false}
+      RENASER_AGENTES_TOPE_GASTO_USD: ${RENASER_AGENTES_TOPE_GASTO_USD:-20}
+      RENASER_AGENTES_TOPE_TOKENS: ${RENASER_AGENTES_TOPE_TOKENS:-60000}
+
       # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales y el portero. El CRM es el
       # único dueño de las credenciales (guarda cifrado el token de cada Página; no vence y no se renueva). Los secretos
       # internos los genera el despliegue; el dueño solo pone el token de System User (RENASER_REDES_META_TOKEN) y
