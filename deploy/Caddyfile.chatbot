@@ -4,6 +4,7 @@
 # No hace falta DNS nuevo ni tocar la app de Meta:
 #   https://DOMINIO/v1/* y /health/*  → el bot (lo que el CRM le delega y su salud). El CRM no usa
 #                                       esas rutas: todo lo suyo vive en /api, /webhooks, /actuator…
+#   https://DOMINIO/webhooks/ycloud   → el bot siempre (números conectados por YCloud; firma YCloud-Signature)
 #   https://DOMINIO/webhooks/whatsapp → Java, salvo en la fase NUEVO: WEBHOOK_AL_BOT=/webhooks/whatsapp*
 #                                       en el .env y `docker compose up -d caddy`. Vaciarla es el RETORNO.
 # El equipo atiende desde «Conversaciones» del CRM (/api/bandeja, con la clave del panel, ver crm.caddy): la
@@ -11,7 +12,9 @@
 import crm.caddy
 
 {$DOMINIO} {
-	@bot path /v1/* /health/* {$WEBHOOK_AL_BOT:}
+	# /webhooks/ycloud (números por YCloud) es siempre del bot: el CRM no tiene esa ruta. Pública, sin basic_auth: la
+	# autenticación es la firma YCloud-Signature del propio webhook.
+	@bot path /v1/* /health/* /webhooks/ycloud {$WEBHOOK_AL_BOT:}
 	handle @bot {
 		reverse_proxy conversation-api:8010
 	}
