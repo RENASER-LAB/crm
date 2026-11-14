@@ -83,7 +83,8 @@ class Almacen:
         with self.conexion() as conn:
             return bool(
                 conn.execute(
-                    "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version='029_interes.sql') AS listo"
+                    "SELECT EXISTS(SELECT 1 FROM schema_migrations "
+                    "WHERE version='030_numero_via_ycloud.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -94,6 +95,29 @@ class Almacen:
                 VALUES(%s,%s,%s,%s) RETURNING *""",
                 (nuevo_id(), ambito, externa, fase),
             ).fetchone()
+
+    def exigir_via(self, cuentas_externas: list[str], via: str) -> None:
+        """Un evento firmado por YCloud solo puede hablar de números que van por YCloud: nunca de uno de
+        Meta."""
+        with self.conexion() as conn:
+            ajenas = conn.execute(
+                """SELECT count(*) AS n FROM cuenta_canal
+                WHERE proveedor='whatsapp' AND cuenta_externa=ANY(%s) AND via<>%s""",
+                (cuentas_externas, via),
+            ).fetchone()["n"]
+        if ajenas:
+            raise ErrorDominio("cuenta_no_autorizada", "Cuenta de canal no autorizada", 403)
+
+    def cuenta_de_envio_ycloud(self, provider_id: str, referencia: str | None) -> str | None:
+        """El número del negocio (YCloud) que hizo un envío, por su wamid o por el `externalId` que le
+        pusimos."""
+        with self.conexion() as conn:
+            fila = conn.execute(
+                """SELECT a.cuenta_externa FROM envio e JOIN cuenta_canal a ON a.id=e.cuenta_id
+                WHERE a.via='ycloud' AND (e.provider_id=%s OR e.id::text=%s) LIMIT 1""",
+                (provider_id, referencia or ""),
+            ).fetchone()
+        return fila["cuenta_externa"] if fila else None
 
     def ingresar(
         self,

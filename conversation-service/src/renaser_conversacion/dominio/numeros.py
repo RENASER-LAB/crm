@@ -13,6 +13,7 @@ sistema.
 """
 
 import logging
+import re
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
@@ -80,6 +81,44 @@ def _agregar_cuenta_al_acceso(conn, ambito: str, cuenta_id: UUID, actor: dict) -
         WHERE login='consola' AND ambito=%s AND activo AND NOT (%s=ANY(cuentas))""",
         (cuenta_id, ambito, cuenta_id),
     )
+
+
+def dar_de_alta_ycloud(almacen, ambito: str, numero: str, nombre: str | None = None) -> dict:
+    """Deja un número de WhatsApp conectado por YCloud, listo para contestar (`via='ycloud'`, ACTIVO).
+
+    `numero` es el E.164 con o sin «+»; se guarda sin él como `cuenta_externa` (YCloud no usa
+    `phone_number_id`).
+    Idempotente: si la cuenta ya existe solo la pasa a YCloud. No guarda ninguna clave: la de la API y el
+    secreto del webhook viven en el entorno del bot. La cuenta entra en las `cuentas` del operador
+    «consola»."""
+    externa = solo_digitos(numero)
+    if not re.fullmatch(r"[1-9][0-9]{7,14}", externa):
+        raise ErrorDominio("numero_invalido", "Número en E.164 inválido", 422)
+    with almacen.conexion() as conn:
+        previa = conn.execute(
+            "SELECT * FROM cuenta_canal WHERE proveedor='whatsapp' AND cuenta_externa=%s FOR UPDATE",
+            (externa,),
+        ).fetchone()
+        if previa:
+            if previa["ambito"] != ambito:
+                raise ErrorDominio("numero_de_otro_ambito", "Ese número ya existe en otro ámbito", 409)
+            cuenta = conn.execute(
+                "UPDATE cuenta_canal SET via='ycloud',revision=revision+1 WHERE id=%s RETURNING *",
+                (previa["id"],),
+            ).fetchone()
+        else:
+            cuenta = conn.execute(
+                """INSERT INTO cuenta_canal(id,ambito,proveedor,cuenta_externa,fase,estado,nombre,
+                numero_visible,via) VALUES(%s,%s,'whatsapp',%s,'NUEVO','ACTIVO',%s,%s,'ycloud') RETURNING
+                *""",
+                (nuevo_id(), ambito, externa, nombre, externa),
+            ).fetchone()
+        conn.execute(
+            """UPDATE operador SET cuentas=array_append(cuentas,%s),revision=revision+1
+            WHERE login='consola' AND ambito=%s AND activo AND NOT (%s=ANY(cuentas))""",
+            (cuenta["id"], ambito, cuenta["id"]),
+        )
+    return cuenta
 
 
 class Numeros:

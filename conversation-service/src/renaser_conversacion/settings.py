@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     meta_token: SecretStr = SecretStr("")
     meta_api_version: str = Field(default="v21.0", pattern=r"^v\d{1,3}\.\d$")
     meta_timeout_s: float = Field(default=10, gt=0, le=30)
+    # Números conectados por YCloud (proveedor de tecnología de Meta). Sin clave, un número `ycloud` no envía:
+    # el mensaje se rechaza con un motivo claro y nunca cae al canal de Meta. El secreto firma el webhook
+    # `/webhooks/ycloud`; sin él ese endpoint responde 503 en vez de aceptar firmas contra una clave vacía.
+    ycloud_api_key: SecretStr = SecretStr("")
+    ycloud_webhook_secret: SecretStr = SecretStr("")
+    ycloud_base_url: str = Field(default="https://api.ycloud.com/v2", pattern=r"^https://\S+$")
+    ycloud_tolerancia_s: int = Field(default=300, ge=30, le=3600)
     session_secure: bool = False
     session_hours: int = Field(default=8, ge=1, le=24)
     db_timeout_s: float = Field(default=1, gt=0, le=10)
