@@ -222,3 +222,14 @@ def test_eco_de_coexistencia():
 def test_evento_conocido_mal_formado_lanza_para_que_el_endpoint_responda_422(malo):
     with pytest.raises((ValueError, KeyError, TypeError)):
         interpretar_ycloud(malo)
+
+
+def test_eco_con_forma_desconocida_se_ignora_sin_422():
+    # La forma del eco de coexistencia no está documentada: si no calza se ignora, no se rechaza (un 422 haría
+    # que YCloud reintente sin fin).
+    evento = {
+        "id": "evt",
+        "type": "whatsapp.smb.message.echoes",
+        "whatsappMessageEchoes": [{"message_id": "x", "recipient": "+51999999001"}],
+    }
+    assert interpretar_ycloud(evento) == ([], [], [])

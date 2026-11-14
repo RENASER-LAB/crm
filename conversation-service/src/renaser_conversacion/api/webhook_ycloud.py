@@ -16,6 +16,7 @@ secreto del endpoint, y una ventana de tolerancia contra repeticiones.
 import hashlib
 import hmac
 import json
+import logging
 import re
 import time
 from datetime import UTC, datetime
@@ -29,6 +30,7 @@ from renaser_conversacion.dominio.modelos import Eco, Entrada, ErrorDominio
 from renaser_conversacion.infraestructura.ycloud import codigo_whatsapp
 from renaser_conversacion.portero.canales.historia import nombre_publico
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 MAX_BODY = 1024 * 1024
 
@@ -150,23 +152,27 @@ def interpretar_ycloud(data: dict) -> tuple[list[Entrada], list[dict], list[Eco]
         }
         return [], [acuse], []
     if tipo == "whatsapp.smb.message.echoes":
-        # Coexistencia: lo que el dueño escribió desde la app WhatsApp Business de su celular. Su forma
-        # exacta no
-        # está documentada en las páginas públicas; se lee como los demás mensajes (`from` = el negocio,
-        # `to` = la
-        # persona) y, si no calza, el endpoint responde 422 y YCloud reintenta: no se pierde ni se
-        # inventa nada.
-        carga = _carga(data)
-        destinatario = solo_digitos(carga["to"])
-        eco = Eco(
-            cuenta_externa=solo_digitos(carga["from"]),
-            provider_message_id=carga["wamid"],
-            destinatario=destinatario,
-            tipo=carga["type"],
-            texto=_texto(carga),
-            timestamp=_fecha(carga["sendTime"]),
-            contenido=_mensaje_estilo_meta(carga, destinatario, "to"),
-        )
+        # Coexistencia: lo que el dueño escribió desde la app WhatsApp Business de su celular. Su forma exacta
+        # no está en las páginas públicas de YCloud: se lee como los demás mensajes (`from` = el negocio,
+        # `to` = la persona). Si no calza se ignora con un aviso en el registro (solo los nombres de campo) en
+        # vez de responder 422: un 422 hace que YCloud reintente sin fin y puede desactivar el webhook.
+        carga: dict = {}
+        try:
+            carga = _carga(data)
+            destinatario = solo_digitos(carga["to"])
+            eco = Eco(
+                cuenta_externa=solo_digitos(carga["from"]),
+                provider_message_id=carga["wamid"],
+                destinatario=destinatario,
+                tipo=carga["type"],
+                texto=_texto(carga),
+                timestamp=_fecha(carga["sendTime"]),
+                contenido=_mensaje_estilo_meta(carga, destinatario, "to"),
+            )
+        except (KeyError, TypeError, ValueError, ValidationError):
+            campos = sorted(carga) if carga else sorted(data)
+            log.warning("eco de YCloud con forma desconocida, se ignora: campos %s", campos[:20])
+            return [], [], []
         return [], [], [eco]
     return [], [], []
 
