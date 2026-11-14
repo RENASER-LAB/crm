@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
@@ -13,7 +14,12 @@ from renaser_conversacion.dominio.modelos import CicloCuenta, Eco, Entrada, Erro
 from renaser_conversacion.portero.canales.historia import nombre_publico
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 MAX_BODY = 1024 * 1024
+# Los estados de envío que el bot concilia. Meta agrega otros (`played` en las notas de voz, `deleted`…):
+# se ignoran en vez de rechazar el aviso entero, porque un 422 hace que Meta reintente y, si se repite,
+# desactive el webhook.
+ESTADOS_DE_ACUSE = ("sent", "delivered", "read", "failed")
 
 
 @router.get("/webhooks/whatsapp", response_class=PlainTextResponse)
@@ -46,7 +52,7 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
     if data.get("object") != "whatsapp_business_account" or not isinstance(data.get("entry"), list):
         raise ValueError("Objeto del webhook inválido")
     for entry in data["entry"]:
-        for change in entry["changes"]:
+        for change in entry.get("changes") or []:
             if change["field"] != "messages":
                 continue
             value = change["value"]
@@ -75,8 +81,8 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
                     )
                 )
             for status in value.get("statuses", []):
-                if status["status"] not in ("sent", "delivered", "read", "failed"):
-                    raise ValueError("Acuse inválido")
+                if status["status"] not in ESTADOS_DE_ACUSE:
+                    continue
                 acuses.append(
                     {
                         "cuenta_externa": cuenta,
@@ -106,7 +112,7 @@ def interpretar_avisos(data: dict) -> tuple[list[Eco], list[CicloCuenta]]:
     if data.get("object") != "whatsapp_business_account" or not isinstance(data.get("entry"), list):
         raise ValueError("Objeto del webhook inválido")
     for entry in data["entry"]:
-        for change in entry["changes"]:
+        for change in entry.get("changes") or []:
             value = change["value"]
             if change["field"] == "smb_message_echoes":
                 cuenta = value["metadata"]["phone_number_id"]
@@ -126,7 +132,10 @@ def interpretar_avisos(data: dict) -> tuple[list[Eco], list[CicloCuenta]]:
                     )
             elif change["field"] == "account_update" and value.get("event") in CICLOS:
                 evento = CICLOS[value["event"]]
-                waba = value["waba_info"]["waba_id"] if evento == "PARTNER_REMOVED" else entry["id"]
+                waba = (value.get("waba_info") or {}).get("waba_id") if evento == "PARTNER_REMOVED" else None
+                waba = waba or entry.get("id")
+                if not waba:
+                    continue
                 motivo = (value.get("disconnection_info") or {}).get("reason")
                 ciclos.append(
                     CicloCuenta(
@@ -134,6 +143,19 @@ def interpretar_avisos(data: dict) -> tuple[list[Eco], list[CicloCuenta]]:
                     )
                 )
     return ecos, ciclos
+
+
+def _campos(raw: bytes) -> list[str]:
+    """Solo los nombres de campo y de estado del aviso, para el registro: nunca números, textos ni nombres."""
+    try:
+        campos = []
+        for entry in json.loads(raw).get("entry") or []:
+            for change in entry.get("changes") or []:
+                estados = [s.get("status") for s in (change.get("value") or {}).get("statuses") or []]
+                campos.append(f"{change.get('field')}{estados if estados else ''}")
+        return campos[:10]
+    except (ValueError, TypeError, AttributeError):
+        return ["ilegible"]
 
 
 @router.post("/webhooks/whatsapp", response_model=Ingreso)
@@ -153,7 +175,8 @@ async def recibir(request: Request):
         datos = json.loads(raw)
         entradas, acuses, cuentas = interpretar(datos)
         ecos, ciclos = interpretar_avisos(datos)
-    except (ValueError, TypeError, KeyError, OverflowError, AttributeError, ValidationError):
+    except (ValueError, TypeError, KeyError, OverflowError, AttributeError, ValidationError) as error:
+        log.warning("webhook de WhatsApp rechazado (%s): campos %s", type(error).__name__, _campos(raw))
         raise ErrorDominio("webhook_invalido", "Contenido del webhook inválido", 422) from None
     # El retorno solo ocurre después del commit. No se usa BackgroundTasks para ingreso durable.
     return await run_in_threadpool(
