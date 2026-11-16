@@ -226,7 +226,8 @@ async def recibir_ycloud(request: Request):
     # reintente y pueda desactivar el endpoint, y con él los números propios.
     propias = await run_in_threadpool(almacen.cuentas_por_via, todas, "ycloud")
     if len(propias) < len(todas):
-        log.info("ycloud.evento_ajeno_ignorado tipo=%s numeros=%d", datos.get("type"), len(todas) - len(propias))
+        ajenas = len(todas) - len(propias)
+        log.info("ycloud.evento_ajeno_ignorado tipo=%s numeros=%d", datos.get("type"), ajenas)
     entradas = [e for e in entradas if e.cuenta_externa in propias]
     completos = [a for a in completos if a["cuenta_externa"] in propias]
     ecos = [e for e in ecos if e.cuenta_externa in propias]
