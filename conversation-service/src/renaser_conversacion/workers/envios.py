@@ -204,6 +204,8 @@ class Despachador:
             salida = envio | {
                 "interlocutor": convo["interlocutor"],
                 "cuenta_externa": cuenta["cuenta_externa"],
+                # Por dónde sale el número: `meta` (directo) o `ycloud`. Lo elige el selector del canal.
+                "via": cuenta.get("via") or "meta",
             }
             if envio["destino_remoto"] == "portero":
                 if self.remoto is None:

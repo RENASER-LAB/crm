@@ -117,6 +117,33 @@ y base reales del bot. Usa datos ficticios, modelo/canal falsos, procesos propio
 efímero. Guarda reporte JUnit, estados y capturas en `.e2e-artifacts/`. El simulador no es la
 bandeja humana pendiente. Alcance, fixtures y limpieza en [e2e/README.md](e2e/README.md).
 
+## Números por YCloud
+
+Cada número de WhatsApp (`cuenta_canal`) sale y entra por `meta` (Cloud API directa, el valor por defecto) o por
+`ycloud` (proveedor de tecnología de Meta, con coexistencia). La columna es `cuenta_canal.via` (migración 030);
+`proveedor` sigue siendo la red.
+
+Para un número nuevo por YCloud (por ejemplo el +51 969 485 100):
+
+1. En el `.env` del servidor: `CONVERSATION_YCLOUD_API_KEY` (clave de API de YCloud) y
+   `CONVERSATION_YCLOUD_WEBHOOK_SECRET` (secreto del endpoint de webhook). Reiniciar `conversation-api` y
+   `conversation-worker`. Sin ellas un número `ycloud` no envía (el envío queda `RECHAZADO` con motivo
+   `ycloud_no_configurado`, nunca sale por Meta) y `/webhooks/ycloud` responde 503.
+2. En YCloud, registrar un endpoint de webhook con la URL `https://<dominio>/webhooks/ycloud` y los eventos
+   `whatsapp.inbound_message.received`, `whatsapp.message.updated` y `whatsapp.smb.message.echoes`.
+3. Dar de alta la cuenta (idempotente: guarda el número en E.164 sin «+» como `cuenta_externa`, porque YCloud no
+   usa `phone_number_id`; la deja `ACTIVO` en `via=ycloud` y la suma a las cuentas del operador «consola»):
+
+   ```bash
+   docker compose exec conversation-api /app/.venv/bin/python tools/numero_ycloud.py \
+     --ambito renaser --numero +51969485100 --nombre "Kelin Merma"
+   ```
+
+   Si la cuenta ya existía, solo pasa a YCloud. El `--ambito` es el de las demás cuentas del bot.
+
+Los medios que llegan por YCloud (audio, imagen) traen un `id` de YCloud que el procesador de medios todavía no sabe
+descargar: esas conversaciones se derivan a una persona (`MedioNoDisponible`), no se pierden.
+
 ## Operadores y contrato
 
 `uv run python tools/operadores.py alta rosa --ambito renaser-demo --cuenta UUID_DE_CUENTA --scope chat:read`

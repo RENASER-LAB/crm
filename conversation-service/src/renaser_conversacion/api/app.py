@@ -24,6 +24,7 @@ from renaser_conversacion.api import (
     seguimientos,
     sesion,
     webhook,
+    webhook_ycloud,
 )
 from renaser_conversacion.api.esquemas import ErrorEstandar
 from renaser_conversacion.dominio.modelos import ErrorDominio
@@ -103,6 +104,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
 
     app.include_router(salud.router)
     app.include_router(webhook.router)
+    app.include_router(webhook_ycloud.router)
     app.include_router(sesion.router)
     app.include_router(conversaciones.router)
     app.include_router(contactos.router)

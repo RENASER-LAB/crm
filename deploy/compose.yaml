@@ -362,6 +362,11 @@ services:
       # es META_APP_SECRET) y la clave que cifra el token de cada número conectado. La genera el despliegue.
       CONVERSATION_META_APP_ID: ${META_APP_ID:-}
       CONVERSATION_CLAVE_TOKENS: ${CONVERSATION_CLAVE_TOKENS:-}
+      # Números conectados por YCloud (proveedor de tecnología de Meta, con coexistencia), p. ej. el +51 969 485 100.
+      # Sin la clave, un número `ycloud` no envía (se rechaza con «ycloud_no_configurado», nunca por Meta); sin el
+      # secreto, /webhooks/ycloud responde 503. El 928 directo con Meta no depende de ninguna de las dos.
+      CONVERSATION_YCLOUD_API_KEY: ${CONVERSATION_YCLOUD_API_KEY:-}
+      CONVERSATION_YCLOUD_WEBHOOK_SECRET: ${CONVERSATION_YCLOUD_WEBHOOK_SECRET:-}
       CONVERSATION_META_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
       CONVERSATION_META_API_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # `real` = DeepSeek (deepseek-flash) con tope mensual; `disabled` = el texto

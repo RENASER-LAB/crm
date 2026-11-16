@@ -167,7 +167,9 @@ def test_configuracion_apagada_por_defecto_y_validada():
         meta_token=SecretStr("t"),
         meta_app_secret=SecretStr("secreto-real"),
     )
-    assert isinstance(canal_configurado(real), MetaCloud)
+    # El canal real elige por número (Meta directo o YCloud); sin clave de YCloud solo queda Meta.
+    assert isinstance(canal_configurado(real).meta, MetaCloud)
+    assert canal_configurado(real).ycloud is None
 
 
 def test_rechazo_marca_rechazado_e_incierto_se_concilia_por_acuse(almacen, cuenta):

@@ -249,9 +249,13 @@ def canal_configurado(settings):
         return MetaFake()
     import httpx
 
-    return MetaCloud(
+    from renaser_conversacion.infraestructura.ycloud import SelectorWhatsApp, ycloud_configurado
+
+    meta = MetaCloud(
         settings.meta_token.get_secret_value(),
         settings.meta_api_version,
         httpx.Client(),
         settings.meta_timeout_s,
     )
+    # Cada número sale por su intermediario (`cuenta_canal.via`): Meta directo o YCloud.
+    return SelectorWhatsApp(meta, ycloud_configurado(settings))
