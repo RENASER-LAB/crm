@@ -166,7 +166,7 @@ def test_un_numero_de_meta_no_se_toca_por_este_webhook(client, almacen):
 
 
 def test_numero_de_otro_sistema_en_la_cuenta_se_ignora_con_200(client, almacen):
-    """El webhook es de toda la cuenta de YCloud: un 4xx haría que YCloud reintente y desactive el endpoint."""
+    """El webhook es de toda la cuenta de YCloud: un 4xx hace que YCloud reintente y desactive el endpoint."""
     respuesta = publicar(client, evento())
     assert respuesta.status_code == 200
     assert respuesta.json() == {"aceptados": 0, "duplicados": 0}
