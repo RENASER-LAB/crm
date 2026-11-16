@@ -152,15 +152,43 @@ def test_limite_1mib(client):
     assert publicar(client, raw).status_code == 413
 
 
-def test_un_numero_de_meta_no_se_toca_por_este_webhook(client, almacen):
-    almacen.crear_cuenta("renaser-demo", NEGOCIO, "NUEVO")  # via='meta' por defecto
-    assert publicar(client, evento()).status_code == 403
+def _sin_entradas(almacen):
     with almacen.conexion() as conn:
         assert conn.execute("SELECT count(*) AS n FROM inbox").fetchone()["n"] == 0
 
 
-def test_cuenta_inexistente_da_403(client, almacen):
-    assert publicar(client, evento()).status_code == 403
+def test_un_numero_de_meta_no_se_toca_por_este_webhook(client, almacen):
+    almacen.crear_cuenta("renaser-demo", NEGOCIO, "NUEVO")  # via='meta' por defecto
+    respuesta = publicar(client, evento())
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"aceptados": 0, "duplicados": 0}
+    _sin_entradas(almacen)
+
+
+def test_numero_de_otro_sistema_en_la_cuenta_se_ignora_con_200(client, almacen):
+    """El webhook es de toda la cuenta de YCloud: un 4xx haría que YCloud reintente y desactive el endpoint."""
+    respuesta = publicar(client, evento())
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"aceptados": 0, "duplicados": 0}
+    _sin_entradas(almacen)
+
+
+def test_acuse_de_otro_numero_de_la_cuenta_se_ignora_con_200(client, almacen, cuenta_ycloud):
+    data = {
+        "id": "evt-ajeno",
+        "type": "whatsapp.message.updated",
+        "apiVersion": "v2",
+        "createTime": ahora_rfc3339(),
+        "whatsappMessage": {
+            "id": "y-ajeno",
+            "wamid": "wamid.AJENO",
+            "from": "+51913409458",
+            "to": "+51999999001",
+            "status": "delivered",
+            "deliverTime": ahora_rfc3339(),
+        },
+    }
+    assert publicar(client, data).status_code == 200
 
 
 def test_eco_de_coexistencia_se_ingresa(client, almacen, cuenta_ycloud):

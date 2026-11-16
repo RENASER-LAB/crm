@@ -96,17 +96,18 @@ class Almacen:
                 (nuevo_id(), ambito, externa, fase),
             ).fetchone()
 
-    def exigir_via(self, cuentas_externas: list[str], via: str) -> None:
-        """Un evento firmado por YCloud solo puede hablar de números que van por YCloud: nunca de uno de
-        Meta."""
+    def cuentas_por_via(self, cuentas_externas: list[str], via: str) -> set[str]:
+        """De estos números del negocio, los que el bot tiene dados de alta y van por `via`.
+
+        El webhook de YCloud es de toda la cuenta: también trae eventos de números de YCloud que el bot
+        no atiende (otros sistemas) y nunca debe tocar uno que va por Meta."""
         with self.conexion() as conn:
-            ajenas = conn.execute(
-                """SELECT count(*) AS n FROM cuenta_canal
-                WHERE proveedor='whatsapp' AND cuenta_externa=ANY(%s) AND via<>%s""",
+            filas = conn.execute(
+                """SELECT cuenta_externa FROM cuenta_canal
+                WHERE proveedor='whatsapp' AND cuenta_externa=ANY(%s) AND via=%s""",
                 (cuentas_externas, via),
-            ).fetchone()["n"]
-        if ajenas:
-            raise ErrorDominio("cuenta_no_autorizada", "Cuenta de canal no autorizada", 403)
+            ).fetchall()
+        return {f["cuenta_externa"] for f in filas}
 
     def cuenta_de_envio_ycloud(self, provider_id: str, referencia: str | None) -> str | None:
         """El número del negocio (YCloud) que hizo un envío, por su wamid o por el `externalId` que le

@@ -216,10 +216,20 @@ async def recibir_ycloud(request: Request):
             completos.append(acuse)
     if not (entradas or completos or ecos):
         return {"aceptados": 0, "duplicados": 0}
-    cuentas = sorted(
+    todas = sorted(
         {e.cuenta_externa for e in entradas}
         | {a["cuenta_externa"] for a in completos}
         | {e.cuenta_externa for e in ecos}
     )
-    await run_in_threadpool(almacen.exigir_via, cuentas, "ycloud")
-    return await run_in_threadpool(almacen.ingresar, entradas, completos, cuentas, ecos, [])
+    # El webhook es de toda la cuenta de YCloud: lo de números que el bot no atiende por YCloud (otros
+    # sistemas, o uno que va por Meta) se ignora con 200, sin guardar nada. Un 4xx haría que YCloud
+    # reintente y pueda desactivar el endpoint, y con él los números propios.
+    propias = await run_in_threadpool(almacen.cuentas_por_via, todas, "ycloud")
+    if len(propias) < len(todas):
+        log.info("ycloud.evento_ajeno_ignorado tipo=%s numeros=%d", datos.get("type"), len(todas) - len(propias))
+    entradas = [e for e in entradas if e.cuenta_externa in propias]
+    completos = [a for a in completos if a["cuenta_externa"] in propias]
+    ecos = [e for e in ecos if e.cuenta_externa in propias]
+    if not (entradas or completos or ecos):
+        return {"aceptados": 0, "duplicados": 0}
+    return await run_in_threadpool(almacen.ingresar, entradas, completos, sorted(propias), ecos, [])
