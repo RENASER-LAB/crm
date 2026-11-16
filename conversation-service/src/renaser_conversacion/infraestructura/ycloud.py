@@ -13,6 +13,7 @@ La clave de API va solo en el encabezado `X-API-Key`: nunca en la URL, en los re
 de error.
 """
 
+import logging
 import re
 from urllib.parse import quote
 
@@ -24,6 +25,8 @@ from renaser_conversacion.infraestructura.meta import (
 )
 
 # Los campos de Cloud API que YCloud no usa; el resto del cuerpo de Meta se conserva tal cual.
+log = logging.getLogger(__name__)
+
 _SOLO_META = ("messaging_product", "recipient_type", "biz_opaque_callback_data")
 
 
@@ -85,6 +88,17 @@ class YCloud:
         except ValueError:
             datos = {}
         estado = respuesta.status_code
+        if 400 <= estado < 500:
+            # Solo el código y el mensaje de YCloud/WhatsApp: nunca la clave ni el cuerpo enviado.
+            error = datos.get("error") if isinstance(datos, dict) else None
+            error = error if isinstance(error, dict) else {}
+            log.warning(
+                "ycloud.rechazo http=%s codigo=%s mensaje=%s whatsapp=%s",
+                estado,
+                str(error.get("code", ""))[:60],
+                str(error.get("message", ""))[:200],
+                codigo_whatsapp(datos),
+            )
         if estado in (401, 403):
             # Clave mala o sin permiso: no salió nada y repetirlo no lo arregla.
             raise RechazoCanal("ycloud_credencial_invalida")
