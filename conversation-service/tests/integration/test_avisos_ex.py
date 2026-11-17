@@ -122,6 +122,18 @@ def test_sin_un_unico_numero_en_nuevo_responde_503_reintentable(almacen, api, cu
     assert not todos(almacen, "SELECT 1 FROM espera_postulante")
 
 
+def test_con_varios_numeros_en_nuevo_atribuye_al_principal(almacen, api, cuenta):
+    # Un número añadido después (p. ej. por YCloud) no deja a EX sin número: manda el principal.
+    almacen.crear_cuenta(cuenta["ambito"], "000", "NUEVO")
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET principal=true, revision=revision+1 WHERE id=%s", (cuenta["id"],)
+        )
+    assert llamar(api, "/v1/ex/esperas", espera()).status_code == 204
+    filas = todos(almacen, "SELECT cuenta_id FROM espera_postulante")
+    assert [f["cuenta_id"] for f in filas] == [cuenta["id"]]
+
+
 async def test_aviso_con_ventana_abierta_sale_como_texto(almacen, api, plantillas):
     await vincular(almacen)
     cuerpo = aviso()

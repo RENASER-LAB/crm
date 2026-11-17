@@ -67,7 +67,7 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
      minutos o no corresponde a esa ruta y ese cuerpo): `401 firma_invalida`. La firma se comprueba
      antes que el contenido: una petición sin firma válida nunca llega a la validación.
   4. Cuerpo que no cumple el contrato (campos de más, límites, tipos): `400 validacion`.
-  5. Sin base disponible, o sin exactamente un número de WhatsApp en fase NUEVO: `503`
+  5. Sin base disponible, o sin número al que atribuir la llamada (ver abajo): `503`
      reintentable (`persistencia_no_disponible`, `ex_cuenta_no_disponible`). En `/v1/ex/avisos`,
      un `avisoId` repetido con otro contenido: `409 aviso_distinto`.
 - Los errores de EX llevan `{codigo, texto}`.
@@ -83,8 +83,10 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
 | `POST /v1/ex/avisos` | `{avisoId, telefono, postulacionRef, tipo, nombre, vacante, texto}` | `202 {avisoId}`. Repetida igual: `202 {avisoId}`. Repetida distinta: `409 aviso_distinto`. |
 | `POST /v1/ex/revocaciones` | `{telefono, postulacionRef, motivo}` | `204`, aunque no hubiera nada que cerrar. |
 
-El bot atribuye las tres llamadas al único número de WhatsApp en fase NUEVO. Si no hay
-exactamente uno (ninguno, o más de uno), responde `503 ex_cuenta_no_disponible`, reintentable, y
+El bot atribuye las tres llamadas al número de WhatsApp principal si está en fase NUEVO (los
+números añadidos después, como los de YCloud, no cuentan); sin principal en NUEVO, al único número de
+WhatsApp en NUEVO. Si no hay a cuál (ninguno, o varios sin principal), responde
+`503 ex_cuenta_no_disponible`, reintentable, y
 no guarda nada.
 
 - **Esperas.** Ese número va a escribir para esa postulación antes de `caducaEn` (EX la pone 24 h
