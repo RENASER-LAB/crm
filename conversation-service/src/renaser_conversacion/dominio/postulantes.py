@@ -98,14 +98,19 @@ def aplicar_efectos(conn, turno: dict, efectos) -> tuple[bool, bool | None, dict
 
 
 def cuenta_ex(conn) -> dict:
-    """El número de RENASER que atiende a los postulantes: el único en NUEVO.
+    """El número de RENASER que atiende a los postulantes: el principal, si está en NUEVO.
 
-    EX mantiene la beta apagada hasta que el número esté en NUEVO; mientras no haya exactamente uno,
-    las llamadas de EX reciben `503` reintentable.
+    Los postulantes escriben al número principal (el de Meta); los números añadidos después (YCloud,
+    coexistencia) no cambian a quién se atribuyen las llamadas de EX. Sin principal en NUEVO se usa el
+    único número de WhatsApp en NUEVO. EX mantiene la beta apagada hasta que el número esté en NUEVO;
+    mientras no haya a cuál atribuirlas, las llamadas de EX reciben `503` reintentable.
     """
     filas = conn.execute(
-        "SELECT * FROM cuenta_canal WHERE proveedor='whatsapp' AND fase='NUEVO' ORDER BY id LIMIT 2"
+        """SELECT * FROM cuenta_canal WHERE proveedor='whatsapp' AND fase='NUEVO'
+        ORDER BY principal DESC, id LIMIT 2"""
     ).fetchall()
+    if filas and filas[0]["principal"]:
+        return filas[0]
     if len(filas) != 1:
         raise ErrorDominio("ex_cuenta_no_disponible", "No hay un único número en NUEVO para EX", 503, True)
     return filas[0]

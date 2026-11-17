@@ -2291,7 +2291,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin un único número en NUEVO (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2435,7 +2435,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin un único número en NUEVO (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2575,7 +2575,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin un único número en NUEVO (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2699,7 +2699,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin un único número en NUEVO (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
