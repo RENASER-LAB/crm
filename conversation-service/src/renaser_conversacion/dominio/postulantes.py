@@ -112,7 +112,9 @@ def cuenta_ex(conn) -> dict:
     if filas and filas[0]["principal"]:
         return filas[0]
     if len(filas) != 1:
-        raise ErrorDominio("ex_cuenta_no_disponible", "No hay un único número en NUEVO para EX", 503, True)
+        raise ErrorDominio(
+            "ex_cuenta_no_disponible", "No hay número de WhatsApp en NUEVO al que atribuir EX", 503, True
+        )
     return filas[0]
 
 
