@@ -177,7 +177,7 @@ async def test_numero_solo_anunciado_que_pide_la_baja_tambien_se_comunica(almace
 
 async def test_recorrido_completo_con_el_ex_simulado(almacen, cuenta):
     with almacen.conexion() as conn:
-        for nombre in postulantes.PLANTILLAS.values():
+        for nombre in set(postulantes.PLANTILLAS.values()):
             conn.execute(
                 """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
                 variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','POSTULACION',%s,

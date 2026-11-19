@@ -31,7 +31,14 @@ ACTOR = "ex"
 ORIGEN_ENVIO = "POSTULACION"
 TIPO_BAJA, ORIGEN_BAJA, ENTIDAD_BAJA = "baja.ex", "conversation-service", "baja_ex"
 # Plantilla de utilidad por tipo de aviso, con 1 = nombre de pila y 2 = título de la vacante.
-PLANTILLAS = {"PRUEBA_DISPONIBLE": "prueba_disponible_postulante", "POSTULACION_AVANZA": "avance_postulacion"}
+# PRUEBA_MAS_TIEMPO (EX V89: el equipo le dio más tiempo para la prueba del puesto) usa fuera de la
+# ventana la de PRUEBA_DISPONIBLE, que dice algo cierto («tu prueba ya está disponible»), hasta que Meta
+# apruebe `prueba_mas_tiempo_postulante`; entonces basta cambiar su nombre aquí.
+PLANTILLAS = {
+    "PRUEBA_DISPONIBLE": "prueba_disponible_postulante",
+    "POSTULACION_AVANZA": "avance_postulacion",
+    "PRUEBA_MAS_TIEMPO": "prueba_disponible_postulante",
+}
 VIGENCIA_AUTORIZACION = timedelta(days=365)
 TERMINADO_RECIENTE = timedelta(days=30)
 VENTANA = timedelta(hours=24)

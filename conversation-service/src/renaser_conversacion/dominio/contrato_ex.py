@@ -28,7 +28,7 @@ Vacante = _linea(60)
 Titulo = _linea(80)
 TextoNovedad = Annotated[str, Field(min_length=1, max_length=300)]
 TextoLargo = Annotated[str, Field(min_length=1, max_length=1000)]
-TipoAviso = Literal["PRUEBA_DISPONIBLE", "POSTULACION_AVANZA"]
+TipoAviso = Literal["PRUEBA_DISPONIBLE", "POSTULACION_AVANZA", "PRUEBA_MAS_TIEMPO"]
 MotivoRevocacion = Literal["DEJAR_DE_RECIBIR", "CAMBIO_CELULAR", "PROCESO_TERMINADO", "BORRADO_DATOS"]
 
 

@@ -181,6 +181,35 @@ async def test_aviso_con_poco_margen_o_ventana_cerrada_sale_como_plantilla(almac
     assert envio["contenido"] in canal.enviados.values()
 
 
+async def test_mas_tiempo_para_la_prueba_sale_como_texto_o_con_la_plantilla_de_prueba_disponible(
+    almacen, api, plantillas
+):
+    """EX V89: PRUEBA_MAS_TIEMPO se acepta; con la ventana abierta va su texto y, cerrada, la plantilla de
+    PRUEBA_DISPONIBLE hasta que Meta apruebe una propia."""
+    await vincular(almacen)
+    abierto = aviso(tipo="PRUEBA_MAS_TIEMPO", texto="Tienes *más tiempo* para tu prueba del puesto.")
+    assert llamar(api, "/v1/ex/avisos", abierto).status_code == 202
+    assert envio_de(almacen, abierto["avisoId"])["contenido"] == {"type": "text", "body": abierto["texto"]}
+    assert uno(almacen, "SELECT tipo FROM aviso_ex WHERE aviso_id=%s", (abierto["avisoId"],))["tipo"] == (
+        "PRUEBA_MAS_TIEMPO"
+    )
+    ejecutar(
+        almacen,
+        "UPDATE conversacion SET ultima_entrada=now()-%s,revision=revision+1",
+        (timedelta(hours=30),),
+    )
+    cerrado = aviso(tipo="PRUEBA_MAS_TIEMPO")
+    assert llamar(api, "/v1/ex/avisos", cerrado).status_code == 202
+    envio = envio_de(almacen, cerrado["avisoId"])
+    assert envio["estado"] == "PENDIENTE", envio["motivo"]
+    assert envio["contenido"] == {
+        "type": "template",
+        "name": "prueba_disponible_postulante",
+        "language": "es",
+        "variables": {"1": "Ana", "2": "Asistente Contable"},
+    }
+
+
 async def test_aviso_sin_plantilla_cargada_queda_rechazado_por_la_politica(almacen, api):
     await vincular(almacen)
     ejecutar(almacen, "UPDATE conversacion SET ultima_entrada=now()-interval '30 hours',revision=revision+1")

@@ -93,15 +93,17 @@ no guarda nada.
   después). Un número puede estar anunciado para varias postulaciones. `consentimiento.tipo` es
   `WHATSAPP`; `version`, la del texto aceptado (por ejemplo `1.0`, hasta 32 caracteres); `texto`, el
   texto exacto que vio (hasta 4000). Las esperas caducadas no cuentan y el bot las borra.
-- **Avisos.** `avisoId` es un UUIDv7 y la clave de idempotencia. `tipo`: `PRUEBA_DISPONIBLE` o
-  `POSTULACION_AVANZA` (otro es `400 validacion`). `nombre`: el nombre de pila. `vacante`: el
+- **Avisos.** `avisoId` es un UUIDv7 y la clave de idempotencia. `tipo`: `PRUEBA_DISPONIBLE`,
+  `POSTULACION_AVANZA` o `PRUEBA_MAS_TIEMPO` (otro es `400 validacion`). `PRUEBA_MAS_TIEMPO` lo manda EX
+  cuando el equipo le da más tiempo para la prueba del puesto a quien no la completó (EX V89). `nombre`: el nombre de pila. `vacante`: el
   título. `texto`: el mensaje completo para la ventana abierta.
   - El aviso queda **omitido** (no sale nada) si el número está dado de baja, si no hay un vínculo
     activo para ese número y esa postulación, o si ya hubo 5 avisos encolados de esa postulación ese
     día (hora de Lima). Se responde igual `202`.
   - Si sale: como texto con la ventana de 24 h abierta y al menos 1 h de margen; si no, como la
     plantilla de su tipo (`prueba_disponible_postulante` o `avance_postulacion`, con `1` = nombre y
-    `2` = vacante). Lo despacha la cola de envíos del bot; EX no recibe aviso de entrega.
+    `2` = vacante). `PRUEBA_MAS_TIEMPO` usa `prueba_disponible_postulante` hasta que Meta apruebe
+    `prueba_mas_tiempo_postulante`. Lo despacha la cola de envíos del bot; EX no recibe aviso de entrega.
 - **Revocaciones.** `motivo`: `DEJAR_DE_RECIBIR`, `CAMBIO_CELULAR`, `PROCESO_TERMINADO` o
   `BORRADO_DATOS`. Cierra el vínculo de esa postulación, revoca su autorización y borra la espera.
   Con `BORRADO_DATOS`, el vínculo cerrado y los avisos de esa postulación pierden el teléfono.
