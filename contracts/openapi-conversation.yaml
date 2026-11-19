@@ -2493,6 +2493,7 @@ paths:
                   enum:
                   - PRUEBA_DISPONIBLE
                   - POSTULACION_AVANZA
+                  - PRUEBA_MAS_TIEMPO
                   title: Tipo
                   type: string
                 nombre:

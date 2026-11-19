@@ -10,7 +10,7 @@ Registra P1. Usan P1 `scheduling/` y P2 `api/`. **Si cambia un nombre aquí, cam
 | `qr_acceso` | `{{1}}` nombre · `{{2}}` evento | Utility | header IMAGE (PNG del QR) |
 | `entrada_dia` | `{{1}}` nombre · `{{2}}` evento · `{{3}}` día y hora («Jueves 30 de octubre, 6:00 p. m.») | Utility | header IMAGE (PNG del QR) · botones `CONFIRMO_DIA:<día>` / `NO_PODRE_DIA:<día>` (specs/021) |
 | `encuesta_post_evento` | `{{1}}` nombre · `{{2}}` evento | Utility | botón abre Flow `feedback_evento` |
-| `prueba_disponible_postulante` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | aviso `PRUEBA_DISPONIBLE` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
+| `prueba_disponible_postulante` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | avisos `PRUEBA_DISPONIBLE` y, hasta que Meta apruebe `prueba_mas_tiempo_postulante`, `PRUEBA_MAS_TIEMPO` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
 | `avance_postulacion` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | aviso `POSTULACION_AVANZA` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
 
 Todas incluyen: `Responde BAJA para dejar de recibir estos mensajes.`
