@@ -30,7 +30,10 @@ ERRORES = {
     400: {"model": ErrorEstandar, "description": "Cuerpo fuera del contrato (`validacion`)"},
     401: {"model": ErrorEstandar, "description": "Firma ausente, de otra ruta o cuerpo, o marca vieja"},
     404: {"model": ErrorEstandar, "description": "Integración con EX apagada"},
-    503: {"model": ErrorEstandar, "description": "Sin base o sin un único número en NUEVO (reintentable)"},
+    503: {
+        "model": ErrorEstandar,
+        "description": "Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)",
+    },
 }
 CABECERAS = [
     {
