@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from test_oferta_de_dias import _CRM, CONSENTIMIENTO, _Almacen, evento, ids, mensaje, ofrecer
 
-from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
+from renaser_conversacion.dominio.dia_nombrado import MESES, SEMANA, fecha_en_lima
 from renaser_conversacion.dominio.modelos import ahora
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 
@@ -110,7 +110,11 @@ def test_el_dia_que_tienen_varios_eventos_da_un_menu_solo_con_esos():
 def test_un_dia_que_ningun_evento_tiene_deja_el_menu_completo():
     finanzas, retiro, otros, _, _ = cinco_eventos()
 
-    p = ofrecer(herramientas(), turno_con([finanzas, retiro, *otros], "quiero ir el 31 de diciembre"))
+    # Dentro de 25 días no hay ninguno (10-12, 20-21, 30, 35 y 40). Una fecha fija («el 31 de diciembre»)
+    # caía en un taller cuando hoy + 40 era ese día y el test fallaba según la fecha.
+    libre = fecha_en_lima(ahora() + timedelta(days=25))
+    texto = f"quiero ir el {libre.day} de {MESES[libre.month - 1]}"
+    p = ofrecer(herramientas(), turno_con([finanzas, retiro, *otros], texto))
 
     assert len(p.contenido.rows) == 5
 
