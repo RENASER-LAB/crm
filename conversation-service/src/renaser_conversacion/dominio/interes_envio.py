@@ -28,6 +28,8 @@ FALTA_PLANTILLA = "Falta la plantilla en la cuenta de {nombre}"
 VIGENCIA_PLANTILLA = timedelta(hours=1)
 VIGENCIA_MENSAJE = timedelta(minutes=30)
 VIGENCIA_AUTORIZACION = timedelta(days=1)
+ESCRIBIO_AL_NUMERO = "ESCRIBIO_AL_NUMERO"
+NUNCA_ESCRIBIO = "nunca_escribio"
 
 
 def _resultado(oferta: dict) -> ResultadoInteres:
@@ -122,6 +124,13 @@ class Interes:
                 body.nombre,
                 [e.model_dump(mode="json") for e in body.eventos],
             )
+        entrada = None
+        if body.consentimiento.origen == ESCRIBIO_AL_NUMERO:
+            # Spec 034: solo se invita a quien ya escribió a ESTE número; si no, no hay evidencia posible.
+            entrada = ofertas_interes.ultima_entrada_de(conn, cuenta, body.interlocutor)
+            if not entrada:
+                ofertas_interes.cerrar(conn, oferta["id"], interes.RECHAZADO, NUNCA_ESCRIBIO)
+                return ResultadoInteres(resultado=interes.RECHAZADO, motivo=NUNCA_ESCRIBIO)
         t = ahora()
         estado, _ = ofertas_interes.estado_de(conn, cuenta, body.interlocutor, t)
         decision = interes.decidir(estado, t)
@@ -132,7 +141,7 @@ class Interes:
         solicitud_id = nuevo_id()
         ofertas_interes.preparar_envio(conn, oferta["id"], c["id"], solicitud_id)
         aut = (
-            self._autorizacion(conn, cuenta, body, oferta)
+            self._autorizacion(conn, cuenta, body, oferta, entrada)
             if decision.resultado == interes.PLANTILLA
             else None
         )
@@ -140,9 +149,10 @@ class Interes:
         return cuenta, oferta, decision.resultado, envio, solicitud_id
 
     @staticmethod
-    def _autorizacion(conn, cuenta: dict, body: SolicitudInteres, oferta: dict) -> dict:
+    def _autorizacion(conn, cuenta: dict, body: SolicitudInteres, oferta: dict, entrada: dict | None) -> dict:
         """La autorización de campaña de la plantilla: si la persona ya tiene una vigente se usa; si no, la
-        evidencia es la casilla de la landing tal como la aceptó (texto, versión y fecha que manda el CRM)."""
+        evidencia es la casilla de la landing tal como la aceptó (texto, versión y fecha que manda el CRM). Si
+        la persona escribió al número (spec 034), además cita su último mensaje entrante."""
         vigente = ofertas_interes.autorizacion_vigente(conn, cuenta, body.interlocutor)
         if vigente:
             return vigente
@@ -155,6 +165,9 @@ class Interes:
             "interes_mensaje_id": str(body.interes_mensaje_id),
             "oferta_id": str(oferta["id"]),
         }
+        if entrada:
+            evidencia["ultima_entrada"] = entrada["occurred_at"].isoformat()
+            evidencia["mensaje_id"] = str(entrada["id"])
         return ofertas_interes.crear_autorizacion(
             conn, cuenta, body.interlocutor, evidencia, ahora() + VIGENCIA_AUTORIZACION
         )

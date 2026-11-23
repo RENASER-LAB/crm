@@ -403,12 +403,13 @@ class PlantillaInteres(Contrato):
 
 class ConsentimientoInteres(Contrato):
     """La casilla que marcó la persona en la landing (constitución I): el CRM la guarda y la manda tal
-    cual, para que la autorización del bot cite el texto y la versión que aceptó."""
+    cual, para que la autorización del bot cite el texto y la versión que aceptó. Con `ESCRIBIO_AL_NUMERO`
+    (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba."""
 
     version: str = Field(min_length=1, max_length=40)
     texto: str = Field(min_length=1, max_length=600)
     aceptado_en: FechaUTC
-    origen: Literal["LANDING"]
+    origen: Literal["LANDING", "ESCRIBIO_AL_NUMERO"]
 
 
 class SolicitudInteres(Contrato):

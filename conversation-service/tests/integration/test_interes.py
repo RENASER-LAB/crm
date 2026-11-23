@@ -191,6 +191,61 @@ def test_un_evento_de_pago_sin_conversacion_sale_como_plantilla_comercial_con_su
     assert len(canal.enviados) == 1
 
 
+def _cuerpo_escribio(cuenta):
+    cuerpo = pedido(cuenta, [evento()])
+    cuerpo["consentimiento"] = {
+        "version": "invitacion-v1",
+        "texto": "Escribió antes a este número y se le invita a un evento.",
+        "aceptado_en": "2026-11-20T15:00:00Z",
+        "origen": "ESCRIBIO_AL_NUMERO",
+    }
+    return cuerpo
+
+
+def test_quien_escribio_hace_tres_dias_recibe_plantilla_y_la_autorizacion_cita_su_mensaje(
+    almacen, cuenta, api, token
+):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    almacen.ingresar([entrada("viejo1", "hola, quiero info")])
+    with almacen.conexion() as conn:
+        hace3 = ahora() - timedelta(days=3)
+        conn.execute("UPDATE mensaje SET occurred_at=%s,revision=revision+1", (hace3,))
+        conn.execute("UPDATE conversacion SET ultima_entrada=%s,revision=revision+1", (hace3,))
+        mensaje = conn.execute("SELECT id,occurred_at FROM mensaje WHERE direccion='ENTRANTE'").fetchone()
+    cuerpo = _cuerpo_escribio(cuenta)
+    r = ofrecer(api, token, cuerpo)
+    assert r.status_code == 200 and r.json()["resultado"] == "PLANTILLA", r.json()
+    with almacen.conexion() as conn:
+        evidencia = conn.execute("SELECT evidencia FROM autorizacion_envio").fetchone()["evidencia"]
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+    assert evidencia["origen"] == "ESCRIBIO_AL_NUMERO"
+    assert evidencia["texto"] == cuerpo["consentimiento"]["texto"]
+    assert evidencia["version"] == "invitacion-v1"
+    assert evidencia["aceptado_en"].startswith("2026-11-20T15:00:00")
+    assert evidencia["mensaje_id"] == str(mensaje["id"])
+    assert evidencia["ultima_entrada"] == mensaje["occurred_at"].isoformat()
+    assert evidencia["interes_mensaje_id"] == cuerpo["interes_mensaje_id"]
+    assert evidencia["oferta_id"] == str(oferta["id"])
+
+
+def test_quien_nunca_escribio_al_numero_se_rechaza_sin_crear_autorizacion(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    r = ofrecer(api, token, _cuerpo_escribio(cuenta))
+    assert r.status_code == 200
+    assert (r.json()["resultado"], r.json()["motivo"]) == ("RECHAZADO", "nunca_escribio")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM autorizacion_envio").fetchone()["n"] == 0
+        oferta = conn.execute("SELECT resultado,motivo,estado FROM oferta_interes").fetchone()
+    assert oferta == {"resultado": "RECHAZADO", "motivo": "nunca_escribio", "estado": "NO_ENVIADA"}
+    assert envios(almacen) == []
+
+
+def test_un_origen_desconocido_no_pasa_el_contrato(almacen, cuenta, api, token):
+    cuerpo = pedido(cuenta, [evento()])
+    cuerpo["consentimiento"]["origen"] = "OTRO"
+    assert ofrecer(api, token, cuerpo).status_code == 422
+
+
 def test_un_evento_gratuito_con_dia_usa_la_plantilla_del_dia(almacen, cuenta, api, token):
     aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
     cuerpo = pedido(cuenta, [evento(precio=None)])
