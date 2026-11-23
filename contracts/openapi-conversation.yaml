@@ -3604,7 +3604,9 @@ components:
           title: Aceptado En
         origen:
           type: string
-          const: LANDING
+          enum:
+          - LANDING
+          - ESCRIBIO_AL_NUMERO
           title: Origen
       additionalProperties: false
       type: object
@@ -3617,7 +3619,10 @@ components:
       description: 'La casilla que marcó la persona en la landing (constitución I):
         el CRM la guarda y la manda tal
 
-        cual, para que la autorización del bot cite el texto y la versión que aceptó.'
+        cual, para que la autorización del bot cite el texto y la versión que aceptó.
+        Con `ESCRIBIO_AL_NUMERO`
+
+        (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba.'
     ConsolaDelEquipo:
       properties:
         operador_id:
