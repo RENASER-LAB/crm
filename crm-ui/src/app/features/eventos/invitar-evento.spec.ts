@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Invitaciones } from '../../core/eventos/invitaciones-api';
 import { INTERVALO_CONSULTA_MS, InvitarEvento, tramosWhatsApp } from './invitar-evento';
 
-const URL = '/api/eventos/e1/invitaciones';
+const URL = '/api/admin/eventos/e1/invitaciones';
 const SIN_ENVIOS = { enviadas: 0, yaConversaban: 0, fuera: 0, dijeronSi: 0, pendientes: 0 };
 
 function datos(extra: Partial<Invitaciones> = {}): Invitaciones {

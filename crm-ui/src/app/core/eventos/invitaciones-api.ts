@@ -26,7 +26,7 @@ export interface Invitaciones {
 }
 
 /**
- * `/api/eventos/{id}/invitaciones`: invitar por WhatsApp a quienes ya escribieron al número del evento.
+ * `/api/admin/eventos/{id}/invitaciones`: invitar por WhatsApp a quienes ya escribieron al número del evento.
  * El POST responde 202 con el resumen (el envío sigue en segundo plano) y es idempotente: repetirlo no duplica.
  */
 @Injectable({ providedIn: 'root' })
@@ -34,7 +34,7 @@ export class InvitacionesApi {
   private readonly http = inject(HttpClient);
 
   private url(eventoId: string): string {
-    return `/api/eventos/${encodeURIComponent(eventoId)}/invitaciones`;
+    return `/api/admin/eventos/${encodeURIComponent(eventoId)}/invitaciones`;
   }
 
   consultar(eventoId: string): Promise<Invitaciones> {
