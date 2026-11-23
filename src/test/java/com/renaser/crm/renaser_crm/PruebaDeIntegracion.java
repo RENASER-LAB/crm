@@ -88,6 +88,8 @@ public abstract class PruebaDeIntegracion {
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
             // Varios números de WhatsApp (V53): cuelgan del evento.
             "evento_numero",
+            // Invitaciones a eventos (V66): apuntan al evento.
+            "invitacion",
             "bot_menu", "bot_estado", "evento", "marca", "supresion_global",
             // Grupos de WhatsApp (V39): campana y evento los apuntan; van después de ellos.
             "grupo_whatsapp",
