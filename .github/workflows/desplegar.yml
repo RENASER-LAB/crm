@@ -40,6 +40,17 @@ jobs:
           --health-cmd "pg_isready -U conversation -d renaser_conversation"
           --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
+      # La máquina de GitHub trae ~25 GB de herramientas que no usamos (Android, .NET, Haskell, CodeQL e
+      # imágenes de Docker precargadas). Con ellas el disco se llenaba al construir el generador de landings
+      # («No space left on device») y desde el 17 nov el despliegue terminaba en failure sin actualizar las
+      # landings ni limpiar las imágenes viejas de la instancia. Se borran al empezar; la máquina se descarta.
+      - name: Liberar espacio en la máquina de GitHub
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell
+          docker image prune -af >/dev/null || true
+          df -h / | tail -1
       - uses: actions/checkout@v4
         with:
           # Historia completa: «Qué cambió» compara este push con el anterior.
