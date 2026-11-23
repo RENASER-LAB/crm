@@ -361,6 +361,8 @@ services:
       # Varios números (spec 025): la app con la que se cambia el code del registro integrado (client_id; el secreto
       # es META_APP_SECRET) y la clave que cifra el token de cada número conectado. La genera el despliegue.
       CONVERSATION_META_APP_ID: ${META_APP_ID:-}
+      # La WABA del número principal: de ahí el worker copia cada 6 h las plantillas aprobadas (workers/plantillas.py).
+      CONVERSATION_META_WABA_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
       CONVERSATION_CLAVE_TOKENS: ${CONVERSATION_CLAVE_TOKENS:-}
       # Números conectados por YCloud (proveedor de tecnología de Meta, con coexistencia), p. ej. el +51 969 485 100.
       # Sin la clave, un número `ycloud` no envía (se rechaza con «ycloud_no_configurado», nunca por Meta); sin el

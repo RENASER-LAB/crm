@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # integrado; el client_secret es `meta_app_secret`. `clave_tokens` (base64 de 32 bytes) cifra el token de
     # cada número en la base (AES-GCM): sin ella no se pueden conectar números nuevos.
     meta_app_id: str = Field(default="", pattern=r"^([0-9]{5,20})?$")
+    # La cuenta de WhatsApp (WABA) del número principal, que no guarda la suya: de ahí se leen sus plantillas
+    # aprobadas (workers/plantillas.py). La misma WHATSAPP_BUSINESS_ACCOUNT_ID del CRM.
+    meta_waba_id: str = Field(default="", pattern=r"^([0-9]{5,20})?$")
     clave_tokens: SecretStr = SecretStr("")
     # Cuánto tiempo calla el bot en un chat después de que el dueño escribe desde su celular (coexistencia).
     celular_pausa_min: int = Field(default=720, ge=1, le=10080)
