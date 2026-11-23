@@ -33,6 +33,8 @@ public class ConsultarInvitaciones {
         this.reloj = reloj;
     }
 
+    static final String ENVIANDO = "Se está enviando la invitación";
+
     public Panel panel(UUID eventoId) {
         Instant ahora = reloj.instant();
         var evento = jdbc.evento(eventoId).orElseThrow(() -> new RecursoNoEncontradoException("Evento no encontrado"));
@@ -48,6 +50,9 @@ public class ConsultarInvitaciones {
             razon = InvitarAlEvento.SIN_CAMPANA;
         } else if (dia == null) {
             razon = InvitarAlEvento.SIN_DIA;
+        } else if (conteo.pendientes() > 0) {
+            // Mientras sale una tanda la consola consulta cada 5 s: no se recorre otra vez a todos los contactos del bot.
+            razon = ENVIANDO;
         } else {
             try {
                 personas = publico.de(eventoId);
