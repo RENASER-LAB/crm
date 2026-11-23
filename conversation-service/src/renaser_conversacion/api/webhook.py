@@ -22,6 +22,20 @@ MAX_BODY = 1024 * 1024
 ESTADOS_DE_ACUSE = ("sent", "delivered", "read", "failed")
 
 
+def _sin_numero(mensaje: dict, campo: str) -> bool:
+    """Desde los nombres de usuario de WhatsApp (2026), Meta omite el número (`from` en un mensaje, `to` en un
+    eco) cuando la persona no lo comparte, y manda solo su BSUID (`from_user_id` / `to_user_id`). El bot
+    identifica a cada contacto por su número, así que ese mensaje se salta y se registra (solo los nombres de
+    campo, nunca valores) en vez de rechazar el aviso entero con 422: el resto del lote sí entra y Meta no
+    reintenta ni desactiva el webhook. Responder a un BSUID queda para otra tarea."""
+    if mensaje.get(campo):
+        return False
+    log.warning(
+        "mensaje de WhatsApp sin número (%s ausente), se salta: campos %s", campo, sorted(mensaje)[:15]
+    )
+    return True
+
+
 @router.get("/webhooks/whatsapp", response_class=PlainTextResponse)
 def verificar(request: Request):
     query = request.query_params
@@ -60,6 +74,8 @@ def interpretar(data: dict) -> tuple[list[Entrada], list[dict], list[str]]:
             cuentas.append(cuenta)
             perfiles = _nombres_de_perfil(value)
             for message in value.get("messages", []):
+                if _sin_numero(message, "from"):
+                    continue
                 tipo = message["type"]
                 texto = message.get("text", {}).get("body", "") if tipo == "text" else ""
                 if tipo == "interactive":
@@ -117,6 +133,8 @@ def interpretar_avisos(data: dict) -> tuple[list[Eco], list[CicloCuenta]]:
             if change["field"] == "smb_message_echoes":
                 cuenta = value["metadata"]["phone_number_id"]
                 for eco in value.get("message_echoes", []):
+                    if _sin_numero(eco, "to"):
+                        continue
                     tipo = eco["type"]
                     texto = eco.get("text", {}).get("body", "") if tipo == "text" else ""
                     ecos.append(
