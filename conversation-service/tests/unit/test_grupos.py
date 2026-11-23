@@ -189,3 +189,21 @@ def test_el_catalogo_de_grupos_que_publica_el_crm_es_una_publicacion_valida_sin_
                 "content": {"type": "CAMPANA", "palabras": [], "respuesta": "x"},
             }
         )
+
+
+def test_campana_sin_grupo_no_da_ninguno_ni_el_de_su_ciudad_ni_el_general():
+    # 23 nov 2026: si el equipo no le puso grupo a la campaña, el bot no entrega nada.
+    s = selector(hechos_campana=campana(), campana_id="c1")
+    assert s.elegir().tipo == "NADA"
+    assert s.elegir("Arequipa").tipo == "NADA"
+    assert s.elegir("Tacna").tipo == "NADA"
+    assert (
+        selector(hechos_campana=campana(), campana_id="c1", ciudad_conocida="Arequipa").elegir().tipo
+        == "NADA"
+    )
+    assert s.enlace_para_marcador() == ""
+
+
+def test_sin_campana_sigue_el_orden_de_siempre():
+    assert selector().elegir("Tacna").enlace == GENERAL
+    assert selector(ciudad_conocida="Arequipa").elegir().enlace == AQP

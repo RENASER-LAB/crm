@@ -19,6 +19,7 @@ ciudad del Perú sin
 quiere, y se respeta
    lo que elija para esa campaña (sin cambiar su ciudad guardada).
 5. Respaldo: grupo de la campaña (o del evento) → grupo general (`CONVERSATION_GRUPO_WHATSAPP_URL`) → ninguno.
+0. Si llegó por una campaña que no tiene grupo, no se le da ninguno (23 nov 2026, pedido de Ricardo).
 6. No repetir: un enlace ya mandado no se reenvía sin que lo pida.
 """
 
@@ -279,6 +280,14 @@ class SelectorTurno:
         return self.por_id(self.hechos_campana.get("grupo_whatsapp_id"))
 
     @property
+    def campana_sin_grupo(self) -> bool:
+        """Llegó por una campaña publicada que no tiene grupo (ni propio ni del evento): no se le da ninguno,
+        ni el de su ciudad ni el general. El equipo decide qué grupo ve cada campaña."""
+        return bool(
+            self.campana_id and self.hechos_campana and not self.hechos_campana.get("grupo_whatsapp_id")
+        )
+
+    @property
     def origen_campana(self) -> str:
         return "EVENTO" if self.hechos_campana.get("grupo_origen") == "EVENTO" else "CAMPANA"
 
@@ -306,6 +315,8 @@ class SelectorTurno:
         return Eleccion("ENLACE", g.enlace, g.nombre, g.id, motivo, self.campana_id)
 
     def _respaldo(self) -> Eleccion:
+        if self.campana_sin_grupo:
+            return Eleccion("NADA", campana_id=self.campana_id)
         g = self.grupo_campana
         if g:
             return self._enlace(g, self.origen_campana)
@@ -317,6 +328,8 @@ class SelectorTurno:
         """El grupo que le toca. `ciudad`: la que acaba de decir (si no, la recordada).
         `sin_conflicto`: no preguntar
         cuál quiere (acaba de mudarse, o el camino no tiene campaña)."""
+        if self.campana_sin_grupo:
+            return Eleccion("NADA", campana_id=self.campana_id)
         ciudad = ciudad or self.ciudad_conocida
         if not ciudad:
             if self.depende_de_la_ciudad():
