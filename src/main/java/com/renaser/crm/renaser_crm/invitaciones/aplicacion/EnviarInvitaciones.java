@@ -53,7 +53,9 @@ public class EnviarInvitaciones {
                 log.warn("invitacion.bot_no_disponible causa={}", e.getMessage());
                 break;
             } catch (RuntimeException e) {
+                // Un error inesperado no puede tapar la tanda: esa invitación espera y las demás siguen.
                 log.warn("invitacion.envio_fallo id={} causa={}", p.id(), e.toString());
+                jdbc.reprogramar(p.id(), ahora.plus(ESPERA_SIN_FECHA), "error_interno", ahora);
             }
         }
         return pedidas;
@@ -84,7 +86,7 @@ public class EnviarInvitaciones {
         var ofrecido = new InteresAlBot.EventoOfrecido(evento.id(), campana.codigo(), evento.nombre(), diaTexto,
                 TextoDeInteres.precio(campana.precio(), campana.moneda()), "DATOS");
         var consentimiento = new InteresAlBot.ConsentimientoAceptado(VERSION_DE_LA_EVIDENCIA, TEXTO_DE_LA_EVIDENCIA,
-                ahora.atOffset(ZoneOffset.UTC).toString(), ORIGEN);
+                p.creadoEn().atOffset(ZoneOffset.UTC).toString(), ORIGEN);
         String nombre = p.nombre() == null || p.nombre().isBlank() ? texto.variables().get("1") : p.nombre().strip();
         var solicitud = new InteresAlBot.Solicitud(p.cuentaId(), p.telefono().replace("+", ""), nombre, p.id(),
                 List.of(ofrecido), new InteresAlBot.Plantilla(texto.plantilla(), texto.idioma(), texto.variables()),

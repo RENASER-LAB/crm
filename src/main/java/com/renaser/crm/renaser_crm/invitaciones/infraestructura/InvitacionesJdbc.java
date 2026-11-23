@@ -32,7 +32,9 @@ public class InvitacionesJdbc {
     public record NumeroDatos(UUID cuentaId, String numeroVisible) {
     }
 
-    public record Pendiente(UUID id, UUID eventoId, String telefono, String nombre, UUID cuentaId, String campanaCodigo) {
+    /** @param creadoEn fijo para siempre: es el {@code aceptado_en} de la evidencia, así el reintento pesa igual en el bot */
+    public record Pendiente(UUID id, UUID eventoId, String telefono, String nombre, UUID cuentaId, String campanaCodigo,
+                            Instant creadoEn) {
     }
 
     public record Conteo(int enviadas, int yaConversaban, int fuera, int dijeronSi, int pendientes) {
@@ -160,13 +162,13 @@ public class InvitacionesJdbc {
     /** Las PENDIENTE a las que ya les toca (sin fecha de reintento o vencida), las más antiguas primero. */
     public List<Pendiente> pendientes(Instant ahora, int limite) {
         return jdbc.sql("""
-                select id, evento_id, telefono_normalizado, nombre, cuenta_id, campana_codigo from crm.invitacion
+                select id, evento_id, telefono_normalizado, nombre, cuenta_id, campana_codigo, creado_en from crm.invitacion
                 where estado = 'PENDIENTE' and (reintentar_desde is null or reintentar_desde <= :ahora)
                 order by creado_en, id limit :limite
                 """).param("ahora", ts(ahora)).param("limite", limite)
                 .query((rs, n) -> new Pendiente(rs.getObject("id", UUID.class), rs.getObject("evento_id", UUID.class),
                         rs.getString("telefono_normalizado"), rs.getString("nombre"), rs.getObject("cuenta_id", UUID.class),
-                        rs.getString("campana_codigo"))).list();
+                        rs.getString("campana_codigo"), rs.getTimestamp("creado_en").toInstant())).list();
     }
 
     public void enviada(UUID id, String resultado, String envioId, Instant ahora) {

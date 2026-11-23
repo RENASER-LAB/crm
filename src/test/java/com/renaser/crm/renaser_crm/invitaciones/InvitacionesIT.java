@@ -196,7 +196,7 @@ class InvitacionesIT extends PruebaDeIntegracion {
         mvc.perform(post(ruta(e))).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.publico").value(0))
                 .andExpect(jsonPath("$.puedeInvitar").value(false))
-                .andExpect(jsonPath("$.razon").value("Ya invitaste a todas las personas que le escribieron a este número"))
+                .andExpect(jsonPath("$.razon").value("Se está enviando la invitación"))
                 .andExpect(jsonPath("$.resumen.pendientes").value(1));
         // Segundo clic: nada nuevo.
         mvc.perform(post(ruta(e))).andExpect(status().isAccepted()).andExpect(jsonPath("$.resumen.pendientes").value(1));
@@ -333,6 +333,8 @@ class InvitacionesIT extends PruebaDeIntegracion {
         assertThat(enviar.enviar(vuelve.plusSeconds(1))).isEqualTo(1);
         assertThat(bot.llamadas()).hasSize(2);
         assertThat(bot.llamadas().get(1).interesMensajeId()).isEqualTo(bot.llamadas().get(0).interesMensajeId());
+        // El bot guarda la huella del cuerpo con esa clave: un reintento distinto (p. ej. otro aceptado_en) le da 409.
+        assertThat(bot.llamadas().get(1)).isEqualTo(bot.llamadas().get(0));
         assertThat(jdbc.sql("select estado from crm.invitacion").query(String.class).single()).isEqualTo("ENVIADA");
     }
 
@@ -346,6 +348,19 @@ class InvitacionesIT extends PruebaDeIntegracion {
         assertThat(enviar.enviar(Instant.now())).isEqualTo(1);
         assertThat(bot.llamadas()).hasSize(1);
         assertThat(jdbc.sql("select estado from crm.invitacion").query(String.class).single()).isEqualTo("ENVIADA");
+    }
+
+    @Test
+    void unErrorInesperadoNoTapaLaTanda() throws Exception {
+        encolarUna("rara");
+        bot.fallarCon(new IllegalStateException("respuesta rara"));
+        assertThat(enviar.enviar(Instant.now())).isZero();
+        assertThat(jdbc.sql("select estado || '/' || motivo from crm.invitacion").query(String.class).single())
+                .isEqualTo("PENDIENTE/error_interno");
+        // Espera su turno y no vuelve a elegirse en la vuelta siguiente.
+        bot.fallarCon(null);
+        assertThat(enviar.enviar(Instant.now().plusSeconds(60))).isZero();
+        assertThat(enviar.enviar(Instant.now().plus(16, ChronoUnit.MINUTES))).isEqualTo(1);
     }
 
     @Test
