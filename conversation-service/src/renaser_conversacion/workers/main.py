@@ -17,6 +17,7 @@ from renaser_conversacion.infraestructura.medios import (
     almacen_privado_configurado,
 )
 from renaser_conversacion.infraestructura.meta import canal_configurado
+from renaser_conversacion.infraestructura.meta_registro import registro_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
@@ -29,6 +30,7 @@ from renaser_conversacion.workers.atribuciones import (
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.pagos import Pagos
+from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
@@ -95,6 +97,9 @@ async def main():
     retencion = Retencion(almacen, privado)
     mantenimiento = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
+    # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
+    # recordatorio del CRM).
+    plantillas = PlantillasMeta(almacen, settings, registro_configurado(settings))
     try:
         while True:
             try:
@@ -120,6 +125,7 @@ async def main():
                     mantenimiento = reloj
                     # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).
                     await asyncio.to_thread(aprovisionar_sin_romper, almacen, settings)
+                    await asyncio.to_thread(plantillas.una_vez)
                     await asyncio.to_thread(presupuestos.vencer_reservas)
                     if minutos := settings.devolver_al_bot_min:
                         await asyncio.to_thread(turnos.cola.devolver_sin_atender, minutos)
