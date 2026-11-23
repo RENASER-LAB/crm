@@ -5,7 +5,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
-from renaser_conversacion.dominio.campanas import registrar_atribucion
+from renaser_conversacion.dominio.campanas import CODIGO, registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
 from renaser_conversacion.dominio.interes_ingreso import registrar_respuesta as registrar_interes
@@ -280,7 +280,10 @@ class Almacen:
                     (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
                 )
                 # La baja escrita y «🔕 Dejar de recibir» de la lista de postulantes (spec 014) son la misma.
-                if es_baja(entrada.texto) or es_baja_de_lista(entrada.tipo, entrada.contenido):
+                baja = es_baja(entrada.texto) or es_baja_de_lista(entrada.tipo, entrada.contenido)
+                if not baja:
+                    dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
+                if baja:
                     nueva = conn.execute(
                         """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
                         VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
@@ -450,3 +453,53 @@ class Almacen:
                     Jsonb({"evento": ciclo.evento, "anterior": cuenta["estado"], "motivo": ciclo.motivo}),
                 ),
             )
+
+
+ALTA_TRAS_HORAS = 24
+
+
+def motivo_de_alta(texto: str | None, horas_desde_la_baja: float) -> str | None:
+    """Por qué una persona dada de baja vuelve a estar de alta al escribir, o None si sigue de baja.
+
+    Con un enlace de campaña `(c:…)` (viene de un anuncio o de una landing: lo pidió ella) o pasadas 24 h
+    desde la baja. Antes de eso, un «gracias» o un «ok» justo después de escribir BAJA no la reactiva."""
+    if CODIGO.search(texto or ""):
+        return "ENLACE_CAMPANA"
+    if horas_desde_la_baja >= ALTA_TRAS_HORAS:
+        return "ESCRIBIO_DE_NUEVO"
+    return None
+
+
+def dar_de_alta(conn, ambito: str, interlocutor: str, texto: str | None, mensaje_id) -> str | None:
+    """Levanta la baja de quien vuelve a escribir (migración 032). La baja queda en `supresion_alta`."""
+    baja = conn.execute(
+        """SELECT *, extract(epoch FROM now()-created_at)/3600 AS horas FROM supresion
+        WHERE ambito=%s AND interlocutor=%s FOR UPDATE""",
+        (ambito, interlocutor),
+    ).fetchone()
+    if not baja:
+        return None
+    motivo = motivo_de_alta(texto, float(baja["horas"]))
+    if not motivo:
+        return None
+    conn.execute(
+        """INSERT INTO supresion_alta(id,ambito,interlocutor,motivo_baja,procedencia_baja,baja_at,motivo_alta,
+        mensaje_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            nuevo_id(),
+            ambito,
+            interlocutor,
+            baja["motivo"],
+            baja["procedencia"],
+            baja["created_at"],
+            motivo,
+            mensaje_id,
+        ),
+    )
+    conn.execute("DELETE FROM supresion WHERE id=%s", (baja["id"],))
+    conn.execute(
+        """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+        VALUES(%s,%s,'canal','supresion:alta',%s,%s)""",
+        (nuevo_id(), ambito, str(baja["id"]), Jsonb({"motivo": motivo})),
+    )
+    return motivo
