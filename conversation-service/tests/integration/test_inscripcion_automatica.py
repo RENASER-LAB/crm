@@ -655,3 +655,63 @@ async def test_sin_grupo_en_la_campana_la_inscripcion_no_inventa_un_enlace(almac
     await drenar(herramientas, almacen, canal)
     assert crm.aplicadas and salientes(almacen)[-1]["tipo"] == "interactive"
     assert not any("chat.whatsapp.com" in (m["texto"] or "") for m in salientes(almacen))
+
+
+@pytest.mark.asyncio
+async def test_por_campana_sin_grupo_no_recibe_el_grupo_de_otra_campana_del_evento(almacen, cuenta):
+    # Producción, 23 nov (Kelin): la campaña gratis no tiene grupo y las dos VIP comparten el grupo
+    # privado VIP.
+    # Quien entró por la gratis no debe recibir el VIP (antes caía al grupo «que comparten las campañas»).
+    vip = "https://chat.whatsapp.com/GrupoPrivadoVipFicticio"
+    pub, evento, _ = publicar(almacen, cuenta)
+    publicar_grupo_de_campana(almacen, cuenta, evento, vip)
+    gratis = {
+        "type": "CAMPANA",
+        "palabras": ["gratis"],
+        "respuesta": "Arequipa · gratis (Encuentro ficticio).",
+        "facts": {
+            "campana_id": str(uuid4()),
+            "evento_id": str(evento),
+            "nombre": "Arequipa · gratis",
+            "codigo": "fr33abcd",
+            "ruta_activa": False,
+            "acceso": "GRATIS",
+        },
+    }
+    with almacen.conexion() as con:
+        con.execute(
+            """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,
+            published_at,valid_until,retirada,approved_by)
+            VALUES(%s,%s,'crm',%s,1,%s,%s,%s,false,'demo')""",
+            (
+                nuevo_id(),
+                cuenta["ambito"],
+                f"campana:{uuid4()}",
+                Jsonb(gratis),
+                ahora(),
+                ahora() + timedelta(days=1),
+            ),
+        )
+    crm, canal = CRMFicticio(cuenta["id"]), MetaFake()
+    herramientas = HerramientasNegocio(almacen, crm)
+    turnos = Turnos(almacen, SinModelo(), herramientas)
+    almacen.ingresar([texto("v1", "Hola, quiero inscribirme"), texto("v2", "Me llamo Rosa Pérez")])
+    await turnos.una_vez()
+    with almacen.conexion() as con:
+        m = con.execute(
+            "SELECT id,conversacion_id,ambito FROM mensaje ORDER BY created_at LIMIT 1"
+        ).fetchone()
+        con.execute(
+            """INSERT INTO atribucion_campana(id,ambito,conversacion_id,mensaje_id,codigo)
+            VALUES(%s,%s,%s,%s,%s)""",
+            (nuevo_id(), m["ambito"], m["conversacion_id"], m["id"], "fr33abcd"),
+        )
+    despachar(almacen, canal)
+    oferta = salientes(almacen)[-1]
+    almacen.ingresar([boton("v3", f"inscribir:{pub}", oferta["contenido"]["buttons"][0]["title"])])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+    assert crm.aplicadas
+    assert not any(vip in (m["texto"] or "") for m in salientes(almacen))
+    with almacen.conexion() as con:
+        assert con.execute("SELECT count(*) AS n FROM grupo_whatsapp_envio").fetchone()["n"] == 0

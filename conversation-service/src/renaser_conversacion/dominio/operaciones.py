@@ -1574,12 +1574,11 @@ class HerramientasNegocio:
         if not evento_id:
             return None
         publicaciones = conocimiento.publicaciones(conn, row["ambito"])
-        campanas = [
+        del_evento = [
             p["contenido"].get("facts") or {}
             for p in publicaciones
             if (p["contenido"] or {}).get("type") == "CAMPANA"
             and str((p["contenido"].get("facts") or {}).get("evento_id")) == str(evento_id)
-            and (p["contenido"].get("facts") or {}).get("grupo_whatsapp_id")
         ]
         fila = conn.execute(
             """SELECT codigo FROM atribucion_campana WHERE conversacion_id=%s
@@ -1587,9 +1586,11 @@ class HerramientasNegocio:
             (row["conversacion_id"],),
         ).fetchone()
         codigo = fila["codigo"].lower() if fila else None
-        de_su_enlace = [c for c in campanas if str(c.get("codigo") or "").lower() == codigo]
-        if de_su_enlace:
-            campanas = de_su_enlace
+        de_su_enlace = [c for c in del_evento if str(c.get("codigo") or "").lower() == codigo]
+        # Llegó por una campaña de este evento: solo cuenta el grupo de ESA campaña. Si no tiene, no se manda
+        # ninguno (antes caía al de las otras campañas, y a un inscrito gratis le llegaba el grupo VIP).
+        campanas = de_su_enlace or del_evento
+        campanas = [c for c in campanas if c.get("grupo_whatsapp_id")]
         if len({c["grupo_whatsapp_id"] for c in campanas}) != 1:
             return None
         campana = campanas[0]
