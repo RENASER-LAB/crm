@@ -202,7 +202,8 @@ async def test_inscribir_sin_crm_no_promete_nada(mundo):
     assert mundo.recorridos()[0]["estado_canonico"] == "INTERES"
 
 
-async def test_unirse_al_grupo_manda_el_enlace_y_no_cambia_el_estado(mundo):
+async def test_unirse_al_grupo_sin_grupo_en_la_campana_no_manda_enlace_ni_cambia_el_estado(mundo):
+    # 23 nov 2026: campaña sin grupo = no se entrega ninguno (ni el general); el recorrido no se mueve.
     definicion = gratuita()
     definicion["pasos"][1]["opciones"][1] = {
         "id": "o2",
@@ -213,7 +214,7 @@ async def test_unirse_al_grupo_manda_el_enlace_y_no_cambia_el_estado(mundo):
     await mundo.decir(f"Hola (c:{CODIGO_A})")
     await mundo.decir(boton=f"paso:{campana}:1:bienvenida:o2")
     propuesta = await mundo.decir(boton=f"paso:{campana}:1:detalles:o2")
-    assert GRUPO in propuesta.respuesta
+    assert GRUPO not in (propuesta.respuesta or "")
     assert mundo.recorridos()[0]["estado_canonico"] == "INTERES"
 
 
