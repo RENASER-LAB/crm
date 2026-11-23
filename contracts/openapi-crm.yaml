@@ -1900,6 +1900,21 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
         '404': { description: No existe el evento }
         '422': { description: 'Elige un grupo que esté encendido', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  # Invitaciones a eventos (specs/034-invitaciones-eventos)
+  /api/admin/eventos/{eventoId}/invitaciones:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    get:
+      summary: La pestaña «Invitar» del evento. Cuántas personas que ya le escribieron al número pueden recibir la invitación, por qué número sale, el mensaje y el resultado
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/InvitacionesVista' } } } }
+        '404': { description: No existe el evento }
+    post:
+      summary: Enviar la invitación. Deja una invitación pendiente por persona del público; el envío sale por tandas de 20 por minuto. Repetirlo no duplica a nadie
+      responses:
+        '202': { description: Aceptado; devuelve lo mismo que el GET, content: { application/json: { schema: { $ref: '#/components/schemas/InvitacionesVista' } } } }
+        '404': { description: No existe el evento }
+        '409': { description: 'sin_campana_activa (El evento no tiene una campaña activa) o sin_dia (El evento no tiene un día por delante)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: 'bot_no_disponible: no se pudo consultar quién le escribió al bot', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   # Bienvenida «Al confirmarse» (specs/019-bienvenida-por-evento)
   /api/admin/bienvenidas/{dueno}/{duenoId}:
     parameters:
@@ -2636,6 +2651,25 @@ components:
         mejoraPct: { type: number, nullable: true, description: "Contra la línea base, por día; nulo si no hay con qué comparar" }
         valorAntes: { type: number, nullable: true }
         valorDespues: { type: number, nullable: true }
+    InvitacionesVista:
+      type: object
+      description: La pestaña «Invitar» de un evento (specs/034)
+      required: [puedeInvitar, numero, publico, previa, resumen]
+      properties:
+        puedeInvitar: { type: boolean, description: 'Hay campaña activa, día por delante y al menos una persona por invitar' }
+        razon: { type: string, nullable: true, description: 'Por qué no se puede invitar, en una línea; nulo si se puede' }
+        numero: { type: string, nullable: true, description: 'Número visible por el que sale; nulo si el evento usa el principal' }
+        publico: { type: integer, description: 'Personas que pueden recibir la invitación ahora (escribieron, sin inscripción, sin baja y sin invitación previa)' }
+        previa: { type: string, description: 'El mensaje tal como llega a WhatsApp, con el nombre de la primera persona (o «Ana»)' }
+        resumen:
+          type: object
+          required: [enviadas, yaConversaban, fuera, dijeronSi, pendientes]
+          properties:
+            enviadas: { type: integer }
+            yaConversaban: { type: integer, description: 'No salió porque ya conversaba con el equipo, en un recorrido o pausada' }
+            fuera: { type: integer, description: 'Baja o rechazadas por el bot' }
+            dijeronSi: { type: integer }
+            pendientes: { type: integer }
     ErrorConCodigo:
       type: object
       required: [code, message]
