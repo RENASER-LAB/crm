@@ -91,9 +91,11 @@ async def test_fuera_del_peru_recibe_su_grupo(charla):
     assert enlaces_en(enviado) == [FUERA]
 
 
-async def test_sin_catalogo_el_boton_sigue_dando_el_general(almacen, cuenta):
+async def test_campana_sin_grupo_el_boton_no_da_ninguno_ni_el_general(almacen, cuenta):
+    # 23 nov 2026 (Ricardo): si la campaña no tiene grupo, el bot no entrega ninguno. Antes caía al general.
     c = Charla(almacen, cuenta)
     campana = c.campana(CODIGO_A, "Arequipa", definicion=con_boton_de_grupo())
     await c.decir(f"Hola (c:{CODIGO_A})")
     enviado = await c.decir(boton=boton(campana), titulo="Unirme al grupo")
-    assert enlaces_en(enviado) == [GENERAL]
+    assert enlaces_en(enviado) == []
+    assert GENERAL not in str(enviado)
