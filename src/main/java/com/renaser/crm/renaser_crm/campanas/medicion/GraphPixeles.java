@@ -149,8 +149,8 @@ public class GraphPixeles {
     }
 
     /**
-     * 190 (token vencido o inválido) y 102 → falta conectar la cuenta; 10, 200–299 y 100/33 (no existe o no se puede
-     * leer) → sin acceso al Pixel; lo demás (límites, 5xx, sin respuesta) → Meta no respondió.
+     * 190 (token vencido o inválido) y 102 → falta conectar la cuenta; 10, 200–299, 100/33 (no existe o no se puede
+     * leer) y 100 «Missing perms» → sin acceso al Pixel; lo demás (límites, 5xx, sin respuesta) → Meta no respondió.
      */
     static FalloMeta.Motivo motivo(int estado, JsonNode cuerpo) {
         JsonNode error = cuerpo == null ? null : cuerpo.path("error");
@@ -159,7 +159,8 @@ public class GraphPixeles {
         if (codigo == 190 || codigo == 102) {
             return FalloMeta.Motivo.SIN_TOKEN;
         }
-        if (codigo == 10 || (codigo >= 200 && codigo <= 299) || (codigo == 100 && subcodigo == 33)) {
+        if (codigo == 10 || (codigo >= 200 && codigo <= 299) || (codigo == 100 && subcodigo == 33)
+                || (codigo == 100 && faltaPermiso(error))) {
             return FalloMeta.Motivo.SIN_ACCESO;
         }
         if (codigo < 0 && (estado == 401)) {
@@ -169,6 +170,15 @@ public class GraphPixeles {
             return FalloMeta.Motivo.SIN_ACCESO;
         }
         return FalloMeta.Motivo.NO_RESPONDE;
+    }
+
+    /**
+     * Meta responde {@code (#100) Missing perms} sin subcódigo cuando el token no puede leer ese Pixel (es de otro
+     * portafolio): es falta de acceso, no una caída. Visto en producción el 23 nov 2026 con dos pixeles.
+     */
+    private static boolean faltaPermiso(JsonNode error) {
+        String mensaje = error.path("message").asString("");
+        return mensaje.toLowerCase(java.util.Locale.ROOT).contains("missing perm");
     }
 
     private static Instant instante(String texto) {
