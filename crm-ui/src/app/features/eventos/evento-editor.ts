@@ -186,6 +186,7 @@ function nulo(texto: string | null): string | null {
           <a class="activa" aria-current="page">Evento</a>
           <a [routerLink]="['/eventos', d.id, 'campanas']">Campañas</a>
           <a [routerLink]="['/eventos', d.id, 'tablero']">Tablero</a>
+          <a [routerLink]="['/eventos', d.id, 'invitar']">Invitar</a>
         </nav>
       } @else {
         <p class="nota-pestanas">Cuando pulses <strong>Crear evento</strong> aparecerán aquí las pestañas
