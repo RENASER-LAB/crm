@@ -108,6 +108,15 @@ describe('InvitarEvento', () => {
     expect(q('invitar-enviar')).toBeNull();
   });
 
+  it('con envíos previos y gente nueva ofrece invitar solo a las nuevas', async () => {
+    await abrir(datos({ publico: 3, resumen: { ...SIN_ENVIOS, enviadas: 5 } }));
+    expect(q('invitar-resultado')).not.toBeNull();
+    expect(boton('invitar-nuevas').textContent!.trim()).toBe('Invitar a las 3 nuevas');
+    boton('invitar-nuevas').click();
+    await repintar();
+    expect(raiz.querySelector('[role="dialog"]')!.textContent).toContain('3 personas');
+  });
+
   it('confirmar abre el diálogo; Cancelar no envía nada', async () => {
     await abrir(datos());
     boton('invitar-enviar').click();

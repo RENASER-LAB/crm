@@ -73,6 +73,10 @@ export function tramosWhatsApp(texto: string): TramoMensaje[] {
           </dl>
           @if (d.resumen.pendientes > 0) {
             <p class="pendientes" id="invitar-pendientes" role="status">Enviando… {{ d.resumen.pendientes }} pendientes</p>
+          } @else if (d.puedeInvitar && d.publico > 0) {
+            <button type="button" class="primary" id="invitar-nuevas" (click)="confirmando.set(true)" [disabled]="ocupado()">
+              Invitar a {{ d.publico === 1 ? 'la persona nueva' : 'las ' + d.publico + ' nuevas' }}
+            </button>
           }
         } @else if (!d.puedeInvitar) {
           <p class="razon" id="invitar-razon">{{ d.razon ?? 'Este evento no se puede invitar por ahora.' }}</p>
