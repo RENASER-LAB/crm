@@ -7,8 +7,19 @@
 
 name: renaser
 
+# Los registros van al journal del servidor (persistente en /var/log/journal), no al json-file de Docker:
+# el json-file se borra cada vez que un despliegue recrea el contenedor, y así se perdía la historia (incidente
+# del 23 nov 2026: nada antes del último despliegue). Leer con
+#   journalctl CONTAINER_NAME=renaser-conversation-worker-1 --since "-2d"
+# o, para el contenedor actual, con `docker compose logs` como siempre.
+x-registros: &registros
+  driver: journald
+  options:
+    tag: "{{.Name}}"
+
 services:
   db:
+    logging: *registros
     image: postgres:16.15
     restart: unless-stopped
     environment:
@@ -28,6 +39,7 @@ services:
     # por la red interna de compose.
 
   app:
+    logging: *registros
     # Por defecto la imagen local, que es la que deja `deploy/redesplegar.sh`.
     # El despliegue automático la sobreescribe con la de ECR: así el mismo
     # compose sirve para las dos formas de desplegar.
@@ -219,6 +231,7 @@ services:
       start_period: 60s
 
   agent:
+    logging: *registros
     # Se construye aparte: docker build -f agent-service/Dockerfile -t renaser-agent:local .
     # (el contexto es la RAIZ del repo, porque la imagen copia vault/).
     image: ${IMAGEN_AGENTE:-renaser-agent:local}
@@ -269,6 +282,7 @@ services:
   # (o chatbot,landings) en el .env. Necesita la t3.medium: compila las páginas y abre un Chromium para revisarlas.
   # El panel se abre en https://DOMINIO:8444 con la clave del panel del CRM (Caddy). Paso a paso: deploy/landings.md.
   landings:
+    logging: *registros
     profiles: ["landings"]
     image: ${IMAGEN_LANDINGS:-renaser-landings:local}
     restart: unless-stopped
@@ -414,6 +428,7 @@ services:
     restart: "no"
 
   conversation-api:
+    logging: *registros
     profiles: ["chatbot"]
     image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
     restart: unless-stopped
@@ -432,6 +447,7 @@ services:
     # Sin `ports`: el webhook y la API entran por Caddy.
 
   conversation-worker:
+    logging: *registros
     profiles: ["chatbot"]
     image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
     command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.workers.main"]
@@ -447,6 +463,7 @@ services:
   # vacío y sano aunque no haya cuentas ni secretos de Meta; lo público (/webhooks/instagram…) entra por
   # Caddy (deploy/crm.caddy, snippet `portero`) y /interno/* nunca sale de la red de compose.
   portero:
+    logging: *registros
     profiles: ["chatbot"]
     image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
     command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.portero"]
@@ -480,6 +497,7 @@ services:
     # Sin `ports`: solo Caddy lo alcanza, por la red interna.
 
   caddy:
+    logging: *registros
     image: caddy:2.11.9-alpine
     restart: unless-stopped
     depends_on: [app]
