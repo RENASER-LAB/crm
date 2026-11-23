@@ -14,11 +14,12 @@ class RegistroDeEnsayo:
         return self.plantillas
 
 
-def graph(nombre, status="APPROVED", cuerpo="Hola {{1}}, es el {{2}}."):
+def graph(nombre, status="APPROVED", cuerpo="Hola {{1}}, es el {{2}}.", category="UTILITY"):
     return {
         "name": nombre,
         "language": "es",
         "status": status,
+        "category": category,
         "components": [{"type": "BODY", "text": cuerpo}],
     }
 
@@ -59,6 +60,24 @@ def test_el_principal_copia_sus_plantillas_de_la_waba_del_crm(almacen, cuenta):
     assert guardadas["entrada_evento"]["finalidad"] == "TRAMITE"
     assert guardadas["entrada_evento"]["variables"] == ["1", "2"]
     assert guardadas["encuesta"]["estado"] == "EN_REVISION"
+
+
+def test_marketing_entra_como_campana_y_releer_no_la_cambia(almacen, cuenta):
+    principal(almacen, cuenta)
+    registro = RegistroDeEnsayo([graph("invitacion", category="MARKETING"), graph("entrada_evento")])
+    PlantillasMeta(almacen, ajustes(almacen), registro).sincronizar()
+    guardadas = filas(almacen)
+    assert guardadas["invitacion"]["finalidad"] == "CAMPANA"
+    assert guardadas["entrada_evento"]["finalidad"] == "TRAMITE"
+    # Si Meta la reclasifica después, la finalidad ya fijada en el bot no se toca.
+    PlantillasMeta(
+        almacen,
+        ajustes(almacen),
+        RegistroDeEnsayo([graph("invitacion"), graph("entrada_evento", category="MARKETING")]),
+    ).sincronizar()
+    releidas = filas(almacen)
+    assert releidas["invitacion"]["finalidad"] == "CAMPANA"
+    assert releidas["entrada_evento"]["finalidad"] == "TRAMITE"
 
 
 def test_releer_actualiza_estado_y_variables_sin_tocar_la_finalidad(almacen, cuenta):

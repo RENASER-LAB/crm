@@ -40,8 +40,8 @@ ESTADOS = {
 VARIABLE = re.compile(r"\{\{\s*(\d+)\s*\}\}")
 
 
-def fila_de_meta(plantilla: dict) -> tuple[str, str, str, list[str]] | None:
-    """(nombre, idioma, estado, variables) de una plantilla de Graph; None si no se puede usar."""
+def fila_de_meta(plantilla: dict) -> tuple[str, str, str, list[str], str] | None:
+    """(nombre, idioma, estado, variables, finalidad) de una plantilla de Graph; None si no se puede usar."""
     nombre, idioma = plantilla.get("name"), plantilla.get("language")
     estado = ESTADOS.get(str(plantilla.get("status") or "").upper())
     if not nombre or not idioma or not estado:
@@ -55,7 +55,9 @@ def fila_de_meta(plantilla: dict) -> tuple[str, str, str, list[str]] | None:
         "",
     )
     variables = sorted({m for m in VARIABLE.findall(cuerpo)}, key=int)
-    return str(nombre), str(idioma), estado, variables
+    # Una plantilla MARKETING de Meta es de campaña (spec 034); toda otra categoría entra como trámite.
+    marketing = str(plantilla.get("category") or "").upper() == "MARKETING"
+    return str(nombre), str(idioma), estado, variables, "CAMPANA" if marketing else FINALIDAD_NUEVA
 
 
 class PlantillasMeta:
@@ -105,9 +107,9 @@ class PlantillasMeta:
             resumen[str(cuenta["id"])] = len(filas)
         return resumen
 
-    def guardar(self, cuenta: dict, filas: list[tuple[str, str, str, list[str]]]) -> None:
+    def guardar(self, cuenta: dict, filas: list[tuple[str, str, str, list[str], str]]) -> None:
         with self.almacen.conexion() as conn:
-            for nombre, idioma, estado, variables in filas:
+            for nombre, idioma, estado, variables, finalidad in filas:
                 conn.execute(
                     """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
                     variables,fuente,valid_until)
@@ -122,7 +124,7 @@ class PlantillasMeta:
                         nombre,
                         idioma,
                         estado,
-                        FINALIDAD_NUEVA,
+                        finalidad,
                         variables,
                         VIGENCIA,
                     ),

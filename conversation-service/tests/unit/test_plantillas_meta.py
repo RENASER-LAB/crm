@@ -20,7 +20,18 @@ def test_aprobada_con_sus_variables_en_orden():
         "es",
         "APROBADA",
         ["1", "2", "10"],
+        "TRAMITE",
     )
+
+
+def test_marketing_entra_como_campana_y_lo_demas_como_tramite():
+    assert fila_de_meta(graph(category="MARKETING"))[4] == "CAMPANA"
+    assert fila_de_meta(graph(category="marketing"))[4] == "CAMPANA"
+    assert fila_de_meta(graph(category="UTILITY"))[4] == "TRAMITE"
+    assert fila_de_meta(graph(category="AUTHENTICATION"))[4] == "TRAMITE"
+    sin_categoria = graph()
+    del sin_categoria["category"]
+    assert fila_de_meta(sin_categoria)[4] == "TRAMITE"
 
 
 def test_estados_de_meta():
