@@ -84,6 +84,7 @@ export function condicionesDeCampana(c: Campana): string {
       <a [routerLink]="['/eventos', eventoId]">Evento</a>
       <a class="activa" aria-current="page">Campañas</a>
       <a [routerLink]="['/eventos', eventoId, 'tablero']">Tablero</a>
+      <a [routerLink]="['/eventos', eventoId, 'invitar']">Invitar</a>
     </nav>
 
     @if (cargando()) {

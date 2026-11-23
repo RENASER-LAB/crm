@@ -67,6 +67,12 @@ export const routes: Routes = [
       import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
   },
   {
+    // Pestaña «Invitar» del evento: invitar por WhatsApp a quienes ya escribieron al número (spec 034).
+    path: 'eventos/:id/invitar',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/eventos/invitar-evento').then((m) => m.InvitarEvento),
+  },
+  {
     // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
     path: 'variantes/:id',
     canActivate: [conSesion],
