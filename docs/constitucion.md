@@ -1,5 +1,10 @@
 <!--
 Sync Impact Report
+- Version: 3.0.1 → 4.0.0 (MAJOR, 2026-11-24, specs 032 «alta tras baja» y 034 «avisos de EX activados desde
+  el portal»): se redefine II. La baja deja de ser irreversible: solo la persona la levanta, escribiendo al bot
+  con un enlace de campaña o 24 h después (032), o encendiendo los avisos de WhatsApp en el portal de EX con
+  su consentimiento firmado allí (034, alta `PORTAL_EX`). La baja levantada se conserva en `supresion_alta`
+  y una BAJA posterior vuelve a cortarlo todo. Los demás principios no cambian.
 - Version: 3.0.0 → 3.0.1 (PATCH, 2026-11-11): se retira Spec Kit. La constitución pasa de
   .specify/memory/constitution.md a docs/constitucion.md; el flujo usa specs/plantilla-spec.md y el
   harness. Ningún principio cambia.
@@ -41,10 +46,21 @@ fecha, texto aceptado, versión y origen; IP solo cuando se obtiene legítimamen
 No se inventa la IP del interlocutor de WhatsApp a partir de la IP de Meta.
 Un registro sin el consentimiento exigido por su flujo es un bug crítico.
 
-### II. Baja irreversible
+### II. Baja respetada; el alta solo la pide la persona
 
-«BAJA» detiene todo envío futuro para siempre, aunque la persona vuelva a registrarse, y cancela
-en cascada todo lo que estaba pendiente.
+«BAJA» detiene todo envío futuro y cancela en cascada todo lo que estaba pendiente. Registrarse de
+nuevo en una landing, o que un operador o un sistema lo decida, no la levanta. Solo la persona MAY
+levantarla, de una de estas formas:
+
+- escribiendo al bot con un enlace de campaña, o 24 h después de la baja (alta `ENLACE_CAMPANA` o
+  `ESCRIBIO_DE_NUEVO`);
+- encendiendo los avisos de WhatsApp en el portal de EX, con el consentimiento que firma allí: EX lo
+  comunica al bot (`POST /v1/ex/vinculaciones` con `ACTIVACION`) o la persona escribe al bot con una
+  espera vigente de EX (alta `PORTAL_EX`).
+
+Toda alta MUST conservar la baja que levanta en `supresion_alta` (motivo, procedencia, fecha) y
+auditarse; una baja no se borra sin su alta registrada ni se modifica. Tras el alta el número vuelve
+a todo (eventos, campañas y postulaciones), y una BAJA posterior lo vuelve a cortar todo.
 
 ### III. Cero datos personales en el QR
 
@@ -141,4 +157,4 @@ principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción.
 de una spec se comprueba que respete estos principios. Cualquier violación se justifica en la
 spec o no entra.
 
-**Version**: 3.0.1 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-11-11
+**Version**: 4.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-11-24

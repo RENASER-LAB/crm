@@ -12,6 +12,7 @@ Registra P1. Usan P1 `scheduling/` y P2 `api/`. **Si cambia un nombre aquí, cam
 | `encuesta_post_evento` | `{{1}}` nombre · `{{2}}` evento | Utility | botón abre Flow `feedback_evento` |
 | `prueba_disponible_postulante` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | avisos `PRUEBA_DISPONIBLE` y, hasta que Meta apruebe `prueba_mas_tiempo_postulante`, `PRUEBA_MAS_TIEMPO` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
 | `avance_postulacion` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | aviso `POSTULACION_AVANZA` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
+| `avisos_activados` | `{{1}}` nombre de pila | Utility | confirmación de `POST /v1/ex/vinculaciones` con `ACTIVACION` (encendió los avisos de WhatsApp en el portal de EX) fuera de la ventana; dentro sale como texto con las mismas palabras. Como mucho una cada 24 h; sin aprobar, se omite con `plantilla_no_aprobada`. Finalidad `POSTULACION` (spec 034) |
 
 Todas incluyen: `Responde BAJA para dejar de recibir estos mensajes.`
 

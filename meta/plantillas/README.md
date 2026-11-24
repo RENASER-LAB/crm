@@ -114,7 +114,7 @@ flujos personalizables (rama `flujo-personalizado-wip`: «si todavía no confirm
 `recordatorio_confirmacion`»), o un botón de aviso desde la consola para `cambio_evento`. Pedirlas
 ya es para que, cuando eso entre, estén aprobadas.
 
-## Dos para los postulantes de EX (spec 007)
+## Tres para los postulantes de EX (specs 007 y 034)
 
 Los avisos «te toca» que EX le pasa al bot salen como plantilla cuando la ventana de 24 h está
 cerrada o le queda menos de una hora. `{{1}}` es el nombre de pila y `{{2}}` el título de la vacante.
@@ -125,9 +125,10 @@ autenticación.
 |---|---|---|
 | `prueba_disponible_postulante` | Aviso `PRUEBA_DISPONIBLE`: la prueba del puesto ya está disponible. | nombre, vacante |
 | `avance_postulacion` | Aviso `POSTULACION_AVANZA`: la postulación avanzó y le toca el siguiente paso. | nombre, vacante |
+| `avisos_activados` | Confirmación al encender los avisos de WhatsApp en el portal de EX (spec 034). | nombre |
 
-Se crean igual que las de solo texto (`for p in prueba_disponible_postulante avance_postulacion`).
-Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2`
+Se crean igual que las de solo texto (`for p in prueba_disponible_postulante avance_postulacion avisos_activados`).
+Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2` (`avisos_activados`, solo `1`)
 (punto 3 de «Antes de empezar» en `deploy/chatbot-corte-retorno.md`).
 
 ## `entrada_dia` (spec 021): la entrada de cada día con «¿vienes?»
