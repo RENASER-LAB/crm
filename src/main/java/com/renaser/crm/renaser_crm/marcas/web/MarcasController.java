@@ -3,11 +3,18 @@ package com.renaser.crm.renaser_crm.marcas.web;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.AtribucionPorMarca;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas.MarcaConCuentas;
+import com.renaser.crm.renaser_crm.marcas.aplicacion.LogoDeMarca;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import java.io.IOException;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,14 +39,16 @@ public class MarcasController {
 
     private final GestionarMarcas marcas;
     private final AtribucionPorMarca atribucion;
+    private final LogoDeMarca logos;
 
-    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion) {
+    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion, LogoDeMarca logos) {
         this.marcas = marcas;
         this.atribucion = atribucion;
+        this.logos = logos;
     }
 
     /** Iniciales y color son opcionales: si faltan se proponen. */
-    public record MarcaRequest(String nombre, String iniciales, String color) {
+    public record MarcaRequest(String nombre, String iniciales, String color, String voz) {
     }
 
     @GetMapping
@@ -50,7 +59,7 @@ public class MarcasController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MarcaResponse crear(@RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
     }
 
     @GetMapping("/{id}")
@@ -60,7 +69,7 @@ public class MarcasController {
 
     @PutMapping("/{id}")
     public MarcaResponse editar(@PathVariable UUID id, @RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
     }
 
     /**
@@ -72,6 +81,26 @@ public class MarcasController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return atribucion.de(id, desde, hasta);
+    }
+
+    /** Sube o reemplaza el logo (PNG o JPEG, hasta 5 MB). */
+    @PostMapping("/{id}/logo")
+    public MarcaResponse subirLogo(@PathVariable UUID id, @RequestParam("archivo") MultipartFile archivo) throws IOException {
+        logos.subir(id, archivo.getOriginalFilename(), archivo.getContentType(), archivo.getBytes(), ACTOR);
+        return MarcaResponse.de(marcas.detalle(id));
+    }
+
+    @GetMapping("/{id}/logo")
+    public ResponseEntity<byte[]> logo(@PathVariable UUID id) {
+        LogoDeMarca.Archivo a = logos.leer(id);
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(a.mime()))
+                .header("X-Content-Type-Options", "nosniff").cacheControl(CacheControl.noCache()).body(a.contenido());
+    }
+
+    @DeleteMapping("/{id}/logo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void quitarLogo(@PathVariable UUID id) {
+        logos.quitar(id, ACTOR);
     }
 
     @PostMapping("/{id}/archivar")
@@ -86,12 +115,12 @@ public class MarcasController {
 
     /** {@code archivada} es la marca fuera de uso; {@code cuentas}, cuántas cuentas de Meta tiene asignadas. */
     public record MarcaResponse(UUID id, String nombre, String slug, String iniciales, String color, boolean archivada,
-                                java.time.Instant archivadaEn, int cuentas, int eventos) {
+                                java.time.Instant archivadaEn, int cuentas, int eventos, String voz, boolean tieneLogo) {
 
         static MarcaResponse de(MarcaConCuentas m) {
             var x = m.marca();
             return new MarcaResponse(x.id(), x.nombre(), x.slug(), x.iniciales(), x.color(), x.archivada(), x.archivadaEn(),
-                    m.cuentas(), m.eventos());
+                    m.cuentas(), m.eventos(), x.voz(), x.tieneLogo());
         }
     }
 }

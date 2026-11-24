@@ -93,6 +93,81 @@ class FaqAdminIT extends PruebaDeIntegracion {
         assertThat(otra.path("code").asString()).isEqualTo("clave_reutilizada");
     }
 
+    private static final UUID MARCA = UUID.fromString("0192a000-0000-7000-8000-000000000001");
+    private static final UUID OTRA_MARCA = UUID.fromString("0192a000-0000-7000-8000-000000000002");
+
+    private String cuerpoDeMarca(UUID marca, String respuesta) {
+        return """
+                {"pregunta":"¿Tiene costo?","palabras":["costo","precio"],"respuesta":"%s","marcaId":"%s"}
+                """.formatted(respuesta, marca);
+    }
+
+    private JsonNode listar(String consulta) throws Exception {
+        return leer(mvc.perform(get(BASE + consulta)).andExpect(status().isOk()));
+    }
+
+    @Test
+    @DisplayName("C1: una pregunta de marca se lista con marcaId y nunca se mezcla con las generales ni con las de otra marca")
+    void cerebroDeLaMarca() throws Exception {
+        crear(Uuid7.nuevo().toString(), DONDE).andExpect(status().isCreated());
+        JsonNode deMarca = leer(crear(Uuid7.nuevo().toString(), cuerpoDeMarca(MARCA, "Es gratuito, solo debes inscribirte."))
+                .andExpect(status().isCreated()));
+        crear(Uuid7.nuevo().toString(), cuerpoDeMarca(OTRA_MARCA, "Cuesta lo que dice la web.")).andExpect(status().isCreated());
+        assertThat(deMarca.path("marcaId").asString()).isEqualTo(MARCA.toString());
+
+        // Sin marcaId, solo las generales; con marcaId, solo las de esa marca.
+        JsonNode generales = listar("");
+        assertThat(generales).hasSize(1);
+        assertThat(generales.get(0).path("pregunta").asString()).isEqualTo("¿Dónde quedan?");
+        assertThat(generales.get(0).has("marcaId")).isFalse();
+        JsonNode suyas = listar("?marcaId=" + MARCA);
+        assertThat(suyas).hasSize(1);
+        assertThat(suyas.get(0).path("respuesta").asString()).isEqualTo("Es gratuito, solo debes inscribirte.");
+        assertThat(listar("?marcaId=" + UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C1: marca inexistente da 404 y archivada da 409; el PUT no cambia la marca; retirar la deja en su lista")
+    void marcaDeLaPregunta() throws Exception {
+        crear(Uuid7.nuevo().toString(), cuerpoDeMarca(UUID.randomUUID(), "No existe esa marca.")).andExpect(status().isNotFound());
+        jdbc.sql("update crm.marca set archivada_en = current_timestamp where id = ?").param(OTRA_MARCA).update();
+        JsonNode r = leer(crear(Uuid7.nuevo().toString(), cuerpoDeMarca(OTRA_MARCA, "Archivada.")).andExpect(status().isConflict()));
+        assertThat(r.path("code").asString()).isEqualTo("marca_archivada");
+        assertThat(jdbc.sql("select count(*) from crm.conocimiento_faq").query(Long.class).single()).isZero();
+
+        String id = Uuid7.nuevo().toString();
+        crear(id, cuerpoDeMarca(MARCA, "Es gratuito, solo debes inscribirte.")).andExpect(status().isCreated());
+        // Repetir la misma clave con otra marca no es la misma solicitud.
+        crear(id, cuerpoDeMarca(OTRA_MARCA, "Es gratuito, solo debes inscribirte.")).andExpect(status().isConflict());
+
+        JsonNode cambiada = leer(mvc.perform(put(BASE + "/" + id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"pregunta":"¿Tiene costo?","palabras":["costo"],"respuesta":"Ahora cuesta algo.","marcaId":"%s","expectedRevision":1}
+                """.formatted(OTRA_MARCA))).andExpect(status().isOk()));
+        assertThat(cambiada.path("marcaId").asString()).isEqualTo(MARCA.toString());
+        assertThat(cambiada.path("revision").asLong()).isEqualTo(2);
+
+        mvc.perform(delete(BASE + "/" + id)).andExpect(status().isNoContent());
+        JsonNode suyas = listar("?marcaId=" + MARCA);
+        assertThat(suyas).hasSize(1);
+        assertThat(suyas.get(0).path("retirada").asBoolean()).isTrue();
+        assertThat(listar("")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("C1: una pregunta general conserva su contenido, con o sin marcas de por medio")
+    void laGeneralNoCambia() throws Exception {
+        String id = Uuid7.nuevo().toString();
+        JsonNode antes = leer(crear(id, DONDE).andExpect(status().isCreated()));
+        crear(Uuid7.nuevo().toString(), cuerpoDeMarca(MARCA, "Es gratuito, solo debes inscribirte.")).andExpect(status().isCreated());
+        JsonNode despues = listar("").get(0);
+        assertThat(despues.path("id").asString()).isEqualTo(id);
+        assertThat(despues.path("revision").asLong()).isEqualTo(antes.path("revision").asLong());
+        assertThat(despues.path("palabras")).isEqualTo(antes.path("palabras"));
+        assertThat(despues.path("respuesta")).isEqualTo(antes.path("respuesta"));
+        assertThat(jdbc.sql("select count(*) from crm.conocimiento_faq where id = ? and marca_id is null")
+                .param(UUID.fromString(id)).query(Long.class).single()).isEqualTo(1L);
+    }
+
     @Test
     @DisplayName("sin clave, o con una que no es UUIDv7, no se guarda nada")
     void claveObligatoria() throws Exception {

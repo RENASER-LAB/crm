@@ -1791,7 +1791,7 @@ paths:
   /api/admin/numeros-whatsapp/{id}:
     patch:
       summary: Edita el número o lo pausa y reanuda (auditado NUMERO_WHATSAPP_ACTUALIZADO)
-      description: Solo pasan nombre, numeroVisible, proposito, bienvenida, guia y estado (ACTIVO o PAUSADO); lo demás lo fija el sistema.
+      description: Solo pasan nombre, numeroVisible, proposito, bienvenida, guia, asistenteNombre, asistenteTono y estado (ACTIVO o PAUSADO); lo demás lo fija el sistema. MARCA se acepta como sinónimo de VENTAS (spec 038).
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: If-Match, in: header, required: true, description: 'La revisión que se estaba viendo', schema: { type: integer } }
@@ -1804,17 +1804,81 @@ paths:
               properties:
                 nombre: { type: string, minLength: 1, maxLength: 60 }
                 numeroVisible: { type: string, pattern: '^[1-9][0-9]{7,14}$' }
-                proposito: { type: string, enum: [EVENTOS, MARCA] }
+                proposito: { type: string, enum: [VENTAS, EVENTOS, SEGUIMIENTO, SOPORTE, MARCA], description: 'Spec 038: MARCA es el nombre viejo de VENTAS; se guarda y se devuelve como VENTAS' }
                 bienvenida: { type: string, nullable: true, maxLength: 600 }
                 guia: { type: string, nullable: true, maxLength: 4000 }
+                asistenteNombre: { type: string, nullable: true, minLength: 1, maxLength: 40, description: 'Spec 038: reemplaza {asistente} al enviar' }
+                asistenteTono: { type: string, nullable: true, minLength: 1, maxLength: 60 }
                 estado: { type: string, enum: [ACTIVO, PAUSADO] }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
         '400': { description: if_match_invalido }
         '409': { description: revision_desactualizada }
-        '422': { description: 'marca_sin_guia | no_se_puede_activar | sin_cambios' }
+        '422': { description: 'proposito_sin_guia (VENTAS, SEGUIMIENTO y SOPORTE piden guía) | asistente_invalido (nombre >40 o tono >60) | no_se_puede_activar | sin_cambios' }
         '502': { description: bandeja_credencial }
         '503': { description: bot_no_disponible }
+  /api/admin/numeros-whatsapp/{id}/asistente/foto:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Subir o reemplazar la foto del asistente (spec 038, C3). PNG o JPEG, hasta 5 MB
+      description: El CRM guarda el archivo y le manda al bot la referencia con PATCH e If-Match (un 409 de revisión se reintenta una vez).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } }
+      responses:
+        '200': { description: El número con asistenteFoto, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
+        '400': { description: "Tipo o tamaño no permitido (code archivo_invalido)" }
+        '404': { description: Ese número no existe }
+        '409': { description: revision_desactualizada }
+        '502': { description: bandeja_credencial }
+        '503': { description: bot_no_disponible }
+    get:
+      summary: La foto con su Content-Type (detrás de la clave del panel)
+      responses:
+        '200': { description: El archivo, content: { image/png: { schema: { type: string, format: binary } }, image/jpeg: { schema: { type: string, format: binary } } } }
+        '404': { description: El número no existe o no tiene foto }
+    delete:
+      summary: Quitar la foto
+      responses:
+        '204': { description: Sin foto }
+        '404': { description: Ese número no existe }
+  /api/admin/numeros-whatsapp/{id}/asistente/notas-de-voz:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Subir una nota de voz del asistente (spec 038, C3). Hasta 5 por número
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary, description: 'audio/ogg, audio/mpeg, audio/mp4, audio/aac o audio/amr; hasta 16 MB (el tope de WhatsApp)' }
+                etiqueta: { type: string, maxLength: 60 }
+      responses:
+        '200': { description: El número con la lista de notas, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
+        '400': { description: "Tipo o tamaño no permitido (code archivo_invalido)" }
+        '404': { description: Ese número no existe }
+        '409': { description: 'demasiadas_notas (ya hay 5) | revision_desactualizada' }
+        '502': { description: bandeja_credencial }
+        '503': { description: bot_no_disponible }
+  /api/admin/numeros-whatsapp/{id}/asistente/notas-de-voz/{notaId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: notaId, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Escuchar la nota (el archivo con su Content-Type, detrás de la clave del panel)
+      responses:
+        '200': { description: El archivo, content: { audio/ogg: { schema: { type: string, format: binary } } } }
+        '404': { description: No existe el número o la nota }
+    delete:
+      summary: Quitar la nota
+      responses:
+        '204': { description: Quitada }
+        '404': { description: No existe el número o la nota }
   /api/admin/numeros-whatsapp/{id}/comprobar:
     post:
       summary: Comprobar conexión (solo lectura en Meta)
@@ -1875,6 +1939,11 @@ paths:
   /api/admin/conocimiento/faq:
     get:
       summary: Lista de preguntas frecuentes vigentes y retiradas
+      description: >-
+        Sin marcaId, solo las generales (las que no son de ninguna marca). Con marcaId (spec 038, C1), solo el cerebro de
+        esa marca; nunca se mezclan.
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Faq' } } } } }
     post:
@@ -1883,6 +1952,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FaqNueva' } } } }
       responses:
         '201': { description: Faq creada (revision 1), content: { application/json: { schema: { $ref: '#/components/schemas/Faq' } } } }
+        '404': { description: La marca de marcaId no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
         '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
   /api/admin/conocimiento/faq/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -2431,6 +2502,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '400': { description: "La voz pasa de 2000 caracteres (code voz_invalida)" }
         '409': { description: "Ya hay una marca con ese nombre (code marca_repetida)" }
         '422': { description: "Nombre, iniciales o color inválidos (code marca_invalida)" }
   /api/admin/marcas/{id}:
@@ -2441,12 +2513,42 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
         '404': { description: Esa marca no existe }
     put:
-      summary: Editar nombre, iniciales y color (el slug no cambia)
+      summary: Editar nombre, iniciales, color y voz (el slug no cambia). La voz ausente o vacía la deja sin voz (spec 038)
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MarcaEntrada' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '400': { description: "La voz pasa de 2000 caracteres (code voz_invalida)" }
         '404': { description: Esa marca no existe }
         '422': { description: "Datos inválidos (code marca_invalida)" }
+  /api/admin/marcas/{id}/logo:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Subir o reemplazar el logo de la marca (spec 038, C1). PNG o JPEG, hasta 5 MB. Auditado MARCA_LOGO_ACTUALIZADO
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '200': { description: La marca con tieneLogo=true, content: { application/json: { schema: { $ref: '#/components/schemas/Marca' } } } }
+        '400': { description: "Tipo o tamaño no permitido (code archivo_invalido)" }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+    get:
+      summary: El logo con su Content-Type (detrás de la clave del panel)
+      responses:
+        '200': { description: El archivo, content: { image/png: { schema: { type: string, format: binary } }, image/jpeg: { schema: { type: string, format: binary } } } }
+        '404': { description: La marca no existe o no tiene logo }
+    delete:
+      summary: Quitar el logo. El archivo queda en el almacén; solo se borra la referencia. Auditado MARCA_LOGO_ACTUALIZADO
+      responses:
+        '204': { description: Sin logo }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
   /api/admin/marcas/{id}/atribucion:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -2573,6 +2675,8 @@ components:
         archivadaEn: { type: string, format: date-time, nullable: true }
         cuentas: { type: integer, description: Cuentas de Meta asignadas a la marca }
         eventos: { type: integer, description: 'Spec 029, fase 2: eventos (activos y archivados) que organiza la marca' }
+        voz: { type: string, nullable: true, maxLength: 2000, description: 'Spec 038: cómo habla la marca. Texto libre; llega al bot como dato, nunca como instrucción' }
+        tieneLogo: { type: boolean, description: 'Spec 038: hay un logo en GET /api/admin/marcas/{id}/logo' }
     MarcaEntrada:
       type: object
       required: [nombre]
@@ -2580,6 +2684,7 @@ components:
         nombre: { type: string, maxLength: 80 }
         iniciales: { type: string, maxLength: 3 }
         color: { type: string }
+        voz: { type: string, nullable: true, maxLength: 2000, description: 'Spec 038. Ausente o en blanco = sin voz' }
     CuentaMeta:
       type: object
       required: [tipo, id, nombre, sinAsignar, compartida]
@@ -3112,14 +3217,36 @@ components:
         id: { type: string, format: uuid, description: 'La cuenta del bot (la que va en cuentaId de la Bandeja y del Excel)' }
         nombre: { type: string, nullable: true }
         numeroVisible: { type: string, nullable: true, description: 'Dígitos con código de país, sin +' }
-        proposito: { type: string, enum: [EVENTOS, MARCA] }
+        proposito: { type: string, enum: [VENTAS, EVENTOS, SEGUIMIENTO, SOPORTE], description: 'Spec 038: cuatro propósitos; el viejo MARCA ya es VENTAS' }
         bienvenida: { type: string, nullable: true }
         guia: { type: string, nullable: true }
+        asistenteNombre: { type: string, nullable: true, maxLength: 40 }
+        asistenteTono: { type: string, nullable: true, maxLength: 60 }
+        asistenteFoto: { nullable: true, allOf: [{ $ref: '#/components/schemas/ArchivoDelAsistente' }] }
+        asistenteNotasVoz:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/NotaDeVozDelAsistente' }
         estado: { type: string, enum: [POR_CONECTAR, ACTIVO, PAUSADO, DESCONECTADO] }
         principal: { type: boolean }
         coexistencia: { type: boolean }
         ultimoAviso: { type: string, format: date-time, nullable: true }
         revision: { type: integer }
+    ArchivoDelAsistente:
+      type: object
+      description: 'Spec 038: referencia al archivo del almacén; los bytes no viajan por la lista (GET …/asistente/foto)'
+      properties:
+        nombre: { type: string }
+        mime: { type: string }
+        bytes: { type: integer, format: int64 }
+    NotaDeVozDelAsistente:
+      allOf:
+        - $ref: '#/components/schemas/ArchivoDelAsistente'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+            etiqueta: { type: string, nullable: true, maxLength: 60 }
     EventoNumero:
       type: object
       required: [cuentaId, nombre, numeroVisible]
@@ -4820,6 +4947,7 @@ components:
       required: [pregunta, palabras, respuesta]
       properties:
         pregunta: { type: string, minLength: 5, maxLength: 300, description: Título para el equipo }
+        marcaId: { type: string, format: uuid, nullable: true, description: 'Spec 038: la marca dueña de la pregunta (su cerebro). Ausente = general. Solo se fija al crear; el PUT no la cambia' }
         palabras:
           type: array
           minItems: 1

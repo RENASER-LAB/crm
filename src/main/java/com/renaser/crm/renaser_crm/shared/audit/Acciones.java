@@ -240,6 +240,7 @@ public final class Acciones {
     public static final String MARCA_ACTUALIZADA = "MARCA_ACTUALIZADA";
     public static final String MARCA_ARCHIVADA = "MARCA_ARCHIVADA";
     public static final String MARCA_RESTAURADA = "MARCA_RESTAURADA";
+    public static final String MARCA_LOGO_ACTUALIZADO = "MARCA_LOGO_ACTUALIZADO";
     public static final String CUENTA_META_ASIGNADA = "CUENTA_META_ASIGNADA";
     public static final String CUENTAS_META_SINCRONIZADAS = "CUENTAS_META_SINCRONIZADAS";
 

@@ -83,7 +83,9 @@ public final class BandejaFalsa implements BandejaConversacion {
         ObjectNode n = json.createObjectNode().put("id", id.toString()).put("phone_number_id", "fake-" + visible)
                 .put("nombre", nombre).put("numero_visible", visible).put("proposito", proposito).putNull("bienvenida")
                 .putNull("guia").put("estado", "ACTIVO").put("principal", principal).put("coexistencia", !principal)
-                .putNull("ultimo_aviso").put("revision", 1);
+                .putNull("ultimo_aviso").put("revision", 1).putNull("asistente_nombre").putNull("asistente_tono")
+                .putNull("asistente_foto");
+        n.putArray("asistente_notas_voz");
         numeros.put(id, n);
     }
 
@@ -180,13 +182,28 @@ public final class BandejaFalsa implements BandejaConversacion {
         if (n.path("revision").asLong() != revision) {
             return error(409, "revision_desactualizada", "El número cambió; actualiza la lista");
         }
-        if ("MARCA".equals(cambio.path("proposito").asString("")) && !cambio.path("guia").isString()
-                && !n.path("guia").isString()) {
-            return error(422, "marca_sin_guia", "Un número de marca necesita su guía");
+        // Como el bot (spec 038): cuatro propósitos, MARCA es el nombre viejo de VENTAS, y todos menos EVENTOS piden guía.
+        String proposito = cambio.path("proposito").asString(n.path("proposito").asString("EVENTOS"));
+        if ("MARCA".equals(proposito)) proposito = "VENTAS";
+        if (!List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE").contains(proposito)) {
+            return error(422, "proposito_invalido", "Ese propósito no existe");
         }
-        for (String campo : List.of("nombre", "numero_visible", "proposito", "bienvenida", "guia", "estado")) {
+        boolean guiaPropia = cambio.has("guia") ? cambio.path("guia").isString() && !cambio.path("guia").asString().isBlank()
+                : n.path("guia").isString() && !n.path("guia").asString().isBlank();
+        if (!"EVENTOS".equals(proposito) && !guiaPropia) {
+            return error(422, "proposito_sin_guia", "Un número de este propósito necesita su guía");
+        }
+        if (cambio.path("asistente_nombre").asString("").length() > 40 || cambio.path("asistente_tono").asString("").length() > 60) {
+            return error(422, "asistente_invalido", "El nombre del asistente llega a 40 letras y el tono a 60");
+        }
+        if (cambio.path("asistente_notas_voz").size() > 5) {
+            return error(422, "demasiadas_notas", "Hasta 5 notas de voz");
+        }
+        for (String campo : List.of("nombre", "numero_visible", "bienvenida", "guia", "estado", "asistente_nombre",
+                "asistente_tono", "asistente_foto", "asistente_notas_voz")) {
             if (cambio.has(campo)) n.set(campo, cambio.get(campo));
         }
+        if (cambio.has("proposito")) n.put("proposito", proposito);
         n.put("revision", revision + 1);
         return ok(n.deepCopy());
     }
