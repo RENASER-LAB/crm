@@ -11,7 +11,9 @@ import { firstValueFrom } from 'rxjs';
  * interesado o de una conversación, así que cualquier lista enlaza con lo que ya tiene.
  */
 
-export type Etapa = 'NUEVO' | 'INTERESADO' | 'INSCRITO' | 'CONFIRMADO' | 'ASISTIO' | 'PERDIDO';
+export type Etapa = 'NUEVO' | 'INTERESADO' | 'INSCRITO' | 'CONFIRMADO' | 'ASISTIO' | 'CITA' | 'CLIENTE' | 'PERDIDO';
+/** Las dos etapas que una persona marca a mano (R1); el resto se calcula. */
+export type EtapaManual = 'CITA' | 'CLIENTE';
 export type TemperaturaContacto = 'FRIO' | 'TIBIO' | 'CALIENTE';
 export type MotivoPerdida = 'BAJA' | 'CANCELADO' | 'NO_SHOW' | 'A_MANO';
 
@@ -22,6 +24,8 @@ export const ETAPAS: readonly { valor: Etapa; etiqueta: string }[] = [
   { valor: 'INSCRITO', etiqueta: 'Inscrito' },
   { valor: 'CONFIRMADO', etiqueta: 'Confirmado' },
   { valor: 'ASISTIO', etiqueta: 'Asistió' },
+  { valor: 'CITA', etiqueta: 'Cita' },
+  { valor: 'CLIENTE', etiqueta: 'Cliente' },
   { valor: 'PERDIDO', etiqueta: 'Perdido' },
 ];
 
@@ -57,6 +61,7 @@ export interface FiltroContactos {
   q: string;
   eventoId: string | null;
   etapa: Etapa | null;
+  campanaId: string | null;
   etiqueta: string | null;
   temperatura: TemperaturaContacto | null;
   page: number;
@@ -196,6 +201,8 @@ export interface Tarjeta {
   motivo: MotivoPerdida | null;
   motivoTexto: string | null;
   manual: boolean;
+  /** Cita o Cliente marcada a mano; `null`/ausente: la etapa es la calculada. */
+  etapaManual?: EtapaManual | null;
   desde: string | null;
   conversacionId: string | null;
   etiquetas: string[];
@@ -249,6 +256,7 @@ export function paramsContactos(f: FiltroContactos): Record<string, string> {
   if (f.q.trim()) p['q'] = f.q.trim();
   if (f.eventoId) p['eventoId'] = f.eventoId;
   if (f.etapa) p['etapa'] = f.etapa;
+  if (f.campanaId) p['campanaId'] = f.campanaId;
   if (f.etiqueta) p['etiqueta'] = f.etiqueta;
   if (f.temperatura) p['temperatura'] = f.temperatura;
   if (f.page > 0) p['page'] = String(f.page);
@@ -263,6 +271,7 @@ export function filtroContactosDesdeQuery(params: { get(nombre: string): string 
     q: params.get('q') ?? '',
     eventoId: params.get('evento') || null,
     etapa: ETAPAS.some((e) => e.valor === etapa) ? (etapa as Etapa) : null,
+    campanaId: params.get('campana') || null,
     etiqueta: params.get('etiqueta')?.trim().toLowerCase() || null,
     temperatura: ['FRIO', 'TIBIO', 'CALIENTE'].includes(temperatura) ? (temperatura as TemperaturaContacto) : null,
     page: 0,
@@ -274,6 +283,7 @@ export function queryContactos(f: FiltroContactos): Record<string, string> {
   if (f.q.trim()) q['q'] = f.q.trim();
   if (f.eventoId) q['evento'] = f.eventoId;
   if (f.etapa) q['etapa'] = f.etapa;
+  if (f.campanaId) q['campana'] = f.campanaId;
   if (f.etiqueta) q['etiqueta'] = f.etiqueta;
   if (f.temperatura) q['temperatura'] = f.temperatura;
   return q;
@@ -287,6 +297,7 @@ export function limpiarEtiqueta(texto: string): string {
 // ------------------------------------------------------------------ API
 
 const BASE = '/api/admin/contactos';
+const RUTA_OPORTUNIDADES = '/api/admin/oportunidades';
 
 @Injectable({ providedIn: 'root' })
 export class ContactosApi {
@@ -322,19 +333,34 @@ export class ContactosApi {
     return firstValueFrom(this.http.delete<void>(`${BASE}/${clave}/notas/${notaId}`));
   }
 
-  tablero(eventoId: string): Promise<TableroOportunidades> {
+  /** Filtros del pipeline: `etapa` y `campanaId` son query params del listado (R1). */
+  tablero(eventoId: string, filtro: { etapa?: Etapa | null; campanaId?: string | null } = {}): Promise<TableroOportunidades> {
+    const params: Record<string, string> = { eventoId };
+    if (filtro.etapa) params['etapa'] = filtro.etapa;
+    if (filtro.campanaId) params['campanaId'] = filtro.campanaId;
+    return firstValueFrom(this.http.get<TableroOportunidades>(RUTA_OPORTUNIDADES, { params }));
+  }
+
+  /**
+   * Marca Cita o Cliente a mano; `null` vuelve a la etapa calculada (R1). Ruta asumida, ajustar aquí:
+   * `PUT /api/admin/oportunidades/{id}/etapa` con `{"etapa":"CITA"|"CLIENTE"|null}`. `{id}` es el contacto;
+   * el evento va como query `eventoId` por si el backend lo necesita.
+   */
+  marcarEtapa(contactoId: string, etapa: EtapaManual | null, eventoId?: string | null): Promise<void> {
     return firstValueFrom(
-      this.http.get<TableroOportunidades>('/api/admin/oportunidades', { params: { eventoId } }),
+      this.http.put<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/etapa`, { etapa }, {
+        params: eventoId ? { eventoId } : {},
+      }),
     );
   }
 
   marcarPerdida(contactoId: string, eventoId: string, motivo: string | null, autor: string | null): Promise<void> {
     return firstValueFrom(
-      this.http.put<void>(`/api/admin/oportunidades/${contactoId}/eventos/${eventoId}/perdido`, { motivo, autor }),
+      this.http.put<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/eventos/${eventoId}/perdido`, { motivo, autor }),
     );
   }
 
   volver(contactoId: string, eventoId: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`/api/admin/oportunidades/${contactoId}/eventos/${eventoId}/perdido`));
+    return firstValueFrom(this.http.delete<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/eventos/${eventoId}/perdido`));
   }
 }
