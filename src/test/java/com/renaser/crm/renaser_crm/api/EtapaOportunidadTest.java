@@ -58,6 +58,27 @@ class EtapaOportunidadTest {
     @Test
     void lasColumnasVanEnElOrdenDelEmbudo() {
         assertThat(EtapaOportunidad.values()).extracting(EtapaOportunidad::etiqueta)
-                .containsExactly("Nuevo", "Interesado", "Inscrito", "Confirmado", "Asistió", "Perdido");
+                .containsExactly("Nuevo", "Interesado", "Inscrito", "Confirmado", "Asistió", "Cita", "Cliente", "Perdido");
+    }
+
+    @Test
+    void citaYClienteLasMarcaUnaPersonaYGananAlCalculo() {
+        assertThat(EtapaOportunidad.derivar(Estado.CONFIRMADO, Temperatura.CALIENTE, false, false, EtapaOportunidad.CITA))
+                .isEqualTo(new Derivada(EtapaOportunidad.CITA, null));
+        assertThat(EtapaOportunidad.derivar(null, Temperatura.FRIO, false, false, EtapaOportunidad.CLIENTE).etapa())
+                .isEqualTo(EtapaOportunidad.CLIENTE);
+        // Sin marca (o con una etapa que no se marca a mano) manda lo calculado.
+        assertThat(EtapaOportunidad.derivar(Estado.CONFIRMADO, null, false, false, null).etapa())
+                .isEqualTo(EtapaOportunidad.CONFIRMADO);
+        assertThat(EtapaOportunidad.derivar(Estado.CONFIRMADO, null, false, false, EtapaOportunidad.ASISTIO).etapa())
+                .isEqualTo(EtapaOportunidad.CONFIRMADO);
+    }
+
+    @Test
+    void laBajaYPerdidoAManoGananALaMarca() {
+        assertThat(EtapaOportunidad.derivar(Estado.ASISTIO, null, true, false, EtapaOportunidad.CLIENTE))
+                .isEqualTo(new Derivada(EtapaOportunidad.PERDIDO, Motivo.BAJA));
+        assertThat(EtapaOportunidad.derivar(Estado.ASISTIO, null, false, true, EtapaOportunidad.CITA))
+                .isEqualTo(new Derivada(EtapaOportunidad.PERDIDO, Motivo.A_MANO));
     }
 }

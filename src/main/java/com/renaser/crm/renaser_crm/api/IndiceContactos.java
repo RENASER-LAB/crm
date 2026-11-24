@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.api;
 
+import com.renaser.crm.renaser_crm.api.dto.OrigenOportunidad;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.contactos.EtapasManuales;
@@ -47,7 +48,7 @@ public class IndiceContactos {
     /** Una persona en un evento. */
     public record Oportunidad(UUID eventoId, String evento, ContactoLector.AsistenteFila asistente,
                               ContactoLector.InteresadoFila interes, EtapaOportunidad.Derivada etapa,
-                              EtapasManuales.Perdida manual) {
+                              EtapasManuales.Manual manual, OrigenOportunidad origen) {
     }
 
     /** Todo lo que se sabe de un teléfono. */
@@ -72,6 +73,20 @@ public class IndiceContactos {
 
         public boolean estaEnEvento(UUID eventoId) {
             return oportunidades.stream().anyMatch(o -> o.eventoId().equals(eventoId));
+        }
+
+        /** De qué campaña llegó: la del evento pedido o, sin evento, el primer origen que se conozca. */
+        public OrigenOportunidad origen(UUID eventoId) {
+            return oportunidades.stream()
+                    .filter(o -> eventoId == null || eventoId.equals(o.eventoId()))
+                    .map(Oportunidad::origen).filter(Objects::nonNull).findFirst().orElse(null);
+        }
+
+        /** ¿Alguna de las oportunidades (o la del evento pedido) viene de esa campaña? */
+        public boolean vieneDeCampana(UUID eventoId, UUID campanaId) {
+            return oportunidades.stream()
+                    .filter(o -> eventoId == null || eventoId.equals(o.eventoId()))
+                    .anyMatch(o -> o.origen() != null && campanaId.equals(o.origen().campanaId()));
         }
 
         public Optional<Oportunidad> en(UUID eventoId) {
@@ -124,9 +139,11 @@ public class IndiceContactos {
     private final EtiquetasYNotas etiquetas;
     private final EtapasManuales manuales;
     private final EventoRepository eventos;
+    private final OrigenesDeOportunidades origenes;
 
     public IndiceContactos(ContactoLector lector, WhatsAppLector whatsapp, EtiquetasYNotas etiquetas,
-                           EtapasManuales manuales, EventoRepository eventos) {
+                           EtapasManuales manuales, EventoRepository eventos, OrigenesDeOportunidades origenes) {
+        this.origenes = origenes;
         this.lector = lector;
         this.whatsapp = whatsapp;
         this.etiquetas = etiquetas;
@@ -153,8 +170,9 @@ public class IndiceContactos {
                         (a, b) -> a));
         Map<String, List<String>> etiquetasDe = etiquetas.etiquetasPorTelefono();
         Map<String, Instant> suprimidos = lector.suprimidos();
-        Map<String, EtapasManuales.Perdida> perdidas = manuales.todas().stream()
+        Map<String, EtapasManuales.Manual> marcas = manuales.todas().stream()
                 .collect(Collectors.toMap(p -> clave(p.telefono(), p.eventoId()), Function.identity(), (a, b) -> a));
+        Map<String, OrigenOportunidad> origen = origenes.todos();
 
         Set<String> telefonos = new LinkedHashSet<>();
         telefonos.addAll(asistentes.keySet());
@@ -171,7 +189,7 @@ public class IndiceContactos {
             Instant suprimido = suprimidos.get(tel);
             personas.put(tel, new Persona(idDe(tel), tel, nombre(suyos, suInteres), suyos, suInteres,
                     conversaciones.get(tel), etiquetasDe.getOrDefault(tel, List.of()), suprimido,
-                    oportunidades(tel, suyos, suInteres, suprimido != null, perdidas, nombres)));
+                    oportunidades(tel, suyos, suInteres, suprimido != null, marcas, origen, nombres)));
         }
         return new Indice(personas, nombres);
     }
@@ -199,7 +217,8 @@ public class IndiceContactos {
 
     private static List<Oportunidad> oportunidades(String tel, List<ContactoLector.AsistenteFila> asistentes,
                                                    List<ContactoLector.InteresadoFila> interes,
-                                                   boolean suprimido, Map<String, EtapasManuales.Perdida> perdidas,
+                                                   boolean suprimido, Map<String, EtapasManuales.Manual> marcas,
+                                                   Map<String, OrigenOportunidad> origenes,
                                                    Map<UUID, String> nombres) {
         Set<UUID> eventos = new LinkedHashSet<>();
         asistentes.stream().map(ContactoLector.AsistenteFila::eventoId).filter(Objects::nonNull).forEach(eventos::add);
@@ -211,12 +230,15 @@ public class IndiceContactos {
                     .filter(a -> evento.equals(a.eventoId())).findFirst().orElse(null);
             ContactoLector.InteresadoFila suInteres = interes.stream()
                     .filter(i -> evento.equals(i.eventoId())).findFirst().orElse(null);
-            EtapasManuales.Perdida manual = perdidas.get(clave(tel, evento));
+            EtapasManuales.Manual manual = marcas.get(clave(tel, evento));
+            boolean perdidaAMano = manual != null && EtapasManuales.PERDIDO.equals(manual.etapa());
+            EtapaOportunidad marca = manual == null || perdidaAMano ? null : EtapaOportunidad.valueOf(manual.etapa());
             EtapaOportunidad.Derivada etapa = EtapaOportunidad.derivar(
                     asistente == null ? null : estadoDe(asistente.estado()),
                     suInteres == null ? null : temperaturaDe(suInteres.temperatura()),
-                    suprimido, manual != null);
-            lista.add(new Oportunidad(evento, nombres.get(evento), asistente, suInteres, etapa, manual));
+                    suprimido, perdidaAMano, marca);
+            lista.add(new Oportunidad(evento, nombres.get(evento), asistente, suInteres, etapa, manual,
+                    origenes.get(OrigenesDeOportunidades.clave(tel, evento))));
         }
         return List.copyOf(lista);
     }

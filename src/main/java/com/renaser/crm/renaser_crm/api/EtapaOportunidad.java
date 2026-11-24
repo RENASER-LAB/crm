@@ -5,7 +5,7 @@ import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura;
 
 /**
  * Las columnas del pipeline de oportunidades, y cómo se llega a cada una sin que nadie teclee
- * nada: se derivan del interés, del estado del asistente y de la supresión.
+ * nada (salvo {@link #CITA}, {@link #CLIENTE} y «Perdido», que marca una persona): se derivan del interés, del estado del asistente y de la supresión.
  *
  * <p>Una oportunidad es una persona (un teléfono) en un evento. Quien está en dos eventos tiene
  * dos oportunidades, y cada una avanza por su cuenta.
@@ -19,6 +19,10 @@ public enum EtapaOportunidad {
     CONFIRMADO("Confirmado"),
     /** Asistió (o asistió y respondió la encuesta). */
     ASISTIO("Asistió"),
+    /** Tiene una cita agendada con el equipo. La marca una persona (R1, spec 037). */
+    CITA("Cita"),
+    /** Ya compró. La marca una persona (R1, spec 037). */
+    CLIENTE("Cliente"),
     /** Pidió la baja, canceló, no vino, o el equipo la dio por perdida a mano. */
     PERDIDO("Perdido");
 
@@ -57,11 +61,24 @@ public enum EtapaOportunidad {
      */
     public static Derivada derivar(Estado estado, Temperatura temperatura, boolean suprimido,
                                    boolean perdidoAMano) {
+        return derivar(estado, temperatura, suprimido, perdidoAMano, null);
+    }
+
+    /**
+     * Igual que {@link #derivar(Estado, Temperatura, boolean, boolean)}, con la marca que una
+     * persona puso a mano: {@link #CITA} o {@link #CLIENTE}. La baja sigue ganando a todo; la
+     * marca gana a lo calculado. Con {@code null} (o cualquier otra etapa) manda lo calculado.
+     */
+    public static Derivada derivar(Estado estado, Temperatura temperatura, boolean suprimido,
+                                   boolean perdidoAMano, EtapaOportunidad marcaManual) {
         if (perdidoAMano) {
             return new Derivada(PERDIDO, Motivo.A_MANO);
         }
         if (suprimido || estado == Estado.BAJA) {
             return new Derivada(PERDIDO, Motivo.BAJA);
+        }
+        if (marcaManual == CITA || marcaManual == CLIENTE) {
+            return new Derivada(marcaManual, null);
         }
         if (estado != null) {
             return switch (estado) {

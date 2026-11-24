@@ -423,8 +423,61 @@ paths:
       summary: Detalle con versiones, revisión, hallazgos, mapeo, días del evento y estado derivado
       responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } } }
     put:
+      summary: Editar nombre y frase de entrada (saludoWa)
+      description: >-
+        Spec 037, R3: la frase de entrada (saludoWa) normalizada (sin mayúsculas, tildes ni espacios de más) tiene que
+        tener al menos 8 caracteres, o es 400. Si cambia, devuelve en `avisos` si choca con la de otra campaña o variante
+        activa del mismo número; avisa pero guarda. Una frase corta que ya estaba guardada no impide guardar otros datos.
       requestBody: { content: { application/json: { schema: { type: object, properties: { nombre: { type: string }, saludoWa: { type: string, nullable: true } } } } } }
-      responses: { '200': { description: OK } }
+      responses:
+        '200': { description: 'La variante guardada, con `avisos`', content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } }
+        '400': { description: 'La frase de entrada tiene menos de 8 caracteres normalizados' }
+  /api/admin/oportunidades:
+    get:
+      summary: El pipeline de un evento, con origen y filtros (spec 037, R1)
+      description: >-
+        Una columna por etapa, en orden: NUEVO (Lead), INTERESADO (Conversación), INSCRITO (Inscrito/VIP), CONFIRMADO,
+        ASISTIO, CITA, CLIENTE y, aparte, PERDIDO. Cada tarjeta trae su temperatura y su `origen` (campaña, variante,
+        código y anuncio). Con campanaId solo quienes llegaron de esa campaña; con etapa solo esa columna (las demás salen
+        vacías). Los mismos filtros (`campanaId`, `etapa`) valen en /api/admin/contactos.
+      parameters:
+        - { name: eventoId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: campanaId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: etapa, in: query, required: false, schema: { $ref: '#/components/schemas/EtapaOportunidad' } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TableroOportunidades' } } } }
+        '400': { description: 'etapa o campanaId no válidos, o falta eventoId' }
+        '404': { description: 'El evento no existe' }
+  /api/admin/oportunidades/{clave}/eventos/{eventoId}/etapa:
+    parameters:
+      - { name: clave, in: path, required: true, schema: { type: string, format: uuid }, description: 'Id de la persona (contactoId)' }
+      - { name: eventoId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Marcar «Cita» o «Cliente» a mano (spec 037, R1)
+      description: >-
+        Idempotente: marcar la misma etapa otra vez actualiza la nota. Hay una sola marca a mano por persona y evento:
+        pasar de Cita a Cliente la reemplaza (y reemplaza a «Perdido»). Quien pidió la baja sigue en PERDIDO.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etapa]
+              properties:
+                etapa: { type: string, enum: [CITA, CLIENTE] }
+                nota: { type: string, nullable: true, maxLength: 200 }
+                autor: { type: string, nullable: true }
+      responses:
+        '204': { description: Marcada }
+        '400': { description: 'Falta la etapa, no es CITA ni CLIENTE, o la nota pasa de 200 caracteres' }
+        '404': { description: 'La persona no está en ese evento' }
+    delete:
+      summary: Volver a la etapa calculada (quita Cita, Cliente o Perdido puestos a mano)
+      description: Idempotente: sin marca no hace nada.
+      responses:
+        '204': { description: Hecho }
+        '404': { description: 'La persona no está en ese evento' }
   /api/admin/variantes/{varianteId}/ruta-url:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     put:
@@ -3187,6 +3240,53 @@ components:
         inscripcionWhatsapp: { type: boolean }
         quienDirige: { type: string, nullable: true, description: 'V37 (specs/011). Null en los eventos antiguos: se pide al crear una campaña nueva' }
         quienDirigeRol: { type: string, nullable: true, description: 'V37. Null = se muestra «Facilitador»' }
+    EtapaOportunidad:
+      type: string
+      description: 'Spec 037, R1. Lead=NUEVO, Conversación=INTERESADO, Inscrito/VIP=INSCRITO; CITA y CLIENTE las marca una persona; PERDIDO va aparte'
+      enum: [NUEVO, INTERESADO, INSCRITO, CONFIRMADO, ASISTIO, CITA, CLIENTE, PERDIDO]
+    OrigenOportunidad:
+      type: object
+      nullable: true
+      description: 'De dónde llegó la persona a ese evento; null si no se sabe'
+      properties:
+        fuente: { type: string, enum: [ATRIBUCION, INTERESADO], description: 'ATRIBUCION: su inscripción quedó atribuida. INTERESADO: escribió con el enlace de una campaña y aún no se inscribe' }
+        campanaId: { type: string, format: uuid }
+        campana: { type: string }
+        varianteId: { type: string, format: uuid, nullable: true }
+        variante: { type: string, nullable: true }
+        codigo: { type: string, description: 'Código de la variante (o de la campaña si no hay variante)' }
+        anuncio: { type: string, nullable: true, description: 'utm_content (o utm_campaign) del enlace' }
+    TableroOportunidades:
+      type: object
+      properties:
+        eventoId: { type: string, format: uuid }
+        evento: { type: string }
+        total: { type: integer, format: int64 }
+        columnas:
+          type: array
+          items:
+            type: object
+            properties:
+              etapa: { $ref: '#/components/schemas/EtapaOportunidad' }
+              etiqueta: { type: string }
+              total: { type: integer, format: int64 }
+              tarjetas:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    contactoId: { type: string, format: uuid }
+                    nombre: { type: string, nullable: true }
+                    telefono: { type: string, description: enmascarado }
+                    temperatura: { type: string, nullable: true, enum: [FRIO, TIBIO, CALIENTE] }
+                    estadoAsistente: { type: string, nullable: true }
+                    motivo: { type: string, nullable: true, enum: [BAJA, CANCELADO, NO_SHOW, A_MANO] }
+                    motivoTexto: { type: string, nullable: true, description: 'El motivo en llano, o la nota que dejó quien marcó Cita, Cliente o Perdido' }
+                    manual: { type: boolean, description: 'La puso una persona: se puede volver' }
+                    desde: { type: string, format: date-time, nullable: true }
+                    conversacionId: { type: string, format: uuid, nullable: true }
+                    etiquetas: { type: array, items: { type: string } }
+                    origen: { $ref: '#/components/schemas/OrigenOportunidad' }
     Campana:
       type: object
       properties:
@@ -3199,7 +3299,8 @@ components:
         rutaActiva: { type: boolean }
         rutaRespuestas: { type: integer }
         inscripcionWhatsappDelEvento: { type: boolean, description: 'si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario' }
-        saludoWa: { type: string, nullable: true }
+        saludoWa: { type: string, nullable: true, description: 'La frase de entrada (spec 037, R3): con ella la persona abre el chat y el bot elige la ruta' }
+        avisos: { type: array, items: { type: string }, description: 'Spec 037, R3: solo en la respuesta de crear o guardar. Avisa (sin bloquear) si la frase choca con la de otra campaña o variante activa del mismo número. Vacío si no hay choque' }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
         dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }
         # Desde V37 (specs/011-consola-unica-facil).
@@ -3248,6 +3349,7 @@ components:
             dominiosLandings: { type: array, items: { type: string }, description: 'Los dominios conectados que puede elegir, el principal primero' }
             campanaId: { type: string, format: uuid }
             sinCambios: { type: boolean }
+            avisos: { type: array, items: { type: string }, description: 'Spec 037, R3: avisos de choque de la frase de entrada al crear o guardar (no bloquean)' }
             endpointRegistro: { type: string }
             versiones: { type: array, items: { type: object, properties: { numero: { type: integer }, bytes: { type: integer }, sha256: { type: string }, subidoPor: { type: string }, subidoEn: { type: string, format: date-time } } } }
             revision:

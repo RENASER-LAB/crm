@@ -23,11 +23,12 @@ public record TableroOportunidades(UUID eventoId, String evento, long total, Lis
      * @param motivo      por qué está perdida ({@code BAJA}, {@code CANCELADO}, {@code NO_SHOW},
      *                    {@code A_MANO}); {@code null} en otra etapa
      * @param motivoTexto el motivo dicho para el equipo, más la nota que dejó si fue a mano
-     * @param manual      la puso alguien del equipo: se puede «volver»
+     * @param manual      la puso alguien del equipo (Perdido, Cita o Cliente): se puede «volver»
      * @param desde       lo último que pasó con ella en este evento
+     * @param origen      de qué campaña, variante o anuncio llegó; {@code null} si no se sabe
      */
     public record Tarjeta(UUID contactoId, String nombre, String telefono, String temperatura,
                           String estadoAsistente, String motivo, String motivoTexto, boolean manual,
-                          Instant desde, UUID conversacionId, List<String> etiquetas) {
+                          Instant desde, UUID conversacionId, List<String> etiquetas, OrigenOportunidad origen) {
     }
 }
