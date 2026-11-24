@@ -73,6 +73,7 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     precio: c.precio != null ? `${c.moneda === 'USD' ? 'US$' : 'S/'} ${c.precio}` : null,
     quien_dirige: c.quienDirige ?? null,
     enlace_pago: c.enlacePago ?? null,
+    enlace: dia?.enlaceVirtual?.trim() || null,
     grupo: null,
   };
 }
