@@ -73,6 +73,17 @@ def revocacion(telefono=TELEFONO, ref="post-A", motivo="DEJAR_DE_RECIBIR") -> di
     return {"telefono": telefono, "postulacionRef": ref, "motivo": motivo}
 
 
+def vinculacion(telefono=TELEFONO, refs=("post-A",), motivo="ACTIVACION", nombre="Ana") -> dict:
+    """`POST /v1/ex/vinculaciones` (spec 034): EX vincula sin mensaje al encender los avisos en el portal."""
+    return {
+        "telefono": telefono,
+        "nombre": nombre,
+        "motivo": motivo,
+        "postulaciones": [{"postulacionRef": r, "vacante": f"Vacante {r}"} for r in refs],
+        "consentimiento": {"texto": CONSENTIMIENTO, "version": "2.0", "aceptadoEn": ahora().isoformat()},
+    }
+
+
 def anunciar(almacen, telefono=TELEFONO, ref="post-A", horas: float = 24):
     PostulantesEX(almacen).esperar(EsperaEX.model_validate(espera(telefono, ref, horas)))
 

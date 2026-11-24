@@ -73,6 +73,44 @@ class RevocacionEX(Contrato):
     motivo: MotivoRevocacion
 
 
+MotivoVinculacion = Literal["ACTIVACION", "NUEVA_POSTULACION"]
+
+
+class ConsentimientoPortalEX(Contrato):
+    """El consentimiento que la persona firmó en el portal al encender los avisos de WhatsApp."""
+
+    texto: str = Field(min_length=1, max_length=4000)
+    version: str = Field(min_length=1, max_length=32)
+    aceptadoEn: FechaZona
+
+
+class PostulacionVinculacion(Contrato):
+    postulacionRef: RefPostulacion
+    vacante: Vacante
+
+
+class VinculacionEX(Contrato):
+    """`POST /v1/ex/vinculaciones` (spec 034): vincula sin mensaje las postulaciones de un número que ya
+    habló con el bot. `ACTIVACION` (encendió los avisos en el portal) levanta la baja y confirma con
+    `avisos_activados`; `NUEVA_POSTULACION` (postuló con los avisos ya encendidos) solo vincula."""
+
+    telefono: Telefono
+    nombre: Nombre
+    motivo: MotivoVinculacion
+    postulaciones: list[PostulacionVinculacion] = Field(min_length=1, max_length=100)
+    consentimiento: ConsentimientoPortalEX
+
+
+class PostulacionVinculada(Contrato):
+    postulacionRef: RefPostulacion
+
+
+class VinculacionAceptada(Contrato):
+    """Las postulaciones del cuerpo que quedaron con vínculo activo (también las que ya lo tenían)."""
+
+    postulaciones: list[PostulacionVinculada]
+
+
 # El bot llama a EX.
 class PeticionVinculo(Contrato):
     telefono: Telefono

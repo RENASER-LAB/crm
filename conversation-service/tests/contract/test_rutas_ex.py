@@ -6,12 +6,18 @@ import time
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from postulantes_util import aviso, cabeceras, cuerpo_json, espera, evento, llamar, revocacion
+from postulantes_util import aviso, cabeceras, cuerpo_json, espera, evento, llamar, revocacion, vinculacion
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.settings import Settings
 
-RUTAS = {"/v1/ex/esperas": espera(), "/v1/ex/avisos": aviso(), "/v1/ex/revocaciones": revocacion()}
+RUTAS = {
+    "/v1/ex/esperas": espera(),
+    "/v1/ex/avisos": aviso(),
+    "/v1/ex/revocaciones": revocacion(),
+    # Spec 034 (AC-10): la misma firma y el mismo orden de rechazos que el resto de `/v1/ex/*`.
+    "/v1/ex/vinculaciones": vinculacion(),
+}
 
 
 def app(modo: str, version: int = 1) -> TestClient:
@@ -67,6 +73,15 @@ def test_sin_firma_valida_responde_401_antes_de_validar(ruta):
         ("/v1/ex/avisos", aviso() | {"vacante": "x" * 61}),
         ("/v1/ex/avisos", aviso(texto="x" * 1001)),
         ("/v1/ex/revocaciones", revocacion(motivo="OTRO")),
+        # Spec 034: sin postulaciones, motivo desconocido, teléfono mal formado o consentimiento sin texto.
+        ("/v1/ex/vinculaciones", vinculacion(refs=())),
+        ("/v1/ex/vinculaciones", vinculacion(motivo="OTRO")),
+        ("/v1/ex/vinculaciones", vinculacion(telefono="51987654321")),
+        (
+            "/v1/ex/vinculaciones",
+            vinculacion() | {"consentimiento": vinculacion()["consentimiento"] | {"texto": ""}},
+        ),
+        ("/v1/ex/vinculaciones", vinculacion() | {"extra": True}),
     ],
 )
 def test_cuerpo_firmado_que_no_vale_es_400_validacion(ruta, cuerpo):
@@ -88,7 +103,12 @@ def test_contrato_publica_las_rutas_aunque_esten_apagadas():
     raiz = Path(__file__).resolve().parents[3] / "contracts"
     publicado = yaml.safe_load((raiz / "openapi-conversation.yaml").read_text())
     diseno = yaml.safe_load((raiz / "openapi-chatbot-integration.yaml").read_text())
-    for ruta, codigo in (("/v1/ex/esperas", "204"), ("/v1/ex/avisos", "202"), ("/v1/ex/revocaciones", "204")):
+    for ruta, codigo in (
+        ("/v1/ex/esperas", "204"),
+        ("/v1/ex/avisos", "202"),
+        ("/v1/ex/revocaciones", "204"),
+        ("/v1/ex/vinculaciones", "200"),
+    ):
         operacion = publicado["paths"][ruta]["post"]
         assert schema["paths"][ruta]["post"]["responses"] == operacion["responses"]
         assert {"400", "401", "404", codigo} <= set(operacion["responses"])

@@ -2639,6 +2639,186 @@ paths:
               title: RevocacionEX
               type: object
       x-implementation-status: implemented
+  /v1/ex/vinculaciones:
+    post:
+      tags:
+      - ex
+      summary: Vinculaciones
+      description: 'Vincula sin mensaje las postulaciones de un número que ya escribió
+        al bot (spec 034). Con `ACTIVACION`
+
+        levanta la baja y confirma con `avisos_activados`; con `NUEVA_POSTULACION`
+        solo vincula. Idempotente.'
+      operationId: vinculaciones_v1_ex_vinculaciones_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VinculacionAceptada'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: '`SUPRIMIDO`: `NUEVA_POSTULACION` con el número de baja'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: 'Integración con EX apagada, o `SIN_CONVERSACION`: el número
+            nunca escribió'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: '`POST /v1/ex/vinculaciones` (spec 034): vincula sin mensaje
+                las postulaciones de un número que ya
+
+                habló con el bot. `ACTIVACION` (encendió los avisos en el portal)
+                levanta la baja y confirma con
+
+                `avisos_activados`; `NUEVA_POSTULACION` (postuló con los avisos ya
+                encendidos) solo vincula.'
+              properties:
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                nombre:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Nombre
+                  type: string
+                motivo:
+                  enum:
+                  - ACTIVACION
+                  - NUEVA_POSTULACION
+                  title: Motivo
+                  type: string
+                postulaciones:
+                  items:
+                    additionalProperties: false
+                    properties:
+                      postulacionRef:
+                        maxLength: 64
+                        minLength: 1
+                        title: Postulacionref
+                        type: string
+                      vacante:
+                        maxLength: 60
+                        minLength: 1
+                        pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                        title: Vacante
+                        type: string
+                    required:
+                    - postulacionRef
+                    - vacante
+                    title: PostulacionVinculacion
+                    type: object
+                  maxItems: 100
+                  minItems: 1
+                  title: Postulaciones
+                  type: array
+                consentimiento:
+                  additionalProperties: false
+                  description: El consentimiento que la persona firmó en el portal
+                    al encender los avisos de WhatsApp.
+                  properties:
+                    texto:
+                      maxLength: 4000
+                      minLength: 1
+                      title: Texto
+                      type: string
+                    version:
+                      maxLength: 32
+                      minLength: 1
+                      title: Version
+                      type: string
+                    aceptadoEn:
+                      format: date-time
+                      title: Aceptadoen
+                      type: string
+                  required:
+                  - texto
+                  - version
+                  - aceptadoEn
+                  title: ConsentimientoPortalEX
+                  type: object
+              required:
+              - telefono
+              - nombre
+              - motivo
+              - postulaciones
+              - consentimiento
+              title: VinculacionEX
+              type: object
+      x-implementation-status: implemented
   /v1/ex/resultados:
     post:
       tags:
@@ -5108,6 +5288,18 @@ components:
       - components
       title: PlantillaNueva
       description: La plantilla en la forma de Graph (`POST /{waba}/message_templates`).
+    PostulacionVinculada:
+      properties:
+        postulacionRef:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Postulacionref
+      additionalProperties: false
+      type: object
+      required:
+      - postulacionRef
+      title: PostulacionVinculada
     PreguntaRed:
       properties:
         pregunta:
@@ -6090,3 +6282,17 @@ components:
 
         Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
         numérico.'
+    VinculacionAceptada:
+      properties:
+        postulaciones:
+          items:
+            $ref: '#/components/schemas/PostulacionVinculada'
+          type: array
+          title: Postulaciones
+      additionalProperties: false
+      type: object
+      required:
+      - postulaciones
+      title: VinculacionAceptada
+      description: Las postulaciones del cuerpo que quedaron con vínculo activo (también
+        las que ya lo tenían).
