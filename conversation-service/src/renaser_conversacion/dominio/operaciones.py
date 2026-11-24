@@ -1483,6 +1483,7 @@ class HerramientasNegocio:
             facts = contenido.get("facts") or {}
             if (
                 contenido.get("type") == "CAMPANA"
+                and not facts.get("variante_id")  # la variante repite la oferta de su campaña
                 and str(facts.get("evento_id")) == evento_id
                 and facts.get("acceso") == "PAGO"
                 and facts.get("cobra_el_crm")
@@ -1589,7 +1590,7 @@ class HerramientasNegocio:
         de_su_enlace = [c for c in del_evento if str(c.get("codigo") or "").lower() == codigo]
         # Llegó por una campaña de este evento: solo cuenta el grupo de ESA campaña. Si no tiene, no se manda
         # ninguno (antes caía al de las otras campañas, y a un inscrito gratis le llegaba el grupo VIP).
-        campanas = de_su_enlace or del_evento
+        campanas = de_su_enlace or [c for c in del_evento if not c.get("variante_id")]
         campanas = [c for c in campanas if c.get("grupo_whatsapp_id")]
         if len({c["grupo_whatsapp_id"] for c in campanas}) != 1:
             return None

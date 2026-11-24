@@ -208,7 +208,12 @@ def campana_por_id(publicaciones: list[dict], campana_id) -> dict | None:
     for p in publicaciones or []:
         contenido = p.get("contenido") or {}
         hechos = contenido.get("facts") or {}
-        if contenido.get("type") == "CAMPANA" and str(hechos.get("campana_id")) == str(campana_id):
+        # La variante publica los mismos hechos con su propio código: por campaña manda la publicación madre.
+        if (
+            contenido.get("type") == "CAMPANA"
+            and not hechos.get("variante_id")
+            and str(hechos.get("campana_id")) == str(campana_id)
+        ):
             return hechos
     return None
 

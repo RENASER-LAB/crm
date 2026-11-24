@@ -41,9 +41,12 @@ def precio_del_evento(
         if (p.get("contenido") or {}).get("type") == "CAMPANA"
         and str(((p.get("contenido") or {}).get("facts") or {}).get("evento_id")) == str(evento_id)
     ]
+    # Las variantes repiten los hechos de su campaña: solo valen si su código es el del enlace.
+    todas = campanas
+    campanas = [c for c in todas if not c.get("variante_id")]
     if not campanas and (evento or {}).get("acceso") == "GRATIS":
         return "GRATIS", None
-    propia = [c for c in campanas if codigo and str(c.get("codigo") or "").lower() == codigo.lower()]
+    propia = [c for c in todas if codigo and str(c.get("codigo") or "").lower() == codigo.lower()]
     ofertas = {oferta_de(c) for c in (propia or campanas)}
     return next(iter(ofertas)) if len(ofertas) == 1 and None not in ofertas else None
 
