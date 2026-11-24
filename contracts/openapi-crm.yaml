@@ -474,7 +474,7 @@ paths:
         '404': { description: 'La persona no está en ese evento' }
     delete:
       summary: Volver a la etapa calculada (quita Cita, Cliente o Perdido puestos a mano)
-      description: Idempotente: sin marca no hace nada.
+      description: "Idempotente: sin marca no hace nada."
       responses:
         '204': { description: Hecho }
         '404': { description: 'La persona no está en ese evento' }
