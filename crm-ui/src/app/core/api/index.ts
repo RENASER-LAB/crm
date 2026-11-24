@@ -118,6 +118,7 @@ export type { PuntoSerieTiktok } from './models/punto-serie-tiktok';
 export type { RecorridoDefinicion } from './models/recorrido-definicion';
 export type { RecorridoOpcion } from './models/recorrido-opcion';
 export type { RecorridoPaso } from './models/recorrido-paso';
+export type { RecorridoSeguimiento, RecorridoSeguimientoPaso } from './models/recorrido-seguimiento';
 export type { RecorridoPersona } from './models/recorrido-persona';
 export type { RedAccion } from './models/red-accion';
 export type { RedCuenta } from './models/red-cuenta';
