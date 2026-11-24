@@ -49,6 +49,15 @@ class EsperaEX(Contrato):
     consentimiento: ConsentimientoEX
 
 
+class AnunciosEX(BaseModel):
+    """Respuesta de `POST /anuncios`: los anuncios vigentes del número que EX no pudo empujar al bot
+    (CRM apagado o caído). Cada uno con el mismo cuerpo que `/v1/ex/esperas`; la lista puede ir vacía."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    esperas: list[EsperaEX] = Field(default_factory=list, max_length=50)
+
+
 class AvisoEX(Contrato):
     """`POST /v1/ex/avisos`: un «te toca». `avisoId` (UUIDv7) es la clave de idempotencia."""
 

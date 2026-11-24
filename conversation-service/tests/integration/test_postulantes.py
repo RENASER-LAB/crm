@@ -19,7 +19,7 @@ from postulantes_util import (
 from renaser_conversacion.dominio import postulantes
 from renaser_conversacion.dominio import postulantes_chat as chat
 from renaser_conversacion.dominio.contrato_ex import NovedadEX, RevocacionEX
-from renaser_conversacion.dominio.modelos import Propuesta
+from renaser_conversacion.dominio.modelos import Propuesta, ahora
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.workers.cola import Cola
@@ -147,9 +147,37 @@ async def test_numero_ni_anunciado_ni_vinculado_sigue_como_hoy(almacen, cuenta):
     almacen.ingresar([mensaje("w1", "¿Cuál es el horario?")])
     ex, ia = EXHttp(), IAEspia()
     assert await turno(almacen, ex, ia=ia)
-    assert ex.peticiones == [] and ia.llamadas == 1
+    # Solo pregunta a EX si tiene un anuncio que no llegó; sin anuncio, sigue como hoy.
+    assert len(ex.anuncios) == 1 and ex.peticiones == [] and ia.llamadas == 1
     assert respuestas(almacen) == [IA]
     assert not uno(almacen, "SELECT postulante FROM conversacion")["postulante"]
+
+
+async def test_anuncio_que_no_llego_se_recoge_de_ex_y_vincula_en_el_mismo_turno(almacen, cuenta):
+    # El CRM estaba apagado cuando EX anunció el número: no hay espera, pero EX la tiene vigente.
+    espera = {
+        "telefono": "+51987654321",
+        "postulacionRef": "post-A",
+        "caducaEn": (ahora() + timedelta(hours=20)).isoformat(),
+        "consentimiento": {
+            "tipo": "WHATSAPP",
+            "version": "v1",
+            "texto": "Acepto que me escriban por WhatsApp",
+            "aceptadoEn": ahora().isoformat(),
+        },
+    }
+    almacen.ingresar([mensaje("w1", "Hola, quiero saber cómo va mi postulación")])
+    ex = (
+        EXHttp()
+        .responder("/anuncios", httpx.Response(200, json={"esperas": [espera]}))
+        .responder("/vinculos", vinculo_ok("post-A", nombre="Luis"))
+    )
+    ia = IAEspia()
+    assert await turno(almacen, ex, ia=ia)
+    assert len(ex.anuncios) == 1 and ex.rutas() == ["/vinculos"] and ia.llamadas == 0
+    assert respuestas(almacen)[-1].startswith("¡Hola, Luis! 👋 Ya estamos conectados.")
+    assert uno(almacen, "SELECT count(*) AS n FROM vinculo_postulante WHERE estado='ACTIVO'")["n"] == 1
+    assert not todos(almacen, "SELECT 1 FROM espera_postulante")
 
 
 async def test_vinculado_recibe_novedades_y_sin_procesos_activos(almacen, cuenta):
@@ -207,7 +235,8 @@ async def test_anuncio_caducado_no_consulta_a_ex(almacen, cuenta):
     almacen.ingresar([mensaje("w1")])
     ex, ia = EXHttp(), IAEspia()
     assert await turno(almacen, ex, ia=ia)
-    assert ex.peticiones == [] and ia.llamadas == 1
+    # No vincula con la espera caducada; EX confirma que no hay un anuncio vigente.
+    assert len(ex.anuncios) == 1 and ex.peticiones == [] and ia.llamadas == 1
     assert PostulantesEX(almacen).purgar_esperas() == 1
     assert not todos(almacen, "SELECT 1 FROM espera_postulante")
 
@@ -342,7 +371,8 @@ async def test_proceso_terminado_hace_menos_de_30_dias_sin_consultar_a_ex(almace
         )
     almacen.ingresar([mensaje("w3")])
     assert await turno(almacen, ex, ia=ia)
-    assert ex.peticiones == [] and ia.llamadas == 1
+    # Cada turno busca antes un anuncio que no llegó (otra postulación); sin anuncio, nada más.
+    assert len(ex.anuncios) == 2 and ex.peticiones == [] and ia.llamadas == 1
     assert respuestas(almacen)[-1] == IA
 
 

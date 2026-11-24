@@ -201,7 +201,9 @@ async def test_un_numero_que_no_es_postulante_no_lee_ni_escribe_el_modo(almacen,
     almacen.ingresar([mensaje("o3", "Taller: tu postulación exitosa", remitente=otro)])
     assert await turno(almacen, ex)
     fila = modo(almacen, otro)
-    assert fila["flujo_normal_desde"] is None and fila["contexto_postulante"] is None and ex.peticiones == []
+    # A EX solo se le pregunta por un anuncio que no llegó (no hay ninguno): ni vincula ni consulta nada más.
+    assert fila["flujo_normal_desde"] is None and fila["contexto_postulante"] is None
+    assert ex.anuncios and ex.peticiones == []
 
 
 # ------------------------------------------------------------------ persona, baja y FAQ

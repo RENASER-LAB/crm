@@ -151,10 +151,18 @@ como máximo).
 | `POST /vinculos` | `{telefono, wamid, texto, recibidoEn}` | `200 {postulaciones: [{postulacionRef}], nombre, novedades: [{vacante, titulo, texto}]}`. Si no, `404 {codigo: "SIN_ANUNCIO", texto}`, `409 {codigo: "PROCESO_TERMINADO", texto}` o `409 {codigo: "BETA_APAGADA", texto}`. |
 | `POST /novedades` | `{telefono}` | `200 {novedades: [{vacante, titulo, texto}]}`, con la lista vacía si no hay procesos activos vinculados. |
 | `POST /bajas` | `{telefono}` | `204` (cualquier `2xx`), también si no había nada que desvincular. |
+| `POST /anuncios` | `{telefono}` | `200 {esperas: [ … ]}`: los anuncios vigentes del número que EX no pudo empujar, con el cuerpo de `/v1/ex/esperas`; la lista puede ir vacía. |
 
 - **Cuándo llama.** Solo por números anunciados o ya vinculados, nunca por los demás. Con una
   espera vigente llama a `/vinculos` con el `wamid`, el texto y la hora del primer mensaje del turno.
   Si no, con un vínculo activo, a `/novedades`.
+- **Anuncios que no llegaron.** Si escribe un número sin espera vigente (desconocido o ya vinculado
+  a otra postulación), al número que atiende a los postulantes y sin que lo atienda antes un botón,
+  una lista o una campaña, el bot pide antes `/anuncios`: EX pudo no empujar la espera (CRM apagado o
+  caído) y el vínculo debe ir antes que la respuesta. Lo que devuelva se guarda como espera y se
+  vincula en el mismo turno. Sin anuncios (o con un EX sin la ruta, `404`) el número no se vuelve a
+  consultar en 5 minutos; con EX caído o una respuesta fuera de contrato, en 1 minuto, y el turno
+  sigue como antes.
 - **`/vinculos` es idempotente.** `postulaciones` son todas las postulaciones activas vinculadas a
   ese número después de la llamada, también las que ya lo estaban; el bot crea los vínculos que le
   falten. `novedades` son las de todos esos procesos. Repetida, devuelve lo mismo.
