@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.conversationclient.web;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.CredencialRechazada;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.NoDisponible;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.Respuesta;
+import com.renaser.crm.renaser_crm.conversationclient.ArchivosDelAsistente;
 import com.renaser.crm.renaser_crm.conversationclient.NumerosConversacion;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
@@ -14,7 +15,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
+import java.io.IOException;
 import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -53,9 +59,15 @@ public class NumerosWhatsAppController {
     private static final Logger log = LoggerFactory.getLogger(NumerosWhatsAppController.class);
     private static final String ACTOR = "consola";
     /** Lo único que se puede editar de un número; lo demás lo fija el sistema. */
-    private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado");
+    private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado",
+            "asistenteNombre", "asistenteTono");
+    /** Los propósitos de un número (spec 038). {@code MARCA} es el nombre viejo de {@code VENTAS}. */
+    private static final List<String> PROPOSITOS = List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE");
+    private static final int ASISTENTE_NOMBRE_MAXIMO = 40;
+    private static final int ASISTENTE_TONO_MAXIMO = 60;
 
     private final NumerosConversacion numeros;
+    private final ArchivosDelAsistente archivos;
     private final AuditoriaService auditoria;
     private final ObjectMapper json;
     private final Environment entorno;
@@ -63,12 +75,13 @@ public class NumerosWhatsAppController {
     private final String configId;
     private final String graphVersion;
 
-    public NumerosWhatsAppController(NumerosConversacion numeros, AuditoriaService auditoria, ObjectMapper json,
-                                     Environment entorno,
+    public NumerosWhatsAppController(NumerosConversacion numeros, ArchivosDelAsistente archivos,
+                                     AuditoriaService auditoria, ObjectMapper json, Environment entorno,
                                      @Value("${renaser.meta.registro.app-id:}") String appId,
                                      @Value("${renaser.meta.registro.config-id:}") String configId,
                                      @Value("${renaser.meta.graph-version:v23.0}") String graphVersion) {
         this.numeros = numeros;
+        this.archivos = archivos;
         this.auditoria = auditoria;
         this.json = json;
         this.entorno = entorno;
@@ -145,13 +158,15 @@ public class NumerosWhatsAppController {
         List<String> campos = new ArrayList<>();
         for (String campo : EDITABLES) {
             if (cuerpo.has(campo)) {
-                cambio.set("numeroVisible".equals(campo) ? "numero_visible" : campo, cuerpo.get(campo));
+                cambio.set(snake(campo), cuerpo.get(campo));
                 campos.add(campo);
             }
         }
         if (campos.isEmpty()) {
             return rechazo(422, "sin_cambios", "No hay nada que cambiar.");
         }
+        ResponseEntity<JsonNode> invalido = normalizar(cambio);
+        if (invalido != null) return invalido;
         Respuesta r = numeros.cambiar(id, revision, cambio);
         if (!r.ok()) return error(r);
         ObjectNode n = numero(r.cuerpo());
@@ -159,6 +174,48 @@ public class NumerosWhatsAppController {
                 "{\"cuenta_id\":\"" + id + "\",\"campos\":[\"" + String.join("\",\"", campos) + "\"],\"estado\":\""
                         + n.path("estado").asString("") + "\"}");
         return sinCache(200, n);
+    }
+
+    /**
+     * Lo que se puede decidir sin el bot (spec 038): el propósito es uno de los cuatro ({@code MARCA} se manda como
+     * {@code VENTAS}), y el nombre y el tono del asistente tienen su largo. Un texto en blanco los quita ({@code null}).
+     * La guía obligatoria la decide el bot ({@code proposito_sin_guia}): conoce la guía que ya tiene el número.
+     */
+    private ResponseEntity<JsonNode> normalizar(ObjectNode cambio) {
+        if (cambio.has("proposito")) {
+            String p = cambio.path("proposito").asString("").strip().toUpperCase(java.util.Locale.ROOT);
+            if ("MARCA".equals(p)) p = "VENTAS";
+            if (!PROPOSITOS.contains(p)) {
+                return rechazo(422, "proposito_invalido", "El propósito es Ventas, Eventos, Seguimiento o Soporte.");
+            }
+            cambio.put("proposito", p);
+        }
+        for (Object[] f : new Object[][] {{"asistente_nombre", ASISTENTE_NOMBRE_MAXIMO, "El nombre del asistente"},
+                {"asistente_tono", ASISTENTE_TONO_MAXIMO, "El tono del asistente"}}) {
+            String campo = (String) f[0];
+            if (!cambio.has(campo)) continue;
+            JsonNode v = cambio.get(campo);
+            if (v.isNull()) continue;
+            String texto = v.isString() ? v.asString().strip() : null;
+            if (texto == null) return rechazo(422, "asistente_invalido", f[2] + " debe ser un texto.");
+            if (texto.isEmpty()) {
+                cambio.putNull(campo);
+            } else if (texto.codePointCount(0, texto.length()) > (int) f[1]) {
+                return rechazo(422, "asistente_invalido", f[2] + " puede tener hasta " + f[1] + " caracteres.");
+            } else {
+                cambio.put(campo, texto);
+            }
+        }
+        return null;
+    }
+
+    private static String snake(String campo) {
+        return switch (campo) {
+            case "numeroVisible" -> "numero_visible";
+            case "asistenteNombre" -> "asistente_nombre";
+            case "asistenteTono" -> "asistente_tono";
+            default -> campo;
+        };
     }
 
     /** Revisa en Meta, solo leyendo, si el número está bien conectado: cada punto en verde o rojo con el paso que falta. */
@@ -173,6 +230,68 @@ public class NumerosWhatsAppController {
                     .put("detalle", p.path("detalle").asString(""));
         }
         return sinCache(200, salida);
+    }
+
+    // ------------------------------------------------------------------ foto y notas de voz del asistente (spec 038)
+
+    @PostMapping("/{id}/asistente/foto")
+    public ResponseEntity<JsonNode> subirFoto(@PathVariable UUID id, @RequestParam("archivo") MultipartFile archivo)
+            throws IOException {
+        return resultado(id, "asistenteFoto",
+                archivos.subirFoto(id, archivo.getOriginalFilename(), archivo.getContentType(), archivo.getBytes()));
+    }
+
+    @GetMapping("/{id}/asistente/foto")
+    public ResponseEntity<byte[]> foto(@PathVariable UUID id) {
+        return archivo(archivos.foto(id));
+    }
+
+    @DeleteMapping("/{id}/asistente/foto")
+    public ResponseEntity<JsonNode> quitarFoto(@PathVariable UUID id) {
+        return sinContenido(id, "asistenteFoto", archivos.quitarFoto(id));
+    }
+
+    @PostMapping("/{id}/asistente/notas-de-voz")
+    public ResponseEntity<JsonNode> subirNota(@PathVariable UUID id, @RequestParam("archivo") MultipartFile archivo,
+                                              @RequestParam(value = "etiqueta", required = false) String etiqueta)
+            throws IOException {
+        return resultado(id, "asistenteNotasVoz", archivos.subirNota(id, etiqueta, archivo.getOriginalFilename(),
+                archivo.getContentType(), archivo.getBytes()));
+    }
+
+    @GetMapping("/{id}/asistente/notas-de-voz/{notaId}")
+    public ResponseEntity<byte[]> nota(@PathVariable UUID id, @PathVariable String notaId) {
+        return archivo(archivos.nota(id, notaId));
+    }
+
+    @DeleteMapping("/{id}/asistente/notas-de-voz/{notaId}")
+    public ResponseEntity<JsonNode> quitarNota(@PathVariable UUID id, @PathVariable String notaId) {
+        return sinContenido(id, "asistenteNotasVoz", archivos.quitarNota(id, notaId));
+    }
+
+    /** El número como quedó, y la auditoría dice qué cambió sin nombres ni contenido de los archivos. */
+    private ResponseEntity<JsonNode> resultado(UUID id, String campo, Respuesta r) {
+        if (!r.ok()) return error(r);
+        auditarArchivo(id, campo, r);
+        return sinCache(200, numero(r.cuerpo()));
+    }
+
+    private ResponseEntity<JsonNode> sinContenido(UUID id, String campo, Respuesta r) {
+        if (!r.ok()) return error(r);
+        auditarArchivo(id, campo, r);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private void auditarArchivo(UUID id, String campo, Respuesta r) {
+        auditoria.registrar(ACTOR, Acciones.NUMERO_WHATSAPP_ACTUALIZADO, "NUMERO_WHATSAPP", id, null,
+                "{\"cuenta_id\":\"" + id + "\",\"campos\":[\"" + campo + "\"],\"estado\":\""
+                        + r.cuerpo().path("estado").asString("") + "\"}");
+    }
+
+    /** El archivo con su tipo. Solo lo ve quien tiene la clave del panel; {@code nosniff} para que nada se interprete. */
+    private static ResponseEntity<byte[]> archivo(ArchivosDelAsistente.Archivo a) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(a.mime())).header("X-Content-Type-Options", "nosniff")
+                .cacheControl(CacheControl.noStore()).body(a.contenido());
     }
 
     // ------------------------------------------------------------------ errores
@@ -201,12 +320,40 @@ public class NumerosWhatsAppController {
                 {"bienvenida", "bienvenida"}, {"guia", "guia"}, {"ultimo_aviso", "ultimoAviso"}}) {
             if (b.path(par[0]).isString()) n.put(par[1], b.path(par[0]).asString()); else n.putNull(par[1]);
         }
-        n.put("proposito", b.path("proposito").asString("EVENTOS"));
+        String proposito = b.path("proposito").asString("EVENTOS");
+        n.put("proposito", "MARCA".equals(proposito) ? "VENTAS" : proposito);
+        asistente(b, n);
         n.put("estado", b.path("estado").asString(""));
         n.put("principal", b.path("principal").asBoolean(false));
         n.put("coexistencia", b.path("coexistencia").asBoolean(false));
         n.put("revision", b.path("revision").asLong(0));
         return n;
+    }
+
+    /**
+     * Lo del asistente (spec 038). Los archivos salen sin su clave del almacén: la consola los pide por las rutas del
+     * número, detrás de la clave del panel.
+     */
+    private void asistente(JsonNode b, ObjectNode n) {
+        for (String[] par : new String[][] {{"asistente_nombre", "asistenteNombre"}, {"asistente_tono", "asistenteTono"}}) {
+            if (b.path(par[0]).isString()) n.put(par[1], b.path(par[0]).asString()); else n.putNull(par[1]);
+        }
+        JsonNode foto = b.path("asistente_foto");
+        if (foto.isObject()) n.set("asistenteFoto", archivo(foto, false)); else n.putNull("asistenteFoto");
+        ArrayNode notas = n.putArray("asistenteNotasVoz");
+        for (JsonNode nota : b.path("asistente_notas_voz")) notas.add(archivo(nota, true));
+    }
+
+    private ObjectNode archivo(JsonNode a, boolean conId) {
+        ObjectNode r = json.createObjectNode();
+        if (conId) {
+            r.put("id", a.path("id").asString(""));
+            if (a.path("etiqueta").isString()) r.put("etiqueta", a.path("etiqueta").asString()); else r.putNull("etiqueta");
+        }
+        r.put("nombre", a.path("nombre").asString(""));
+        r.put("mime", a.path("mime").asString(""));
+        r.put("bytes", a.path("bytes").asLong(0));
+        return r;
     }
 
     private static UUID idDe(ObjectNode n) {
