@@ -282,6 +282,8 @@ class Almacen:
                 # La baja escrita y «🔕 Dejar de recibir» de la lista de postulantes (spec 014) son la misma.
                 baja = es_baja(entrada.texto) or es_baja_de_lista(entrada.tipo, entrada.contenido)
                 if not baja:
+                    # Spec 034: con una espera vigente de EX, alta inmediata (PORTAL_EX); si no, la de la 032.
+                    alta_por_espera(conn, cuenta, entrada.remitente, mid)
                     dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
                 if baja:
                     nueva = conn.execute(
@@ -305,7 +307,8 @@ class Almacen:
                         (cuenta["ambito"], entrada.remitente),
                     )
                     if nueva:
-                        # Postulantes de EX: solo la primera vez que el número se suprime (spec 007).
+                        # Postulantes de EX: cada vez que el número entra en `supresion` (spec 034); una BAJA
+                        # repetida sin alta de por medio no lo vuelve a disparar.
                         from renaser_conversacion.dominio.postulantes import al_suprimir
 
                         al_suprimir(conn, self, cuenta["ambito"], entrada.remitente)
@@ -503,3 +506,49 @@ def dar_de_alta(conn, ambito: str, interlocutor: str, texto: str | None, mensaje
         (nuevo_id(), ambito, str(baja["id"]), Jsonb({"motivo": motivo})),
     )
     return motivo
+
+
+def levantar_baja(conn, ambito: str, interlocutor: str, motivo: str, actor: str, mensaje_id=None) -> bool:
+    """Levanta la baja por un motivo ya decidido (spec 034: `PORTAL_EX`). Como `dar_de_alta`, la baja queda en
+    `supresion_alta` y se audita `supresion:alta`. False si el número no estaba dado de baja."""
+    baja = conn.execute(
+        "SELECT * FROM supresion WHERE ambito=%s AND interlocutor=%s FOR UPDATE", (ambito, interlocutor)
+    ).fetchone()
+    if not baja:
+        return False
+    conn.execute(
+        """INSERT INTO supresion_alta(id,ambito,interlocutor,motivo_baja,procedencia_baja,baja_at,motivo_alta,
+        mensaje_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            nuevo_id(),
+            ambito,
+            interlocutor,
+            baja["motivo"],
+            baja["procedencia"],
+            baja["created_at"],
+            motivo,
+            mensaje_id,
+        ),
+    )
+    conn.execute("DELETE FROM supresion WHERE id=%s", (baja["id"],))
+    conn.execute(
+        """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+        VALUES(%s,%s,%s,'supresion:alta',%s,%s)""",
+        (nuevo_id(), ambito, actor, str(baja["id"]), Jsonb({"motivo": motivo})),
+    )
+    return True
+
+
+def alta_por_espera(conn, cuenta: dict, interlocutor: str, mensaje_id) -> bool:
+    """Spec 034: quien está de baja y escribe con una espera vigente de EX (la anunció el portal porque pidió
+    los avisos por WhatsApp) se da de alta en el acto con `PORTAL_EX`, sin esperar las 24 h. El turno sigue
+    como un primer mensaje: el paso de postulantes ve la espera y llama a `/vinculos`. Si EX responde un
+    error, el alta queda hecha igual: la persona escribió desde el portal pidiéndolo."""
+    espera = conn.execute(
+        """SELECT 1 FROM espera_postulante WHERE ambito=%s AND cuenta_id=%s AND telefono=%s
+        AND caduca_en>now() LIMIT 1""",
+        (cuenta["ambito"], cuenta["id"], "+" + interlocutor),
+    ).fetchone()
+    return bool(espera) and levantar_baja(
+        conn, cuenta["ambito"], interlocutor, "PORTAL_EX", "canal", mensaje_id
+    )

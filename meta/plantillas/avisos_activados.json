@@ -1,0 +1,20 @@
+{
+  "name": "avisos_activados",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, listo: te avisaremos por aquí de tus procesos de selección y puedes escribirnos si tienes dudas.",
+      "example": {
+        "body_text": [
+          ["Ana"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}
