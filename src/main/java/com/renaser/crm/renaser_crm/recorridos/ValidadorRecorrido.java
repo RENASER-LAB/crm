@@ -80,7 +80,7 @@ public class ValidadorRecorrido {
             f.add(new Falta(null, "pasos", "La conversación no tiene la forma esperada."));
             return f;
         }
-        sobrantes(d, Set.of("tipo", "inicio", "pasos", "seguimiento"), null, f);
+        sobrantes(d, Set.of("tipo", "inicio", "pasos", "seguimiento", "flujos"), null, f);
         String tipo = texto(d, "tipo");
         if (!"GRATUITO".equals(tipo) && !"PAGADO".equals(tipo)) {
             f.add(new Falta(null, "tipo", "El tipo de conversación debe ser GRATUITO o PAGADO."));
@@ -102,6 +102,7 @@ public class ValidadorRecorrido {
         }
         for (JsonNode p : pasos) formaPaso(p, f);
         formaSeguimiento(d.get("seguimiento"), f);
+        ValidadorFlujos.forma(d.get("flujos"), f);
         return f;
     }
 
@@ -323,6 +324,8 @@ public class ValidadorRecorrido {
         }
         alcanzables(d, pasos, f);
         plantillasDelSeguimiento(d, f);
+        // Sin `flujos` no se revisa nada: la definición se comporta exactamente como antes (spec 039, AC-03).
+        ValidadorFlujos.completo(d, tipo, pasos.keySet(), estadosDelTipo, datos, plantillas, this, f);
         return f;
     }
 
@@ -422,7 +425,7 @@ public class ValidadorRecorrido {
         }
     }
 
-    private void marcadores(String id, String n, String texto, String tipo, DatosDeCampana datos, List<Falta> f) {
+    void marcadores(String id, String n, String texto, String tipo, DatosDeCampana datos, List<Falta> f) {
         Matcher m = MARCADOR.matcher(texto);
         Set<String> usados = new LinkedHashSet<>();
         while (m.find()) {

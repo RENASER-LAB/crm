@@ -17,11 +17,28 @@ public final class Huella {
 
     public static String de(JsonNode definicion) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(canonico(definicion).getBytes(StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(canonico(sinFlujosVacios(definicion)).getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Spec 039 (AC-03): un recorrido sin flujos (sin el bloque, nulo o vacío) tiene la misma huella que antes de que
+     * existieran: el bloque solo cuenta cuando tiene algo.
+     */
+    private static JsonNode sinFlujosVacios(JsonNode d) {
+        if (d.isObject() && d.has("flujos")) {
+            JsonNode flujos = d.get("flujos");
+            if (flujos.isNull() || (flujos.isArray() && flujos.isEmpty())) {
+                tools.jackson.databind.node.ObjectNode copia = ((tools.jackson.databind.node.ObjectNode) d).deepCopy();
+                copia.remove("flujos");
+                return copia;
+            }
+        }
+        return d;
     }
 
     /** JSON con las claves de cada objeto en orden; las listas conservan el suyo. */

@@ -383,6 +383,14 @@ public class RecorridosCampana {
                         rs.getObject("version_vigente_id", UUID.class))).optional();
     }
 
+    /** La bienvenida de la campaña, o la de respaldo de su evento, tiene al menos un paso. */
+    private boolean hayBienvenida(UUID campanaId, UUID eventoId) {
+        return jdbc.sql("""
+                select count(*) from crm.bienvenida_paso p join crm.bienvenida b on b.id = p.bienvenida_id
+                where (b.dueno = 'CAMPANA' and b.dueno_id = ?) or (b.dueno = 'EVENTO' and b.dueno_id = ?)
+                """).params(campanaId, eventoId).query(Long.class).single() > 0;
+    }
+
     /** 409 {@code campana_de_fabrica}: el modelo de un playbook se edita, pero nunca se publica (spec 039, FR-15). */
     private void exigirQueNoSeaDeFabrica(UUID campanaId) {
         boolean deFabrica = jdbc.sql("select count(*) from crm.campana where id = ? and playbook is not null")
@@ -427,7 +435,7 @@ public class RecorridosCampana {
         boolean dePago = "PAGO".equals(b.acceso());
         return new DatosDeCampana(b.nombre(), b.acceso(), dePago ? b.precio() : null, dePago ? b.moneda() : null,
                 dePago ? b.enlace() : null, b.comoLlegar(), b.quienDirige(), b.cupos(), b.sedeEvento() || lugarDeDia[0],
-                b.horaRegistro(), dias, dePago && b.cobraElCrm(), enlaceDeDia[0]);
+                b.horaRegistro(), dias, dePago && b.cobraElCrm(), enlaceDeDia[0], hayBienvenida(campanaId, b.eventoId()));
     }
 
     // ------------------------------------------------------------------ auditoría y utilidades

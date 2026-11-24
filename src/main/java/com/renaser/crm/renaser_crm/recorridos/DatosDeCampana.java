@@ -20,10 +20,20 @@ import java.util.List;
  * @param dias       los días de la campaña (si no eligió, los del evento)
  * @param cobraElCrm de pago y cobrando con el CRM (specs/018): el enlace de pago es el de cada persona
  * @param hayEnlace  algún día de la campaña tiene el enlace de la sesión en línea (spec 039, marcador {{enlace}})
+ * @param hayBienvenida la campaña (o, si no tiene, su evento) tiene pasos de bienvenida: lo que pide {@code ENVIAR_BIENVENIDA}
  */
 public record DatosDeCampana(String nombre, String acceso, BigDecimal precio, String moneda, String enlacePago,
                              String comoLlegar, String quienDirige, Integer cupos, boolean hayLugar,
-                             LocalTime horaRegistro, List<Dia> dias, boolean cobraElCrm, boolean hayEnlace) {
+                             LocalTime horaRegistro, List<Dia> dias, boolean cobraElCrm, boolean hayEnlace,
+                             boolean hayBienvenida) {
+
+    /** Sin saber si hay bienvenida: la forma de antes de los flujos (spec 039, R4). */
+    public DatosDeCampana(String nombre, String acceso, BigDecimal precio, String moneda, String enlacePago,
+                          String comoLlegar, String quienDirige, Integer cupos, boolean hayLugar,
+                          LocalTime horaRegistro, List<Dia> dias, boolean cobraElCrm, boolean hayEnlace) {
+        this(nombre, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige, cupos, hayLugar, horaRegistro, dias,
+                cobraElCrm, hayEnlace, false);
+    }
 
     /** Sin enlace de la sesión: la forma de antes de la spec 039. */
     public DatosDeCampana(String nombre, String acceso, BigDecimal precio, String moneda, String enlacePago,
