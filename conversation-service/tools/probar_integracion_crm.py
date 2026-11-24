@@ -6899,6 +6899,20 @@ async def probar_marcas_numeros(salida):
 
     try:
         with store.conexion() as con:
+            # K7 nace como antes de aplicar la 035: restricción vieja y propósito MARCA; luego corre la parte
+            # de propósitos de la 035 (la que se aplica en producción sobre los números existentes).
+            con.execute("ALTER TABLE cuenta_canal DROP CONSTRAINT cuenta_canal_proposito_check")
+            con.execute(
+                "ALTER TABLE cuenta_canal ADD CONSTRAINT cuenta_canal_proposito_check "
+                "CHECK (proposito IN ('EVENTOS','MARCA'))"
+            )
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible,
+                proposito,guia) VALUES(%s,%s,%s,'NUEVO',false,'Número K7',%s,'MARCA',%s)""",
+                (ids["K7"], AMBITO_038, PNIDS_038["K7"], VISIBLES_038["K7"], GUIA_K7),
+            )
+            m035 = (ROOT / "conversation-service/migrations/035_marcas_numeros_asistente.sql").read_text()
+            con.execute(m035.split("ALTER TABLE cuenta_canal ADD COLUMN")[0])
             for clave, proposito, guia in (
                 ("N0", "EVENTOS", None),
                 ("E1", "EVENTOS", None),
@@ -6919,20 +6933,6 @@ async def probar_marcas_numeros(salida):
                         guia,
                     ),
                 )
-            # K7 nace como antes de aplicar la 035: restricción vieja y propósito MARCA; luego corre la parte
-            # de propósitos de la 035 (la que se aplica en producción sobre los números existentes).
-            con.execute("ALTER TABLE cuenta_canal DROP CONSTRAINT cuenta_canal_proposito_check")
-            con.execute(
-                "ALTER TABLE cuenta_canal ADD CONSTRAINT cuenta_canal_proposito_check "
-                "CHECK (proposito IN ('EVENTOS','MARCA'))"
-            )
-            con.execute(
-                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible,
-                proposito,guia) VALUES(%s,%s,%s,'NUEVO',false,'Número K7',%s,'MARCA',%s)""",
-                (ids["K7"], AMBITO_038, PNIDS_038["K7"], VISIBLES_038["K7"], GUIA_K7),
-            )
-            m035 = (ROOT / "conversation-service/migrations/035_marcas_numeros_asistente.sql").read_text()
-            con.execute(m035.split("ALTER TABLE cuenta_canal ADD COLUMN")[0])
             for i in ids.values():
                 con.execute(CALENDARIO_ABIERTO, (i,))
         app = crear_app(settings, store)
@@ -7028,9 +7028,13 @@ async def probar_marcas_numeros(salida):
             R_PARAISO = f"Es gratuito, solo debes inscribirte. (Paraíso {sufijo})"
             R_RENASER = f"Tiene una inversión de S/ 30.00. (RENASER {sufijo})"
             R_COBRO = f"Paga por Yape al 999 111 222 a nombre de Paraíso {sufijo}."
+            # La pregunta de cobro evita las palabras de «costo» (con el modelo falso «pago» y «costo» son el mismo
+            # concepto y empatarían dentro de Paraíso).
+            P_COBRO = "¿Cómo reservo mi cupo con Yape?"
+            T_COBRO = "¿cómo reservo con yape?"
             f1 = crear_faq(paraiso, "¿Tiene costo?", ["costo", "precio"], R_PARAISO)
             crear_faq(renaser, "¿Tiene costo?", ["costo", "precio"], R_RENASER)
-            crear_faq(paraiso, "¿Cómo pago?", ["pago", "pagar", "yape"], R_COBRO)
+            crear_faq(paraiso, P_COBRO, ["yape", "cupo"], R_COBRO)
             verificar(
                 "Montaje: las preguntas se guardan con su marca y cada marca lista solo las suyas",
                 f1.get("marcaId") == paraiso
@@ -7128,9 +7132,9 @@ async def probar_marcas_numeros(salida):
                 )
 
                 # --- M2 pregunta de cobro solo en Paraíso.
-                t_v2 = await escribir("V2", 3, "¿cómo pago?")
-                t_n0 = await escribir("N0", 4, "¿cómo pago?")
-                t_s1 = await escribir("S1", 5, "¿cómo pago?")
+                t_v2 = await escribir("V2", 3, T_COBRO)
+                t_n0 = await escribir("N0", 4, T_COBRO)
+                t_s1 = await escribir("S1", 5, T_COBRO)
                 marca_v2, cerebro_v2 = cerebro_de_numero("V2")
                 verificar(
                     "M2 cobro solo de Paraíso: V2 y N0 no lo nombran, S1 sí; el cerebro de V2 no trae preguntas de Paraíso",
@@ -7148,12 +7152,18 @@ async def probar_marcas_numeros(salida):
                 # --- M3 dos propósitos: EVENTOS responde con menú; SOPORTE con su guía.
                 t_e1 = await escribir("E1", 6, "Quiero información")
                 t_s1 = await escribir("S1", 7, "Quiero información")
+                t_s1g = await escribir("S1", 19, "Quiero información general sobre quiénes son")
                 verificar(
-                    "M3 dos propósitos: el mismo mensaje da menú en E1 (EVENTOS) y la guía en S1 (SOPORTE); distintos",
-                    bool(t_e1) and bool(t_s1) and GUIA_S1_BASE in " ".join(t_s1) and GUIA_S1_BASE not in " ".join(t_e1)
+                    "M3 dos propósitos: el mismo mensaje da el menú de eventos en E1 (EVENTOS) y la conversación por guía en S1 (SOPORTE); distintos",
+                    bool(t_e1) and bool(t_s1)
+                    and "asistente de RENASER" in " ".join(t_e1)
+                    and "Cuéntame qué necesitas" in " ".join(t_s1)
+                    and "asistente de RENASER" not in " ".join(t_s1)
+                    and any(GUIA_S1 in t for t in t_s1g)
                     and t_e1 != t_s1,
                     e1=t_e1,
                     s1=t_s1,
+                    s1_guia=t_s1g,
                 )
 
                 # --- M4 asistente: {asistente} se resuelve con el nombre vigente.
