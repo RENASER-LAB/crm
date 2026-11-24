@@ -135,7 +135,8 @@ async def editar_numero(
     body: CambioNumero,
     if_match: Annotated[int | None, Header(alias="If-Match")] = None,
 ):
-    """Edita nombre, número visible, propósito, bienvenida, guía, asistente o pausa/reanuda (scope `numeros:admin`).
+    """Edita nombre, número visible, propósito, bienvenida, guía, asistente o pausa/reanuda
+    (scope `numeros:admin`).
     `If-Match` lleva la `revision` leída."""
     actor = await principal(request, escritura=True)
     if if_match is None:

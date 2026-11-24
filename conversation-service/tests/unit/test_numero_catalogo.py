@@ -2,7 +2,12 @@
 
 from uuid import uuid4
 
-from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero, redirigir
+from renaser_conversacion.dominio.numero_catalogo import (
+    mapa_redireccion,
+    recortar_a_numero,
+    redirigir,
+    separar_marca,
+)
 
 RENASER, KELIN = str(uuid4()), str(uuid4())
 EV_RENASER, EV_KELIN, EV_AMBOS, EV_SIN_LISTA = (str(uuid4()) for _ in range(4))
@@ -98,3 +103,78 @@ def test_sin_numero_de_destino_se_deriva_a_una_persona():
         {"redireccion": {"aaaaaaa1": {"numero": None, "nombre": None}}, "codigos": ["aaaaaaa1"]}
     )
     assert propuesta.derivar and "wa.me" not in propuesta.respuesta
+
+
+# --- Marcas y cerebro por número (spec 038, FR-05 y FR-06) -----------------------------------------------------
+
+SIN_MARCA = str(uuid4())
+MARCA_A, MARCA_B = str(uuid4()), str(uuid4())
+A1, A2, B1 = str(uuid4()), str(uuid4()), str(uuid4())
+
+
+def marca(marca_id, cuentas, nombre, voz="habla cercano"):
+    return pub("MARCA", marca_id=marca_id, nombre=nombre, voz=voz, cuentas=cuentas)
+
+
+def faq(texto, marca_id=None):
+    p = pub("FAQ", pregunta=texto, **({"marca_id": marca_id} if marca_id else {}))
+    p["contenido"]["respuesta"] = f"respuesta de {texto}"
+    p["contenido"]["palabras"] = [texto]
+    return p
+
+
+def con_marcas():
+    return [
+        marca(MARCA_A, [A1, A2], "Marca A"),
+        marca(MARCA_B, [B1], "Marca B"),
+        faq("general"),
+        faq("de A", MARCA_A),
+        faq("de B", MARCA_B),
+    ]
+
+
+def preguntas(publicaciones):
+    return sorted(
+        p["contenido"]["facts"]["pregunta"] for p in publicaciones if p["contenido"]["type"] == "FAQ"
+    )
+
+
+def test_la_pregunta_de_una_marca_no_llega_a_otra_marca_ni_a_un_numero_sin_marca_con_varios_numeros():
+    for numero, esperadas in ((A1, ["de A"]), (B1, ["de B"]), (SIN_MARCA, [])):
+        ve = recortar_a_numero(con_marcas(), {"id": numero, "principal": False, "cuentas_whatsapp": 4})
+        assert preguntas(ve) == sorted(esperadas), numero
+    principal = recortar_a_numero(con_marcas(), {"id": SIN_MARCA, "principal": True, "cuentas_whatsapp": 4})
+    assert preguntas(principal) == ["general"]
+
+
+def test_el_aislamiento_corre_tambien_con_un_solo_numero():
+    for numero, esperadas in ((A1, ["de A", "general"]), (B1, ["de B", "general"]), (SIN_MARCA, ["general"])):
+        ve = recortar_a_numero(con_marcas(), {"id": numero, "principal": True, "cuentas_whatsapp": 1})
+        assert preguntas(ve) == sorted(esperadas), numero
+
+
+def test_una_marca_retirada_no_deja_pasar_sus_preguntas():
+    sin_la_marca = [p for p in con_marcas() if p["contenido"]["type"] != "MARCA"]
+    ve = recortar_a_numero(sin_la_marca, {"id": A1, "principal": True, "cuentas_whatsapp": 1})
+    assert preguntas(ve) == ["general"]
+
+
+def test_se_separa_la_marca_del_numero_y_su_cerebro():
+    ve = recortar_a_numero(con_marcas(), {"id": A2, "principal": False, "cuentas_whatsapp": 3})
+    resto, la_marca, cerebro = separar_marca(ve)
+    assert la_marca["nombre"] == "Marca A" and la_marca["voz"] == "habla cercano"
+    assert [p["contenido"]["type"] for p in resto] == ["FAQ"] and preguntas(resto) == ["de A"]
+    assert cerebro == [{"pregunta": "de A", "respuesta": "respuesta de de A", "palabras": ["de A"]}]
+
+
+def test_un_numero_sin_marca_no_tiene_marca_ni_cerebro():
+    ve = recortar_a_numero(con_marcas(), {"id": SIN_MARCA, "principal": True, "cuentas_whatsapp": 2})
+    resto, la_marca, cerebro = separar_marca(ve)
+    assert la_marca is None and cerebro == [] and preguntas(resto) == ["general"]
+
+
+def test_sin_marcas_el_resultado_es_el_de_siempre():
+    todo = catalogo()
+    assert recortar_a_numero(todo, {"id": KELIN, "principal": False, "cuentas_whatsapp": 1}) is todo
+    resto, la_marca, cerebro = separar_marca(todo)
+    assert resto == todo and la_marca is None and cerebro == []

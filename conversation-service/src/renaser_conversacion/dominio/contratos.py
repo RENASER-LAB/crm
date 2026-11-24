@@ -651,7 +651,7 @@ class ResultadoAplicacion(Contrato):
 
 
 class Conocimiento(SinOpcionalesVacios):
-    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS"]
+    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS", "MARCA"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)
@@ -673,9 +673,9 @@ class Publicacion(Contrato):
     @model_validator(mode="after")
     def vigencia_dinamica(self):
         # Un recorrido (y el catálogo de grupos, spec 013) rige hasta que el CRM lo retire o publique
-        # otra versión: no caduca solo.
+        # otra versión: no caduca solo. Lo mismo la marca (spec 038): rige hasta que se archive o cambie.
         if (
-            self.content.type not in ("FAQ", "RECORRIDO", "GRUPOS")
+            self.content.type not in ("FAQ", "RECORRIDO", "GRUPOS", "MARCA")
             and not self.retired
             and self.valid_until is None
         ):

@@ -181,7 +181,7 @@ class Despachador:
                 if medio is None:
                     razon = "medio_no_disponible"
             if not razon:
-                # Spec 038 (C3): `{asistente}` se resuelve con el nombre que el número tiene AHORA, justo antes de
+                # Spec 038 (C3): `{asistente}` se resuelve con el nombre que el número tiene AHORA, antes de
                 # salir; las plantillas de Meta no se tocan. El historial guarda lo que la persona recibió.
                 contenido = asistente.aplicar(envio["contenido"], cuenta)
                 if contenido is not envio["contenido"]:

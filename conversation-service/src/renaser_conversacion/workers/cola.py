@@ -11,7 +11,7 @@ from renaser_conversacion.dominio.campanas import codigo_en, sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero
+from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero, separar_marca
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
@@ -31,6 +31,7 @@ class Cola:
                 """SELECT c.*, i.interlocutor, a.proveedor, a.principal AS cuenta_principal,
                 a.nombre AS cuenta_nombre, a.proposito AS cuenta_proposito,
                 a.bienvenida AS cuenta_bienvenida, a.guia AS cuenta_guia,
+                a.asistente_nombre AS cuenta_asistente_nombre, a.asistente_tono AS cuenta_asistente_tono,
                 (SELECT count(*) FROM cuenta_canal x
                  WHERE x.ambito=c.ambito AND x.proveedor='whatsapp') AS cuentas_whatsapp,
                 (SELECT jsonb_build_object('numero',p.numero_visible,'nombre',p.nombre)
@@ -112,18 +113,21 @@ class Cola:
                 if m["direccion"] == "ENTRANTE" and es_formulario(m["tipo"], m["contenido"]):
                     m["contenido"], m["texto"] = CONTENIDO_NEUTRO, ""
             turno["publicaciones"] = publicaciones(conn, turno["ambito"])
+            cuenta = {
+                "id": turno["cuenta_id"],
+                "principal": turno["cuenta_principal"],
+                # Con un solo número (o en una red) los eventos no se recortan; la marca sí se aísla siempre.
+                "cuentas_whatsapp": turno["cuentas_whatsapp"] if turno["proveedor"] == "whatsapp" else 1,
+            }
             if turno["proveedor"] == "whatsapp" and turno["cuentas_whatsapp"] > 1:
                 # Varios números (spec 025): cada uno ve solo los eventos que atiende. El mapa de redirección
                 # se arma antes de recortar, con lo que se va a quitar.
-                cuenta = {
-                    "id": turno["cuenta_id"],
-                    "principal": turno["cuenta_principal"],
-                    "cuentas_whatsapp": turno["cuentas_whatsapp"],
-                }
                 turno["redireccion"] = mapa_redireccion(
                     turno["publicaciones"], cuenta, turno["principal_datos"]
                 )
-                turno["publicaciones"] = recortar_a_numero(turno["publicaciones"], cuenta)
+            turno["publicaciones"] = recortar_a_numero(turno["publicaciones"], cuenta)
+            # Spec 038: la marca de este número (voz) y su cerebro (preguntas propias), fuera del catálogo.
+            turno["publicaciones"], turno["marca"], turno["cerebro"] = separar_marca(turno["publicaciones"])
             return turno
 
     def devolver_sin_atender(self, minutos: int) -> int:

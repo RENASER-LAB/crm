@@ -40,7 +40,7 @@ def test_con_dos_cuentas_nuevo_no_elige_principal(almacen, cuenta):
     assert principales == [] and otra["id"]
 
 
-# --- Migración 035 (spec 038): cuatro propósitos y asistente por número -----------------------------------------
+# --- Migración 035 (spec 038): cuatro propósitos y asistente por número ---------------------
 
 M035 = Path(__file__).parents[2] / "migrations" / "035_marcas_numeros_asistente.sql"
 

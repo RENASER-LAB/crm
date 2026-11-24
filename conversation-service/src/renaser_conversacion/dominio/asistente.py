@@ -1,4 +1,4 @@
-"""El asistente de cada número (spec 038, C3): su nombre se escribe como `{asistente}` y se resuelve al despachar.
+"""El asistente de cada número (spec 038, C3): su nombre se escribe `{asistente}` y se resuelve al despachar.
 
 Función pura, sin SQL. Solo toca los textos que el bot o el equipo escriben; jamás una plantilla de Meta (sus
 variables las fija Meta), ni enlaces, ni ids de botón. Un contenido sin la variable queda idéntico."""
@@ -29,7 +29,7 @@ def _fila(fila: dict, cuenta: dict) -> dict:
 
 
 def aplicar(contenido: dict, cuenta: dict) -> dict:
-    """El contenido con `{asistente}` resuelto en sus textos. Devuelve el mismo objeto si no hay nada que cambiar."""
+    """El contenido con `{asistente}` resuelto en sus textos. Es el mismo objeto si nada cambia."""
     tipo = contenido.get("type")
     if tipo == "template":
         return contenido
