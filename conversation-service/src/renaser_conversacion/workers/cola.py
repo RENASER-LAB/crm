@@ -96,6 +96,15 @@ class Cola:
             turno["codigos"] = [
                 c for m in turno["entradas"] if m["direccion"] == "ENTRANTE" and (c := codigo_en(m["texto"]))
             ]
+            # Spec 037: la campaña que decidió la frase de entrada (sin código en el texto) cuenta igual.
+            atribuidos = conn.execute(
+                """SELECT a.codigo FROM atribucion_campana a JOIN mensaje m ON m.id=a.mensaje_id
+                WHERE a.mensaje_id=ANY(%s) ORDER BY m.secuencia""",
+                ([m["id"] for m in turno["entradas"]],),
+            ).fetchall()
+            for fila in atribuidos:
+                if fila["codigo"] not in turno["codigos"]:
+                    turno["codigos"].append(fila["codigo"])
             for m in turno["historial"] + turno["entradas"]:
                 if m["direccion"] == "ENTRANTE" and m["texto"]:
                     m["texto"] = sin_codigo(m["texto"])

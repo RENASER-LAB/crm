@@ -96,6 +96,11 @@ def registrar_atribucion(
 
         iniciar_vinculo(conn, cuenta, mensaje)
     codigo = codigo_dado or (codigo_en(mensaje["texto"]) if mensaje["tipo"] == "text" else None)
+    if not codigo and mensaje["tipo"] == "text":
+        # Spec 037 (R2): sin código, manda la frase de entrada de la campaña publicada para este número.
+        from renaser_conversacion.dominio.frases import codigo_de_entrada
+
+        codigo = codigo_de_entrada(conn, cuenta, mensaje["texto"])
     if not codigo:
         return False
     aid = nuevo_id()
