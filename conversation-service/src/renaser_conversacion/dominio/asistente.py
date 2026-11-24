@@ -24,8 +24,28 @@ def reemplazar(texto: str, cuenta: dict) -> str:
     )
 
 
-def _fila(fila: dict, cuenta: dict) -> dict:
-    return {k: reemplazar(v, cuenta) if k in ("title", "description") else v for k, v in fila.items()}
+# Topes de WhatsApp: un nombre largo no debe hacer que Meta rechace el mensaje
+# (título de botón 20, de fila 24, descripción de fila 72, texto del botón de la lista 20).
+TOPES = {
+    ("buttons", "title"): 20,
+    ("rows", "title"): 24,
+    ("rows", "description"): 72,
+    ("", "button_text"): 20,
+}
+
+
+def _con_tope(original: str, cuenta: dict, tope: int | None) -> str:
+    nuevo = reemplazar(original, cuenta)
+    if tope is None or nuevo == original or len(nuevo) <= tope:
+        return nuevo
+    return nuevo[: tope - 1].rstrip() + "…"
+
+
+def _fila(fila: dict, cuenta: dict, lista: str) -> dict:
+    return {
+        k: _con_tope(v, cuenta, TOPES.get((lista, k))) if k in ("title", "description") else v
+        for k, v in fila.items()
+    }
 
 
 def aplicar(contenido: dict, cuenta: dict) -> dict:
@@ -44,7 +64,7 @@ def aplicar(contenido: dict, cuenta: dict) -> dict:
         valor = contenido.get(campo)
         if isinstance(valor, str) and VARIABLE in valor:
             nuevo = nuevo or copy.deepcopy(contenido)
-            nuevo[campo] = reemplazar(valor, cuenta)
+            nuevo[campo] = _con_tope(valor, cuenta, TOPES.get(("", campo)))
     if tipo == "interactive":
         for lista in ("buttons", "rows"):
             filas = contenido.get(lista)
@@ -52,5 +72,5 @@ def aplicar(contenido: dict, cuenta: dict) -> dict:
                 VARIABLE in str(f.get("title", "")) + str(f.get("description", "")) for f in filas
             ):
                 nuevo = nuevo or copy.deepcopy(contenido)
-                nuevo[lista] = [_fila(f, cuenta) for f in filas]
+                nuevo[lista] = [_fila(f, cuenta, lista) for f in filas]
     return contenido if nuevo is None else nuevo
