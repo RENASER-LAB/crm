@@ -85,6 +85,14 @@ public class ManejadorDeErrores {
                 .body(java.util.Map.of("code", e.getCodigo(), "message", e.getMessage()));
     }
 
+    /** 502: el almacén de archivos (S3 o disco) no respondió. Nada cambió en la base (spec 038). */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ports.AlmacenDeArchivos.AlmacenNoDisponibleException.class)
+    public ResponseEntity<java.util.Map<String, String>> almacenNoDisponible(RuntimeException e) {
+        log.warn("Almacén de archivos no disponible: {}", e.toString());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(java.util.Map.of("code", "almacen_no_disponible",
+                "message", "El almacén de archivos no respondió. No se cambió nada; vuelve a intentarlo en un momento"));
+    }
+
     @ExceptionHandler(RecursoNoEncontradoException.class)
     public ProblemDetail noEncontrado(RecursoNoEncontradoException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
