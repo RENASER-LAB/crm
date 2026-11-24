@@ -454,10 +454,13 @@ class SeguimientoNoResponde:
         conn.execute(
             "UPDATE conversacion SET secuencia=secuencia+1,revision=%s WHERE id=%s", (revision, c["id"])
         )
-        # Igual que un envío del CRM: no invalida los envíos del CRM que ya esperaban en la cola.
+        # Igual que un envío del CRM: no invalida los envíos del CRM ni los pasos del propio seguimiento que
+        # ya esperaban en la cola (dos pasos reprogramados a las 08:00 salen juntos: sin esto el primero
+        # se rechaza por `revision_obsoleta` en cuanto se encola el segundo).
         conn.execute(
             """UPDATE envio SET expected_revision=%s,revision=revision+1
-            WHERE conversacion_id=%s AND estado='PENDIENTE' AND idempotency_key LIKE 'crm:%%'
+            WHERE conversacion_id=%s AND estado='PENDIENTE'
+            AND (idempotency_key LIKE 'crm:%%' OR idempotency_key LIKE 'seguimiento:%%')
             AND expected_revision=%s""",
             (revision, c["id"], c["revision"]),
         )

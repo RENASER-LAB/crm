@@ -488,3 +488,21 @@ async def test_el_envio_encolado_sale_por_el_despachador_comun(mundo, almacen, c
     with almacen.conexion() as conn:
         e = conn.execute("SELECT * FROM envio WHERE id=%s", (e["id"],)).fetchone()
     assert e["estado"] == "ACEPTADO", e["motivo"]
+
+
+async def test_r8_dos_pasos_reprogramados_a_la_misma_hora_salen_los_dos_sin_revision_obsoleta(
+    mundo, almacen, listo
+):
+    """Hallado en el E2E: al encolar el segundo paso la revisión de la conversación subía y el despachador
+    rechazaba el primero (`revision_obsoleta`), con lo que se perdía un mensaje de los cinco."""
+    t0 = lima(h=22, mi=45)
+    w = await arrancar(mundo, con_seguimiento([CINCO[0], CINCO[1]]), t0)
+    en(w, t0 + MIN)
+    en(w, t0 + 16 * MIN)  # 23:01: el primero pasa a las 08:00
+    en(w, lima(dias=1, h=2))  # el de 3 h (01:45) también
+    en(w, lima(dias=1, h=8))
+    envios = salidas(almacen)
+    assert len(envios) == 2
+    with almacen.conexion() as conn:
+        revision = conn.execute("SELECT revision FROM conversacion").fetchone()["revision"]
+    assert {e["expected_revision"] for e in envios} == {revision}
