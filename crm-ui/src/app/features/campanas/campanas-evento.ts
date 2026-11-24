@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Campana,
   CampanaGuardar,
@@ -14,6 +14,7 @@ import { formatoDia } from '../../shared/fechas';
 import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas, compartidoCon } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
+import { DestinoVariable, VariablesCampana } from './variables-campana';
 import { SelectorGrupo } from './selector-grupo';
 import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { ListaPublicar } from './lista-publicar';
@@ -69,7 +70,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, VariablesCampana, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -155,6 +156,15 @@ export function condicionesDeCampana(c: Campana): string {
                               (guardarSaludo)="guardarSaludo(c, $event)" (irAConversacion)="abrirConversacion(c.id)"
                               (irAGrupo)="enfocarGrupo(c.id)" />
 
+          <details class="variables" (toggle)="alternarVariables(c.id, $event)">
+            <summary>Variables de la campaña</summary>
+            @if (variablesAbiertas().has(c.id)) {
+              <div class="extra">
+                <app-variables-campana [campana]="c" [refresco]="refrescoGrupo() + refrescoBot()" (ir)="irAVariable(c, $event)" />
+              </div>
+            }
+          </details>
+
           <details class="conversacion" [open]="conversaciones().has(c.id)" (toggle)="alternarConversacion(c.id, $event)">
             <summary>Conversación del bot</summary>
             @if (conversaciones().has(c.id)) {
@@ -234,6 +244,7 @@ export class CampanasEvento {
   private readonly api = inject(CampanasApi);
   private readonly gestion = inject(GestionEventos);
   private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
 
   protected readonly eventoId = this.ruta.snapshot.paramMap.get('id') ?? '';
@@ -255,6 +266,9 @@ export class CampanasEvento {
 
   /** Campañas con «Al confirmarse» abierto: la bienvenida se pide al abrirlo. */
   protected readonly bienvenidas = signal<Set<string>>(new Set());
+
+  /** Campañas con «Variables» abierto: el resumen se pide al abrirlo. */
+  protected readonly variablesAbiertas = signal<Set<string>>(new Set());
 
   /** Campañas con «Conversación del bot» abierta: se pide al abrirla. */
   protected readonly conversaciones = signal<Set<string>>(new Set());
@@ -311,6 +325,33 @@ export class CampanasEvento {
       else n.delete(id);
       return n;
     });
+  }
+
+  protected alternarVariables(id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.variablesAbiertas.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  /** Cada «Completar» de «Variables» lleva al lugar donde se edita esa variable. */
+  protected irAVariable(c: Campana, destino: DestinoVariable): void {
+    if (destino === 'editar') this.empezarEdicion(c);
+    else if (destino === 'grupo') this.enfocarGrupo(c.id);
+    else if (destino === 'flyer') void this.router.navigate(['/campanas', c.id, 'flyer']);
+    else if (destino === 'bienvenida') {
+      this.bienvenidas.update((s) => new Set(s).add(c.id));
+      queueMicrotask(() => {
+        const d = (this.host.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>(`[data-campana="${c.id}"] details.bienvenida`);
+        if (d) d.open = true;
+        d?.scrollIntoView?.({ block: 'start' });
+      });
+    } else {
+      (this.host.nativeElement as HTMLElement).querySelector(`[data-campana="${c.id}"] app-lista-publicar`)?.scrollIntoView?.({ block: 'start' });
+    }
   }
 
   protected alternarBienvenida(id: string, e: Event): void {
