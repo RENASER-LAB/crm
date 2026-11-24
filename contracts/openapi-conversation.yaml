@@ -1110,7 +1110,9 @@ paths:
   /v1/numeros/{numero_id}:
     patch:
       summary: Editar Numero
-      description: 'Edita nombre, número visible, propósito, bienvenida, guía o pausa/reanuda
+      description: 'Edita nombre, número visible, propósito, bienvenida, guía, asistente
+        o pausa/reanuda
+
         (scope `numeros:admin`).
 
         `If-Match` lleva la `revision` leída.'
@@ -2291,7 +2293,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2435,7 +2438,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2576,7 +2580,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2698,7 +2703,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -2880,7 +2886,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla (reintentable)
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
           content:
@@ -3409,6 +3416,38 @@ components:
       required:
       - tipo
       title: AdjuntoRed
+    ArchivoDelAsistente:
+      properties:
+        clave:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Clave
+        nombre:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Nombre
+        mime:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Mime
+        bytes:
+          type: integer
+          maximum: 67108864.0
+          minimum: 0.0
+          title: Bytes
+      additionalProperties: false
+      type: object
+      required:
+      - clave
+      - nombre
+      - mime
+      - bytes
+      title: ArchivoDelAsistente
+      description: Referencia a un archivo del almacén del CRM. El bot no guarda bytes
+        ni los envía (spec 038, D-09).
     AutorizacionRef:
       properties:
         id:
@@ -3674,10 +3713,16 @@ components:
           anyOf:
           - type: string
             enum:
+            - VENTAS
             - EVENTOS
-            - MARCA
+            - SEGUIMIENTO
+            - SOPORTE
+          - type: string
+            const: MARCA
           - type: 'null'
           title: Proposito
+          description: '`MARCA` es el nombre anterior de `VENTAS`: se acepta y se
+            guarda `VENTAS`.'
         bienvenida:
           anyOf:
           - type: string
@@ -3690,6 +3735,32 @@ components:
             maxLength: 4000
           - type: 'null'
           title: Guia
+        asistente_nombre:
+          anyOf:
+          - type: string
+            maxLength: 40
+            minLength: 1
+          - type: 'null'
+          title: Asistente Nombre
+        asistente_tono:
+          anyOf:
+          - type: string
+            maxLength: 60
+            minLength: 1
+          - type: 'null'
+          title: Asistente Tono
+        asistente_foto:
+          anyOf:
+          - $ref: '#/components/schemas/ArchivoDelAsistente'
+          - type: 'null'
+        asistente_notas_voz:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/NotaDeVoz'
+            type: array
+            maxItems: 5
+          - type: 'null'
+          title: Asistente Notas Voz
         estado:
           anyOf:
           - type: string
@@ -4938,6 +5009,48 @@ components:
       - unknown_cost_executions
       - as_of
       title: Metricas
+    NotaDeVoz:
+      properties:
+        clave:
+          type: string
+          maxLength: 512
+          minLength: 1
+          title: Clave
+        nombre:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Nombre
+        mime:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Mime
+        bytes:
+          type: integer
+          maximum: 67108864.0
+          minimum: 0.0
+          title: Bytes
+        id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Id
+        etiqueta:
+          type: string
+          maxLength: 60
+          minLength: 1
+          title: Etiqueta
+      additionalProperties: false
+      type: object
+      required:
+      - clave
+      - nombre
+      - mime
+      - bytes
+      - id
+      - etiqueta
+      title: NotaDeVoz
     Numero:
       properties:
         id:
@@ -4962,8 +5075,10 @@ components:
         proposito:
           type: string
           enum:
+          - VENTAS
           - EVENTOS
-          - MARCA
+          - SEGUIMIENTO
+          - SOPORTE
           title: Proposito
         bienvenida:
           anyOf:
@@ -4975,6 +5090,26 @@ components:
           - type: string
           - type: 'null'
           title: Guia
+        asistente_nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asistente Nombre
+        asistente_tono:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Asistente Tono
+        asistente_foto:
+          anyOf:
+          - $ref: '#/components/schemas/ArchivoDelAsistente'
+          - type: 'null'
+        asistente_notas_voz:
+          items:
+            $ref: '#/components/schemas/NotaDeVoz'
+          type: array
+          maxItems: 5
+          title: Asistente Notas Voz
         estado:
           type: string
           enum:
