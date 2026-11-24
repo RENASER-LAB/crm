@@ -115,6 +115,7 @@ export type { RecorridoOpcion } from './models/recorrido-opcion';
 export type { RecorridoPaso } from './models/recorrido-paso';
 export type { RecorridoSeguimiento, RecorridoSeguimientoPaso } from './models/recorrido-seguimiento';
 export type { RecorridoPersona } from './models/recorrido-persona';
+export type { AccionFlujo, DisparadorFlujo, PasoCondicion, PasoFlujo, RecorridoFlujo } from './models/recorrido-flujo';
 export type { RedAccion } from './models/red-accion';
 export type { RedCuenta } from './models/red-cuenta';
 export type { RedCuentaNueva } from './models/red-cuenta-nueva';
