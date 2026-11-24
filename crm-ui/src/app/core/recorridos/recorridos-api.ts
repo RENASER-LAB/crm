@@ -14,6 +14,8 @@ import type {
   RecorridoOpcion,
   RecorridoPaso,
   RecorridoPersona,
+  RecorridoSeguimiento,
+  RecorridoSeguimientoPaso,
 } from '../api/models';
 
 export type {
@@ -29,6 +31,8 @@ export type {
   RecorridoOpcion,
   RecorridoPaso,
   RecorridoPersona,
+  RecorridoSeguimiento,
+  RecorridoSeguimientoPaso,
 };
 
 /**
@@ -303,4 +307,37 @@ export function motivoCalendarioLlano(m: string | null | undefined): string {
     default:
       return 'El calendario de contacto lo detuvo.';
   }
+}
+
+// ------------------------------------------------------------------ seguimiento si no responde (spec 036)
+
+export const MAX_PASOS_SEGUIMIENTO = 5;
+export const MAX_VARIANTES_SEGUIMIENTO = 3;
+
+/** El seguimiento con que arranca «Agregar seguimiento»: apagado, hasta que Kelin confirme los textos. */
+export function seguimientoSugerido(): RecorridoSeguimiento {
+  return {
+    activo: false,
+    pasos: [
+      { tras_minutos: 15, tipo: 'TEXTO', variantes: ['{nombre}, ¿te llegaron bien los detalles? 😊', '{nombre}, ¿pudiste ver la info del {{fecha}}?'] },
+      { tras_minutos: 180, tipo: 'TEXTO', variantes: ['Te guardé tu lugar para el {{fecha}}. ¿Te lo confirmo?'] },
+      { tras_minutos: 1200, tipo: 'TEXTO', variantes: ['{nombre}, ¿te ayudo con algo para que no te pierdas *{{evento}}*?'] },
+      { tras_minutos: 2880, tipo: 'PLANTILLA', plantilla: 'invitacion_evento' },
+      { tras_minutos: 5760, tipo: 'PLANTILLA', plantilla: 'ultimo_aviso_evento' },
+    ],
+  };
+}
+
+/** «15 min», «3 h», «20 h», «Día 2», «Día 4». */
+export function tiempoLlano(min: number): string {
+  if (min >= 1440 && min % 1440 === 0) return `Día ${min / 1440}`;
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/** La burbuja del seguimiento: `{nombre}` por un nombre de ejemplo y los datos de la campaña. */
+export function vistaSeguimiento(texto: string, datos: Record<string, string | null | undefined>): string {
+  return vistaPrevia(texto.replace(/\{nombre\}/g, 'María'), datos);
 }

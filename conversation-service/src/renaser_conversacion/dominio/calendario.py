@@ -24,7 +24,13 @@ MOTIVO_HORARIO = "calendario_fuera_de_horario"
 MOTIVO_PERSONA = "calendario_tope_persona"
 MOTIVO_TRANSACCIONAL = "calendario_tope_transaccional"
 
-_CLASES = {"AGENDA": TRANSACCIONAL, "INSCRIPCION": TRANSACCIONAL, "CAMPANA": COMERCIAL}
+# El seguimiento a quien no responde (spec 036) es comercial: pasa por el horario y los topes de Ajustes.
+_CLASES = {
+    "AGENDA": TRANSACCIONAL,
+    "INSCRIPCION": TRANSACCIONAL,
+    "CAMPANA": COMERCIAL,
+    "SEGUIMIENTO": COMERCIAL,
+}
 UTC = ZoneInfo("UTC")
 
 

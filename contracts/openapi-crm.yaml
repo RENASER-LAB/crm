@@ -4983,6 +4983,25 @@ components:
         tipo: { type: string, enum: [GRATUITO, PAGADO] }
         inicio: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
         pasos: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/RecorridoPaso' } }
+        seguimiento: { $ref: '#/components/schemas/RecorridoSeguimiento' }
+    RecorridoSeguimiento:
+      type: object
+      description: 'Seguimiento si la persona no responde (spec 036, R5). Opcional y apagado por defecto: un recorrido sin este bloque se comporta como siempre. Máximo 5 pasos con tiempos estrictamente crecientes; variables permitidas {nombre} {{evento}} {{fecha}} {{hora}}'
+      required: [activo, pasos]
+      properties:
+        activo: { type: boolean, default: false }
+        pasos:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/RecorridoPasoSeguimiento' }
+    RecorridoPasoSeguimiento:
+      type: object
+      required: [tras_minutos, tipo]
+      properties:
+        tras_minutos: { type: integer, minimum: 15, maximum: 10080, description: 'Minutos desde el último mensaje del bot (hasta 7 días)' }
+        tipo: { type: string, enum: [TEXTO, PLANTILLA] }
+        variantes: { type: array, minItems: 1, maxItems: 3, items: { type: string, minLength: 1, maxLength: 600 }, description: 'Solo TEXTO; cada una de hasta 3 líneas' }
+        plantilla: { type: string, pattern: '^[a-z0-9_]{1,512}$', description: 'Solo PLANTILLA: nombre de una plantilla aprobada' }
     ConversacionBotFalta:
       type: object
       required: [campo, mensaje]

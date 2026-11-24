@@ -6857,6 +6857,689 @@ def store_numeros(store, phone_number_id):
         ).fetchall()
 
 
+AMBITO_SEG = "renaser-seguimiento-recorrido-ficticio"
+TOKEN_SEG = "credencial-ficticia-seguimiento-recorrido-http"
+PNID_SEG = "88410"
+LIMA_ZONA = ZoneInfo("America/Lima")
+MIN_, H_, DIA_ = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
+
+
+def lima_a(dia, h, mi=0):
+    """La fecha `dia` (de Lima) a la hora h:mi de Lima, en UTC."""
+    return datetime(dia.year, dia.month, dia.day, h, mi, tzinfo=LIMA_ZONA).astimezone(UTC)
+
+
+async def probar_seguimiento_recorrido(salida):
+    """Seguimiento a quien no responde (spec 036, R5 a R9) de punta a punta, con el CRM real (el JAR) y un bot real.
+
+    El equipo arma la conversación de cada campaña por la API de la consola (plantilla, borrador con el seguimiento
+    ENCENDIDO, validación y publicación) y el bot la recibe por el feed de publicaciones. Las personas escriben por
+    webhook firmado con el código de la campaña y el bot les contesta (la ancla). El seguimiento lo ejecuta
+    `SeguimientoNoResponde` con un reloj controlado: no se esperan horas, y cada paso se alcanza con su propia vuelta
+    (nunca varios pasos de golpe: un paso con más de 2 h de atraso queda OMITIDO). Cada vuelta corre tres workers
+    en paralelo en el mismo instante y luego uno nuevo (un reinicio): así R9 se mide en todo el recorrido.
+
+    Límites: la ancla (la hora de los mensajes de la persona y del bot) se fija en la base del bot a una hora de
+    Lima conocida, mañana, para que todo lo que se programe quede en el futuro del reloj real; las plantillas se
+    aprueban en la base del bot y del CRM porque no hay Meta real; el pago confirmado como causa de parada lo cubre
+    la prueba de integración del bot (aquí: responder y la baja).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from psycopg.errors import UniqueViolation
+
+    from renaser_conversacion.dominio.seguimiento_recorrido import SeguimientoNoResponde
+
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    nombres_tel = ["A_g", "B_g", "C_g", "A_p", "B_p", "C_p", "G", "R7", "OFF", "H"]
+    tel = {n: f"519{sufijo}0{i:02d}" for i, n in enumerate(nombres_tel)}
+    renaser = nuevo_id()
+    ev = {"g": nuevo_id(), "p": nuevo_id()}
+    dia_ev = {"g": nuevo_id(), "p": nuevo_id()}
+    camp = {k: nuevo_id() for k in ("g", "p", "r7", "off")}
+    cod = {k: "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for k in camp}
+    puerto_bot, puerto = puerto_libre(), puerto_libre()
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_seg_rec_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_SEG),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, fallos = None, None, [], []
+
+    def verificar(caso, condicion, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLO", **extra})
+        if not condicion:
+            fallos.append(caso)
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_SEG, PNID_SEG, VISIBLE_RENASER),
+            )
+            # Ajustes: horario 08:00 a 20:00 y topes. El seguimiento cuenta como COMERCIAL: para que salgan sus cinco
+            # pasos se sube el tope comercial (3 al día y 6 por semana); más abajo, una persona con los por defecto.
+            con.execute(
+                """INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin,tope_comercial_dia,
+                tope_comercial_semana,tope_transaccional_dia) VALUES(%s,'08:00','20:00',3,6,3)""",
+                (renaser,),
+            )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_SEG.encode()).hexdigest(),
+                "ambito": AMBITO_SEG,
+                "cuentas": [str(renaser)],
+                "eventos": [str(e) for e in ev.values()],
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_SEG}",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, extra=extra)
+        with (salida / "java-seguimiento-recorrido.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java del seguimiento terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java del seguimiento no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            # Eventos y campañas (gratuito y de pago); las plantillas de marketing aprobadas en el CRM.
+            with psycopg.connect(DB) as con:
+                crear_evento(con, ev["g"], dia_ev["g"], "Taller gratuito del seguimiento")
+                crear_evento(con, ev["p"], dia_ev["p"], "Taller de pago del seguimiento")
+                for k, e in (("g", "g"), ("r7", "g"), ("off", "g"), ("p", "p")):
+                    pago = k == "p"
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, modo_cobro)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','CRM')" if pago else ")"),
+                        (camp[k], ev[e], dia_ev[e], "Campaña " + k, cod[k]),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                        (camp[k], dia_ev[e]),
+                    )
+                for nombre_p in ("invitacion_evento", "ultimo_aviso_evento"):
+                    con.execute(
+                        """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                        creado_por,creado_en,actualizado_en) VALUES(%s,%s,'es','MARKETING','APROBADA',%s,'META',
+                        'ensayo',now(),now())
+                        ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
+                        (nuevo_id(), nombre_p, "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
+                    )
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                return getattr(httpx, metodo)(
+                    base + "/api/admin/campanas/" + ruta, headers=cab, timeout=30, **kw
+                )
+
+            def armar(k, tipo, encendido, ajuste=None):
+                """Lo que hace la consola: plantilla, borrador (seguimiento encendido), validación y publicación."""
+                r = admin("post", f"{camp[k]}/recorrido/plantilla", json={"tipo": tipo})
+                assert r.status_code == 201, r.text
+                borrador, rev = r.json()["borrador"], r.json()["borradorRevision"]
+                assert borrador["seguimiento"]["activo"] is False, "viene apagado (A-02)"
+                borrador["seguimiento"]["activo"] = encendido
+                if ajuste:
+                    ajuste(borrador["seguimiento"])
+                r = admin(
+                    "put",
+                    f"{camp[k]}/recorrido/borrador",
+                    json={"definicion": borrador, "borradorRevision": rev},
+                )
+                assert r.status_code == 200, r.text
+                v = admin("get", f"{camp[k]}/recorrido/validacion").json()
+                assert v["lista"], v
+                r = admin(
+                    "post", f"{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo del seguimiento"}
+                )
+                assert r.status_code == 201, r.text
+                return borrador
+
+            def solo_r7(seg):
+                seg["pasos"] = [
+                    {
+                        "tras_minutos": 15,
+                        "tipo": "TEXTO",
+                        "variantes": ["{nombre}, ¿viste la info de {{evento}}?"],
+                    },
+                    {
+                        "tras_minutos": 1500,
+                        "tipo": "TEXTO",
+                        "variantes": ["{nombre}, ¿seguimos con {{evento}}?"],
+                    },
+                    {"tras_minutos": 1560, "tipo": "PLANTILLA", "plantilla": "invitacion_evento"},
+                ]
+
+            cinco = armar("g", "GRATUITO", True)["seguimiento"]["pasos"]
+            armar("p", "PAGADO", True)
+            armar("r7", "GRATUITO", True, solo_r7)
+            armar("off", "GRATUITO", False)
+            verificar(
+                "CRM: el seguimiento se arma y se publica por la API de la consola con los 5 pasos (15, 180 y 1200 min "
+                "de texto; 2880 y 5760 min de plantilla invitacion_evento y ultimo_aviso_evento)",
+                [(p["tras_minutos"], p["tipo"]) for p in cinco]
+                == [(15, "TEXTO"), (180, "TEXTO"), (1200, "TEXTO"), (2880, "PLANTILLA"), (5760, "PLANTILLA")]
+                and [p.get("plantilla") for p in cinco[3:]] == ["invitacion_evento", "ultimo_aviso_evento"],
+            )
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto, perfil=None):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_SEG,
+                    {
+                        "id": "wamid.seg." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                    perfil,
+                )
+
+            def drenar():
+                while envios.una_vez():
+                    pass
+
+            def consulta(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def pasos_de(t_):
+                return consulta(
+                    """SELECT s.paso,s.estado,s.motivo,s.programado_en FROM seguimiento_envio s
+                    JOIN recorrido r ON r.id=s.recorrido_id JOIN conversacion c ON c.id=r.conversacion_id
+                    JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s
+                    ORDER BY s.created_at,s.paso""",
+                    tel[t_],
+                )
+
+            def envios_de(t_):
+                return consulta(
+                    """SELECT e.contenido,e.estado,e.created_at,e.idempotency_key,e.motivo FROM envio e
+                    JOIN conversacion c ON c.id=e.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                    WHERE e.origen='SEGUIMIENTO' AND i.interlocutor=%s ORDER BY e.created_at,e.idempotency_key""",
+                    tel[t_],
+                )
+
+            def estados(t_):
+                return [(p["paso"], p["estado"], p["motivo"]) for p in pasos_de(t_)]
+
+            def tipos(t_):
+                return [e["contenido"]["type"] for e in envios_de(t_)]
+
+            def fijar_ancla(t_, t):
+                """La persona escribió un segundo antes de que el bot le contestara a la hora t."""
+                with store.conexion() as con:
+                    c = con.execute(
+                        """SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE i.interlocutor=%s""",
+                        (tel[t_],),
+                    ).fetchone()
+                    con.execute(
+                        """UPDATE mensaje SET revision=revision+1,
+                        occurred_at=CASE direccion WHEN 'ENTRANTE' THEN %s - interval '1 second' ELSE %s END
+                        WHERE conversacion_id=%s""",
+                        (t, t, c["id"]),
+                    )
+                    con.execute(
+                        "UPDATE conversacion SET ultima_entrada=%s - interval '1 second',revision=revision+1 WHERE id=%s",
+                        (t, c["id"]),
+                    )
+
+            reinicios = {"hilos": 0}
+
+            def vuelta(t, hilos=3):
+                """R9: tres workers a la vez en el mismo instante y luego uno nuevo (un reinicio), con el reloj en t."""
+
+                def una(_):
+                    return SeguimientoNoResponde(store, reloj=lambda: t).una_vez()
+
+                with ThreadPoolExecutor(hilos) as pool:
+                    list(pool.map(una, range(hilos)))
+                una(0)
+                reinicios["hilos"] += hilos + 1
+                drenar()
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_SEG), frozenset({renaser}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                with store.conexion() as con:
+                    for nombre_p in ("invitacion_evento", "ultimo_aviso_evento"):
+                        con.execute(
+                            """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                            variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','CAMPANA',%s,'ensayo',
+                            now()+interval '60 days')""",
+                            (nuevo_id(), AMBITO_SEG, renaser, nombre_p, ["1", "2", "3"]),
+                        )
+                await conocimiento.una_vez()
+                vigentes = consulta("SELECT codigo,version,definicion FROM recorrido_version WHERE vigente")
+                recibidas = {v["codigo"]: v for v in vigentes}
+                verificar(
+                    "El bot recibe por el feed las conversaciones publicadas, con el seguimiento encendido en las 3 y "
+                    "apagado en la otra",
+                    {
+                        c: bool(recibidas[cod[k]]["definicion"]["seguimiento"]["activo"])
+                        for k, c in cod.items()
+                    }
+                    == {cod["g"]: True, cod["p"]: True, cod["r7"]: True, cod["off"]: False}
+                    and all(recibidas[cod[k]]["version"] == 1 for k in cod),
+                    recibidas=len(recibidas),
+                )
+
+                # --- Las personas escriben con el código y el bot les contesta (esa respuesta es la ancla).
+                codigo_de = {
+                    "A_g": "g", "B_g": "g", "C_g": "g", "G": "g", "H": "g",
+                    "A_p": "p", "B_p": "p", "C_p": "p", "R7": "r7", "OFF": "off",
+                }  # fmt: skip
+                for quien, k in codigo_de.items():
+                    decir(tel[quien], f"Hola, quiero info del taller (c:{cod[k]})", "Ana Torres")
+                    await correr()
+                saludos = {q: [s for s in canal.salidas if s["interlocutor"] == tel[q]] for q in tel}
+                verificar(
+                    "Cada persona recibió la respuesta del recorrido de su campaña (la ancla)",
+                    all(len(s) >= 1 for s in saludos.values()),
+                    respuestas={q: len(s) for q, s in saludos.items()},
+                )
+                with store.conexion() as con:
+                    estado_rec = {
+                        f["interlocutor"]: f["estado_canonico"]
+                        for f in con.execute(
+                            """SELECT i.interlocutor,r.estado_canonico FROM recorrido r JOIN conversacion c
+                            ON c.id=r.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id"""
+                        ).fetchall()
+                    }
+                verificar(
+                    "Todas están dentro del recorrido, todavía sin inscribirse (INTERES)",
+                    all(estado_rec.get(t_) == "INTERES" for t_ in tel.values()),
+                    estados=estado_rec,
+                )
+                base_salidas = {q: len(s) for q, s in saludos.items()}
+
+                # --- La línea de tiempo: mañana (Lima) es el día D; la ancla de casi todos es D 12:00.
+                D = (datetime.now(LIMA_ZONA) + DIA_).date()
+                T0 = lima_a(D, 12)
+                T_G = lima_a(D, 22, 45)
+                T_H = lima_a(D + timedelta(days=6), 12)
+                T_R7 = lima_a(D, 12)
+                anclas = {q: T0 for q in tel} | {"G": T_G, "H": T_H, "R7": T_R7}
+                for q, t in anclas.items():
+                    fijar_ancla(q, t)
+
+                def dia(n, h, mi=0):
+                    return lima_a(D + timedelta(days=n), h, mi)
+
+                # R5: se programan los cinco pasos contando desde la ancla.
+                vuelta(T0 + 1 * MIN_)
+                verificar(
+                    "R5 los cinco pasos quedan programados a +15 min, +3 h, +20 h, +2 días y +4 días de la ancla",
+                    [p["programado_en"] for p in pasos_de("A_g")]
+                    == [T0 + 15 * MIN_, T0 + 3 * H_, T0 + 20 * H_, T0 + 2 * DIA_, T0 + 4 * DIA_]
+                    and [p["programado_en"] for p in pasos_de("A_p")][0] == T0 + 15 * MIN_,
+                )
+                vuelta(T0 + 14 * MIN_)
+                verificar(
+                    "R5 a los 14 min todavía no sale nada", all(not envios_de(q) for q in tel), enviados=0
+                )
+
+                # Paso 1 (+15 min).
+                vuelta(T0 + 16 * MIN_)
+                primeros = {q: envios_de(q) for q in tel}
+                verificar(
+                    "R5 a los 15 min sale el primer texto a quien no ha respondido (evento gratuito y de pago)",
+                    all(len(primeros[q]) == 1 and primeros[q][0]["contenido"]["type"] == "text"
+                        for q in ("A_g", "B_g", "C_g", "A_p", "B_p", "C_p", "R7"))
+                    and primeros["A_g"][0]["contenido"]["body"].startswith("Ana, ")
+                    and primeros["A_g"][0]["estado"] == "ACEPTADO"
+                    and not primeros["G"] and not primeros["OFF"] and not primeros["H"],
+                    texto_gratuito=primeros["A_g"][0]["contenido"]["body"],
+                    texto_pago=primeros["A_p"][0]["contenido"]["body"],
+                )  # fmt: skip
+
+                # R6: B responde y C pide la baja, después del primer mensaje (no se procesa: es lo único que cuenta).
+                for q in ("B_g", "B_p"):
+                    decir(tel[q], "Sí, ya vi la información, gracias")
+                for q in ("C_g", "C_p"):
+                    decir(tel[q], "BAJA")
+
+                # AC-08: el equipo cambia el texto del paso de 3 h, publica, y el bot lo recibe.
+                nuevo_texto = "Hola de nuevo, ¿pudiste ver la info de {{evento}}?"
+                for k in ("g", "p"):
+                    v = admin("get", f"{camp[k]}/recorrido/flujo").json()
+                    borrador = v["borrador"]
+                    borrador["seguimiento"]["pasos"][1]["variantes"] = [nuevo_texto]
+                    r = admin(
+                        "put",
+                        f"{camp[k]}/recorrido/borrador",
+                        json={"definicion": borrador, "borradorRevision": v["borradorRevision"]},
+                    )
+                    assert r.status_code == 200, r.text
+                    r = admin(
+                        "post",
+                        f"{camp[k]}/recorrido/publicaciones",
+                        json={"motivo": "texto nuevo de las 3 h"},
+                    )
+                    assert r.status_code == 201, r.text
+                conocimiento.proxima = 0  # el bot lee el feed cada minuto: aquí, ya
+                await conocimiento.una_vez()
+                versiones = {
+                    f["codigo"]: f["version"]
+                    for f in consulta("SELECT codigo,version FROM recorrido_version WHERE vigente")
+                }
+                verificar(
+                    "AC-08 el bot recibe la versión 2 con el texto nuevo de las 3 h (sin tocar código)",
+                    versiones[cod["g"]] == 2 and versiones[cod["p"]] == 2 and versiones[cod["off"]] == 1,
+                    versiones=[(k, v) for k, v in versiones.items()],
+                )
+
+                # Paso 2 (+3 h).
+                vuelta(T0 + 3 * H_ + 1 * MIN_)
+                a = {q: envios_de(q) for q in ("A_g", "A_p", "B_g", "B_p", "C_g", "C_p")}
+                esperado = "Hola de nuevo, ¿pudiste ver la info de Taller {} del seguimiento?"
+                verificar(
+                    "R5 a las 3 h sale el segundo texto, el de las 3 h, a quien sigue sin responder",
+                    len(a["A_g"]) == 2 and len(a["A_p"]) == 2,
+                )
+                verificar(
+                    "AC-08 el siguiente envío usa el texto nuevo (gratuito y de pago)",
+                    a["A_g"][1]["contenido"]["body"] == esperado.format("gratuito")
+                    and a["A_p"][1]["contenido"]["body"] == esperado.format("de pago"),
+                    texto=a["A_g"][1]["contenido"]["body"],
+                )
+                verificar(
+                    "R6 quien respondió después del primer mensaje no recibe el de las 3 h; quien pidió la baja, tampoco "
+                    "(gratuito y de pago)",
+                    all(len(a[q]) == 1 for q in ("B_g", "B_p", "C_g", "C_p"))
+                    and estados("B_g")[1:] == [(i, "CANCELADO", "respondio") for i in range(1, 5)]
+                    and estados("B_p")[1:] == [(i, "CANCELADO", "respondio") for i in range(1, 5)]
+                    and estados("C_g")[1:] == [(i, "CANCELADO", "baja") for i in range(1, 5)]
+                    and estados("C_p")[1:] == [(i, "CANCELADO", "baja") for i in range(1, 5)],
+                    B=estados("B_g")[1:3], C=estados("C_g")[1:3],
+                )  # fmt: skip
+
+                # R8: G escribió a las 22:45; su primer paso vence a las 23:00 (fuera del horario 08:00 a 20:00).
+                vuelta(dia(0, 23, 1))
+                g = pasos_de("G")[0]
+                verificar(
+                    "R8 un paso que vence a las 23:00 no sale: se reprograma a las 08:00 del día siguiente",
+                    not envios_de("G")
+                    and (g["estado"], g["motivo"]) == ("PENDIENTE", "calendario_fuera_de_horario")
+                    and g["programado_en"] == dia(1, 8),
+                    reprogramado_a=g["programado_en"].astimezone(LIMA_ZONA).isoformat(),
+                )
+                vuelta(dia(1, 2))  # el de 3 h (01:45) también cae fuera del horario
+                vuelta(dia(1, 7, 59))
+                verificar(
+                    "R8 a las 07:59 todavía no sale nada de G ni de nadie",
+                    not envios_de("G") and len(envios_de("A_g")) == 2,
+                )
+                vuelta(dia(1, 8))
+                gs = envios_de("G")
+                verificar(
+                    "R8 a las 08:00 sale lo reprogramado, en su orden, y el de 20 h de A (+20 h exactas)",
+                    len(gs) == 2
+                    and all(e["created_at"] == dia(1, 8) for e in gs)
+                    and [e["idempotency_key"][-1] for e in gs] == ["0", "1"]
+                    and len(envios_de("A_g")) == 3 and len(envios_de("A_p")) == 3,
+                )  # fmt: skip
+                with store.conexion() as con:
+                    decisiones = [
+                        d["decision"]
+                        for d in con.execute(
+                            """SELECT d.decision FROM calendario_decision d JOIN identidad_canal i
+                            ON i.interlocutor=d.interlocutor WHERE i.interlocutor=%s ORDER BY d.en""",
+                            (tel["G"],),
+                        ).fetchall()
+                    ]
+                verificar(
+                    "R8 el calendario dejó asentado el REPROGRAMADO y luego el PERMITIDO",
+                    decisiones[:2] == ["REPROGRAMADO", "REPROGRAMADO"] and "PERMITIDO" in decisiones,
+                    decisiones=decisiones,
+                )
+
+                # R7: a las 25 h (T0 + 25 h = D+1 13:00) el texto del paso de 25 h no sale; la plantilla sí.
+                vuelta(dia(1, 13, 1))
+                verificar(
+                    "R7 a las 25 h sin respuesta el texto no sale: queda OMITIDO por ventana cerrada",
+                    estados("R7")[1] == (1, "OMITIDO", "ventana_cerrada") and tipos("R7") == ["text"],
+                    estados=estados("R7"),
+                )
+                vuelta(dia(1, 14, 1))
+                verificar(
+                    "R7 a las 26 h sale la plantilla aprobada, nunca texto libre",
+                    tipos("R7") == ["text", "template"]
+                    and envios_de("R7")[1]["contenido"]["name"] == "invitacion_evento",
+                )
+                vuelta(dia(1, 19))
+                vuelta(dia(2, 12, 1))
+                verificar(
+                    "R5 al día 2 sale la plantilla invitacion_evento (gratuito y de pago)",
+                    tipos("A_g") == ["text"] * 3 + ["template"]
+                    and envios_de("A_g")[3]["contenido"]["name"] == "invitacion_evento"
+                    and tipos("A_p") == ["text"] * 3 + ["template"],
+                    variables=envios_de("A_g")[3]["contenido"]["variables"],
+                )
+                vuelta(
+                    dia(2, 22, 46)
+                )  # el paso del día 2 de G vence a las 22:45: fuera del horario, pasa a las 08:00
+                vuelta(dia(3, 8))
+                vuelta(dia(4, 12, 1))
+                verificar(
+                    "R5 al día 4 sale la plantilla ultimo_aviso_evento: en total 3 textos y 2 plantillas "
+                    "(gratuito y de pago)",
+                    tipos("A_g") == ["text"] * 3 + ["template"] * 2
+                    and envios_de("A_g")[4]["contenido"]["name"] == "ultimo_aviso_evento"
+                    and tipos("A_p") == ["text"] * 3 + ["template"] * 2,
+                )
+                vuelta(dia(4, 22, 46))
+                vuelta(dia(5, 8))
+                vuelta(dia(5, 12))
+
+                # R8 con los topes por defecto (1 comercial al día): el segundo del mismo día pasa al siguiente.
+                with store.conexion() as con:
+                    con.execute(
+                        """UPDATE calendario_contacto SET tope_comercial_dia=1,tope_comercial_semana=3,
+                        tope_transaccional_dia=3,revision=revision+1 WHERE cuenta_id=%s""",
+                        (renaser,),
+                    )
+                vuelta(dia(6, 12, 1))
+                vuelta(dia(6, 12, 16))
+                verificar("R8 (topes por defecto) el primer paso sale el día D+6", tipos("H") == ["text"])
+                vuelta(dia(6, 15, 1))
+                h1 = pasos_de("H")[1]
+                verificar(
+                    "R8 (topes por defecto 1 al día) el segundo del mismo día no sale: pasa al día siguiente en horario",
+                    tipos("H") == ["text"] and h1["estado"] == "PENDIENTE"
+                    and h1["programado_en"] == dia(7, 8),
+                    paso_1=(h1["estado"], h1["motivo"], h1["programado_en"].astimezone(LIMA_ZONA).isoformat()),
+                )  # fmt: skip
+                vuelta(dia(7, 8))
+                verificar(
+                    "R8 (topes por defecto) al día siguiente a las 08:00 sale el segundo paso",
+                    tipos("H") == ["text", "text"] and envios_de("H")[1]["created_at"] == dia(7, 8),
+                    estados=estados("H"),
+                )
+                vuelta(dia(8, 8))  # el de 20 h: la ventana se cerró y la plantilla de H no se le programó
+
+                # «Ninguno más»: el reloj sigue avanzando y nada nuevo sale.
+                antes = {q: len(envios_de(q)) for q in tel}
+                for t in (dia(9, 12), dia(15, 12), dia(40, 12)):
+                    vuelta(t)
+                despues = {q: len(envios_de(q)) for q in tel}
+                final = {q: len(envios_de(q)) for q in tel}
+                verificar(
+                    "R5 exactamente 5 envíos (3 textos y 2 plantillas) a quien no responde, y ninguno más al seguir "
+                    "avanzando el reloj (gratuito y de pago)",
+                    final["A_g"] == 5
+                    and final["A_p"] == 5
+                    and antes == despues
+                    and all(p["estado"] == "ENVIADO" for p in pasos_de("A_g"))
+                    and all(p["estado"] == "ENVIADO" for p in pasos_de("A_p")),
+                    envios=final,
+                )
+                verificar(
+                    "R6 B responde y C pide la baja: reciben solo el primer mensaje y nada más, nunca",
+                    all(final[q] == 1 for q in ("B_g", "B_p", "C_g", "C_p")),
+                )
+                verificar(
+                    "Seguimiento apagado en otra campaña: no se programa ni sale nada",
+                    pasos_de("OFF") == [] and envios_de("OFF") == [],
+                )
+
+                # R7 en todo el recorrido: pasadas las 24 h de la ancla, solo plantillas.
+                libres = []
+                for q in tel:
+                    for e in envios_de(q):
+                        if e["created_at"] > anclas[q] + 24 * H_ and e["contenido"]["type"] != "template":
+                            libres.append((q, e["contenido"]["type"]))
+                verificar(
+                    "R7 fuera de las 24 h nunca salió texto libre, en ningún envío del recorrido",
+                    not libres,
+                    pasadas_24h=sum(
+                        1 for q in tel for e in envios_de(q) if e["created_at"] > anclas[q] + 24 * H_
+                    ),
+                )
+
+                # R9: nada duplicado tras tantas vueltas en paralelo y reinicios.
+                todos = consulta("SELECT idempotency_key FROM envio WHERE origen='SEGUIMIENTO'")
+                claves = [e["idempotency_key"] for e in todos]
+                sal = {
+                    q: len(respuestas_c)
+                    for q, respuestas_c in {
+                        q: [s for s in canal.salidas if s["interlocutor"] == tel[q]] for q in tel
+                    }.items()
+                }
+                coincide = all(sal[q] - base_salidas[q] == len(envios_de(q)) for q in tel)
+                verificar(
+                    "R9 con tres workers a la vez en cada instante y un reinicio en cada vuelta: ningún envío duplicado "
+                    "(claves únicas y el canal recibió exactamente lo enviado)",
+                    len(claves) == len(set(claves)) and coincide,
+                    envios=len(claves), workers_corridos=reinicios["hilos"],
+                    canal_menos_base={q: sal[q] - base_salidas[q] for q in tel},
+                    envios_por_persona={q: len(envios_de(q)) for q in tel},
+                    estados_G=estados("G"), estados_H=estados("H"),
+                    envios_G=[(e["contenido"]["type"], e["estado"], e["motivo"]) for e in envios_de("G")],
+                )  # fmt: skip
+                with store.conexion() as con:
+                    ancla_a = con.execute(
+                        """SELECT s.recorrido_id,s.ancla_mensaje_id FROM seguimiento_envio s JOIN recorrido r
+                        ON r.id=s.recorrido_id JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i
+                        ON i.id=c.identidad_id WHERE i.interlocutor=%s LIMIT 1""",
+                        (tel["A_g"],),
+                    ).fetchone()
+                bloqueado = False
+                try:
+                    with store.conexion() as con:
+                        con.execute(
+                            """INSERT INTO seguimiento_envio(id,ambito,recorrido_id,ancla_mensaje_id,paso,programado_en)
+                            VALUES(%s,%s,%s,%s,0,now())""",
+                            (nuevo_id(), AMBITO_SEG, ancla_a["recorrido_id"], ancla_a["ancla_mensaje_id"]),
+                        )
+                except UniqueViolation:
+                    bloqueado = True
+                verificar(
+                    "R9 la base rechaza un segundo paso con la misma persona, ancla y número", bloqueado
+                )
+        api.close()
+        return {"resultados": resultados, "fallos": fallos}
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLO", "detalle": traceback.format_exc()})
+        fallos.append("ERROR")
+        return {"resultados": resultados, "fallos": fallos}
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def main():
     if not JAR.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
@@ -6913,6 +7596,11 @@ def main():
             )
         )
         sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["seguimiento-recorrido"]:
+        # Solo el seguimiento a quien no responde (spec 036, R5 a R9).
+        informe = asyncio.run(probar_seguimiento_recorrido(salida))
+        print(json.dumps(informe, ensure_ascii=False, indent=2, default=str))
+        sys.exit(1 if informe["fallos"] else 0)
     if sys.argv[1:] == ["seguimiento"]:
         # Solo la calificación y el seguimiento de interesados (spec 031).
         print(json.dumps(asyncio.run(probar_seguimiento(salida)), ensure_ascii=False, indent=2))
