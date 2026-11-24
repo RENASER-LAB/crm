@@ -160,6 +160,11 @@ o regla. C: construir (no existe).
 
 - Se amplía `EtapaOportunidad` con **Cita** y **Cliente**. «Perdido» se conserva como estado aparte (no es una de
   las 7 del Encargo). Las dos etapas nuevas las marca una persona o la agenda (Q6); las otras siguen calculadas.
+- Contrato real (consola alineada): `PUT /api/admin/oportunidades/{clave}/eventos/{eventoId}/etapa` con
+  `{"etapa":"CITA"|"CLIENTE","nota"?}` → 204; `DELETE` a la misma ruta → 204 y vuelve la etapa calculada (también quita
+  «Perdido»). `{clave}` es el `contactoId` de la tarjeta. La tarjeta no trae `etapaManual`: la marca a mano se reconoce
+  por `manual` dentro de la columna Cita o Cliente (en Perdido, por `manual` + `motivo = A_MANO`). Filtros:
+  `GET /api/admin/oportunidades?eventoId=&campanaId=&etapa=` y `GET /api/admin/contactos?...&eventoId=&etapa=&campanaId=`.
 - Cada lead muestra **etapa, origen (campaña, anuncio o código) y temperatura**. Se agrega el **filtro por etapa y por
   campaña** en `/kpis`, el tablero del evento y los contactos.
 

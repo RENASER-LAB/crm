@@ -200,9 +200,8 @@ export interface Tarjeta {
   estadoAsistente: string | null;
   motivo: MotivoPerdida | null;
   motivoTexto: string | null;
+  /** La puso alguien del equipo (Perdido, Cita o Cliente): en la columna Cita/Cliente, es la marca a mano. */
   manual: boolean;
-  /** Cita o Cliente marcada a mano; `null`/ausente: la etapa es la calculada. */
-  etapaManual?: EtapaManual | null;
   desde: string | null;
   conversacionId: string | null;
   etiquetas: string[];
@@ -342,16 +341,20 @@ export class ContactosApi {
   }
 
   /**
-   * Marca Cita o Cliente a mano; `null` vuelve a la etapa calculada (R1). Ruta asumida, ajustar aquí:
-   * `PUT /api/admin/oportunidades/{id}/etapa` con `{"etapa":"CITA"|"CLIENTE"|null}`. `{id}` es el contacto;
-   * el evento va como query `eventoId` por si el backend lo necesita.
+   * Marca «Cita» o «Cliente» a mano: `PUT /api/admin/oportunidades/{clave}/eventos/{eventoId}/etapa` con
+   * `{"etapa":"CITA"|"CLIENTE","nota"?}` (204). `{clave}` es el `contactoId` de la tarjeta.
    */
-  marcarEtapa(contactoId: string, etapa: EtapaManual | null, eventoId?: string | null): Promise<void> {
+  marcarEtapa(contactoId: string, eventoId: string, etapa: EtapaManual, nota?: string | null): Promise<void> {
+    const cuerpo: { etapa: EtapaManual; nota?: string } = { etapa };
+    if (nota) cuerpo.nota = nota;
     return firstValueFrom(
-      this.http.put<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/etapa`, { etapa }, {
-        params: eventoId ? { eventoId } : {},
-      }),
+      this.http.put<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/eventos/${eventoId}/etapa`, cuerpo),
     );
+  }
+
+  /** «Calculada»: `DELETE .../etapa` quita la marca a mano (Cita, Cliente o Perdido) y manda la etapa calculada (204). */
+  volverEtapa(contactoId: string, eventoId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${RUTA_OPORTUNIDADES}/${contactoId}/eventos/${eventoId}/etapa`));
   }
 
   marcarPerdida(contactoId: string, eventoId: string, motivo: string | null, autor: string | null): Promise<void> {

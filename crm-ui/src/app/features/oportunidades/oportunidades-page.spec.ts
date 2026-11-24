@@ -111,20 +111,20 @@ describe('OportunidadesPage', () => {
     expect([...sel().options].map((o) => o.textContent?.trim())).toEqual(['Calculada', 'Cita', 'Cliente']);
     sel().value = 'CITA';
     sel().dispatchEvent(new Event('change'));
-    const put = http.expectOne((r) => r.url === '/api/admin/oportunidades/k1/etapa');
+    const put = http.expectOne((r) => r.url === '/api/admin/oportunidades/k1/eventos/e2/etapa');
     expect(put.request.method).toBe('PUT');
     expect(put.request.body).toEqual({ etapa: 'CITA' });
     put.flush(null);
     const cols = columnas([]);
-    cols[5] = { etapa: 'CITA', etiqueta: 'Cita', total: 1, tarjetas: [tarjeta({ etapaManual: 'CITA' })] };
+    cols[5] = { etapa: 'CITA', etiqueta: 'Cita', total: 1, tarjetas: [tarjeta({ manual: true })] };
     await recargar(f, cols);
     const enCita = el.querySelector<HTMLSelectElement>('.columna[data-etapa="CITA"] select.etapa-mano')!;
     expect(enCita.value).toBe('CITA');
 
     enCita.value = '';
     enCita.dispatchEvent(new Event('change'));
-    const volver = http.expectOne((r) => r.url === '/api/admin/oportunidades/k1/etapa');
-    expect(volver.request.body).toEqual({ etapa: null });
+    const volver = http.expectOne((r) => r.url === '/api/admin/oportunidades/k1/eventos/e2/etapa');
+    expect(volver.request.method).toBe('DELETE');
     volver.flush(null);
     await recargar(f, columnas([]));
   });

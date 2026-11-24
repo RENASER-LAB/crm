@@ -81,7 +81,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
                     }
                     @if (c.motivo === null) {
                       <select class="mini etapa-mano" aria-label="Etapa a mano" [disabled]="ocupado()"
-                              [value]="c.etapaManual ?? ''" (change)="marcarEtapa(c, $any($event.target).value)">
+                              [value]="etapaManual(c, col.etapa)" (change)="marcarEtapa(c, $any($event.target).value)">
                         <option value="">Calculada</option>
                         <option value="CITA">Cita</option>
                         <option value="CLIENTE">Cliente</option>
@@ -246,10 +246,20 @@ export class OportunidadesPage {
     });
   }
 
-  /** `''` vuelve a la etapa calculada. */
+  /** La marca a mano se reconoce por `manual` en la columna Cita o Cliente; si no, la etapa es la calculada (`''`). */
+  protected etapaManual(t: Tarjeta, columna: Etapa): '' | EtapaManual {
+    return t.manual && (columna === 'CITA' || columna === 'CLIENTE') ? columna : '';
+  }
+
+  /** `''` («Calculada») hace `DELETE .../etapa`; Cita o Cliente hacen `PUT .../etapa`. */
   protected async marcarEtapa(t: Tarjeta, valor: string): Promise<void> {
-    const etapa = valor === 'CITA' || valor === 'CLIENTE' ? (valor as EtapaManual) : null;
-    await this.hacer(() => this.api.marcarEtapa(t.contactoId, etapa, this.eventoId()));
+    const evento = this.eventoId();
+    if (!evento) return;
+    if (valor === 'CITA' || valor === 'CLIENTE') {
+      await this.hacer(() => this.api.marcarEtapa(t.contactoId, evento, valor as EtapaManual));
+    } else {
+      await this.hacer(() => this.api.volverEtapa(t.contactoId, evento));
+    }
   }
 
   protected async volver(t: Tarjeta): Promise<void> {
