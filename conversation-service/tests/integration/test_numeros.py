@@ -194,11 +194,11 @@ def test_un_numero_de_otro_ambito_no_se_toma(almacen, cliente, token):
     assert (r.status_code, r.json()["code"]) == (409, "numero_de_otro_ambito")
 
 
-def test_editar_con_revision_marca_y_guia(cliente, token):
+def test_editar_con_revision_ventas_y_guia(cliente, token):
     numero = conectar(cliente, token).json()
     url = f"/v1/numeros/{numero['id']}"
     r = cliente.patch(url, json={"proposito": "MARCA"}, headers=cab(token, revision=numero["revision"]))
-    assert (r.status_code, r.json()["code"]) == (422, "marca_sin_guia")
+    assert (r.status_code, r.json()["code"]) == (422, "proposito_sin_guia")
     r = cliente.patch(
         url,
         json={"proposito": "MARCA", "guia": "Kelin Merma ofrece acompañamiento.", "nombre": "Kelin"},
@@ -206,8 +206,9 @@ def test_editar_con_revision_marca_y_guia(cliente, token):
     )
     assert r.status_code == 200, r.text
     editado = r.json()
+    # `MARCA` es el nombre anterior de VENTAS: entra y se guarda VENTAS.
     assert (editado["proposito"], editado["nombre"], editado["revision"]) == (
-        "MARCA",
+        "VENTAS",
         "Kelin",
         numero["revision"] + 1,
     )
@@ -215,7 +216,7 @@ def test_editar_con_revision_marca_y_guia(cliente, token):
     viejo = cliente.patch(url, json={"nombre": "Otra"}, headers=cab(token, revision=numero["revision"]))
     assert (viejo.status_code, viejo.json()["code"]) == (409, "revision_desactualizada")
     sin_guia = cliente.patch(url, json={"guia": None}, headers=cab(token, revision=editado["revision"]))
-    assert (sin_guia.status_code, sin_guia.json()["code"]) == (422, "marca_sin_guia")
+    assert (sin_guia.status_code, sin_guia.json()["code"]) == (422, "proposito_sin_guia")
     assert cliente.patch(url, json={"nombre": "x"}, headers=cab(token)).status_code == 422
 
 
@@ -340,3 +341,101 @@ def test_el_principal_sin_waba_propia_no_crea_plantillas_por_aqui(cliente, token
         headers=cab(token),
     )
     assert r.status_code == 422 and r.json()["code"] == "numero_sin_waba"
+
+
+@pytest.mark.parametrize("proposito", ["VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE"])
+def test_los_cuatro_propositos(cliente, token, proposito):
+    numero = conectar(cliente, token).json()
+    r = cliente.patch(
+        f"/v1/numeros/{numero['id']}",
+        json={"proposito": proposito, "guia": "Una guía."},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["proposito"] == proposito
+
+
+@pytest.mark.parametrize("proposito", ["VENTAS", "SEGUIMIENTO", "SOPORTE"])
+def test_los_propositos_con_guia_la_exigen_y_eventos_no(cliente, token, proposito):
+    numero = conectar(cliente, token).json()
+    r = cliente.patch(
+        f"/v1/numeros/{numero['id']}",
+        json={"proposito": proposito},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert (r.status_code, r.json()["code"]) == (422, "proposito_sin_guia")
+    ok = cliente.patch(
+        f"/v1/numeros/{numero['id']}",
+        json={"proposito": "EVENTOS"},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert ok.status_code == 200 and ok.json()["proposito"] == "EVENTOS"
+
+
+def test_un_proposito_desconocido_se_rechaza(cliente, token):
+    numero = conectar(cliente, token).json()
+    r = cliente.patch(
+        f"/v1/numeros/{numero['id']}",
+        json={"proposito": "OTRO"},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 422
+
+
+def test_el_asistente_de_un_numero(almacen, cliente, token):
+    numero = conectar(cliente, token).json()
+    assert numero["asistente_nombre"] is None and numero["asistente_notas_voz"] == []
+    url = f"/v1/numeros/{numero['id']}"
+    foto = {"clave": "asistente/1/foto.png", "nombre": "foto.png", "mime": "image/png", "bytes": 1200}
+    nota = {
+        "id": "n1",
+        "etiqueta": "Saludo",
+        "clave": "asistente/1/n1.ogg",
+        "nombre": "saludo.ogg",
+        "mime": "audio/ogg",
+        "bytes": 5000,
+    }
+    r = cliente.patch(
+        url,
+        json={
+            "asistente_nombre": "  Mía ",
+            "asistente_tono": "cercano y breve",
+            "asistente_foto": foto,
+            "asistente_notas_voz": [nota],
+        },
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert cuerpo["asistente_nombre"] == "Mía" and cuerpo["asistente_tono"] == "cercano y breve"
+    assert cuerpo["asistente_foto"] == foto and cuerpo["asistente_notas_voz"] == [nota]
+    assert cuerpo["revision"] == numero["revision"] + 1 and "token" not in str(cuerpo)
+    with almacen.conexion() as conn:
+        auditoria = conn.execute(
+            "SELECT datos FROM auditoria WHERE accion='numero:editar' ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()["datos"]
+    assert "asistente_nombre" in auditoria["campos"] and "Mía" not in str(auditoria)
+    # Quitar la foto y las notas deja NULL y [].
+    r = cliente.patch(
+        url,
+        json={"asistente_foto": None, "asistente_notas_voz": None},
+        headers=cab(token, revision=cuerpo["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["asistente_foto"] is None and r.json()["asistente_notas_voz"] == []
+
+
+def test_el_asistente_respeta_sus_limites(cliente, token):
+    numero = conectar(cliente, token).json()
+    url = f"/v1/numeros/{numero['id']}"
+    cab_ = cab(token, revision=numero["revision"])
+    assert cliente.patch(url, json={"asistente_nombre": "x" * 41}, headers=cab_).status_code == 422
+    assert cliente.patch(url, json={"asistente_tono": "x" * 61}, headers=cab_).status_code == 422
+    nota = {"id": "n", "etiqueta": "e", "clave": "c", "nombre": "n.ogg", "mime": "audio/ogg", "bytes": 1}
+    seis = [nota | {"id": f"n{i}"} for i in range(6)]
+    assert cliente.patch(url, json={"asistente_notas_voz": seis}, headers=cab_).status_code == 422
+    # Una revisión vieja sigue siendo 409 también con los campos nuevos.
+    ok = cliente.patch(url, json={"asistente_nombre": "Mía"}, headers=cab_)
+    assert ok.status_code == 200
+    viejo = cliente.patch(url, json={"asistente_nombre": "Luz"}, headers=cab_)
+    assert (viejo.status_code, viejo.json()["code"]) == (409, "revision_desactualizada")

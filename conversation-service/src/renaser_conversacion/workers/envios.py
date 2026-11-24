@@ -1,10 +1,12 @@
 from uuid import uuid4
 
+from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from renaser_conversacion.dominio import asistente
 from renaser_conversacion.dominio.atencion import inicio_ventana_humana
 from renaser_conversacion.dominio.contratos import AutorizacionRef
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ahora, digest
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
@@ -178,6 +180,23 @@ class Despachador:
                 ).fetchone()
                 if medio is None:
                     razon = "medio_no_disponible"
+            if not razon:
+                # Spec 038 (C3): `{asistente}` se resuelve con el nombre que el número tiene AHORA, antes de
+                # salir; las plantillas de Meta no se tocan. El historial guarda lo que la persona recibió.
+                contenido = asistente.aplicar(envio["contenido"], cuenta)
+                if contenido is not envio["contenido"]:
+                    envio = envio | {"contenido": contenido}
+                    conn.execute(
+                        """UPDATE mensaje SET contenido=%s,texto=%s,payload_hash=%s,revision=revision+1
+                        WHERE id=%s AND ambito=%s""",
+                        (
+                            Jsonb(contenido),
+                            contenido.get("body", contenido.get("caption", "")),
+                            digest(contenido),
+                            envio["mensaje_id"],
+                            envio["ambito"],
+                        ),
+                    )
             if razon:
                 conn.execute(
                     "UPDATE envio SET estado='RECHAZADO',motivo=%s,revision=revision+1 WHERE id=%s",

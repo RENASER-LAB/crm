@@ -3,9 +3,9 @@ import os
 import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
-from renaser_conversacion.dominio import captacion, grupos, menu, precio
+from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
-from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
+from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
@@ -26,6 +26,7 @@ CONTINUA_POR_WHATSAPP = (
 )
 
 
+PROPOSITOS_POR_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
 BOTON_WHATSAPP = "\n\n👉 Seguir por WhatsApp: {enlace}"
 DATO_SIN_VERIFICAR = (
     "Gracias, anoté ese dato, pero no lo uso hasta que lo confirmes. Para seguir por WhatsApp y confirmar "
@@ -76,10 +77,11 @@ class Turnos:
         return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
 
     @staticmethod
-    def _es_marca(turno: dict) -> bool:
-        """Un número de WhatsApp con propósito MARCA, escrito sin código de campaña. Quien trae un código o
-        tiene un recorrido abierto sigue el camino de siempre: los recorridos corrieron antes de este paso."""
-        return turno.get("cuenta_proposito") == "MARCA" and not turno.get("codigos")
+    def _por_guia(turno: dict) -> bool:
+        """Un número de WhatsApp de VENTAS, SEGUIMIENTO o SOPORTE (spec 038), escrito sin código de campaña.
+        Quien trae un código o tiene un recorrido abierto sigue el camino de siempre: los recorridos corrieron
+        antes de este paso. EVENTOS no pasa por aquí: conserva su menú, su inscripción y sus recorridos."""
+        return turno.get("cuenta_proposito") in PROPOSITOS_POR_GUIA and not turno.get("codigos")
 
     @staticmethod
     def _boton_de_recorrido(turno: dict) -> bool:
@@ -165,6 +167,17 @@ class Turnos:
         turno["publicaciones"] = [p for p in publicaciones if not es_faq_postulantes(p)]
         # Solo se comparte contexto de esta conversación; nunca leases o credenciales.
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
+        # Spec 038: la voz de la marca y el nombre y tono del asistente de este número, solo si los tiene. Son
+        # datos de contexto para el coordinador; el texto que sale sigue siendo el del código.
+        if turno.get("marca") and turno["marca"].get("voz"):
+            contexto["marca"] = {"nombre": turno["marca"].get("nombre"), "voz": turno["marca"]["voz"]}
+        if turno.get("cuenta_asistente_nombre") or turno.get("cuenta_asistente_tono"):
+            contexto["asistente"] = asistente.contexto(
+                {
+                    "asistente_nombre": turno.get("cuenta_asistente_nombre"),
+                    "asistente_tono": turno.get("cuenta_asistente_tono"),
+                }
+            )
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
         propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
         medio = next((e["medio"] for e in reversed(turno["entradas"]) if e.get("medio")), None)
@@ -222,10 +235,14 @@ class Turnos:
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
-        if not propuesta and not red and self._es_marca(turno):
-            # Número de marca (spec 025): sin código ni recorrido abierto, solo responde con su guía (la
-            # elige la IA entre opciones cerradas; no redacta) y, si no sabe, deriva a una persona.
-            guia = {"tipo": "GENERICO", "guia": turno.get("cuenta_guia") or "", "preguntas": []}
+        if not propuesta and not red and self._por_guia(turno):
+            # Número por guía (spec 025 y 038): sin código ni recorrido abierto, responde con su guía y el
+            # cerebro de su marca (la IA elige entre opciones cerradas; no redacta) y, si no sabe, deriva.
+            guia = {
+                "tipo": "GENERICO",
+                "guia": turno.get("cuenta_guia") or "",
+                "preguntas": cerebro_de(turno),
+            }
             propuesta, modelo = await self.guias.atender(turno, guia), Guias.MODELO
         if not propuesta:
             # Mudanza, «quiero unirme al grupo», «reenvíame el enlace» y la bienvenida de una campaña

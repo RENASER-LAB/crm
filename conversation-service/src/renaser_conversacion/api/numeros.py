@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.acceso import principal
@@ -14,15 +14,36 @@ from renaser_conversacion.dominio.numeros import Numeros
 
 router = APIRouter(prefix="/v1")
 
+Proposito = Literal["VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE"]
+
+
+class ArchivoDelAsistente(BaseModel):
+    """Referencia a un archivo del almacén del CRM. El bot no guarda bytes ni los envía (spec 038, D-09)."""
+
+    model_config = ConfigDict(extra="forbid")
+    clave: str = Field(min_length=1, max_length=512)
+    nombre: str = Field(min_length=1, max_length=200)
+    mime: str = Field(min_length=1, max_length=100)
+    bytes: int = Field(ge=0, le=64 * 1024 * 1024)
+
+
+class NotaDeVoz(ArchivoDelAsistente):
+    id: str = Field(min_length=1, max_length=64)
+    etiqueta: str = Field(min_length=1, max_length=60)
+
 
 class Numero(BaseModel):
     id: UUID
     phone_number_id: str | None = None
     nombre: str | None
     numero_visible: str | None
-    proposito: Literal["EVENTOS", "MARCA"]
+    proposito: Proposito
     bienvenida: str | None = None
     guia: str | None = None
+    asistente_nombre: str | None = None
+    asistente_tono: str | None = None
+    asistente_foto: ArchivoDelAsistente | None = None
+    asistente_notas_voz: list[NotaDeVoz] = Field(default_factory=list, max_length=5)
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -49,12 +70,23 @@ class CambioNumero(BaseModel):
     model_config = ConfigDict(extra="forbid")
     nombre: str | None = Field(default=None, min_length=1, max_length=60)
     numero_visible: str | None = Field(default=None, pattern=r"^[1-9][0-9]{7,14}$")
-    proposito: Literal["EVENTOS", "MARCA"] | None = None
+    proposito: Proposito | Literal["MARCA"] | None = Field(
+        default=None, description="`MARCA` es el nombre anterior de `VENTAS`: se acepta y se guarda `VENTAS`."
+    )
     bienvenida: str | None = Field(default=None, max_length=600)
     guia: str | None = Field(default=None, max_length=4000)
+    asistente_nombre: str | None = Field(default=None, min_length=1, max_length=40)
+    asistente_tono: str | None = Field(default=None, min_length=1, max_length=60)
+    asistente_foto: ArchivoDelAsistente | None = None
+    asistente_notas_voz: list[NotaDeVoz] | None = Field(default=None, max_length=5)
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."
     )
+
+    @field_validator("proposito")
+    @classmethod
+    def _marca_es_ventas(cls, valor):
+        return "VENTAS" if valor == "MARCA" else valor
 
 
 class PuntoComprobacion(BaseModel):
@@ -103,12 +135,15 @@ async def editar_numero(
     body: CambioNumero,
     if_match: Annotated[int | None, Header(alias="If-Match")] = None,
 ):
-    """Edita nombre, número visible, propósito, bienvenida, guía o pausa/reanuda (scope `numeros:admin`).
+    """Edita nombre, número visible, propósito, bienvenida, guía, asistente o pausa/reanuda
+    (scope `numeros:admin`).
     `If-Match` lleva la `revision` leída."""
     actor = await principal(request, escritura=True)
     if if_match is None:
         raise ErrorDominio("revision_requerida", "If-Match con la revisión del número es obligatorio", 422)
     cambios = body.model_dump(exclude_unset=True)
+    if "asistente_notas_voz" in cambios and cambios["asistente_notas_voz"] is None:
+        cambios["asistente_notas_voz"] = []
     if any(cambios[c] is None for c in ("nombre", "numero_visible", "proposito", "estado") if c in cambios):
         raise ErrorDominio("peticion_invalida", "Ese campo no admite null", 422)
     return await run_in_threadpool(_numeros(request).editar, actor, numero_id, cambios, if_match)

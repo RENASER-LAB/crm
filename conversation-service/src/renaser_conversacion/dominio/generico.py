@@ -69,9 +69,26 @@ def proposito_del_turno(turno: dict) -> dict | None:
     return p if isinstance(p, dict) and p.get("tipo") == "GENERICO" else None
 
 
+def _texto_de(p: dict) -> str:
+    """La pregunta y, si las tiene (cerebro de una marca), sus palabras clave: ayudan a elegir."""
+    palabras = [str(w).strip() for w in p.get("palabras") or () if str(w).strip()]
+    return f"{p['pregunta']} ({', '.join(palabras[:8])})" if palabras else p["pregunta"]
+
+
+def cerebro_de(turno: dict) -> list[dict]:
+    """Las preguntas aprobadas de la marca del número (`turno["cerebro"]`, spec 038): `{pregunta, respuesta,
+    palabras}`. Sin cerebro, lista vacía: el número responde solo con su guía. Nunca trae las de otra marca:
+    `Cola.tomar` ya las dejó fuera."""
+    return [
+        {"pregunta": q["pregunta"], "respuesta": q["respuesta"], "palabras": q.get("palabras") or []}
+        for q in turno.get("cerebro") or ()
+        if isinstance(q, dict) and q.get("pregunta") and q.get("respuesta")
+    ]
+
+
 def opciones_de(guia: str, preguntas: list[dict]) -> list[dict]:
     """La lista cerrada que ve la IA: cada pregunta frecuente y, si hay guía, «qué hace esta cuenta»."""
-    opciones = [{"id": f"p{i}", "texto": p["pregunta"]} for i, p in enumerate(preguntas[:MAX_PREGUNTAS])]
+    opciones = [{"id": f"p{i}", "texto": _texto_de(p)} for i, p in enumerate(preguntas[:MAX_PREGUNTAS])]
     if guia.strip():
         opciones.append({"id": ID_GUIA, "texto": DESCRIPCION_GUIA})
     return opciones
@@ -95,12 +112,17 @@ class Guias:
 
     async def atender(self, turno: dict, datos: dict | None = None) -> Propuesta:
         """La respuesta para una cuenta GENERICO. Siempre devuelve una propuesta: nunca deja a la persona
-        sin nada. `datos` (`guia` y `preguntas`) viene de un número de WhatsApp con propósito MARCA
-        (spec 025); sin él, de la cuenta de red del último mensaje."""
+        sin nada. `datos` (`guia` y `preguntas`) viene de un número de WhatsApp con guía
+        (spec 025); sin él, de la cuenta de red del último mensaje.
+        Un número VENTAS, SEGUIMIENTO o SOPORTE lleva además las preguntas de su marca (`cerebro_de`)."""
         datos = datos if datos is not None else proposito_del_turno(turno) or {}
         guia = str(datos.get("guia") or "")
         preguntas = [
-            {"pregunta": str(q.get("pregunta") or ""), "respuesta": str(q.get("respuesta") or "")}
+            {
+                "pregunta": str(q.get("pregunta") or ""),
+                "respuesta": str(q.get("respuesta") or ""),
+                "palabras": q.get("palabras") or [],
+            }
             for q in datos.get("preguntas") or ()
             if isinstance(q, dict) and q.get("pregunta") and q.get("respuesta")
         ]

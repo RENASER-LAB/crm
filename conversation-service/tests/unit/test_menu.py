@@ -245,3 +245,40 @@ def test_los_eventos_salen_del_mas_proximo_al_mas_lejano():
     lista, _ = _accion("EVENTOS", "¿qué eventos tienen?", publicaciones=[sabado, jueves])
     assert lista.respuesta.index("Mujeres que Crean") < lista.respuesta.index("Arquitectura")
     assert lista.fuentes == [str(jueves["id"]), str(sabado["id"])]
+
+
+# --- Bienvenida con el nombre del asistente (spec 038, FR-22) -----
+
+
+def test_sin_nombre_de_asistente_la_bienvenida_es_la_de_siempre():
+    assert menu.bienvenida({}).respuesta == menu.BIENVENIDA
+    assert menu.bienvenida({"cuenta_asistente_nombre": None}).respuesta == menu.BIENVENIDA
+    assert menu.bienvenida({"cuenta_asistente_nombre": "  "}).respuesta == menu.BIENVENIDA
+
+
+def test_con_nombre_de_asistente_la_bienvenida_lo_dice_y_conserva_el_menu():
+    propuesta = menu.bienvenida({"cuenta_asistente_nombre": "Mía"})
+    assert propuesta.respuesta == "¡Hola! 👋 Soy {asistente}. ¿En qué te ayudo?\n\n" + menu.MARCA
+    assert [b.id for b in propuesta.contenido.buttons] == ["menu:eventos", "menu:inscribir", "menu:persona"]
+
+
+def test_la_bienvenida_propia_manda_sobre_el_nombre_del_asistente():
+    turno = {"cuenta_asistente_nombre": "Mía", "cuenta_bienvenida": "Hola, bienvenida a Kelin."}
+    assert menu.bienvenida(turno).respuesta == "Hola, bienvenida a Kelin.\n\n" + menu.MARCA
+
+
+def test_el_saludo_con_nombre_de_la_persona_tambien_usa_al_asistente():
+    turno = {"cuenta_asistente_nombre": "Mía"}
+    assert menu.bienvenida_por_defecto(turno, "Ana").startswith("¡Hola, Ana! 👋 Soy {asistente}.")
+    assert menu.bienvenida_por_defecto({}, "Ana") == menu.SALUDO_CON_NOMBRE.format(nombre="Ana")
+
+
+def test_un_saludo_en_un_numero_con_asistente_y_la_bienvenida_resuelta_al_despachar():
+    from renaser_conversacion.dominio import asistente
+
+    (propuesta,), [turno] = _conversar("Hola")
+    assert propuesta.respuesta == menu.BIENVENIDA  # el turno de prueba no trae asistente
+    turno["cuenta_asistente_nombre"] = "Mía"
+    nueva = menu.atender(turno, True)
+    contenido = asistente.aplicar(nueva.contenido.model_dump(), {"asistente_nombre": "Mía"})
+    assert contenido["body"].startswith("¡Hola! 👋 Soy Mía.")
