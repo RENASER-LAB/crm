@@ -71,3 +71,24 @@ def test_el_original_no_se_modifica():
 def test_contexto_del_asistente():
     assert asistente.contexto(MIA) == {"nombre": "Mía", "tono": "cercano"}
     assert asistente.contexto(SIN_NOMBRE) == {"nombre": "el asistente", "tono": None}
+
+
+def test_un_nombre_largo_no_pasa_los_topes_de_whatsapp():
+    from renaser_conversacion.dominio import asistente
+
+    cuenta = {"asistente_nombre": "Valentina de los Ángeles Rodríguez"}
+    contenido = {
+        "type": "interactive",
+        "body": "Hola, soy {asistente}",
+        "button_text": "Hablar con {asistente}",
+        "buttons": [{"id": "b1", "title": "Hablar con {asistente}"}],
+        "rows": [{"id": "r1", "title": "Charla con {asistente}", "description": "Te atiende {asistente}"}],
+    }
+    salida = asistente.aplicar(contenido, cuenta)
+    assert salida["body"] == "Hola, soy Valentina de los Ángeles Rodríguez"
+    assert len(salida["buttons"][0]["title"]) <= 20 and salida["buttons"][0]["title"].endswith("…")
+    assert len(salida["button_text"]) <= 20
+    assert len(salida["rows"][0]["title"]) <= 24
+    assert salida["rows"][0]["description"] == "Te atiende Valentina de los Ángeles Rodríguez"
+    corto = asistente.aplicar(contenido, {"asistente_nombre": "Mía"})
+    assert corto["buttons"][0]["title"] == "Hablar con Mía"
