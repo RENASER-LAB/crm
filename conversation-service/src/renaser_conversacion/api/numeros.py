@@ -29,7 +29,7 @@ class ArchivoDelAsistente(BaseModel):
 
 class NotaDeVoz(ArchivoDelAsistente):
     id: str = Field(min_length=1, max_length=64)
-    etiqueta: str = Field(min_length=1, max_length=60)
+    etiqueta: str | None = Field(default=None, min_length=1, max_length=60)
 
 
 class Numero(BaseModel):

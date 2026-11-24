@@ -5037,9 +5037,11 @@ components:
           minLength: 1
           title: Id
         etiqueta:
-          type: string
-          maxLength: 60
-          minLength: 1
+          anyOf:
+          - type: string
+            maxLength: 60
+            minLength: 1
+          - type: 'null'
           title: Etiqueta
       additionalProperties: false
       type: object
@@ -5049,7 +5051,6 @@ components:
       - mime
       - bytes
       - id
-      - etiqueta
       title: NotaDeVoz
     Numero:
       properties:

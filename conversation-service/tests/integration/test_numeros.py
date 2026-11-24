@@ -439,3 +439,16 @@ def test_el_asistente_respeta_sus_limites(cliente, token):
     assert ok.status_code == 200
     viejo = cliente.patch(url, json={"asistente_nombre": "Luz"}, headers=cab_)
     assert (viejo.status_code, viejo.json()["code"]) == (409, "revision_desactualizada")
+
+
+def test_una_nota_de_voz_sin_etiqueta_se_acepta(cliente, token):
+    """El CRM guarda la nota sin etiqueta si viene en blanco: el bot no debe rechazarla (archivo huérfano)."""
+    numero = conectar(cliente, token).json()
+    nota = {"id": "n1", "etiqueta": None, "clave": "c", "nombre": "n.ogg", "mime": "audio/ogg", "bytes": 1}
+    r = cliente.patch(
+        f"/v1/numeros/{numero['id']}",
+        json={"asistente_notas_voz": [nota]},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200
+    assert r.json()["asistente_notas_voz"][0]["etiqueta"] is None
