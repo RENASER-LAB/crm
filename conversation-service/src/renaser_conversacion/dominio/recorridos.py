@@ -440,7 +440,13 @@ class Recorridos:
 
     @staticmethod
     def _version_por_codigo(s: Situacion):
-        return next((v for v in s.versiones.values() if s.codigo and v["codigo"] == s.codigo), None)
+        version = next((v for v in s.versiones.values() if s.codigo and v["codigo"] == s.codigo), None)
+        if version is None and s.codigo and s.campana_del_codigo:
+            # El código es de una variante (spec 037): su recorrido es el de su campaña madre.
+            version = next(
+                (v for v in s.versiones.values() if str(v["campana_id"]) == str(s.campana_del_codigo)), None
+            )
+        return version
 
     def _retirada(self, s: Situacion, rec: dict) -> str | None:
         """Por qué la campaña de un recorrido ya no rige: la retiraron (sin versión vigente) o venció."""
