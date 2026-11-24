@@ -447,8 +447,12 @@ async def test_r9_dos_workers_a_la_vez_y_un_reinicio_no_duplican_ningun_paso(mun
     t = t0 + 21 * H
     vuelta(0)
     assert len(salidas(almacen)) == 3
-    for t in (t0 + 2 * DIA + MIN, t0 + 4 * DIA + MIN, t0 + 30 * DIA):
-        vuelta(0)
+    t = t0 + 2 * DIA + MIN
+    vuelta(0)
+    t = t0 + 4 * DIA + MIN
+    vuelta(0)
+    t = t0 + 30 * DIA
+    vuelta(0)
     assert len(salidas(almacen)) == 5
     assert len(pasos(almacen)) == 5
     claves = {e["idempotency_key"] for e in salidas(almacen)}
