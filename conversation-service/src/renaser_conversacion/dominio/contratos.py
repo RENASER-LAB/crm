@@ -987,10 +987,42 @@ class PasoRecorrido(Contrato):
     recordatorio: RecordatorioRecorrido | None = None
 
 
+class PasoSeguimiento(Contrato):
+    """Un mensaje del seguimiento a quien no responde (spec 036, R5): cuándo y qué."""
+
+    tras_minutos: int = Field(ge=15, le=10080)
+    tipo: Literal["TEXTO", "PLANTILLA"]
+    variantes: list[Annotated[str, Field(min_length=1, max_length=1024)]] = Field(
+        default_factory=list, max_length=3
+    )
+    plantilla: str | None = Field(default=None, min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def coherente(self):
+        if self.tipo == "TEXTO" and (not self.variantes or self.plantilla is not None):
+            raise ValueError("Un paso de texto lleva de 1 a 3 variantes y ninguna plantilla")
+        if self.tipo == "PLANTILLA" and (self.variantes or self.plantilla is None):
+            raise ValueError("Un paso de plantilla lleva la plantilla y ninguna variante")
+        return self
+
+
+class SeguimientoRecorrido(Contrato):
+    activo: bool = False
+    pasos: list[PasoSeguimiento] = Field(default_factory=list, max_length=5)
+
+    @model_validator(mode="after")
+    def crecientes(self):
+        tiempos = [p.tras_minutos for p in self.pasos]
+        if any(a >= b for a, b in zip(tiempos, tiempos[1:], strict=False)):
+            raise ValueError("Los pasos del seguimiento van en tiempos crecientes")
+        return self
+
+
 class DefinicionRecorrido(Contrato):
     tipo: Literal["GRATUITO", "PAGADO"]
     inicio: IdRecorrido
     pasos: list[PasoRecorrido] = Field(min_length=1, max_length=12)
+    seguimiento: SeguimientoRecorrido | None = None
 
     @model_validator(mode="after")
     def coherente(self):
