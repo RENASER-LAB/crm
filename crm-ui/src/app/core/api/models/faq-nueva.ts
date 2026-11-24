@@ -4,6 +4,11 @@
 export interface FaqNueva {
 
   /**
+   * Cerebro de una marca (spec 038): sin valor es una pregunta general. No se cambia en PUT.
+   */
+  marcaId?: string | null;
+
+  /**
    * Cómo lo pregunta la gente; va a content.palabras del feed (Conocimiento del bot)
    */
   palabras: Array<string>;

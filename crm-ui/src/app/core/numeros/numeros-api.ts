@@ -9,7 +9,42 @@ import { nuevoId } from '../../shared/id';
  */
 
 export type EstadoNumero = 'POR_CONECTAR' | 'ACTIVO' | 'PAUSADO' | 'DESCONECTADO';
-export type PropositoNumero = 'EVENTOS' | 'MARCA';
+export type PropositoNumero = 'VENTAS' | 'EVENTOS' | 'SEGUIMIENTO' | 'SOPORTE';
+
+/** Los cuatro propósitos, en el orden en que se ofrecen. */
+export const PROPOSITOS: readonly { valor: PropositoNumero; etiqueta: string; ayuda: string }[] = [
+  { valor: 'VENTAS', etiqueta: 'Ventas', ayuda: 'Conversa y orienta a quien quiere comprar.' },
+  { valor: 'EVENTOS', etiqueta: 'Eventos', ayuda: 'Inscribe y vende los eventos.' },
+  { valor: 'SEGUIMIENTO', etiqueta: 'Seguimiento', ayuda: 'Acompaña a quien ya se inscribió o compró.' },
+  { valor: 'SOPORTE', etiqueta: 'Soporte', ayuda: 'Resuelve dudas y problemas.' },
+];
+
+/** Todos menos «Eventos» conversan con su guía y por eso la exigen. */
+export function exigeGuia(p: PropositoNumero): boolean {
+  return p !== 'EVENTOS';
+}
+
+export function etiquetaProposito(p: PropositoNumero | string): string {
+  return PROPOSITOS.find((x) => x.valor === p)?.etiqueta ?? String(p);
+}
+
+export const LIMITES_ASISTENTE = { nombre: 40, tono: 60, etiquetaNota: 60, notas: 5 } as const;
+export const LIMITE_FOTO_BYTES = 5 * 1024 * 1024;
+export const LIMITE_NOTA_BYTES = 16 * 1024 * 1024;
+export const TIPOS_FOTO = ['image/png', 'image/jpeg'] as const;
+export const TIPOS_NOTA = ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr'] as const;
+
+export interface FotoAsistente {
+  clave?: string;
+  tipo?: string;
+}
+
+export interface NotaDeVoz {
+  id: string;
+  etiqueta?: string | null;
+  tipo?: string;
+  bytes?: number;
+}
 
 export interface Numero {
   id: string;
@@ -24,6 +59,11 @@ export interface Numero {
   coexistencia: boolean;
   ultimoAviso: string | null;
   revision: number;
+  /** El asistente del número (spec 038): cómo se presenta. Sin nombre se dice «el asistente». */
+  asistenteNombre?: string | null;
+  asistenteTono?: string | null;
+  asistenteFoto?: FotoAsistente | null;
+  asistenteNotasVoz?: NotaDeVoz[] | null;
 }
 
 /** Datos públicos para abrir la ventana de Meta (sin secretos). */
@@ -62,6 +102,8 @@ export interface CambioNumero {
   proposito?: PropositoNumero;
   bienvenida?: string | null;
   guia?: string | null;
+  asistenteNombre?: string | null;
+  asistenteTono?: string | null;
   estado?: 'ACTIVO' | 'PAUSADO';
 }
 
@@ -98,7 +140,10 @@ export class FalloNumero extends Error {
 
 const POR_CODIGO: Record<string, string> = {
   revision_desactualizada: 'Alguien más cambió este número mientras lo editabas. Ya lo recargamos: revisa y vuelve a guardar.',
-  marca_sin_guia: 'Un número de marca necesita su guía: escribe qué debe contestar el bot.',
+  proposito_sin_guia: 'Este propósito necesita su guía: escribe qué debe contestar el bot.',
+  marca_sin_guia: 'Este propósito necesita su guía: escribe qué debe contestar el bot.',
+  demasiadas_notas: 'Ya hay 5 notas de voz: quita una para subir otra.',
+  archivo_invalido: 'Ese archivo no sirve: revisa que sea del tipo y del tamaño permitidos.',
   no_se_puede_activar: 'No se puede activar todavía: pulsa «Comprobar conexión» y arregla los puntos en rojo.',
   varios_numeros_en_la_cuenta: 'Esa cuenta de WhatsApp Business tiene varios números. Vuelve a conectar y elige uno en la ventana de Meta.',
   numero_de_otro_ambito: 'Ese número ya está conectado en otro ambiente (pruebas o producción).',
@@ -148,6 +193,37 @@ export class NumerosApi {
     return firstValueFrom(
       this.http.patch<Numero>(`${BASE}/${id}`, cambio, { headers: { 'If-Match': String(revision) } }),
     );
+  }
+
+  /** Foto del asistente (PNG o JPG, ≤5 MB). Devuelve el número ya actualizado. */
+  subirFoto(id: string, archivo: File): Promise<Numero> {
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo);
+    return firstValueFrom(this.http.post<Numero>(`${BASE}/${id}/asistente/foto`, cuerpo));
+  }
+
+  quitarFoto(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${BASE}/${id}/asistente/foto`));
+  }
+
+  urlFoto(id: string, version?: string | number): string {
+    return `${BASE}/${id}/asistente/foto${version === undefined ? '' : `?v=${encodeURIComponent(String(version))}`}`;
+  }
+
+  /** Nota de voz (≤16 MB, máximo 5 por número) con su etiqueta. */
+  subirNota(id: string, archivo: File, etiqueta: string): Promise<Numero> {
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo);
+    if (etiqueta.trim()) cuerpo.append('etiqueta', etiqueta.trim());
+    return firstValueFrom(this.http.post<Numero>(`${BASE}/${id}/asistente/notas-de-voz`, cuerpo));
+  }
+
+  quitarNota(id: string, notaId: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${BASE}/${id}/asistente/notas-de-voz/${notaId}`));
+  }
+
+  urlNota(id: string, notaId: string): string {
+    return `${BASE}/${id}/asistente/notas-de-voz/${notaId}`;
   }
 
   comprobar(id: string): Promise<Comprobacion> {

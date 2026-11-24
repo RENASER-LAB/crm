@@ -96,4 +96,23 @@ describe('FaqApi', () => {
     http.expectOne({ method: 'DELETE', url: `/api/admin/conocimiento/faq/${FAQ.id}` }).flush(null, { status: 204, statusText: 'No Content' });
     await retirada;
   });
+
+  it('el cerebro de una marca se pide con marcaId y se crea con marcaId (spec 038)', async () => {
+    const lista = api.listar('m-1');
+    http.expectOne({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m-1' }).flush([FAQ]);
+    expect(await lista).toEqual([FAQ]);
+
+    const cuerpo = { pregunta: FAQ.pregunta, palabras: FAQ.palabras, respuesta: FAQ.respuesta, marcaId: 'm-1' };
+    const creada = api.crear(cuerpo, 'clave-2');
+    const post = http.expectOne({ method: 'POST', url: '/api/admin/conocimiento/faq' });
+    expect(post.request.body.marcaId).toBe('m-1');
+    post.flush({ ...FAQ, marcaId: 'm-1' }, { status: 201, statusText: 'Created' });
+    await creada;
+  });
+
+  it('una marca archivada no admite preguntas nuevas y el mensaje lo dice', () => {
+    const e = leerErrorFaq(new HttpErrorResponse({ status: 409, error: { code: 'marca_archivada' } }));
+    expect(e.codigo).toBe('marca_archivada');
+    expect(e.mensaje).toContain('archivada');
+  });
 });

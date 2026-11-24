@@ -19,8 +19,9 @@ export type { Faq, FaqNueva };
 export class FaqApi {
   private readonly api = inject(Api);
 
-  listar(): Promise<Faq[]> {
-    return this.api.invoke(apiAdminConocimientoFaqGet).then((r) => r ?? []);
+  /** Sin `marcaId`: las generales. Con él: solo el cerebro de esa marca (spec 038). */
+  listar(marcaId?: string): Promise<Faq[]> {
+    return this.api.invoke(apiAdminConocimientoFaqGet, marcaId ? { marcaId } : {}).then((r) => r ?? []);
   }
 
   /** `clave` es la Idempotency-Key: repetir con la misma y el mismo cuerpo no crea otra. */
@@ -100,6 +101,9 @@ export function leerErrorFaq(e: unknown): ErrorFaq {
   const detalle = typeof cuerpo.detail === 'string' && cuerpo.detail.trim() ? cuerpo.detail : null;
   const codigo = typeof cuerpo.code === 'string' ? cuerpo.code : null;
   if (e.status === 422) return { ...vacio, campos, mensaje: detalle ?? 'Revisa lo marcado: no se guardó nada.' };
+  if (e.status === 409 && codigo === 'marca_archivada') {
+    return { ...vacio, codigo, mensaje: 'La marca está archivada: restáurala para agregar preguntas a su cerebro.' };
+  }
   if (e.status === 404) return { ...vacio, codigo: 'no_existe', mensaje: 'Esa pregunta ya no existe. Recargamos la lista.' };
   if (e.status === 409) {
     return { ...vacio, codigo, actual: cuerpo.actual ?? null, mensaje: detalle ?? 'Otra persona la cambió. Recarga para ver sus cambios.' };
