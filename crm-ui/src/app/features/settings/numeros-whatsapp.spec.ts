@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Numero } from '../../core/numeros/numeros-api';
 import { ErrorRegistro, RegistroIntegrado } from '../../core/numeros/registro-integrado';
+import { GUIAS_POR_PROPOSITO } from './guias-por-proposito';
 import { NumerosWhatsapp, cambiosDe, erroresDeNumero } from './numeros-whatsapp';
 
 const BASE = '/api/admin/numeros-whatsapp';
@@ -12,7 +13,7 @@ const renaser: Numero = {
   estado: 'ACTIVO', principal: true, coexistencia: false, ultimoAviso: '2026-10-29T15:00:00Z', revision: 3,
 };
 const kelin: Numero = {
-  id: 'n2', nombre: 'Kelin Merma', numeroVisible: '51969485100', proposito: 'MARCA', bienvenida: 'Hola', guia: 'Somos Kelin',
+  id: 'n2', nombre: 'Kelin Merma', numeroVisible: '51969485100', proposito: 'VENTAS', bienvenida: 'Hola', guia: 'Somos Kelin',
   estado: 'POR_CONECTAR', principal: false, coexistencia: true, ultimoAviso: null, revision: 1,
 };
 
@@ -31,11 +32,25 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     [...dentro.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim().startsWith(texto))!;
   const tarjeta = (i: number) => el().querySelectorAll<HTMLElement>('li.numero')[i];
 
-  async function abrir(lista: Numero[] = [renaser, kelin]) {
+  const MARCAS = [
+    { id: 'm1', nombre: 'Marca Uno', slug: 'uno', iniciales: 'U', color: '#0f766e', archivada: false, cuentas: 1 },
+    { id: 'm2', nombre: 'Marca Dos', slug: 'dos', iniciales: 'D', color: '#0f766e', archivada: false, cuentas: 0 },
+    { id: 'm3', nombre: 'Marca Vieja', slug: 'vieja', iniciales: 'V', color: '#0f766e', archivada: true, cuentas: 0 },
+  ];
+  const cuentas = (asignadas: Record<string, [string, string]> = { n2: ['m1', 'Marca Uno'] }) => ({
+    sincronizacionHabilitada: true, whatsappDisponible: true, permisosFaltantes: [],
+    cuentas: Object.entries(asignadas).map(([id, [marcaId, marcaNombre]]) => ({
+      tipo: 'whatsapp', id, nombre: id, marcaId, marcaNombre, sinAsignar: false, estado: 'ACTIVA', compartida: false,
+    })),
+  });
+
+  async function abrir(lista: Numero[] = [renaser, kelin], marcas: unknown[] = MARCAS, asignadas?: Record<string, [string, string]>) {
     f = TestBed.createComponent(NumerosWhatsapp);
     f.detectChanges();
     await paso();
     http.expectOne({ method: 'GET', url: BASE }).flush(lista);
+    http.expectOne({ method: 'GET', url: '/api/admin/marcas' }).flush(marcas);
+    http.expectOne({ method: 'GET', url: '/api/admin/cuentas-meta' }).flush(cuentas(asignadas));
     await paso();
   }
 
@@ -56,7 +71,8 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     expect(tarjeta(0).textContent).toContain('Activo');
     expect(tarjeta(0).textContent).toContain('Principal');
     expect(tarjeta(1).textContent).toContain('+51 969 485 100');
-    expect(tarjeta(1).textContent).toContain('Marca');
+    expect(tarjeta(1).textContent).toContain('Ventas');
+    expect(tarjeta(1).textContent).toContain('Marca Uno');
     expect(tarjeta(1).textContent).toContain('Por conectar');
     expect(tarjeta(1).textContent).toContain('En coexistencia');
     expect(tarjeta(1).textContent).toContain('Todavía no ha recibido avisos');
@@ -68,6 +84,8 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     f.detectChanges();
     await paso();
     http.expectOne(BASE).flush({ code: 'bot_no_disponible' }, { status: 503, statusText: 'x' });
+    http.expectOne('/api/admin/marcas').flush([]);
+    http.expectOne('/api/admin/cuentas-meta').flush(cuentas());
     await paso();
     expect(el().textContent).toContain('El bot no responde');
     boton('Reintentar').click();
@@ -131,8 +149,14 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     await paso();
     const form = tarjeta(0).querySelector('form')!;
     const select = form.querySelector<HTMLSelectElement>('select[name=proposito]')!;
-    select.value = 'MARCA';
+    select.value = 'VENTAS';
     select.dispatchEvent(new Event('change'));
+    await paso();
+    // El propósito ofrece su guía sugerida (la guía estaba vacía); la borramos para ver el error de guía obligatoria.
+    const guia0 = form.querySelector<HTMLTextAreaElement>('textarea[name=guia]')!;
+    expect(guia0.value).toBe(GUIAS_POR_PROPOSITO.VENTAS);
+    guia0.value = '';
+    guia0.dispatchEvent(new Event('input'));
     await paso();
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await paso();
@@ -148,12 +172,153 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     form.dispatchEvent(new Event('submit', { cancelable: true }));
     await paso();
     const req = http.expectOne({ method: 'PATCH', url: `${BASE}/n1` });
-    expect(req.request.body).toEqual({ numeroVisible: '51900000002', proposito: 'MARCA', guia: 'Somos Renaser, una escuela.' });
+    expect(req.request.body).toEqual({ numeroVisible: '51900000002', proposito: 'VENTAS', guia: 'Somos Renaser, una escuela.' });
     req.flush({ ...renaser });
     await paso();
     http.expectOne({ method: 'GET', url: BASE }).flush([renaser, kelin]);
     await paso();
     expect(el().textContent).toContain('Cambios guardados');
+  });
+
+  it('el selector de marca asigna con PUT a la cuenta de WhatsApp y solo ofrece marcas vigentes (spec 038)', async () => {
+    await abrir();
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    const form = tarjeta(0).querySelector('form')!;
+    const marca = form.querySelector<HTMLSelectElement>('select[name=marca]')!;
+    expect([...marca.options].map((o) => o.textContent?.trim())).toEqual(['Sin marca', 'Marca Uno', 'Marca Dos']);
+    marca.value = 'm2';
+    marca.dispatchEvent(new Event('change'));
+    await paso();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await paso();
+    const put = http.expectOne({ method: 'PUT', url: '/api/admin/cuentas-meta/whatsapp/n1/marca' });
+    expect(put.request.body).toEqual({ marcaId: 'm2' });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await paso();
+    // Solo cambió la marca: no hay PATCH del número. Se vuelve a leer lo de las marcas y la lista.
+    http.expectOne({ method: 'GET', url: '/api/admin/marcas' }).flush(MARCAS);
+    http.expectOne({ method: 'GET', url: '/api/admin/cuentas-meta' }).flush(cuentas({ n1: ['m2', 'Marca Dos'] }));
+    await paso();
+    http.expectOne({ method: 'GET', url: BASE }).flush([renaser, kelin]);
+    await paso();
+    expect(tarjeta(0).textContent).toContain('Marca Dos');
+    expect(el().textContent).toContain('Cambios guardados');
+  });
+
+  it('«Sin marca» quita la marca con marcaId nulo', async () => {
+    await abrir();
+    boton('Editar', tarjeta(1)).click();
+    await paso();
+    const form = tarjeta(1).querySelector('form')!;
+    const marca = form.querySelector<HTMLSelectElement>('select[name=marca]')!;
+    expect(marca.value).toBe('m1');
+    marca.value = '';
+    marca.dispatchEvent(new Event('change'));
+    await paso();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await paso();
+    const put = http.expectOne({ method: 'PUT', url: '/api/admin/cuentas-meta/whatsapp/n2/marca' });
+    expect(put.request.body).toEqual({ marcaId: null });
+    put.flush(null, { status: 204, statusText: 'No Content' });
+    await paso();
+    http.expectOne('/api/admin/marcas').flush(MARCAS);
+    http.expectOne('/api/admin/cuentas-meta').flush(cuentas({}));
+    await paso();
+    http.expectOne({ method: 'GET', url: BASE }).flush([renaser, kelin]);
+    await paso();
+  });
+
+  it('sin marcas encendidas no hay selector de marca y lo demás funciona', async () => {
+    await abrir([renaser], []);
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    expect(tarjeta(0).querySelector('select[name=marca]')).toBeNull();
+    expect(tarjeta(0).querySelector('select[name=proposito]')).not.toBeNull();
+  });
+
+  it('ofrece los cuatro propósitos', async () => {
+    await abrir();
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    const opciones = [...tarjeta(0).querySelectorAll<HTMLOptionElement>('select[name=proposito] option')];
+    expect(opciones.map((o) => o.value)).toEqual(['VENTAS', 'EVENTOS', 'SEGUIMIENTO', 'SOPORTE']);
+  });
+
+  it('la guía sugerida se copia solo si la guía está vacía (o es la sugerida sin tocar)', async () => {
+    await abrir([renaser, kelin]);
+    // Número con guía propia: cambiar de propósito no la pisa.
+    boton('Editar', tarjeta(1)).click();
+    await paso();
+    const form = tarjeta(1).querySelector('form')!;
+    const select = form.querySelector<HTMLSelectElement>('select[name=proposito]')!;
+    select.value = 'SOPORTE';
+    select.dispatchEvent(new Event('change'));
+    await paso();
+    expect(form.querySelector<HTMLTextAreaElement>('textarea[name=guia]')!.value).toBe('Somos Kelin');
+
+    // Guía vacía: se copia la sugerida; al cambiar otra vez sin tocarla, cambia a la del nuevo propósito.
+    boton('Cerrar', tarjeta(1)).click();
+    await paso();
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    const form0 = tarjeta(0).querySelector('form')!;
+    const sel0 = form0.querySelector<HTMLSelectElement>('select[name=proposito]')!;
+    sel0.value = 'SEGUIMIENTO';
+    sel0.dispatchEvent(new Event('change'));
+    await paso();
+    expect(form0.querySelector<HTMLTextAreaElement>('textarea[name=guia]')!.value).toBe(GUIAS_POR_PROPOSITO.SEGUIMIENTO);
+    sel0.value = 'SOPORTE';
+    sel0.dispatchEvent(new Event('change'));
+    await paso();
+    expect(form0.querySelector<HTMLTextAreaElement>('textarea[name=guia]')!.value).toBe(GUIAS_POR_PROPOSITO.SOPORTE);
+  });
+
+  it('los textos sugeridos son genéricos: ningún nombre de marca', () => {
+    const textos = Object.values(GUIAS_POR_PROPOSITO);
+    expect(textos).toHaveLength(4);
+    for (const t of textos) {
+      expect(t.trim().length).toBeGreaterThan(40);
+      expect(t).not.toMatch(/renaser|kelin|para[ií]so|escuela|valeria/i);
+    }
+  });
+
+  it('un 422 proposito_sin_guia del servidor se explica en llano', async () => {
+    await abrir();
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    const form = tarjeta(0).querySelector('form')!;
+    const b = form.querySelector<HTMLTextAreaElement>('textarea[name=bienvenida]')!;
+    b.value = 'Hola';
+    b.dispatchEvent(new Event('input'));
+    await paso();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await paso();
+    http.expectOne({ method: 'PATCH', url: `${BASE}/n1` }).flush({ code: 'proposito_sin_guia' }, { status: 422, statusText: 'x' });
+    await paso();
+    expect(el().textContent).toContain('necesita su guía');
+  });
+
+  it('el asistente: nombre y tono viajan solo si cambiaron, con los límites de 40 y 60', async () => {
+    await abrir();
+    boton('Editar', tarjeta(0)).click();
+    await paso();
+    const form = tarjeta(0).querySelector('form')!;
+    expect(form.querySelector('input[name=asistenteNombre]')!.getAttribute('maxlength')).toBe('40');
+    expect(form.querySelector('input[name=asistenteTono]')!.getAttribute('maxlength')).toBe('60');
+    const nombre = form.querySelector<HTMLInputElement>('input[name=asistenteNombre]')!;
+    nombre.value = ' Valeria ';
+    nombre.dispatchEvent(new Event('input'));
+    await paso();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await paso();
+    const req = http.expectOne({ method: 'PATCH', url: `${BASE}/n1` });
+    expect(req.request.body).toEqual({ asistenteNombre: 'Valeria' });
+    req.flush({ ...renaser, asistenteNombre: 'Valeria' });
+    await paso();
+    http.expectOne({ method: 'GET', url: BASE }).flush([{ ...renaser, asistenteNombre: 'Valeria' }, kelin]);
+    await paso();
+    expect(tarjeta(0).textContent).toContain('Asistente: Valeria');
   });
 
   it('conectar con la ventana de Meta: manda code y waba al CRM con Idempotency-Key y recarga (AC-17)', async () => {
@@ -234,10 +399,21 @@ describe('validación y cambios de un número', () => {
     expect(erroresDeNumero(base)).toEqual([]);
     expect(erroresDeNumero({ ...base, nombre: ' ' })).toHaveLength(1);
     expect(erroresDeNumero({ ...base, numeroVisible: '123' })[0]).toContain('8 a 15 dígitos');
-    expect(erroresDeNumero({ ...base, proposito: 'MARCA' })[0]).toContain('guía');
+    for (const p of ['VENTAS', 'SEGUIMIENTO', 'SOPORTE'] as const) expect(erroresDeNumero({ ...base, proposito: p })[0]).toContain('guía');
+    expect(erroresDeNumero({ ...base, proposito: 'SOPORTE', guia: 'Resuelve dudas' })).toEqual([]);
+    expect(erroresDeNumero({ ...base, asistenteNombre: 'x'.repeat(41) })[0]).toContain('40');
+    expect(erroresDeNumero({ ...base, asistenteTono: 'x'.repeat(61) })[0]).toContain('60');
+    expect(erroresDeNumero({ ...base, asistenteNombre: 'x'.repeat(40), asistenteTono: 'x'.repeat(60) })).toEqual([]);
+  });
+  it('cambiosDe incluye nombre y tono del asistente solo si cambiaron, y vacíos van como null', () => {
+    const v = { nombre: 'Kelin Merma', numeroVisible: '51969485100', proposito: 'VENTAS' as const, bienvenida: 'Hola', guia: 'Somos Kelin' };
+    expect(cambiosDe(kelin, { ...v, asistenteNombre: '', asistenteTono: '' })).toEqual({});
+    expect(cambiosDe(kelin, { ...v, asistenteNombre: 'Valeria', asistenteTono: 'cercano' })).toEqual({ asistenteNombre: 'Valeria', asistenteTono: 'cercano' });
+    const con = { ...kelin, asistenteNombre: 'Valeria', asistenteTono: 'cercano' };
+    expect(cambiosDe(con, { ...v, asistenteNombre: '', asistenteTono: 'cercano' })).toEqual({ asistenteNombre: null });
   });
   it('cambiosDe solo manda lo distinto y vacía con null', () => {
-    expect(cambiosDe(kelin, { nombre: 'Kelin Merma', numeroVisible: '+51 969 485 100', proposito: 'MARCA', bienvenida: 'Hola', guia: 'Somos Kelin' })).toEqual({});
-    expect(cambiosDe(kelin, { nombre: 'Kelin Merma', numeroVisible: '51969485100', proposito: 'MARCA', bienvenida: '', guia: 'Somos Kelin' })).toEqual({ bienvenida: null });
+    expect(cambiosDe(kelin, { nombre: 'Kelin Merma', numeroVisible: '+51 969 485 100', proposito: 'VENTAS', bienvenida: 'Hola', guia: 'Somos Kelin' })).toEqual({});
+    expect(cambiosDe(kelin, { nombre: 'Kelin Merma', numeroVisible: '51969485100', proposito: 'VENTAS', bienvenida: '', guia: 'Somos Kelin' })).toEqual({ bienvenida: null });
   });
 });
