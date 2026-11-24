@@ -16,10 +16,12 @@ import java.util.UUID;
  * @param importadaDe {@code source/external_entity} de la que se publicó antes desde la bandeja aparte
  * @param publico     «Para quién» (spec 014): {@code GENERAL} (la IA general) o {@code POSTULANTES} (solo la IA de
  *                    postulantes de EX)
+ * @param marcaId     la marca dueña de la pregunta (spec 038): su cerebro. Nulo = general, como todas las que ya existían;
+ *                    se fija al crear y no cambia
  */
 public record ConocimientoFaq(UUID id, String pregunta, List<String> palabras, String respuesta, long revision,
                               boolean retirada, String aprobadaPor, Instant aprobadaEn, String importadaDe,
-                              String publico) {
+                              String publico, UUID marcaId) {
 
     public static final String GENERAL = "GENERAL";
     public static final String POSTULANTES = "POSTULANTES";
@@ -33,5 +35,12 @@ public record ConocimientoFaq(UUID id, String pregunta, List<String> palabras, S
     boolean mismoContenido(String otraPregunta, List<String> otrasPalabras, String otraRespuesta, String otroPublico) {
         return pregunta.equals(otraPregunta) && palabras.equals(otrasPalabras) && respuesta.equals(otraRespuesta)
                 && publico.equals(otroPublico);
+    }
+
+    /** Lo mismo, y de la misma marca: para saber si repetir una creación con la misma clave es la misma solicitud. */
+    boolean mismoContenido(String otraPregunta, List<String> otrasPalabras, String otraRespuesta, String otroPublico,
+                           UUID otraMarca) {
+        return mismoContenido(otraPregunta, otrasPalabras, otraRespuesta, otroPublico)
+                && java.util.Objects.equals(marcaId, otraMarca);
     }
 }
