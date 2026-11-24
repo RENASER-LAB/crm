@@ -394,7 +394,7 @@ public class PublicacionesConversacion {
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
                 left join crm.grupo_whatsapp gc on gc.id = c.grupo_whatsapp_id and gc.activo = true
                 left join crm.grupo_whatsapp ge on ge.id = ev.grupo_whatsapp_id and ge.activo = true
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """)
                 .param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -484,7 +484,7 @@ public class PublicacionesConversacion {
                 select c.id, c.nombre, c.codigo, f.tipo, v.numero, v.huella, v.definicion, v.aprobada_por
                 from crm.campana c join crm.recorrido_flujo f on f.campana_id = c.id
                 join crm.recorrido_version v on v.id = f.version_vigente_id
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """).param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "RECORRIDO");

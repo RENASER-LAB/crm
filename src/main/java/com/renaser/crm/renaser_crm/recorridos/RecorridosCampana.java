@@ -217,6 +217,7 @@ public class RecorridosCampana {
     public VersionVista publicar(UUID campanaId, String motivo, String clave) {
         DatosDeCampana datos = datos(campanaId);
         clave(clave);
+        exigirQueNoSeaDeFabrica(campanaId);
         String motivoLimpio = motivo(motivo, false);
         Flujo flujo = flujo(campanaId, true).orElseThrow(() -> new RecursoNoEncontradoException(
                 "Esta campaña todavía no tiene conversación. Empieza con una plantilla."));
@@ -310,6 +311,40 @@ public class RecorridosCampana {
         }
     }
 
+    /** El borrador de una campaña modelo tal como está y si su forma es válida (no se mira contra datos de campaña). */
+    public record Modelo(String tipo, JsonNode borrador, boolean formaValida) {
+    }
+
+    /** El borrador de {@code campanaId} para ofrecerlo como playbook; vacío si no tiene conversación. */
+    @Transactional(readOnly = true)
+    public Optional<Modelo> modelo(UUID campanaId) {
+        return flujo(campanaId, false).map(f -> new Modelo(f.tipo(), f.borrador(),
+                validador.forma(f.borrador(), f.tipo()).isEmpty()));
+    }
+
+    /**
+     * Copia el borrador de un playbook a una campaña nueva (spec 039, FR-12): mismo tipo y mismo borrador, revisión 1,
+     * sin versión publicada. Es una copia: cambiar el modelo después no cambia lo ya creado. Si el destino ya tiene
+     * conversación no hace nada (un reintento no duplica).
+     */
+    @Transactional
+    public void copiarBorrador(UUID origenId, UUID destinoId, String clave) {
+        datos(destinoId);
+        clave(clave);
+        Flujo origen = flujo(origenId, false).orElseThrow(() -> new RecursoNoEncontradoException(
+                "El playbook no tiene conversación para copiar."));
+        if (flujo(destinoId, true).isPresent()) return;
+        Instant ahora = ahora();
+        UUID id = Uuid7.nuevo(reloj);
+        jdbc.sql("""
+                insert into crm.recorrido_flujo (id, campana_id, tipo, borrador, borrador_revision, creado_por, creado_en, actualizado_en)
+                values (?, ?, ?, ?, 1, ?, ?, ?)
+                """).params(id, destinoId, origen.tipo(), json.writeValueAsString(origen.borrador()), ACTOR, Timestamp.from(ahora),
+                Timestamp.from(ahora)).update();
+        auditar(id, "BORRADOR_CREADO", null, null, clave, ahora, "RECORRIDO_BORRADOR_CREADO",
+                "tipo=" + origen.tipo() + ";copiado_de=" + origenId);
+    }
+
     // ------------------------------------------------------------------ vista y datos
 
     private Vista vista(UUID campanaId, Flujo flujo, DatosDeCampana datos) {
@@ -346,6 +381,16 @@ public class RecorridosCampana {
                 .param(campanaId).query((rs, i) -> new Flujo(rs.getObject("id", UUID.class), rs.getString("tipo"),
                         json.readTree(rs.getString("borrador")), rs.getLong("borrador_revision"),
                         rs.getObject("version_vigente_id", UUID.class))).optional();
+    }
+
+    /** 409 {@code campana_de_fabrica}: el modelo de un playbook se edita, pero nunca se publica (spec 039, FR-15). */
+    private void exigirQueNoSeaDeFabrica(UUID campanaId) {
+        boolean deFabrica = jdbc.sql("select count(*) from crm.campana where id = ? and playbook is not null")
+                .param(campanaId).query(Long.class).single() > 0;
+        if (deFabrica) {
+            throw new EnConflicto("campana_de_fabrica",
+                    "Esta es la campaña modelo de un playbook de fábrica: se edita, pero no se publica.", null);
+        }
     }
 
     /** Lo de la campaña contra lo que se revisa cada texto. 404 si la campaña no existe. */

@@ -70,6 +70,7 @@ public class PanelLector {
         List<?> filas = em.createNativeQuery("""
                         select e.id, e.nombre
                         from crm.evento e join crm.dia_evento d on d.evento_id = e.id
+                        where not exists (select 1 from crm.campana c where c.evento_id = e.id and c.playbook is not null)
                         group by e.id, e.nombre
                         having min(d.fecha) <= :hoy
                         order by min(d.fecha) desc, e.nombre""", Tuple.class)

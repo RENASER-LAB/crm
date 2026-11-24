@@ -96,6 +96,12 @@ public class Campana extends EntidadBase {
     @Column(name = "hora_registro")
     private LocalTime horaRegistro;
 
+    /**
+     * Tipo de playbook de fábrica (V69, spec 039) si esta campaña es el modelo de uno; {@code null} en toda campaña real.
+     * Un modelo no se publica ni sale en listas, KPIs ni feed.
+     */
+    private String playbook;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -154,6 +160,11 @@ public class Campana extends EntidadBase {
                 quienDirige, horaRegistro, modoCobro);
     }
 
+    /** Solo lo llama el sembrador de playbooks al crear el modelo. */
+    public void marcarComoPlaybook(TipoDePlaybook tipo) {
+        this.playbook = tipo.name();
+    }
+
     public void cambiarRuta(boolean activa, Instant ahora) {
         exigirActiva();
         this.rutaActiva = activa;
@@ -197,6 +208,8 @@ public class Campana extends EntidadBase {
     public String getQuienDirige() { return quienDirige; }
     public LocalTime getHoraRegistro() { return horaRegistro; }
     public long getVersion() { return version; }
+    public String getPlaybook() { return playbook; }
+    public boolean esPlaybook() { return playbook != null; }
     public boolean dePago() { return acceso == CondicionesCampana.Acceso.PAGO; }
     public CondicionesCampana.ModoCobro getModoCobro() { return modoCobro; }
 }
