@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Las etapas del pipeline que pone una persona: «Perdido», «Cita» y «Cliente», por teléfono y evento
- * (V14 y V66, {@code oportunidad_etapa}).
+ * (V14 y V67, {@code oportunidad_etapa}).
  *
  * <p>Todo lo demás del pipeline se deriva de lo que ya pasa (escribió, se inscribió, confirmó,
  * asistió, pidió la baja). Guardar solo esta decisión mantiene el tablero honesto: nadie puede

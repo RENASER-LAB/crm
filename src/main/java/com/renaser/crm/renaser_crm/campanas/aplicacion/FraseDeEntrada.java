@@ -52,6 +52,16 @@ public class FraseDeEntrada {
         return sinTildes.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").strip();
     }
 
+    /**
+     * La frase efectiva: el {@code saludo_wa} si no está vacío; si no, el saludo por defecto que la consola muestra,
+     * comparte (enlace y QR) y que el bot debe reconocer. <b>Debe coincidir con {@code saludoPorDefecto(nombre)}</b> de
+     * {@code crm-ui/src/app/shared/whatsapp.ts}: {@code "Hola, quiero info de " + nombre.trim()}. El {@code nombre} es
+     * siempre el de la <b>campaña</b>, también para sus variantes (la consola usa el de la campaña).
+     */
+    public static String efectiva(String saludoWa, String nombreCampana) {
+        return com.renaser.crm.renaser_crm.campanas.FraseEfectiva.de(saludoWa, nombreCampana);
+    }
+
     /** 400 si la frase normalizada tiene menos de {@value #MINIMO} caracteres. Vacía no se valida: es «sin frase». */
     public static void exigirLargo(String frase) {
         if (frase == null || frase.isBlank()) {
@@ -71,15 +81,14 @@ public class FraseDeEntrada {
      */
     @Transactional(readOnly = true)
     public List<String> avisos(UUID campanaId, UUID varianteId, String frase) {
-        String mia = normalizar(frase);
-        if (mia.isEmpty()) {
+        var propia = jdbc.sql("select evento_id, nombre from crm.campana where id = :id").param("id", campanaId)
+                .query((rs, i) -> new Object[] {rs.getObject("evento_id", UUID.class), rs.getString("nombre")})
+                .optional().orElse(null);
+        if (propia == null) {
             return List.of();
         }
-        UUID evento = jdbc.sql("select evento_id from crm.campana where id = :id").param("id", campanaId)
-                .query(UUID.class).optional().orElse(null);
-        if (evento == null) {
-            return List.of();
-        }
+        UUID evento = (UUID) propia[0];
+        String mia = normalizar(efectiva(frase, (String) propia[1]));
         Map<UUID, Set<UUID>> numeros = new HashMap<>();
         Set<UUID> misNumeros = numerosDe(evento, numeros);
 
@@ -87,17 +96,18 @@ public class FraseDeEntrada {
         jdbc.sql("""
                         select c.nombre, c.saludo_wa, c.evento_id
                         from crm.campana c
-                        where c.estado = 'ACTIVA' and c.saludo_wa is not null and c.id <> :propia
+                        where c.estado = 'ACTIVA' and c.id <> :propia
                         order by c.creado_en, c.id""")
                 .param("propia", campanaId)
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
-                    choque(mia, rs.getString("saludo_wa"), rs.getObject("evento_id", UUID.class), misNumeros, numeros,
+                    choque(mia, efectiva(rs.getString("saludo_wa"), rs.getString("nombre")),
+                            rs.getObject("evento_id", UUID.class), misNumeros, numeros,
                             "la campaña «" + rs.getString("nombre") + "»", avisos);
                 });
         jdbc.sql("""
                         select v.id, v.nombre, v.saludo_wa, c.nombre as campana, c.evento_id, v.campana_id
                         from crm.campana_variante v join crm.campana c on c.id = v.campana_id
-                        where v.estado = 'ACTIVA' and c.estado = 'ACTIVA' and v.saludo_wa is not null
+                        where v.estado = 'ACTIVA' and c.estado = 'ACTIVA'
                         order by v.creado_en, v.id""")
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -105,7 +115,8 @@ public class FraseDeEntrada {
                     if (id.equals(varianteId) || (varianteId == null && campanaId.equals(suCampana))) {
                         return;
                     }
-                    choque(mia, rs.getString("saludo_wa"), rs.getObject("evento_id", UUID.class), misNumeros, numeros,
+                    choque(mia, efectiva(rs.getString("saludo_wa"), rs.getString("campana")),
+                            rs.getObject("evento_id", UUID.class), misNumeros, numeros,
                             "la variante «" + rs.getString("nombre") + "» de la campaña «" + rs.getString("campana") + "»",
                             avisos);
                 });

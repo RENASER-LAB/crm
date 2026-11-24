@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
+import com.renaser.crm.renaser_crm.campanas.FraseEfectiva;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.Evento;
@@ -368,7 +369,7 @@ public class PublicacionesConversacion {
                     ObjectNode hechos = contenido.putObject("facts").put("campana_id", id.toString())
                             .put("evento_id", e.getId().toString()).put("nombre", rs.getString("nombre"))
                             .put("codigo", rs.getString("codigo")).put("ruta_activa", rs.getBoolean("ruta_activa"));
-                    if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    hechos.put("saludo_wa", FraseEfectiva.de(rs.getString("saludo_wa"), rs.getString("nombre")));
                     for (String columna : List.of("ciudad", "como_llegar", "quien_dirige")) {
                         String valor = rs.getString(columna);
                         if (valor != null && !valor.isBlank()) hechos.put(columna, valor);
@@ -409,8 +410,8 @@ public class PublicacionesConversacion {
     /**
      * R3 (spec 037): cada variante ACTIVA de una campaña activa se publica como una publicación {@code CAMPANA} más
      * ({@code variante:<id>}): copia de los hechos de su campaña con su propio {@code codigo} (el del enlace del
-     * anuncio) y su propio {@code saludo_wa} (la frase de entrada que se edita en /variantes/:id; sin frase, no lleva
-     * ninguna: no hereda la de la campaña). Conserva {@code campana_id}, así que el bot resuelve el código de la
+     * anuncio) y su propia frase de entrada ({@code saludo_wa} de /variantes/:id; sin frase, la efectiva por defecto con el
+     * nombre de la campaña, como la muestra la consola: no hereda la frase de la campaña). Conserva {@code campana_id}, así que el bot resuelve el código de la
      * variante a su campaña ({@code campana_del_codigo}) y la frase a ese código, y suma {@code variante_id} y
      * {@code variante}. Una variante archivada no sale, y el barrido de {@link #resolver} retira la que ya estaba.
      */
@@ -425,7 +426,7 @@ public class PublicacionesConversacion {
                     hechos.put("codigo", rs.getString("codigo")).put("variante_id", rs.getString("id"))
                             .put("variante", rs.getString("nombre"));
                     hechos.remove("saludo_wa");
-                    if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    hechos.put("saludo_wa", FraseEfectiva.de(rs.getString("saludo_wa"), campana.path("facts").path("nombre").asString("")));
                     contenido.put("respuesta", recortar(rs.getString("nombre") + " · " + campana.path("respuesta").asString("")));
                     contenido.remove("palabras");
                     palabras(contenido, rs.getString("nombre"), rs.getString("codigo"));

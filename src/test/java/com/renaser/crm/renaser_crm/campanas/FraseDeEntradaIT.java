@@ -79,6 +79,15 @@ class FraseDeEntradaIT extends PruebaDeCampanas {
     }
 
     @Test
+    @DisplayName("el choque considera la frase efectiva: una campaña sin saludo choca con su saludo por defecto")
+    void choqueConLaEfectiva() throws Exception {
+        // «Gratis Lima» no tiene saludo_wa: su frase efectiva es «Hola, quiero info de Gratis Lima».
+        JsonNode r = guardar(campanaPago, "hola, QUIERO info de gratis lima");
+        assertThat(r.get("avisos")).hasSize(1);
+        assertThat(r.get("avisos").get(0).asString()).contains("Gratis Lima").contains("igual");
+    }
+
+    @Test
     @DisplayName("tildes distintas también chocan")
     void choqueConTildes() throws Exception {
         guardar(campanaGratis, "Quiero mi invitación VIP");

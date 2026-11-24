@@ -11,6 +11,13 @@ import org.junit.jupiter.api.Test;
 class FraseDeEntradaTest {
 
     @Test
+    void laEfectivaEsElSaludoOElPorDefectoDeLaConsola() {
+        assertThat(FraseDeEntrada.efectiva("Quiero mi entrada", "Riqueza")).isEqualTo("Quiero mi entrada");
+        assertThat(FraseDeEntrada.efectiva(null, "  Riqueza · Mié 16 ")).isEqualTo("Hola, quiero info de Riqueza · Mié 16");
+        assertThat(FraseDeEntrada.efectiva("   ", "Riqueza")).isEqualTo("Hola, quiero info de Riqueza");
+    }
+
+    @Test
     void normalizaSinMayusculasTildesNiEspaciosDeMas() {
         assertThat(FraseDeEntrada.normalizar("  Quiero   MI  Entrada   Gratis ")).isEqualTo("quiero mi entrada gratis");
         assertThat(FraseDeEntrada.normalizar("Acción ÁÉÍÓÚ ñ")).isEqualTo("accion aeiou n");

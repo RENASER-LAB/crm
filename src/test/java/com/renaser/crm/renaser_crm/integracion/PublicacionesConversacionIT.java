@@ -198,7 +198,10 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     @Test
     void laFraseDeEntradaDeLaCampanaYDeSusVariantesViajaAlBot() throws Exception {
         JsonNode antes = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana);
-        assertThat(antes.path("content").path("facts").has("saludo_wa")).isFalse();
+        String nombre = antes.path("content").path("facts").path("nombre").asString();
+        // Sin saludo_wa, la campaña publica la frase por defecto de la consola: «Hola, quiero info de {nombre}».
+        assertThat(antes.path("content").path("facts").path("saludo_wa").asString())
+                .isEqualTo("Hola, quiero info de " + nombre);
         String cursor = feed(null, 50).path("next_cursor").asString();
 
         jdbc.sql("update crm.campana set saludo_wa = 'Quiero mi entrada gratis' where id = ?").param(campana).update();
@@ -233,6 +236,19 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
         assertThat(hechos.path("variante").asString()).isEqualTo("Anuncio 1");
         assertThat(feed(cursor, 50).toString()).doesNotContain("us4v2", "Esta ya no corre");
+
+        // Una variante sin frase publica la por defecto con el nombre de la CAMPAÑA (como la consola), no el de la variante.
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Sin frase', 'us4v3', 'ACTIVA', null, 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+        for (JsonNode i : feed(cursor, 50).path("items")) {
+            if (i.path("content").path("facts").path("codigo").asString().equals("us4v3")) {
+                assertThat(i.path("content").path("facts").path("saludo_wa").asString())
+                        .isEqualTo("Hola, quiero info de " + nombre);
+                return;
+            }
+        }
+        org.junit.jupiter.api.Assertions.fail("la variante sin frase no salió en el feed");
 
         // Al archivarla, se retira.
         String cursor2 = feed(null, 50).path("next_cursor").asString();
