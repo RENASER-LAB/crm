@@ -87,7 +87,9 @@ o regla. C: construir (no existe).
 - Crear «Paraíso RENASER» ya es posible hoy; falta que su cerebro llegue al bot.
 
 ### C2 · Números (carril A+B)
-- Amplía `cuenta_canal` con **marca** (referencia a `marca`) y amplía el **propósito** de `EVENTOS | MARCA` a
+- La marca del número **ya existe**: `crm.cuenta_marca` (V58, spec 029) une cada número del bot (`cuenta_canal.id`)
+  con su marca; así se asignó el 913 a Paraíso el 16/11. No se agrega columna: se muestra y se edita en Ajustes →
+  Números. Se amplía el **propósito** de `EVENTOS | MARCA` a
   `VENTAS | EVENTOS | SEGUIMIENTO | SOPORTE`. Los números actuales de propósito `MARCA` pasan a `VENTAS` y los de
   `EVENTOS` quedan igual (sin cambio de comportamiento hasta que alguien edite).
 - Amplía Ajustes → Números con el selector de marca, el selector de propósito de 4 valores y el control de
@@ -137,7 +139,7 @@ o regla. C: construir (no existe).
 
 ### C8 · Un historial por persona y cliente que ya compró (carril B)
 - Hoy el CRM une a la persona por teléfono (`ContactosService`). Se amplía para que la conversación de **cualquier
-  número de la misma marca** cuelgue de la misma persona (depende de C2: número con marca) y se vea un solo historial.
+  número de la misma marca** cuelgue de la misma persona (usa `cuenta_marca`, que ya existe) y se vea un solo historial.
 - Se agrega la **marca «Cliente»** en la ficha de la persona, con el programa y la fecha de compra. El bot trata
   como cliente a quien la tenga: no le da la bienvenida de lead nuevo.
 - Cómo se decide quién es cliente se define con Kelin (Q8).
