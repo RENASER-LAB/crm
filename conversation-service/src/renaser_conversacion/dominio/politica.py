@@ -73,7 +73,7 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
     # Varios números (spec 025): solo un número ACTIVO envía; pausado, por conectar o desconectado no.
     if contexto.get("estado_cuenta", "ACTIVO") != "ACTIVO":
         return "numero_no_activo"
-    if contexto["bot_pausado"] and contexto["origen"] in ("RESPUESTA", "SEGUIMIENTO"):
+    if contexto["bot_pausado"] and contexto["origen"] in ("RESPUESTA", "SEGUIMIENTO", "FLUJO"):
         return "cuenta_pausada"
     if contexto["suprimido"]:
         return "baja"
@@ -110,11 +110,11 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         # Avisos «te toca» de EX (spec 007). No es un origen de POST /v1/envios.
         "POSTULACION": "POSTULACION",
     }
-    if contexto["origen"] == "SEGUIMIENTO":
-        # Spec 036: dentro de las 24 h el texto es un servicio a quien ya escribió; la plantilla (fuera de la
-        # ventana) es de campaña y necesita el permiso de campaña.
+    if contexto["origen"] in ("SEGUIMIENTO", "FLUJO"):
+        # Spec 036 y 039: dentro de las 24 h el texto es un servicio a quien ya escribió; la plantilla
+        # (fuera de la ventana) es de campaña y necesita el permiso de campaña.
         tipo = (contexto.get("contenido") or {}).get("type")
-        finalidades["SEGUIMIENTO"] = "CAMPANA" if tipo == "template" else "SERVICIO"
+        finalidades[contexto["origen"]] = "CAMPANA" if tipo == "template" else "SERVICIO"
     if contexto["origen"] not in finalidades:
         return "proposito_no_habilitado"
     aut, referencia = contexto.get("autorizacion_local"), contexto.get("autorizacion_ref")

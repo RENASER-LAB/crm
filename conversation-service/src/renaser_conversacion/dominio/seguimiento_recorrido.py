@@ -128,7 +128,8 @@ class SeguimientoNoResponde:
               LEFT JOIN recorrido_version vv ON vv.campana_id=r.campana_id AND vv.vigente
               JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
               LEFT JOIN mensaje a ON a.id=p.ancla_mensaje_id
-              WHERE p.estado='PENDIENTE' AND (%(sid)s::uuid IS NULL OR p.id=%(sid)s::uuid)) x
+              WHERE p.estado='PENDIENTE' AND p.flujo='seguimiento'
+                AND (%(sid)s::uuid IS NULL OR p.id=%(sid)s::uuid)) x
             WHERE s.id=x.id AND x.motivo IS NOT NULL AND s.estado='PENDIENTE'""",
             {"t": t, "activos": list(ESTADOS_ACTIVOS), "sid": sid},
         ).rowcount
@@ -166,7 +167,7 @@ class SeguimientoNoResponde:
               AND NOT EXISTS(SELECT 1 FROM mensaje x WHERE x.conversacion_id=r.conversacion_id
                 AND x.direccion='ENTRANTE' AND x.secuencia>a.secuencia)
               AND NOT EXISTS(SELECT 1 FROM seguimiento_envio s WHERE s.recorrido_id=r.id
-                AND s.ancla_mensaje_id=a.id)
+                AND s.flujo='seguimiento' AND s.ancla_mensaje_id=a.id)
               AND NOT EXISTS(SELECT 1 FROM supresion b WHERE b.ambito=r.ambito
                 AND b.interlocutor=i.interlocutor)
             ORDER BY a.occurred_at LIMIT 200""",
@@ -187,14 +188,15 @@ class SeguimientoNoResponde:
                 conn.execute(
                     """UPDATE seguimiento_envio SET estado='CANCELADO',motivo='nueva_ancla',
                     revision=revision+1,updated_at=%s
-                    WHERE recorrido_id=%s AND estado='PENDIENTE' AND ancla_mensaje_id<>%s""",
+                    WHERE recorrido_id=%s AND flujo='seguimiento' AND estado='PENDIENTE'
+                    AND ancla_mensaje_id<>%s""",
                     (t, f["recorrido_id"], f["ancla_id"]),
                 )
                 for indice, paso in enumerate(seguimiento.pasos):
                     insertados += conn.execute(
                         """INSERT INTO seguimiento_envio(id,ambito,recorrido_id,ancla_mensaje_id,paso,
                         programado_en,created_at,updated_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
-                        ON CONFLICT(recorrido_id,ancla_mensaje_id,paso) DO NOTHING""",
+                        ON CONFLICT(recorrido_id,ancla_mensaje_id,flujo,paso) DO NOTHING""",
                         (
                             nuevo_id(),
                             f["ambito"],
@@ -214,8 +216,8 @@ class SeguimientoNoResponde:
             return [
                 f["id"]
                 for f in conn.execute(
-                    """SELECT id FROM seguimiento_envio WHERE estado='PENDIENTE' AND programado_en<=%s
-                    ORDER BY programado_en,id LIMIT %s""",
+                    """SELECT id FROM seguimiento_envio WHERE estado='PENDIENTE' AND flujo='seguimiento'
+                    AND programado_en<=%s ORDER BY programado_en,id LIMIT %s""",
                     (t, limite),
                 ).fetchall()
             ]
@@ -372,6 +374,38 @@ class SeguimientoNoResponde:
             return self._cerrar_cancelado(conn, s, "paso_inexistente", t)
         paso = seguimiento.pasos[s["paso"]]
         contenido, plantilla, permiso = self._contenido(conn, s, paso, r, c, cuenta, t)
+        self.emitir(
+            conn,
+            s,
+            c,
+            cuenta,
+            r,
+            (contenido, plantilla, permiso),
+            t,
+            origen=ORIGEN,
+            clave=f"seguimiento:{s['recorrido_id']}:{s['ancla_mensaje_id']}:{s['paso']}",
+            accion="envio:seguimiento",
+        )
+
+    def emitir(
+        self,
+        conn,
+        s: dict,
+        c: dict,
+        cuenta: dict,
+        r: dict,
+        armado: tuple,
+        t: datetime,
+        *,
+        origen,
+        clave,
+        accion,
+    ):
+        """Pasa el contenido ya armado por la política común y, si sale, lo encola y marca el paso ENVIADO.
+
+        Es lo que comparten el seguimiento y los flujos (spec 039): mismas reglas por envío, mismo calendario,
+        misma garantía de «una vez por paso». `armado` es (contenido, plantilla local, permiso nuevo)."""
+        contenido, plantilla, permiso = armado
         permiso_id = nuevo_id()
         aut = {
             "id": permiso_id,
@@ -396,7 +430,7 @@ class SeguimientoNoResponde:
             "estado_cuenta": cuenta["estado"],
             "bot_pausado": cuenta["bot_pausado"],
             "suprimido": suprimida(conn, s["ambito"], c["interlocutor"]),
-            "origen": ORIGEN,
+            "origen": origen,
             "operador_envio": None,
             "valid_until": t + VIGENCIA_ENVIO,
             "envios_hora": enviados,
@@ -419,7 +453,7 @@ class SeguimientoNoResponde:
         razon = rechazar(contexto, t)
         decision = decision_calendario(contexto, t)
         if razon:
-            return self._rechazado(conn, s, c, cuenta, razon, decision, t)
+            return self._rechazado(conn, s, c, cuenta, razon, decision, t, origen)
         envio_id, mensaje_id = nuevo_id(), nuevo_id()
         conn.execute(
             """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,
@@ -460,7 +494,8 @@ class SeguimientoNoResponde:
         conn.execute(
             """UPDATE envio SET expected_revision=%s,revision=revision+1
             WHERE conversacion_id=%s AND estado='PENDIENTE'
-            AND (idempotency_key LIKE 'crm:%%' OR idempotency_key LIKE 'seguimiento:%%')
+            AND (idempotency_key LIKE 'crm:%%' OR idempotency_key LIKE 'seguimiento:%%'
+                 OR idempotency_key LIKE 'flujo:%%')
             AND expected_revision=%s""",
             (revision, c["id"], c["revision"]),
         )
@@ -474,9 +509,9 @@ class SeguimientoNoResponde:
                 cuenta["id"],
                 c["id"],
                 mensaje_id,
-                f"seguimiento:{s['recorrido_id']}:{s['ancla_mensaje_id']}:{s['paso']}",
+                clave,
                 digest(contenido),
-                ORIGEN,
+                origen,
                 Jsonb(contenido),
                 Jsonb({"id": str(permiso_id), "revision": 1}),
                 revision,
@@ -484,18 +519,18 @@ class SeguimientoNoResponde:
                 t,
             ),
         )
-        self._decision(conn, cuenta, c, envio_id, r["campana_id"], decision, t)
+        self._decision(conn, cuenta, c, envio_id, r["campana_id"], decision, t, origen)
         self._cerrar(conn, s, "ENVIADO", None, t, envio_id=envio_id)
         auditar(
             conn,
             c,
             "seguimiento",
-            "envio:seguimiento",
+            accion,
             {"envio_id": str(envio_id), "recorrido_id": str(s["recorrido_id"]), "paso": s["paso"]},
         )
 
     @staticmethod
-    def _decision(conn, cuenta, c, envio_id, campana_id, decision, t) -> None:
+    def _decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen=ORIGEN) -> None:
         if decision is None:
             return
         conn.execute(
@@ -507,7 +542,7 @@ class SeguimientoNoResponde:
                 c["interlocutor"],
                 envio_id,
                 campana_id,
-                calendario.clase(ORIGEN),
+                calendario.clase(origen),
                 decision.decision,
                 decision.motivo,
                 decision.retry_after,
@@ -518,13 +553,13 @@ class SeguimientoNoResponde:
     def _cerrar_cancelado(self, conn, s, motivo: str, t: datetime) -> None:
         self._cerrar(conn, s, "CANCELADO", motivo, t)
 
-    def _rechazado(self, conn, s, c, cuenta, razon: str, decision, t: datetime) -> None:
+    def _rechazado(self, conn, s, c, cuenta, razon: str, decision, t: datetime, origen=ORIGEN) -> None:
         """R8: el calendario manda el paso a la fecha que da; la baja lo cancela; el resto lo omite."""
         if razon == "baja":
             return self._cerrar_cancelado(conn, s, "baja", t)
         if razon.startswith("calendario_") and decision is not None and decision.retry_after:
             r = conn.execute("SELECT campana_id FROM recorrido WHERE id=%s", (s["recorrido_id"],)).fetchone()
-            self._decision(conn, cuenta, c, None, r["campana_id"], decision, t)
+            self._decision(conn, cuenta, c, None, r["campana_id"], decision, t, origen)
             return self._cerrar(conn, s, "PENDIENTE", razon, t, programado_en=decision.retry_after)
         if razon == "tope":
             return self._cerrar(conn, s, "PENDIENTE", razon, t, programado_en=t + REINTENTO_TOPE)

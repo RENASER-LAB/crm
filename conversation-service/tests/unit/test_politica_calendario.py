@@ -86,3 +86,37 @@ def test_topes_con_conteos():
     t = lima(10)
     c = contexto(t, calendario=cal.Configuracion(), conteos=cal.Conteos(transaccional_dia=3))
     assert rechazar(c, t) == "calendario_tope_transaccional"
+
+
+# ---- Spec 039 (B-04): el origen FLUJO se trata como el seguimiento -----------------------------------------
+def de_flujo(t, finalidad="SERVICIO", contenido=None, **extra):
+    base = contexto(t, origen="FLUJO", **extra)
+    base["autorizacion_local"] = base["autorizacion_local"] | {"finalidad": finalidad}
+    return base | ({"contenido": contenido} if contenido else {})
+
+
+def test_un_flujo_es_comercial_y_pasa_por_el_horario():
+    t = lima(21, 30)
+    assert cal.clase("FLUJO") == cal.clase("SEGUIMIENTO") == cal.COMERCIAL
+    assert rechazar(de_flujo(t, calendario=cal.Configuracion()), t) == "calendario_fuera_de_horario"
+    t = lima(10)
+    assert rechazar(de_flujo(t, calendario=cal.Configuracion()), t) is None
+
+
+def test_un_flujo_no_sale_con_la_cuenta_pausada_ni_a_quien_pidio_la_baja():
+    t = lima(10)
+    assert rechazar(de_flujo(t, bot_pausado=True), t) == "cuenta_pausada"
+    assert rechazar(de_flujo(t, suprimido=True), t) == "baja"
+
+
+def test_un_flujo_es_servicio_el_texto_y_campana_la_plantilla():
+    t = lima(10)
+    assert (
+        rechazar(de_flujo(t, finalidad="CAMPANA"), t) == "finalidad_no_autorizada"
+    )  # texto con permiso de campaña
+    plantilla = {"type": "template", "name": "x", "language": "es", "variables": {}}
+    assert (
+        rechazar(de_flujo(t, contenido=plantilla), t) == "finalidad_no_autorizada"
+    )  # plantilla con permiso de servicio
+    # fuera de las 24 h el texto no sale
+    assert rechazar(de_flujo(t, ultima_entrada=t - timedelta(hours=25)), t) == "ventana_cerrada"
