@@ -6606,7 +6606,9 @@ async def probar_entrada_por_frase(salida):
                     codigos=codigos,
                     recorridos=recorridos,
                 )
-                codigos, recorridos, _ = await escribir(18, "Buenas tardes, quiero la experiencia VIP del sábado")
+                codigos, recorridos, _ = await escribir(
+                    18, "Buenas tardes, quiero la experiencia VIP del sábado"
+                )
                 verificar(
                     "R2: la frase en medio del mensaje no atribuye (evita falsos positivos)",
                     codigos == [] and recorridos == [],
