@@ -96,3 +96,16 @@ Son las 5 pruebas de la tabla, en el entorno de pruebas (bases de ensayo y canal
 - R4 completo (motor genérico con disparadores, esperas y condiciones). Aquí solo se construye el seguimiento, sobre
   los recorridos que ya existen.
 - Las variantes A/B con medición (R25).
+
+## Aclaraciones
+
+- **A-01** (Ricardo, 24/11/2026) No se toca la configuración que el equipo ya cargó en las campañas (el nombre
+  «Valeria», los textos, los botones y el grupo). El seguimiento se suma; no reemplaza nada.
+- **A-02** (provisional, hasta que responda Kelin) Textos iniciales: los del ejemplo de la arquitectura (P1). Se
+  editan en el panel. El seguimiento viene **apagado** en cada campaña y lo enciende una persona cuando Kelin
+  confirma sus textos. Nada sale a un cliente con un texto que ella no vio.
+- **A-03** (provisional, P3) Aplica a quien está en el recorrido de la campaña y todavía no se inscribió (estados
+  INTERES, INSCRIPCION, CONDICIONES o CHECKOUT). Es la lectura más prudente: menos mensajes.
+- **A-04** (provisional, P4) Se detiene con cualquier mensaje del lead, con la baja, con un pago confirmado **y
+  también** cuando se inscribe gratis (pasa a CONFIRMACION). La misma lectura prudente.
+- **A-05** (provisional, P2) A las 20 h va texto. La nota de voz queda como opción cuando Kelin la grabe.
