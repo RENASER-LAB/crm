@@ -10,7 +10,7 @@ Reglas:
 - una CAMPAÑA y sus recorridos quedan si queda su evento;
 - lo que no tiene evento (preguntas frecuentes generales, grupos) queda solo en el principal, porque es de
   Renaser;
-- la marca (spec 038): una publicación `MARCA` y las preguntas frecuentes con `facts.marca_id` quedan solo si el
+- la marca (spec 038): una publicación `MARCA` y las FAQ con `facts.marca_id` quedan solo si el
   número está en `cuentas` de esa marca. Esta regla corre siempre, también con un solo número: una pregunta de
   una marca no llega nunca a un número de otra marca ni a uno sin marca.
 

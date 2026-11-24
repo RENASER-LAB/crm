@@ -260,3 +260,101 @@ async def test_un_numero_pausado_no_redirige_ni_responde(almacen, cuenta, kelin)
     actualizar(almacen, kelin["id"], estado="PAUSADO")
     mensaje(almacen, "222", f"(c:{COD_RENASER})")
     assert Cola(almacen).tomar() is None
+
+
+# --- Cerebro por marca y propósitos por guía (spec 038: C1 y C2) -------------------------
+
+
+def publicar_marca(almacen, ambito, marca_id, nombre, cuentas, voz="cercano"):
+    publicar(
+        almacen,
+        ambito,
+        "MARCA",
+        f"marca:{marca_id}",
+        nombre,
+        marca_id=marca_id,
+        nombre=nombre,
+        voz=voz,
+        cuentas=[str(c) for c in cuentas],
+    )
+
+
+def pregunta_de_marca(almacen, ambito, marca_id, pregunta, respuesta, palabras=()):
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
+            approved_by) VALUES(%s,%s,'fixture',%s,1,%s,now()-interval '1 minute','admin-demo')""",
+            (
+                nuevo_id(),
+                ambito,
+                f"faq:{uuid4()}",
+                Jsonb(
+                    {
+                        "type": "FAQ",
+                        "palabras": list(palabras),
+                        "respuesta": respuesta,
+                        "facts": {"pregunta": pregunta, "marca_id": marca_id},
+                    }
+                ),
+            ),
+        )
+
+
+@pytest.fixture
+def dos_marcas(almacen, cuenta, kelin):
+    """Kelin = marca K con su cerebro; Renaser (principal) = marca R con otro cerebro."""
+    ambito = cuenta["ambito"]
+    k, r = str(uuid4()), str(uuid4())
+    publicar_marca(almacen, ambito, k, "Kelin", [kelin["id"]])
+    publicar_marca(almacen, ambito, r, "Renaser", [cuenta["id"]])
+    pregunta_de_marca(almacen, ambito, k, "¿Tiene costo la asesoría?", "La asesoría de Kelin es gratuita.")
+    pregunta_de_marca(almacen, ambito, r, "¿Tiene costo la asesoría?", "La de Renaser cuesta S/ 30.00.")
+    pregunta_de_marca(almacen, ambito, r, "¿Dónde pago la mensualidad?", "Pagas en la caja de Renaser.")
+    return k, r
+
+
+@pytest.mark.parametrize("proposito", ["VENTAS", "SEGUIMIENTO", "SOPORTE"])
+@pytest.mark.asyncio
+async def test_un_numero_por_guia_responde_con_el_cerebro_de_su_marca(
+    almacen, cuenta, kelin, dos_marcas, proposito
+):
+    actualizar(almacen, kelin["id"], proposito=proposito, guia=GUIA)
+    mensaje(almacen, "222", "¿tiene costo la asesoría?")
+    envio = await contestar(almacen)
+    assert envio["contenido"]["body"] == "La asesoría de Kelin es gratuita."
+    # La respuesta es la de su marca, nunca la del otro número.
+    assert "S/ 30.00" not in envio["contenido"]["body"]
+
+
+@pytest.mark.asyncio
+async def test_lo_que_solo_sabe_otra_marca_se_deriva_a_una_persona(almacen, cuenta, kelin, dos_marcas):
+    actualizar(almacen, kelin["id"], proposito="SOPORTE", guia=GUIA)
+    mensaje(almacen, "222", "¿tienen talleres de oratoria en octubre?")
+    envio = await contestar(almacen)
+    assert envio["contenido"]["body"] == SIN_DATO and "Renaser" not in envio["contenido"]["body"]
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
+
+
+@pytest.mark.asyncio
+async def test_sin_cerebro_el_numero_responde_solo_con_su_guia(almacen, cuenta, kelin):
+    actualizar(almacen, kelin["id"], proposito="VENTAS", guia=GUIA)
+    mensaje(almacen, "222", "¿quiénes son? cuéntame quiénes somos")
+    assert (await contestar(almacen))["contenido"]["body"] == GUIA
+
+
+def test_el_turno_trae_la_marca_y_el_cerebro_de_su_numero_y_nada_mas(almacen, cuenta, kelin, dos_marcas):
+    turno = publicaciones_de(almacen, "222")
+    assert turno["marca"]["nombre"] == "Kelin" and turno["marca"]["voz"] == "cercano"
+    assert [q["respuesta"] for q in turno["cerebro"]] == ["La asesoría de Kelin es gratuita."]
+    assert not any(p["contenido"]["type"] == "MARCA" for p in turno["publicaciones"])
+    principal = publicaciones_de(almacen, "111")
+    assert principal["marca"]["nombre"] == "Renaser" and len(principal["cerebro"]) == 2
+
+
+def test_un_numero_sin_marca_no_ve_ninguna_pregunta_de_marca(almacen, cuenta, kelin, dos_marcas):
+    with almacen.conexion() as conn:
+        conn.execute("DELETE FROM publicacion WHERE contenido->>'type'='MARCA'")
+    for numero in ("222", "111"):
+        turno = publicaciones_de(almacen, numero)
+        assert turno["marca"] is None and turno["cerebro"] == []

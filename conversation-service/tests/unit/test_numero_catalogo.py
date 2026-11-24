@@ -105,7 +105,7 @@ def test_sin_numero_de_destino_se_deriva_a_una_persona():
     assert propuesta.derivar and "wa.me" not in propuesta.respuesta
 
 
-# --- Marcas y cerebro por número (spec 038, FR-05 y FR-06) -----------------------------------------------------
+# --- Marcas y cerebro por número (spec 038, FR-05 y FR-06) ----------------------
 
 SIN_MARCA = str(uuid4())
 MARCA_A, MARCA_B = str(uuid4()), str(uuid4())
