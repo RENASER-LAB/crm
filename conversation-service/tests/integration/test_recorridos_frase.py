@@ -136,3 +136,25 @@ async def test_la_frase_en_medio_del_mensaje_no_atribuye(mundo):
     dos_campanas(mundo)
     assert await mundo.decir(f"Buenas, {GRATIS.lower()}") is None
     assert atribuciones(mundo.almacen) == []
+
+
+async def test_el_codigo_y_la_frase_de_una_variante_abren_el_recorrido_de_su_campana(almacen, mundo):
+    """La variante repite los hechos de su campaña con otro código: su recorrido es el de la campaña madre."""
+    from uuid import uuid4
+
+    gratis, _ = dos_campanas(mundo)
+    with almacen.conexion() as conn:
+        fila = conn.execute(
+            "SELECT * FROM publicacion WHERE entidad_externa=%s", (f"campana:{gratis}",)
+        ).fetchone()
+    hechos = {
+        **fila["contenido"]["facts"],
+        "variante_id": str(uuid4()),
+        "codigo": "cdef4567",
+        "saludo_wa": "Vi el anuncio y quiero mi lugar en el taller",
+    }
+    publicar(almacen, fila["ambito"], fila["fuente"], f"variante:{uuid4()}", "CAMPANA", hechos)
+    por_codigo = await mundo.decir("Hola (c:cdef4567)")
+    assert por_codigo.motivo.startswith(f"recorrido:{gratis}:1:bienvenida")
+    por_frase = await mundo.decir("Vi el anuncio y quiero mi lugar en el taller", remitente="51999999003")
+    assert por_frase.motivo.startswith(f"recorrido:{gratis}:1:bienvenida")
