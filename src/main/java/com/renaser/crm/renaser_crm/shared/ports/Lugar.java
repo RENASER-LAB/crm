@@ -13,10 +13,24 @@ import java.util.stream.Stream;
  * @param mapsUrl   enlace de Google Maps que cargó el equipo
  * @param lat       del pin; {@code null} si no se conoce
  * @param lng       ídem
+ * @param enlaceVirtual enlace de la sesión en línea del día (spec 039); {@code null} si no hay
  */
-public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
+public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng, String enlaceVirtual) {
 
-    public static final Lugar VACIO = new Lugar(null, null, null, null, null);
+    public static final Lugar VACIO = new Lugar(null, null, null, null, null, null);
+
+    /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+    public Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
+        this(sede, direccion, mapsUrl, lat, lng, null);
+    }
+
+    public Lugar conEnlaceVirtual(String enlace) {
+        return new Lugar(sede, direccion, mapsUrl, lat, lng, enlace);
+    }
+
+    public boolean tieneEnlaceVirtual() {
+        return presente(enlaceVirtual);
+    }
 
     /** Tiene algo que decir de dónde es: sede o dirección. El enlace solo no basta para nombrarlo. */
     public boolean conocido() {

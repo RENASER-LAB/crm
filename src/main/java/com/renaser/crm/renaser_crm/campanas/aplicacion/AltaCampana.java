@@ -103,7 +103,19 @@ public class AltaCampana {
                                String mapsUrl, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
                                CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago,
                                String quienDirige, @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                               String saludoWa, CondicionesCampana.ModoCobro modoCobro) {
+                               String saludoWa, CondicionesCampana.ModoCobro modoCobro,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                               String enlaceVirtual) {
+
+        /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+        public DatosCampana(String nombre, List<DiaAlta> dias, String ciudad, String sede, String direccion,
+                            String mapsUrl, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
+                            CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago,
+                            String quienDirige, LocalTime horaRegistro, String saludoWa,
+                            CondicionesCampana.ModoCobro modoCobro) {
+            this(nombre, dias, ciudad, sede, direccion, mapsUrl, comoLlegar, cupos, modalidad, acceso, precio, moneda,
+                    enlacePago, quienDirige, horaRegistro, saludoWa, modoCobro, null);
+        }
     }
 
     /** @param repetida un reintento con la misma clave: el controlador responde 200 en vez de 201 */
@@ -285,7 +297,7 @@ public class AltaCampana {
                         + " para copiar"));
         DatosCampana c = alta.campana() == null
                 ? new DatosCampana(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                        null, null, null)
+                        null, null, null, null)
                 : alta.campana();
 
         List<DiasDeCampana.DiaPedido> dias = validarDias(c, errores);
@@ -329,6 +341,8 @@ public class AltaCampana {
                 c.modoCobro()),
                 origen).normalizada();
         condiciones.errores().forEach((campo, mensaje) -> errores.putIfAbsent("campana." + campo, mensaje));
+        String enlace = EnlaceDeSesion.limpio(c.enlaceVirtual());
+        EnlaceDeSesion.validar(enlace, condiciones.modalidad(), "campana.enlaceVirtual", errores);
 
         if (!errores.isEmpty()) {
             throw new CamposInvalidosException(errores);
@@ -336,7 +350,7 @@ public class AltaCampana {
         String nombreCampana = nombre != null ? nombre : nombrePorDefecto(condiciones.ciudad(), dias);
         List<DiasDeCampana.DiaPedido> conLugar = dias.stream()
                 .map(d -> new DiasDeCampana.DiaPedido(null, d.fecha(), d.inicio(), d.fin(), sede,
-                        vacioANulo(c.direccion()), maps))
+                        vacioANulo(c.direccion()), maps, enlace))
                 .toList();
         return new Plan(existente, nombreCampana, nombre != null, conLugar, condiciones, saludo);
     }
