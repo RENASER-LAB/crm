@@ -528,6 +528,7 @@ class SeguimientoNoResponde:
             accion,
             {"envio_id": str(envio_id), "recorrido_id": str(s["recorrido_id"]), "paso": s["paso"]},
         )
+        return True
 
     @staticmethod
     def _decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen=ORIGEN) -> None:
@@ -555,8 +556,9 @@ class SeguimientoNoResponde:
 
     def _rechazado(self, conn, s, c, cuenta, razon: str, decision, t: datetime, origen=ORIGEN) -> None:
         """R8: el calendario manda el paso a la fecha que da; la baja lo cancela; el resto lo omite."""
-        if razon == "baja":
-            return self._cerrar_cancelado(conn, s, "baja", t)
+        if razon == "baja" or (origen == "FLUJO" and razon == "atencion_humana"):
+            # Un flujo también se cancela si la conversación pasó a una persona (FR-25).
+            return self._cerrar_cancelado(conn, s, razon, t)
         if razon.startswith("calendario_") and decision is not None and decision.retry_after:
             r = conn.execute("SELECT campana_id FROM recorrido WHERE id=%s", (s["recorrido_id"],)).fetchone()
             self._decision(conn, cuenta, c, None, r["campana_id"], decision, t, origen)

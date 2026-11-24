@@ -764,13 +764,20 @@ class Recorridos:
             version = s.versiones.get(d.campana_id)
             if version is None and d.campana_id not in s.recorridos:
                 return None
-            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version)
+            # Spec 039: un recorrido que se abre con la frase de entrada de la campaña dispara sus flujos.
+            desde_frase = bool(s.codigo) and (
+                (version is not None and version["codigo"] == s.codigo)
+                or str(s.campana_del_codigo) == str(d.campana_id)
+            )
+            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version, desde_frase)
             definicion = _definicion(rec)
             paso = definicion.paso(rec["paso"]) or definicion.paso(definicion.inicio)
             propuesta = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
             return propuesta or derivar("recorrido_dato_faltante")
 
-    def _abrir_o_retomar(self, conn, turno: dict, campana_id, version: dict) -> dict:
+    def _abrir_o_retomar(
+        self, conn, turno: dict, campana_id, version: dict, desde_frase: bool = False
+    ) -> dict:
         previo = conn.execute(
             """SELECT r.*,v.definicion,v.tipo FROM recorrido r
             JOIN recorrido_version v ON v.campana_id=r.campana_id AND v.version=r.version
@@ -817,11 +824,32 @@ class Recorridos:
             ),
         )
         self.registrar(conn, rid, "ABIERTO", a=inicio.id, mensaje_id=turno["entradas"][-1]["id"])
+        if desde_frase:
+            self._disparar_flujos(conn, rid, turno, campana_id)
         return conn.execute(
             """SELECT r.*,v.definicion,v.tipo FROM recorrido r JOIN recorrido_version v
             ON v.campana_id=r.campana_id AND v.version=r.version WHERE r.id=%s""",
             (rid,),
         ).fetchone()
+
+    def _disparar_flujos(self, conn, recorrido_id, turno: dict, campana_id) -> None:
+        """FRASE_ENTRADA (spec 039): se programa en la misma transacción que abre el recorrido, anclada al
+        mensaje con la frase. Solo corren los flujos encendidos; sin `flujos` no hace nada."""
+        # Import tardío: el módulo de flujos usa los marcadores y pasos de este.
+        from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+
+        entrada = turno["entradas"][-1]
+        t = ahora()
+        FlujosRecorrido(self.almacen).disparar(
+            conn,
+            recorrido_id,
+            turno["ambito"],
+            campana_id,
+            "FRASE_ENTRADA",
+            entrada["id"],
+            t,
+            base_en=entrada.get("occurred_at") or t,
+        )
 
     @staticmethod
     def _anotar_turno(conn, recorrido_id, turno: dict):

@@ -4,6 +4,7 @@ import logging
 import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
+from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import Presupuestos
@@ -98,6 +99,8 @@ async def main():
     retencion = Retencion(almacen, privado)
     # Seguimiento a quien no responde (spec 036): programa, detiene y envía los pasos vencidos cada minuto.
     seguimiento = SeguimientoNoResponde(almacen)
+    # Flujos del recorrido (spec 039): nacen apagados; encendidos, cancelan y envían lo vencido cada minuto.
+    flujos = FlujosRecorrido(almacen)
     mantenimiento = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
     # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
@@ -130,6 +133,7 @@ async def main():
                     await asyncio.to_thread(aprovisionar_sin_romper, almacen, settings)
                     await asyncio.to_thread(plantillas.una_vez)
                     await asyncio.to_thread(seguimiento.una_vez)
+                    await asyncio.to_thread(flujos.una_vez)
                     await asyncio.to_thread(presupuestos.vencer_reservas)
                     if minutos := settings.devolver_al_bot_min:
                         await asyncio.to_thread(turnos.cola.devolver_sin_atender, minutos)

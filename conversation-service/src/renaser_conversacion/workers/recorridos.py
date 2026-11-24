@@ -6,7 +6,8 @@ para los recorridos abiertos y los aplica:
 
 - el estado solo avanza (excepción: una compra de Hotmart anulada devuelve `PAGO_CONFIRMADO` a `CHECKOUT`);
 - al llegar a un estado que tiene un paso `alcanza_por_hecho`, el recorrido se coloca en ese paso. No se
-  le escribe a nadie por esto: lo que sigue ocurre cuando la persona escriba (nada proactivo);
+  le escribe a nadie por esto: lo que sigue ocurre cuando la persona escriba (nada proactivo), salvo un flujo
+  ENCENDIDO de la campaña (spec 039), que se programa aquí y sale con sus propias reglas;
 - el check-in cancela el recordatorio pendiente;
 - sin CRM no se pierde nada: se reintenta en la siguiente vuelta;
 - la BAJA cierra el recorrido (`BAJA`) sin consultar al CRM.
@@ -24,7 +25,8 @@ from renaser_conversacion.dominio.contratos import (
     ResolverIdentidad,
     SujetoCanal,
 )
-from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.dominio.recorridos import ORDEN, Recorridos
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -77,6 +79,7 @@ class Hechos:
 
     def __init__(self, almacen, crm=None):
         self.almacen, self.crm = almacen, crm
+        self.flujos = FlujosRecorrido(almacen)
         self.vistos: dict[UUID, float] = {}
         self.proxima = 0.0
 
@@ -180,6 +183,9 @@ class Hechos:
             Recorridos.registrar(
                 conn, rec["id"], "ESTADO", de=rec["paso"], a=paso, accion=nuevo, hecho=referencia
             )
+            # Spec 039: la inscripción o el pago confirmados por el CRM disparan los flujos encendidos, una
+            # sola vez por hecho (la ancla sale del registro). Sin `flujos` no se programa nada.
+            self.flujos.disparar_por_hecho(conn, rec, nuevo, referencia, ahora())
             return True
 
     # ---- vuelta ----
