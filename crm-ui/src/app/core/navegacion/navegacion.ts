@@ -54,6 +54,8 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/cuentas-meta', etiqueta: 'Cuentas de Meta', icono: 'enlace' },
       { ruta: '/landings', etiqueta: 'Landings', icono: 'landings' },
       { ruta: '/plantillas', etiqueta: 'Plantillas', icono: 'plantillas' },
+      // Los modelos de fábrica con que se empieza una campaña (spec 039).
+      { ruta: '/playbooks', etiqueta: 'Playbooks', icono: 'plantillas' },
     ],
   },
   {

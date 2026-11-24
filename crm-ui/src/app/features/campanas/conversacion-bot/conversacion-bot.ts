@@ -266,13 +266,17 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
 
         @if (!confirmando()) {
           <div class="acciones">
-            <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
-                    (click)="confirmando.set('publicar')">Publicar cambios</button>
-            @if (anterior(); as ant) {
-              <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
-            }
-            @if (flujo()?.versionVigente != null) {
-              <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+            @if (esModelo()) {
+              <small class="muted">Es el modelo de fábrica: los cambios se guardan solos y no se publican.</small>
+            } @else {
+              <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
+                      (click)="confirmando.set('publicar')">Publicar cambios</button>
+              @if (anterior(); as ant) {
+                <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
+              }
+              @if (flujo()?.versionVigente != null) {
+                <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+              }
             }
           </div>
           @if (!hayCambios() && flujo()?.versionVigente != null) {
@@ -418,6 +422,8 @@ export class ConversacionBot {
   private readonly plantillasApi = inject(PlantillasApi);
 
   readonly campana = input.required<Campana>();
+  /** La campaña es un playbook de fábrica (spec 039): se edita su borrador, pero no se publica. */
+  readonly esModelo = input(false);
   /** Cambió lo que usa el bot: la lista para publicar debe volver a mirar. */
   readonly cambio = output<void>();
 

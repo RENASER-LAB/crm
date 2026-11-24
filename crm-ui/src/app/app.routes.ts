@@ -67,6 +67,12 @@ export const routes: Routes = [
       import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
   },
   {
+    // Los playbooks de fábrica (spec 039): los modelos con que se empieza una campaña nueva.
+    path: 'playbooks',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/playbooks/playbooks-page').then((m) => m.PlaybooksPage),
+  },
+  {
     // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
     path: 'variantes/:id',
     canActivate: [conSesion],
