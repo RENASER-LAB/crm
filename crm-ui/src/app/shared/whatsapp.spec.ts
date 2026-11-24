@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   enlaceCampanaPorWhatsApp,
   enlaceEntradaPorWhatsApp,
+  errorDeFrase,
   saludoPorDefecto,
   textoCampanaPorWhatsApp,
 } from './whatsapp';
@@ -16,21 +17,22 @@ describe('enlace para sacar la entrada por WhatsApp', () => {
 });
 
 describe('enlace de WhatsApp de una campaña', () => {
-  it('pone el saludo editable y el código al final como (c:<código>)', () => {
-    const enlace = new URL(enlaceCampanaPorWhatsApp('Hola, quiero info de Riqueza', '7k2m9qxa'));
+  it('lleva solo la frase de entrada, sin código', () => {
+    const enlace = new URL(enlaceCampanaPorWhatsApp('Hola, quiero info de Riqueza'));
     expect(enlace.origin + enlace.pathname).toBe('https://wa.me/51928439930');
-    expect(enlace.searchParams.get('text')).toBe('Hola, quiero info de Riqueza (c:7k2m9qxa)');
+    expect(enlace.searchParams.get('text')).toBe('Hola, quiero info de Riqueza');
+    expect(enlace.search).not.toContain('c%3A');
   });
 
-  it('el texto casa con el patrón del bot y nunca con el del slug', () => {
-    const texto = textoCampanaPorWhatsApp('Hola', '7k2m9qxa');
-    expect(texto).toMatch(/\(c:([0-9a-hjkmnp-tv-z]{8})\)/i);
-    expect(texto).not.toMatch(/\(([a-z0-9]+(?:-[a-z0-9]+)*)\)/);
+  it('quita un código pegado a mano y no deja la frase vacía', () => {
+    expect(textoCampanaPorWhatsApp('Hola (c:aaaaaaaa)')).toBe('Hola');
+    expect(textoCampanaPorWhatsApp('   ')).toBe('Hola');
   });
 
-  it('no duplica un código pegado a mano y no deja el saludo vacío', () => {
-    expect(textoCampanaPorWhatsApp('Hola (c:aaaaaaaa)', '7k2m9qxa')).toBe('Hola (c:7k2m9qxa)');
-    expect(textoCampanaPorWhatsApp('   ', '7k2m9qxa')).toBe('Hola (c:7k2m9qxa)');
+  it('exige al menos 8 caracteres en la frase', () => {
+    expect(errorDeFrase('Hola')).toContain('8');
+    expect(errorDeFrase('   Hola   ')).not.toBeNull();
+    expect(errorDeFrase('Quiero mi entrada gratis')).toBeNull();
   });
 
   it('propone un saludo con el nombre de la campaña', () => {

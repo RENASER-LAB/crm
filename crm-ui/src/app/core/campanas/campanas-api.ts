@@ -625,8 +625,9 @@ export class CampanasApi {
     return firstValueFrom(this.http.get<VarianteDetalle>(`/api/admin/variantes/${id}`));
   }
 
-  editarVariante(id: string, v: { nombre?: string; saludoWa?: string | null }): Promise<void> {
-    return firstValueFrom(this.http.put<void>(`/api/admin/variantes/${id}`, v));
+  /** Al guardar la frase puede volver `avisos` (choca con otra campaña); un backend viejo responde vacío. */
+  editarVariante(id: string, v: { nombre?: string; saludoWa?: string | null }): Promise<{ avisos?: string[] } | null | void> {
+    return firstValueFrom(this.http.put<{ avisos?: string[] } | null>(`/api/admin/variantes/${id}`, v));
   }
 
   /** «Ruta URL» de la landing: el CRM la normaliza. Vacía la quita. 409 `ruta_ocupada` si es de otra landing. */

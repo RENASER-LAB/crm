@@ -11,19 +11,25 @@ export function enlaceEntradaPorWhatsApp(slug: string): string {
 }
 
 /**
- * El texto del enlace de una campaña o una variante: el saludo (libre, lo edita marketing) y, al
- * final, `(c:<código>)`. Solo ese sufijo es contrato (`contracts/bot-texto-campana.md`): el bot lo
- * lee para llevar a la persona por la ruta de la campaña. El `:` hace que nunca se confunda con el
- * `(slug)` de «Hola, quiero mi entrada».
+ * El texto del enlace de una campaña o una variante: SOLO la frase de entrada (el `saludo_wa`), sin
+ * el código (spec 037, A-04). El bot reconoce la campaña por esa frase; el `(c:…)` queda como
+ * respaldo interno que ya no se muestra al cliente. Un `(c:…)` pegado a mano al final se quita.
  */
-export function textoCampanaPorWhatsApp(saludo: string, codigo: string): string {
-  // Un código pegado a mano al final del saludo no se duplica.
+export function textoCampanaPorWhatsApp(saludo: string): string {
   const limpio = saludo.replace(/\s*\(c:[^)]*\)\s*$/i, '').trim();
-  return `${limpio || 'Hola'} (c:${codigo})`;
+  return limpio || 'Hola';
 }
 
-export function enlaceCampanaPorWhatsApp(saludo: string, codigo: string): string {
-  return `https://wa.me/${BOT_WHATSAPP_NUMERO}?text=${encodeURIComponent(textoCampanaPorWhatsApp(saludo, codigo))}`;
+export function enlaceCampanaPorWhatsApp(saludo: string): string {
+  return `https://wa.me/${BOT_WHATSAPP_NUMERO}?text=${encodeURIComponent(textoCampanaPorWhatsApp(saludo))}`;
+}
+
+/** Largo mínimo de la frase de entrada para que el bot no la confunda con un saludo cualquiera. */
+export const FRASE_MIN = 8;
+
+/** Mensaje de error de la frase, o `null` si sirve. */
+export function errorDeFrase(frase: string): string | null {
+  return frase.trim().length < FRASE_MIN ? `Usa al menos ${FRASE_MIN} caracteres.` : null;
 }
 
 /** El saludo que se propone si nadie escribió uno: «Hola, quiero info de Riqueza · Mié 16». */

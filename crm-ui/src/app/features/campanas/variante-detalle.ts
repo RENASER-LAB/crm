@@ -409,7 +409,7 @@ export function datosFijosDeCampana(c: Campana): string {
           <p class="paso-num">Paso 4 · {{ conPaginaFinal() ? 'Compartir y copiar la página final' : 'Compartir' }}</p>
           <app-ruta-url [variante]="v" (guardada)="rutaGuardada($event)" />
           <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
-                               titulo="Enlace de WhatsApp de esta landing" (guardar)="guardarSaludo($event)" />
+                               titulo="Enlace de WhatsApp de esta landing" [avisos]="avisosFrase()" (guardar)="guardarSaludo($event)" />
           @if (conPaginaFinal()) {
             <!-- Lo último del recorrido: se copia cuando ya se aprobó y se revisó la medición. Siempre lleva la
                  medición, así que guardar o cambiar las etapas y el Pixel después no pide volver a copiarla. -->
@@ -897,14 +897,18 @@ export class VarianteDetallePage {
 
   // ------------------------------------------------------------------ más
 
+  /** Avisos del backend al guardar la frase de entrada (choque con otra campaña). */
+  protected readonly avisosFrase = signal<string[]>([]);
+
   protected async guardarSaludo(saludoWa: string | null): Promise<void> {
     const v = this.variante();
     if (!v) return;
     await this.hacer(async () => {
-      await this.api.editarVariante(v.id, { saludoWa });
+      const r = await this.api.editarVariante(v.id, { saludoWa });
+      this.avisosFrase.set((r && r.avisos) || []);
       this.variante.set({ ...v, saludoWa });
-      return 'Saludo guardado.';
-    }, 'No se pudo guardar el saludo.');
+      return 'Frase guardada.';
+    }, 'No se pudo guardar la frase.');
   }
 
   protected async renombrar(): Promise<void> {
