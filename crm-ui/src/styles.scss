@@ -635,6 +635,8 @@ button.primary, .boton-enlace.primary {
   &[data-etapa='INSCRITO'] { background: var(--c-200); color: var(--texto); }
   &[data-etapa='CONFIRMADO'] { background: var(--info-fondo); color: var(--info-texto); }
   &[data-etapa='ASISTIO'] { background: var(--ok-fondo); color: var(--ok-texto); }
+  &[data-etapa='CITA'] { background: var(--info-fondo); color: var(--info-texto); box-shadow: inset 0 0 0 1px currentColor; }
+  &[data-etapa='CLIENTE'] { background: var(--ok-fondo); color: var(--ok-texto); box-shadow: inset 0 0 0 1px currentColor; }
   &[data-etapa='PERDIDO'] { background: var(--mal-fondo); color: var(--mal-texto); }
 }
 
