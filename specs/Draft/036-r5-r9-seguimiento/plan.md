@@ -13,7 +13,9 @@ No se crea un módulo nuevo ni una tabla paralela en el CRM. El seguimiento es p
   - Variables permitidas: `{nombre}`, `{{evento}}`, `{{fecha}}`, `{{hora}}`.
 - `ValidadorRecorrido` lo valida con esas reglas.
 - Valores iniciales (A-02): 15 min, 3 h y 20 h como texto, con los textos del ejemplo de la arquitectura; día 2
-  `recordatorio_evento` y día 4 `ultimo_aviso_evento` como plantilla.
+  `invitacion_evento` y día 4 `ultimo_aviso_evento` como plantilla. Las plantillas del seguimiento deben ser de
+  marketing (finalidad CAMPANA): van a quien todavía no se inscribió. `recordatorio_evento` es de trámite, para
+  inscritos, y no sirve aquí. Variables: `{{1}}` primer nombre, `{{2}}` evento y `{{3}}` día.
 - El campo `recordatorio` de cada paso se mantiene igual: es otra cosa y no se quita.
 
 ## Bot (`conversation-service`)
@@ -31,8 +33,9 @@ No se crea un módulo nuevo ni una tabla paralela en el CRM. El seguimiento es p
   - Un TEXTO fuera de la ventana queda OMITIDO; nunca se manda texto libre.
   - Un rechazo por calendario reprograma el paso a la fecha que da el calendario, en lugar de perderlo.
   - Las variantes se eligen de forma estable por persona, como hace el portero.
-- **Permiso de la plantilla fuera de 24 h:** se usa la evidencia ESCRIBIO_AL_NUMERO de la spec 034 (la persona
-  escribió a esa cuenta). Si la 034 no está fusionada, este paso espera a que lo esté.
+- **Permiso de la plantilla fuera de 24 h:** el propio bot crea la autorización CAMPANA con la evidencia «escribió al
+  número», con el `mensaje_id` del último ENTRANTE en esa cuenta. Es el mismo criterio de la spec 034, pero el bot lo
+  comprueba solo, sin depender de que se fusione esa rama.
 
 ## Consola
 
