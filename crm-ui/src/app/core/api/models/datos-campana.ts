@@ -26,6 +26,11 @@ export interface DatosCampana {
   direccion?: string | null;
 
   /**
+   * https, hasta 500; solo con modalidad VIRTUAL o MIXTA (spec 039)
+   */
+  enlaceVirtual?: string | null;
+
+  /**
    * URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO
    */
   enlacePago?: string | null;

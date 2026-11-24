@@ -11,7 +11,7 @@ import {
 } from '../../core/campanas/campanas-api';
 import { EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
-import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
+import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas, compartidoCon } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { SelectorGrupo } from './selector-grupo';
@@ -100,7 +100,7 @@ export function condicionesDeCampana(c: Campana): string {
           @if (edicion()?.id === c.id) {
             <h2 class="sr-only">Editar «{{ c.nombre }}»</h2>
             <app-campana-form [inicial]="edicion()!.formulario" [etiqueta]="'Editar ' + c.nombre" [ocupado]="ocupado()"
-                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas" [conQuienDirige]="true"
+                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas" [diaCompartidoCon]="edicion()!.compartidoCon" [conQuienDirige]="true"
                               [quienDelEvento]="evento()?.quienDirige ?? null"
                               (guardar)="guardarEdicion(c, $event)" (cancelar)="edicion.set(null)" />
           } @else {
@@ -248,7 +248,7 @@ export class CampanasEvento {
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<{ texto: string; malo: boolean; recargar?: boolean } | null>(null);
 
-  protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
+  protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean; compartidoCon: string[] } | null>(null);
   protected readonly confirmandoArchivar = signal<string | null>(null);
   /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
@@ -346,7 +346,7 @@ export class CampanasEvento {
   }
 
   protected empezarEdicion(c: Campana): void {
-    this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c) });
+    this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c), compartidoCon: compartidoCon(c) });
   }
 
   protected async guardarEdicion(c: Campana, f: FormularioCampana): Promise<void> {
