@@ -366,8 +366,9 @@ public class RecorridosCampana {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
         List<DatosDeCampana.Dia> dias = new ArrayList<>();
         boolean[] lugarDeDia = {false};
+        boolean[] enlaceDeDia = {false};
         String sql = """
-                select d.fecha, d.inicio, d.fin, d.sede, d.direccion from crm.dia_evento d where d.evento_id = ?
+                select d.fecha, d.inicio, d.fin, d.sede, d.direccion, d.enlace_virtual from crm.dia_evento d where d.evento_id = ?
                 %s order by d.fecha
                 """.formatted("and (not exists (select 1 from crm.campana_dia x where x.campana_id = ?) "
                 + "or d.id in (select y.dia_evento_id from crm.campana_dia y where y.campana_id = ?))");
@@ -375,12 +376,13 @@ public class RecorridosCampana {
             dias.add(new DatosDeCampana.Dia(rs.getObject("fecha", LocalDate.class), rs.getObject("inicio", LocalTime.class),
                     rs.getObject("fin", LocalTime.class)));
             if (noVacio(rs.getString("sede")) || noVacio(rs.getString("direccion"))) lugarDeDia[0] = true;
+            if (noVacio(rs.getString("enlace_virtual"))) enlaceDeDia[0] = true;
             return null;
         }).list();
         boolean dePago = "PAGO".equals(b.acceso());
         return new DatosDeCampana(b.nombre(), b.acceso(), dePago ? b.precio() : null, dePago ? b.moneda() : null,
                 dePago ? b.enlace() : null, b.comoLlegar(), b.quienDirige(), b.cupos(), b.sedeEvento() || lugarDeDia[0],
-                b.horaRegistro(), dias, dePago && b.cobraElCrm());
+                b.horaRegistro(), dias, dePago && b.cobraElCrm(), enlaceDeDia[0]);
     }
 
     // ------------------------------------------------------------------ auditoría y utilidades

@@ -190,6 +190,19 @@ class ValidadorRecorridoTest {
                 .anyMatch(x -> x.contains("este evento es gratuito"));
     }
 
+    @Test
+    @DisplayName("spec 039: {{enlace}} sin enlace de la sesión bloquea; con enlace pasa")
+    void marcadorEnlaceDeLaSesion() {
+        var sinEnlace = mensajes(validador.completo(unPaso("GRATUITO", "Entra en {{enlace}}"), "GRATUITO", GRATIS));
+        assertThat(sinEnlace).anyMatch(x -> x.contains("{{enlace}}") && x.contains("no tiene enlace de la sesión"));
+        DatosDeCampana conEnlace = new DatosDeCampana("Masterclass", "GRATIS", null, null, null, null, null, null,
+                true, null, GRATIS.dias(), false, true);
+        assertThat(validador.completo(unPaso("GRATUITO", "Entra en {{enlace}}"), "GRATUITO", conEnlace)).isEmpty();
+        // {{enlace_pago}} no se confunde con {{enlace}}.
+        assertThat(mensajes(validador.completo(unPaso("GRATUITO", "Paga en {{enlace_pago}}"), "GRATUITO", conEnlace)))
+                .noneMatch(x -> x.contains("enlace de la sesión"));
+    }
+
     // ------------------------------------------------------------------ veracidad
 
     @Test

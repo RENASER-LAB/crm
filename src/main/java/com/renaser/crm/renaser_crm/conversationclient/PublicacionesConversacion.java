@@ -530,6 +530,8 @@ public class PublicacionesConversacion {
         if (l.sede() != null) n.put("sede", l.sede()); else n.putNull("sede");
         if (l.direccion() != null) n.put("direccion", l.direccion()); else n.putNull("direccion");
         if (l.mapsUrl() != null) n.put("maps_url", l.mapsUrl()); else n.putNull("maps_url");
+        // Solo si hay: sin enlace el JSON (y su hash) es el de antes de la spec 039.
+        if (l.tieneEnlaceVirtual()) n.put("enlace_virtual", l.enlaceVirtual().strip());
     }
 
     private static String recortar(String s) {

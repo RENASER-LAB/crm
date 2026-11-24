@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 public class ValidadorRecorrido {
     /** Los únicos marcadores que el bot sabe llenar con los datos vigentes de la campaña. */
     public static final Set<String> MARCADORES = Set.of("evento", "fecha", "hora", "lugar", "como_llegar", "precio",
-            "enlace_pago", "grupo", "quien_dirige");
+            "enlace_pago", "grupo", "quien_dirige", "enlace");
 
     static final Set<String> ESTADOS_GRATUITO = Set.of("INTERES", "INSCRIPCION", "CONFIRMACION", "CHECKIN", "EXPERIENCIA",
             "SIGUIENTE_PASO");
@@ -452,6 +452,7 @@ public class ValidadorRecorrido {
                 case "como_llegar" -> hay("como_llegar", datos) ? null : "no tiene escrito cómo llegar";
                 case "quien_dirige" -> hay("quien_dirige", datos) ? null : "no tiene escrito quién dirige";
                 case "lugar" -> datos.hayLugar() ? null : "no tiene lugar";
+                case "enlace" -> datos.hayEnlace() ? null : "no tiene enlace de la sesión";
                 case "fecha", "hora" -> datos.dias().isEmpty() ? "no tiene fechas" : null;
                 default -> null;
             };

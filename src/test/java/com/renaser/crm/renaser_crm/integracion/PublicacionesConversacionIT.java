@@ -140,6 +140,32 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(jdbc.sql("select count(*) from crm.conversacion_publicacion").query(Long.class).single()).isEqualTo(2);
     }
 
+    /** El ítem vigente del evento: al republicarse pasa al final del feed. */
+    JsonNode eventoDelFeed() throws Exception {
+        for (JsonNode i : feed(null, 50).path("items")) {
+            if (i.path("external_entity").asString().equals("evento:" + EVENTO)) return i;
+        }
+        throw new AssertionError("el evento no está en el feed");
+    }
+
+    @Test
+    void elEnlaceDeLaSesionViajaEnElLugarDelDiaYSinEnlaceNoHayCampoNuevo() throws Exception {
+        JsonNode antes = eventoDelFeed();
+        assertThat(antes.path("content").path("facts").path("dias").get(0).path("lugar").has("enlace_virtual")).isFalse();
+        long revisionAntes = antes.path("revision").asLong();
+
+        jdbc.sql("update crm.dia_evento set enlace_virtual = ? where id = ?")
+                .params("https://meet.ejemplo.test/sala-a", dia.getId()).update();
+        JsonNode con = eventoDelFeed();
+        assertThat(con.path("content").path("facts").path("dias").get(0).path("lugar").path("enlace_virtual").asString())
+                .isEqualTo("https://meet.ejemplo.test/sala-a");
+        assertThat(con.path("revision").asLong()).isGreaterThan(revisionAntes);
+
+        jdbc.sql("update crm.dia_evento set enlace_virtual = null where id = ?").params(dia.getId()).update();
+        JsonNode sin = eventoDelFeed();
+        assertThat(sin.path("content").path("facts").path("dias").get(0).path("lugar").has("enlace_virtual")).isFalse();
+    }
+
     @Test
     void elCursorRecuperaCambiosYRetiradasSinRepetirLoYaVisto() throws Exception {
         Recorrido inicial = recorrer(null, 1);
