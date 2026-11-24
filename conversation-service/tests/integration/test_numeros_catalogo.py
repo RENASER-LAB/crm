@@ -358,3 +358,16 @@ def test_un_numero_sin_marca_no_ve_ninguna_pregunta_de_marca(almacen, cuenta, ke
     for numero in ("222", "111"):
         turno = publicaciones_de(almacen, numero)
         assert turno["marca"] is None and turno["cerebro"] == []
+
+
+@pytest.mark.asyncio
+async def test_la_bienvenida_de_un_numero_con_asistente_lleva_la_variable_hasta_el_despacho(
+    almacen, cuenta, kelin
+):
+    actualizar(almacen, kelin["id"], asistente_nombre="Mía")
+    mensaje(almacen, "222", "hola")
+    cuerpo = (await contestar(almacen))["contenido"]["body"]
+    assert cuerpo == "¡Hola! 👋 Soy {asistente}. ¿En qué te ayudo?\n\n" + menu.MARCA
+    # El principal, sin nombre de asistente, sigue con la bienvenida de siempre.
+    mensaje(almacen, "111", "hola", remitente="51922222222")
+    assert (await contestar(almacen))["contenido"]["body"] == menu.BIENVENIDA

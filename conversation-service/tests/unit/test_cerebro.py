@@ -1,4 +1,4 @@
-"""El cerebro de una marca en el motor por guía (spec 038, C1): solo opciones aprobadas, nunca texto inventado."""
+"""El cerebro de una marca en el motor por guía (spec 038, C1): solo opciones aprobadas."""
 
 from renaser_conversacion.dominio.generico import ID_GUIA, cerebro_de, opciones_de, respuesta_de
 

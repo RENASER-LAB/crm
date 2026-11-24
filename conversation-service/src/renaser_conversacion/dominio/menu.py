@@ -37,6 +37,10 @@ MODELO = "menu-v1"
 MARCA = "Elige una opción o escríbeme tu consulta."
 BIENVENIDA = "¡Hola! 👋 Soy el asistente de RENASER. ¿En qué te ayudo?\n\n" + MARCA
 SALUDO_CON_NOMBRE = "¡Hola, {nombre}! 👋 Soy el asistente de RENASER. ¿En qué te ayudo?\n\n" + MARCA
+# Spec 038 (FR-22): con nombre de asistente y sin bienvenida propia, el número se presenta con ese nombre. La
+# variable se resuelve al despachar, con el nombre vigente. Sin nombre se conservan los textos de arriba.
+BIENVENIDA_CON_ASISTENTE = "¡Hola! 👋 Soy {asistente}. ¿En qué te ayudo?\n\n" + MARCA
+SALUDO_CON_NOMBRE_Y_ASISTENTE = "¡Hola, {nombre}! 👋 Soy {{asistente}}. ¿En qué te ayudo?\n\n" + MARCA
 # WhatsApp corta los títulos a 20 caracteres (los emojis cuentan doble).
 BOTONES = [
     Boton(id="menu:eventos", title="📅 Próximos eventos"),
@@ -119,8 +123,20 @@ def bienvenida_propia(turno: dict | None) -> str | None:
     return f"{texto}\n\n{MARCA}" if texto else None
 
 
+def _con_asistente(turno: dict | None) -> bool:
+    return bool(((turno or {}).get("cuenta_asistente_nombre") or "").strip())
+
+
+def bienvenida_por_defecto(turno: dict | None = None, nombre: str | None = None) -> str:
+    """La bienvenida cuando el número no escribió la suya: con el nombre de su asistente si lo tiene (FR-22),
+    y la de siempre si no. La bienvenida propia nunca pasa por aquí: manda sobre todas."""
+    if _con_asistente(turno):
+        return SALUDO_CON_NOMBRE_Y_ASISTENTE.format(nombre=nombre) if nombre else BIENVENIDA_CON_ASISTENTE
+    return SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA
+
+
 def bienvenida(turno: dict | None = None) -> PropuestaInteractiva:
-    return _con_menu(bienvenida_propia(turno) or BIENVENIDA, "menu_bienvenida")
+    return _con_menu(bienvenida_propia(turno) or bienvenida_por_defecto(turno), "menu_bienvenida")
 
 
 def no_lo_se(motivo: str = "") -> PropuestaInteractiva:
@@ -215,7 +231,7 @@ def por_accion(propuesta: Propuesta, turno: dict, con_inscripcion: bool) -> Prop
     motivo = f"accion_{accion.lower()}"
     if accion == "SALUDO":
         propia = bienvenida_propia(turno)
-        cuerpo = propia or (SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA)
+        cuerpo = propia or bienvenida_por_defecto(turno, nombre)
         return _con_menu(cuerpo, motivo, datos)
     if accion == "EVENTOS":
         return _eventos_o_captacion(turno, motivo, datos)
@@ -229,7 +245,11 @@ def por_accion(propuesta: Propuesta, turno: dict, con_inscripcion: bool) -> Prop
         return Propuesta(respuesta=RECLAMO, derivar=True, datos=datos, motivo=motivo)
     if accion == "CORTESIA":
         hubo_antes = any(m["direccion"] == "SALIENTE" for m in turno["historial"])
-        return _con_menu(CORTESIA if hubo_antes else (bienvenida_propia(turno) or BIENVENIDA), motivo, datos)
+        return _con_menu(
+            CORTESIA if hubo_antes else (bienvenida_propia(turno) or bienvenida_por_defecto(turno)),
+            motivo,
+            datos,
+        )
     if accion == "BAJA":
         return Propuesta(respuesta=BAJA, datos=datos, motivo=motivo)
     if accion == "OTRO" and datos:

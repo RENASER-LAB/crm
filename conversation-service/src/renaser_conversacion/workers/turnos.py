@@ -3,7 +3,7 @@ import os
 import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
-from renaser_conversacion.dominio import captacion, grupos, menu, precio
+from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
@@ -167,6 +167,17 @@ class Turnos:
         turno["publicaciones"] = [p for p in publicaciones if not es_faq_postulantes(p)]
         # Solo se comparte contexto de esta conversación; nunca leases o credenciales.
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
+        # Spec 038: la voz de la marca y el nombre y tono del asistente de este número, solo si los tiene. Son
+        # datos de contexto para el coordinador; el texto que sale sigue siendo el del código.
+        if turno.get("marca") and turno["marca"].get("voz"):
+            contexto["marca"] = {"nombre": turno["marca"].get("nombre"), "voz": turno["marca"]["voz"]}
+        if turno.get("cuenta_asistente_nombre") or turno.get("cuenta_asistente_tono"):
+            contexto["asistente"] = asistente.contexto(
+                {
+                    "asistente_nombre": turno.get("cuenta_asistente_nombre"),
+                    "asistente_tono": turno.get("cuenta_asistente_tono"),
+                }
+            )
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
         propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
         medio = next((e["medio"] for e in reversed(turno["entradas"]) if e.get("medio")), None)
