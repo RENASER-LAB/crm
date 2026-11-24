@@ -27,8 +27,10 @@ import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from renaser_conversacion.dominio.contrato_ex import (
+    AnunciosEX,
     ContextoEX,
     ErrorEX,
+    EsperaEX,
     ListadoEX,
     NovedadesEX,
     NovedadEX,
@@ -183,6 +185,15 @@ class ClienteEX:
             if error.codigo not in RECHAZOS_VINCULO[response.status_code]:
                 raise _protocolo()
             return RechazoVinculo(codigo=error.codigo, texto=error.texto)
+        if response.status_code < 300:
+            raise _protocolo()
+        raise self._rechazo(response)
+
+    async def anuncios(self, telefono) -> list[EsperaEX]:
+        """Los anuncios vigentes del número que no llegaron al bot; EX los deja confirmados."""
+        response = await self._post("/anuncios", PeticionTelefono(telefono=telefono))
+        if response.status_code == 200:
+            return self._leer(response, AnunciosEX).esperas
         if response.status_code < 300:
             raise _protocolo()
         raise self._rechazo(response)

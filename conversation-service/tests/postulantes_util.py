@@ -117,12 +117,14 @@ class EXHttp:
 
     def __init__(self):
         self.peticiones: list[tuple[str, dict]] = []
+        self.anuncios: list[tuple[str, dict]] = []
         self.colas: dict[str, list] = {}
         # Fábricas: una respuesta httpx no se reutiliza entre peticiones.
         self.por_defecto = {
             "/vinculos": lambda: vinculo_ok("post-A"),
             "/novedades": lambda: httpx.Response(200, json={"novedades": [novedad()]}),
             "/bajas": lambda: httpx.Response(204),
+            "/anuncios": lambda: httpx.Response(200, json={"esperas": []}),
         }
 
     def responder(self, ruta: str, *respuestas):
@@ -143,7 +145,11 @@ class EXHttp:
             request.content,
         )
         ruta = path.removeprefix(PREFIJO).removeprefix(PREFIJO_V2)
-        self.peticiones.append((ruta, json.loads(request.content)))
+        # La búsqueda de anuncios perdidos va aparte: precede a casi cualquier turno y las pruebas de
+        # cada flujo miran sus propias llamadas.
+        (self.anuncios if ruta == "/anuncios" else self.peticiones).append(
+            (ruta, json.loads(request.content))
+        )
         cola = self.colas.get(ruta)
         respuesta = cola.pop(0) if cola else self.por_defecto[ruta]
         if isinstance(respuesta, Exception):

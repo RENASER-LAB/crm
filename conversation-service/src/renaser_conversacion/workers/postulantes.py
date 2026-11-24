@@ -19,6 +19,7 @@ Qué hace con un postulante vigente (spec 014):
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 
 from psycopg.types.json import Jsonb
@@ -47,6 +48,11 @@ from renaser_conversacion.workers.cola import ColaIntegracion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 
 logger = logging.getLogger("renaser.postulantes")
+
+# Un número sin anuncio en EX no se vuelve a consultar durante este rato (la gente de eventos escribe
+# varios mensajes seguidos y no tiene por qué esperar a EX en cada uno).
+SIN_ANUNCIO_S = 300
+TRAS_ERROR_S = 60
 
 
 def _propuesta(texto: str, motivo: str) -> Propuesta | None:
@@ -118,6 +124,7 @@ class PasoPostulantes:
         self.almacen, self.ex, self.coordinador = almacen, ex, coordinador
         ajustes = getattr(almacen, "settings", None)
         self.version = version or getattr(ex, "version", None) or getattr(ajustes, "ex_version", 1)
+        self._sin_anuncio: dict[str, float] = {}
 
     def _estado(self, turno):
         with self.almacen.conexion() as conn:
@@ -153,9 +160,69 @@ class PasoPostulantes:
             return await self._texto(t)
         if estado["esperas"]:
             return await self._vincular(t)
+        # Un anuncio que EX no pudo empujar (el CRM apagado de noche, una caída, un despliegue) se
+        # recoge antes de contestar, para que el vínculo vaya siempre antes que la respuesta: al número
+        # que el bot no conoce y también al ya vigente que pulsó el botón para otra postulación.
+        releido = await self._recoger_anuncios(turno, estado)
+        if releido and releido["esperas"]:
+            t.estado = releido
+            return await self._vincular(t)
         if not vigente:
             return None
         return await self._texto(t)
+
+    # ------------------------------------------------------------------ anuncios que no llegaron
+
+    async def _recoger_anuncios(self, turno: dict, estado: dict) -> dict | None:
+        """Pide a EX los anuncios vigentes del número, los guarda como esperas y devuelve el estado
+        releído. None si no hay nada que recoger, si el número escribió a otra cuenta o si EX no
+        responde (el turno sigue como hoy: el flujo general)."""
+        recoger = getattr(self.ex, "anuncios", None)
+        telefono = estado["telefono"]
+        reloj = time.monotonic()
+        if recoger is None or self._sin_anuncio.get(telefono, 0) > reloj:
+            return None
+        if not await asyncio.to_thread(self._es_cuenta_ex, turno):
+            return None
+        try:
+            esperas = await recoger(telefono)
+        except (ErrorDominio, ValidationError) as error:
+            # Un EX sin la ruta (404) responde lo mismo siempre; uno caído o lento, un rato: tampoco se
+            # le pregunta en cada mensaje (ni se le abre el circuito a los postulantes por la gente de
+            # eventos).
+            sin_ruta = isinstance(error, ErrorDominio) and getattr(error, "status", None) == 404
+            self._sin_anuncio_hasta(telefono, reloj + (SIN_ANUNCIO_S if sin_ruta else TRAS_ERROR_S))
+            logger.info("postulantes.anuncios_no_disponibles codigo=%s", _codigo(error))
+            return None
+        if not esperas:
+            self._sin_anuncio_hasta(telefono, reloj + SIN_ANUNCIO_S)
+            return None
+        try:
+            await asyncio.to_thread(self._guardar_esperas, esperas)
+        except ErrorDominio as error:
+            logger.warning("postulantes.anuncios_sin_guardar codigo=%s", _codigo(error))
+            return None
+        logger.info("postulantes.anuncios_recogidos n=%s", len(esperas))
+        return await asyncio.to_thread(self._estado, turno)
+
+    def _sin_anuncio_hasta(self, telefono: str, hasta: float) -> None:
+        if len(self._sin_anuncio) > 5000:
+            ahora_ = time.monotonic()
+            self._sin_anuncio = {k: v for k, v in self._sin_anuncio.items() if v > ahora_}
+        self._sin_anuncio[telefono] = hasta
+
+    def _es_cuenta_ex(self, turno: dict) -> bool:
+        """Solo el número que atiende a los postulantes recoge anuncios: en otro no los encontraría."""
+        try:
+            with self.almacen.conexion() as conn:
+                return postulantes.cuenta_ex(conn)["id"] == turno["cuenta_id"]
+        except ErrorDominio:
+            return False
+
+    def _guardar_esperas(self, esperas) -> None:
+        guardar = postulantes.PostulantesEX(self.almacen)
+        for espera in esperas:
+            guardar.esperar(espera)
 
     # ------------------------------------------------------------------ respuestas y efectos
 
