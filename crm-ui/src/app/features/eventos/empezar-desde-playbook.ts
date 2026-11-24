@@ -48,7 +48,7 @@ export function faltanDePlaybook(variables: readonly string[], f: FormularioCamp
   template: `
     @if (elegido(); as e) {
       <div class="elegido" role="status">
-        <span><strong>{{ e.nombre }}</strong> <span class="muted">· el recorrido del bot se copia del modelo</span></span>
+        <span><strong>{{ e.nombre }}</strong> <span class="muted">· la conversación del bot se copia del modelo</span></span>
         <button type="button" class="enlace" (click)="quitar.emit()">Quitar</button>
       </div>
       @if (faltan().length) {
