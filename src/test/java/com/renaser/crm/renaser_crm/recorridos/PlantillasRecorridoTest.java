@@ -30,6 +30,9 @@ class PlantillasRecorridoTest {
         assertThat(validador.forma(d, "GRATUITO")).isEmpty();
         assertThat(validador.completo(d, "GRATUITO", GRATIS)).isEmpty();
         assertThat(d.get("pasos").size()).isBetween(5, 12);
+        // El seguimiento sugerido viene apagado.
+        assertThat(d.path("seguimiento").path("activo").asBoolean(true)).isFalse();
+        assertThat(d.path("seguimiento").path("pasos").size()).isEqualTo(5);
     }
 
     @Test
