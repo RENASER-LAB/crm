@@ -6853,7 +6853,13 @@ AMBITO_038 = "renaser-038-marcas-ficticio"
 TOKEN_038 = "credencial-ficticia-038-marcas-http"
 TOKEN_CONSOLA_038 = "consola-ficticia-038-marcas-http"
 PNIDS_038 = {"E1": "88381", "S1": "88382", "V2": "88383", "N0": "88384", "K7": "88385"}
-VISIBLES_038 = {"E1": "51928439951", "S1": "51928439952", "V2": "51928439953", "N0": "51928439954", "K7": "51928439955"}
+VISIBLES_038 = {
+    "E1": "51928439951",
+    "S1": "51928439952",
+    "V2": "51928439953",
+    "N0": "51928439954",
+    "K7": "51928439955",
+}
 
 
 async def probar_marcas_numeros(salida):
@@ -6983,7 +6989,11 @@ async def probar_marcas_numeros(salida):
                 cwd=ROOT,
                 stdout=log,
                 stderr=subprocess.STDOUT,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "TZ": "America/Lima"},
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
             )
 
             def crm_listo():
@@ -6994,7 +7004,11 @@ async def probar_marcas_numeros(salida):
             assert esperar(crm_listo, 90, 0.4), "Java de marcas-numeros no inició"
             activar = httpx.post(
                 base + "/api/admin/cobros/cuentas",
-                json={"proveedor": "SIMULADOR", "alias": "Cuenta de ensayo", "referenciaCredenciales": SECRETO_SIMULADOR},
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
             )
             assert activar.status_code in (201, 409), activar.text
 
@@ -7019,7 +7033,12 @@ async def probar_marcas_numeros(salida):
                 r = httpx.post(
                     base + "/api/admin/conocimiento/faq",
                     headers={"Idempotency-Key": str(nuevo_id())},
-                    json={"pregunta": pregunta, "palabras": palabras, "respuesta": respuesta, "marcaId": marca},
+                    json={
+                        "pregunta": pregunta,
+                        "palabras": palabras,
+                        "respuesta": respuesta,
+                        "marcaId": marca,
+                    },
                 )
                 assert r.status_code == 201, r.text
                 faqs.append(r.json()["id"])
@@ -7038,7 +7057,12 @@ async def probar_marcas_numeros(salida):
             verificar(
                 "Montaje: las preguntas se guardan con su marca y cada marca lista solo las suyas",
                 f1.get("marcaId") == paraiso
-                and {q["id"] for q in httpx.get(base + "/api/admin/conocimiento/faq", params={"marcaId": renaser}).json()}
+                and {
+                    q["id"]
+                    for q in httpx.get(
+                        base + "/api/admin/conocimiento/faq", params={"marcaId": renaser}
+                    ).json()
+                }
                 == {faqs[1]},
             )
 
@@ -7094,7 +7118,9 @@ async def probar_marcas_numeros(salida):
 
                 def cambiar_numero(clave, **cambio):
                     ficha = next(
-                        n for n in httpx.get(base + "/api/admin/numeros-whatsapp").json() if n["id"] == str(ids[clave])
+                        n
+                        for n in httpx.get(base + "/api/admin/numeros-whatsapp").json()
+                        if n["id"] == str(ids[clave])
                     )
                     r = httpx.patch(
                         base + f"/api/admin/numeros-whatsapp/{ids[clave]}",
@@ -7155,7 +7181,8 @@ async def probar_marcas_numeros(salida):
                 t_s1g = await escribir("S1", 19, "Quiero información general sobre quiénes son")
                 verificar(
                     "M3 dos propósitos: el mismo mensaje da el menú de eventos en E1 (EVENTOS) y la conversación por guía en S1 (SOPORTE); distintos",
-                    bool(t_e1) and bool(t_s1)
+                    bool(t_e1)
+                    and bool(t_s1)
                     and "asistente de RENASER" in " ".join(t_e1)
                     and "Cuéntame qué necesitas" in " ".join(t_s1)
                     and "asistente de RENASER" not in " ".join(t_s1)
@@ -7173,10 +7200,14 @@ async def probar_marcas_numeros(salida):
                 t_b = await escribir("S1", 9, "Quiero información general sobre quiénes son")
                 historial = []
                 for n in (8, 9):
-                    chat = httpx.get(base + "/api/bandeja/conversaciones", params={"search": tel[n], "limit": 5}).json()["items"][0]
+                    chat = httpx.get(
+                        base + "/api/bandeja/conversaciones", params={"search": tel[n], "limit": 5}
+                    ).json()["items"][0]
                     historial.append(
                         json.dumps(
-                            httpx.get(base + f"/api/bandeja/conversaciones/{chat['conversation_id']}/mensajes").json(),
+                            httpx.get(
+                                base + f"/api/bandeja/conversaciones/{chat['conversation_id']}/mensajes"
+                            ).json(),
                             ensure_ascii=False,
                         )
                     )
@@ -7192,11 +7223,17 @@ async def probar_marcas_numeros(salida):
                 )
 
                 # --- M7 migración: K7 nació MARCA y quedó VENTAS con la misma guía y la misma respuesta.
-                ficha_k7 = next(n for n in httpx.get(base + "/api/admin/numeros-whatsapp").json() if n["id"] == str(ids["K7"]))
+                ficha_k7 = next(
+                    n
+                    for n in httpx.get(base + "/api/admin/numeros-whatsapp").json()
+                    if n["id"] == str(ids["K7"])
+                )
                 t_k7 = await escribir("K7", 10, "Quiero información general sobre quiénes son")
                 verificar(
                     "M7 migración: el número que era MARCA queda VENTAS, misma guía y misma respuesta",
-                    ficha_k7["proposito"] == "VENTAS" and ficha_k7["guia"] == GUIA_K7 and any(GUIA_K7 in t for t in t_k7),
+                    ficha_k7["proposito"] == "VENTAS"
+                    and ficha_k7["guia"] == GUIA_K7
+                    and any(GUIA_K7 in t for t in t_k7),
                     proposito=ficha_k7["proposito"],
                     respuesta=t_k7,
                 )
@@ -7213,8 +7250,13 @@ async def probar_marcas_numeros(salida):
                 # --- M6 sin cambios: N0 (sin marca, cerebro ni asistente), evento gratuito y de pago.
                 eventos = {}
                 fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
-                for clave, nombre, pago in (("gratis", "Taller gratis 038", False), ("pago", "Retiro de pago 038", True)):
-                    condiciones = {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
+                for clave, nombre, pago in (
+                    ("gratis", "Taller gratis 038", False),
+                    ("pago", "Retiro de pago 038", True),
+                ):
+                    condiciones = (
+                        {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
+                    )
                     alta = httpx.post(
                         base + "/api/admin/altas",
                         headers={"Idempotency-Key": str(nuevo_id())},
@@ -7245,16 +7287,27 @@ async def probar_marcas_numeros(salida):
                 t_gratis = await escribir("N0", 13, f"Hola, quiero ir (c:{eventos['gratis']['codigo']})")
                 t_pago = await escribir("N0", 14, f"Hola, quiero ir (c:{eventos['pago']['codigo']})")
                 reg_g = await inscribir_y_confirmar(
-                    crm, ids["N0"], UUID(eventos["gratis"]["eventoId"]), UUID(eventos["gratis"]["dia"]),
-                    tel[15], "Gina Gratis", True,
+                    crm,
+                    ids["N0"],
+                    UUID(eventos["gratis"]["eventoId"]),
+                    UUID(eventos["gratis"]["dia"]),
+                    tel[15],
+                    "Gina Gratis",
+                    True,
                 )
                 reg_p = await inscribir_y_confirmar(
-                    crm, ids["N0"], UUID(eventos["pago"]["eventoId"]), UUID(eventos["pago"]["dia"]),
-                    tel[16], "Paco Pago", False,
+                    crm,
+                    ids["N0"],
+                    UUID(eventos["pago"]["eventoId"]),
+                    UUID(eventos["pago"]["dia"]),
+                    tel[16],
+                    "Paco Pago",
+                    False,
                 )
                 with psycopg.connect(DB) as con:
                     orden = con.execute(
-                        "SELECT count(*) FROM crm.orden_pago WHERE asistente_id=%s AND estado='PENDIENTE'", (reg_p,)
+                        "SELECT count(*) FROM crm.orden_pago WHERE asistente_id=%s AND estado='PENDIENTE'",
+                        (reg_p,),
                     ).fetchone()[0]
                     ordenes_g = con.execute(
                         "SELECT count(*) FROM crm.orden_pago WHERE asistente_id=%s", (reg_g,)
@@ -7263,10 +7316,16 @@ async def probar_marcas_numeros(salida):
                 todo_n0 = " ".join(t_n0 + t_gratis + t_pago)
                 verificar(
                     "M6 sin cambios: N0 conserva su menú y sus ofertas; evento gratuito sin orden y de pago con una orden pendiente; sin marca ni cerebro",
-                    bool(t_n0) and bool(t_gratis) and bool(t_pago)
-                    and GUIA_S1_BASE not in todo_n0 and R_PARAISO not in todo_n0 and R_RENASER not in todo_n0
-                    and marca_n0 is None and cerebro_n0 == []
-                    and orden == 1 and ordenes_g == 0,
+                    bool(t_n0)
+                    and bool(t_gratis)
+                    and bool(t_pago)
+                    and GUIA_S1_BASE not in todo_n0
+                    and R_PARAISO not in todo_n0
+                    and R_RENASER not in todo_n0
+                    and marca_n0 is None
+                    and cerebro_n0 == []
+                    and orden == 1
+                    and ordenes_g == 0,
                     n0=t_n0,
                     gratis=t_gratis,
                     pago=t_pago,
@@ -7288,8 +7347,10 @@ async def probar_marcas_numeros(salida):
                 t_v2b = await escribir("V2", 18, "¿tiene costo?")
                 verificar(
                     "M8 marca archivada: el feed la retira; V2 sigue respondiendo su guía y ya no usa el cerebro de la marca",
-                    pub is not None and pub["retirada"] is True
-                    and marca_v2 is None and cerebro_v2 == []
+                    pub is not None
+                    and pub["retirada"] is True
+                    and marca_v2 is None
+                    and cerebro_v2 == []
                     and any(GUIA_V2 in t for t in t_v2)
                     and not any(R_RENASER in t for t in t_v2b),
                     guia=t_v2,
