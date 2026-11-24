@@ -373,28 +373,70 @@ async def test_r8_lo_que_vence_a_las_11_pm_sale_al_inicio_del_horario_del_dia_si
     assert decisiones == ["REPROGRAMADO", "PERMITIDO"]
 
 
-async def test_r5_r8_con_los_topes_por_defecto_los_textos_salen_el_mismo_dia(mundo, almacen, cuenta):
-    """Topes por defecto: 1 comercial y 3 avisos al día. El texto en la ventana cuenta como aviso, así que
-    los de 15 min y 3 h salen el mismo día (R5) sin saltarse los topes de Ajustes (R8)."""
+async def test_r8_el_tope_diario_de_ajustes_pasa_el_segundo_envio_al_dia_siguiente(mundo, almacen, cuenta):
+    """El seguimiento cuenta como invitación (tope comercial). Con los topes por defecto (1 al día) el segundo
+    texto pasa a la mañana siguiente: para R5 al pie de la letra se sube ese tope en Ajustes (R8)."""
     t0 = lima(h=9)
     w = await arrancar(mundo, con_seguimiento([CINCO[0], CINCO[1]]), t0)
-    en(w, t0 + MIN)
-    en(w, t0 + 4 * H)
+    en(w, t0 + 16 * MIN)
+    en(w, t0 + 3 * H + MIN)
+    assert len(salidas(almacen)) == 1
+    assert pasos(almacen)[1]["motivo"] == "calendario_tope_persona"
+    assert pasos(almacen)[1]["programado_en"] == lima(dias=1, h=8)
+
+
+async def test_al_encender_tarde_no_salen_juntos_los_pasos_atrasados(mundo, almacen, listo):
+    t0 = lima(dias=-3)
+    w = await arrancar(mundo, con_seguimiento(), t0)
+    en(w, lima())  # se enciende tres días después de la ancla
+    assert salidas(almacen) == []
+    assert [e[1:] for e in estados(almacen)[:4]] == [("OMITIDO", "atrasado")] * 4
+    assert estados(almacen)[4][1] == "PENDIENTE"  # el del día 4 todavía no toca
+
+
+async def test_otro_mensaje_nuestro_no_reinicia_la_serie(mundo, almacen, listo):
+    t0 = lima(h=9)
+    w = await arrancar(mundo, con_seguimiento(), t0)
+    en(w, t0 + 16 * MIN)
+    with almacen.conexion() as conn:  # p. ej. un recordatorio o un mensaje manual del equipo
+        m = conn.execute(
+            "SELECT * FROM mensaje WHERE direccion='SALIENTE' ORDER BY secuencia LIMIT 1"
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO mensaje SELECT (jsonb_populate_record(NULL::mensaje, to_jsonb(x)
+              || jsonb_build_object('id', %s::text, 'secuencia', x.secuencia + 1000,
+                 'occurred_at', %s::text, 'provider_message_id', %s::text))).*
+            FROM mensaje x WHERE x.id=%s""",
+            (str(nuevo_id()), (t0 + 30 * MIN).isoformat(), "otro-" + str(nuevo_id()), m["id"]),
+        )
+    en(w, t0 + 3 * H + MIN)
     assert len(salidas(almacen)) == 2
+    assert {p["ancla_mensaje_id"] for p in pasos(almacen)} == {m["id"]}
+
+
+async def test_con_el_bot_pausado_no_sale_el_seguimiento(mundo, almacen, listo, cuenta):
+    t0 = lima(h=9)
+    w = await arrancar(mundo, con_seguimiento(), t0)
     with almacen.conexion() as conn:
-        clases = [d["clase"] for d in conn.execute("SELECT clase FROM calendario_decision ORDER BY en")]
-    assert clases == ["TRANSACCIONAL", "TRANSACCIONAL"]
+        conn.execute(
+            "UPDATE cuenta_canal SET bot_pausado=true,revision=revision+1 WHERE id=%s", (cuenta["id"],)
+        )
+    en(w, t0 + 16 * MIN)
+    assert salidas(almacen) == []
 
 
 # ---- R9 ------------------------------------------------------------------------------------------------
 async def test_r9_dos_workers_a_la_vez_y_un_reinicio_no_duplican_ningun_paso(mundo, almacen, listo):
     t0 = lima()
     await arrancar(mundo, con_seguimiento(), t0)
-    t = t0 + 4 * H  # vencen el de 15 min y el de 3 h
+    t = t0 + 16 * MIN
 
     def vuelta(_):
         return SeguimientoNoResponde(almacen, reloj=lambda: t).una_vez()
 
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(vuelta, range(4)))
+    t = t0 + 3 * H + MIN  # vence el de 3 h
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(vuelta, range(4)))
     assert len(salidas(almacen)) == 2
@@ -405,8 +447,8 @@ async def test_r9_dos_workers_a_la_vez_y_un_reinicio_no_duplican_ningun_paso(mun
     t = t0 + 21 * H
     vuelta(0)
     assert len(salidas(almacen)) == 3
-    t = t0 + 30 * DIA
-    vuelta(0)
+    for t in (t0 + 2 * DIA + MIN, t0 + 4 * DIA + MIN, t0 + 30 * DIA):
+        vuelta(0)
     assert len(salidas(almacen)) == 5
     assert len(pasos(almacen)) == 5
     claves = {e["idempotency_key"] for e in salidas(almacen)}

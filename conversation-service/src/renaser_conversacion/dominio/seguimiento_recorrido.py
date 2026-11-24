@@ -43,14 +43,9 @@ HORIZONTE = timedelta(days=8)  # una ancla más vieja que el paso más lejano (7
 REINTENTO_TOPE = timedelta(minutes=10)  # el tope de envíos por hora se libera solo
 VIGENCIA_ENVIO = timedelta(minutes=10)
 VIGENCIA_PERMISO_CAMPANA = timedelta(minutes=30)
-
-
-def clase_de(contenido: dict) -> str:
-    """R5 y R8 a la vez. El texto dentro de las 24 h contesta una conversación que abrió la persona: va al
-    tope de avisos (transaccional, 3 al día por defecto). La plantilla del día 2 y 4 es promoción: va al de
-    invitaciones (comercial). Con el tope comercial de Ajustes en 1 al día, los pasos de 15 min, 3 h y 20 h
-    no cabrían en el mismo día. Los dos respetan el horario."""
-    return calendario.TRANSACCIONAL if contenido.get("type") == "text" else calendario.COMERCIAL
+# Un paso que ya se pasó más de esto (se encendió el seguimiento tarde, o el worker estuvo caído) no sale:
+# sin esta guarda saldrían juntos todos los atrasados.
+ATRASO_MAXIMO = timedelta(hours=2)
 
 
 SIN_NOMBRE = "amigo(a)"  # la plantilla no admite una variable vacía
@@ -160,7 +155,11 @@ class SeguimientoNoResponde:
               LEFT JOIN envio e ON e.mensaje_id=m.id
               WHERE m.conversacion_id=r.conversacion_id AND m.direccion='SALIENTE' AND m.procedencia='VIVO'
                 AND (e.id IS NULL OR (e.estado<>'RECHAZADO' AND e.origen<>%(origen)s))
-              ORDER BY m.secuencia DESC LIMIT 1) a ON true
+                AND m.secuencia > COALESCE((SELECT max(x.secuencia) FROM mensaje x
+                  WHERE x.conversacion_id=r.conversacion_id AND x.direccion='ENTRANTE'), 0)
+              -- El PRIMER saliente tras el último entrante: otro mensaje nuestro (recordatorio, manual)
+              -- no reinicia la serie; solo la reinicia que la persona responda (R5: exactamente 5).
+              ORDER BY m.secuencia ASC LIMIT 1) a ON true
             WHERE r.abierto AND r.estado_canonico = ANY(%(activos)s) AND cc.proveedor='whatsapp'
               AND COALESCE(vv.definicion, rv.definicion) #>> '{seguimiento,activo}' = 'true'
               AND a.occurred_at > %(t)s - %(horizonte)s
@@ -257,6 +256,9 @@ class SeguimientoNoResponde:
             if s is None or s["programado_en"] > t:
                 return False  # otro worker lo tomó, o ya no toca todavía
             if self._cancelar(conn, t, sid):
+                return True
+            if t - s["programado_en"] > ATRASO_MAXIMO:
+                self._cerrar(conn, s, "OMITIDO", "atrasado", t)
                 return True
             try:
                 self._encolar(conn, s, c, cuenta, t)
@@ -395,7 +397,6 @@ class SeguimientoNoResponde:
             "bot_pausado": cuenta["bot_pausado"],
             "suprimido": suprimida(conn, s["ambito"], c["interlocutor"]),
             "origen": ORIGEN,
-            "clase_calendario": clase_de(contenido),
             "operador_envio": None,
             "valid_until": t + VIGENCIA_ENVIO,
             "envios_hora": enviados,
@@ -418,7 +419,7 @@ class SeguimientoNoResponde:
         razon = rechazar(contexto, t)
         decision = decision_calendario(contexto, t)
         if razon:
-            return self._rechazado(conn, s, c, cuenta, razon, decision, t, clase_de(contenido))
+            return self._rechazado(conn, s, c, cuenta, razon, decision, t)
         envio_id, mensaje_id = nuevo_id(), nuevo_id()
         conn.execute(
             """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,
@@ -480,7 +481,7 @@ class SeguimientoNoResponde:
                 t,
             ),
         )
-        self._decision(conn, cuenta, c, envio_id, r["campana_id"], decision, t, clase_de(contenido))
+        self._decision(conn, cuenta, c, envio_id, r["campana_id"], decision, t)
         self._cerrar(conn, s, "ENVIADO", None, t, envio_id=envio_id)
         auditar(
             conn,
@@ -491,7 +492,7 @@ class SeguimientoNoResponde:
         )
 
     @staticmethod
-    def _decision(conn, cuenta, c, envio_id, campana_id, decision, t, clase: str) -> None:
+    def _decision(conn, cuenta, c, envio_id, campana_id, decision, t) -> None:
         if decision is None:
             return
         conn.execute(
@@ -503,7 +504,7 @@ class SeguimientoNoResponde:
                 c["interlocutor"],
                 envio_id,
                 campana_id,
-                clase,
+                calendario.clase(ORIGEN),
                 decision.decision,
                 decision.motivo,
                 decision.retry_after,
@@ -514,13 +515,13 @@ class SeguimientoNoResponde:
     def _cerrar_cancelado(self, conn, s, motivo: str, t: datetime) -> None:
         self._cerrar(conn, s, "CANCELADO", motivo, t)
 
-    def _rechazado(self, conn, s, c, cuenta, razon: str, decision, t: datetime, clase: str) -> None:
+    def _rechazado(self, conn, s, c, cuenta, razon: str, decision, t: datetime) -> None:
         """R8: el calendario manda el paso a la fecha que da; la baja lo cancela; el resto lo omite."""
         if razon == "baja":
             return self._cerrar_cancelado(conn, s, "baja", t)
         if razon.startswith("calendario_") and decision is not None and decision.retry_after:
             r = conn.execute("SELECT campana_id FROM recorrido WHERE id=%s", (s["recorrido_id"],)).fetchone()
-            self._decision(conn, cuenta, c, None, r["campana_id"], decision, t, clase)
+            self._decision(conn, cuenta, c, None, r["campana_id"], decision, t)
             return self._cerrar(conn, s, "PENDIENTE", razon, t, programado_en=decision.retry_after)
         if razon == "tope":
             return self._cerrar(conn, s, "PENDIENTE", razon, t, programado_en=t + REINTENTO_TOPE)

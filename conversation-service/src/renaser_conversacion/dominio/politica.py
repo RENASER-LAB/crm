@@ -43,8 +43,7 @@ def decision_calendario(contexto: dict, ahora: datetime) -> calendario.Decision 
     """Decisión del calendario de contacto para un envío proactivo, o None si no aplica (no es proactivo
     o el contexto no trae `calendario`). El contexto aporta `calendario` (Configuracion), `conteos`
     (Conteos de la persona) y, opcional, `transaccional_pendiente`."""
-    # `clase_calendario`: un origen mixto (el seguimiento: texto en la ventana o plantilla) dice su clase.
-    clase = contexto.get("clase_calendario") or calendario.clase(contexto["origen"])
+    clase = calendario.clase(contexto["origen"])
     if clase is None or contexto.get("calendario") is None:
         return None
     return calendario.decidir(
@@ -74,7 +73,7 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
     # Varios números (spec 025): solo un número ACTIVO envía; pausado, por conectar o desconectado no.
     if contexto.get("estado_cuenta", "ACTIVO") != "ACTIVO":
         return "numero_no_activo"
-    if contexto["bot_pausado"] and contexto["origen"] == "RESPUESTA":
+    if contexto["bot_pausado"] and contexto["origen"] in ("RESPUESTA", "SEGUIMIENTO"):
         return "cuenta_pausada"
     if contexto["suprimido"]:
         return "baja"
