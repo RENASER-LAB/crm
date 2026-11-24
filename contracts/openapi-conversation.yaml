@@ -3121,6 +3121,312 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/recorridos/{campana_id}/flujos/{flujo_id}/simular:
+    post:
+      summary: Simular Flujo
+      description: 'Lo que haría el flujo con una persona imaginaria, paso a paso
+        y con las dos ramas de cada condición.
+
+        No escribe ni envía nada. Scope `knowledge:publish`.'
+      operationId: simular_flujo_v1_recorridos__campana_id__flujos__flujo_id__simular_post
+      parameters:
+      - name: campana_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Campana Id
+      - name: flujo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Flujo Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimulacionFlujo'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/recorridos/{campana_id}/flujos/{flujo_id}/ejecuciones:
+    get:
+      summary: Ejecuciones De Flujo
+      description: 'Los pasos del flujo por persona, con su estado y su motivo; el
+        teléfono va enmascarado.
+
+        Scope `knowledge:publish`.'
+      operationId: ejecuciones_de_flujo_v1_recorridos__campana_id__flujos__flujo_id__ejecuciones_get
+      parameters:
+      - name: campana_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Campana Id
+      - name: flujo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Flujo Id
+      - name: pagina
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Pagina
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaEjecuciones'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/recorridos/{campana_id}/flujos/{flujo_id}/ejecutar:
+    post:
+      summary: Ejecutar Flujo
+      description: '«Ejecutar con una persona del recorrido»: programa el flujo de
+        verdad para esa persona, con sus mismas
+
+        reglas por envío. 409 `flujo_apagado` si no está activo en la vigente. Scope
+        `knowledge:publish`.'
+      operationId: ejecutar_flujo_v1_recorridos__campana_id__flujos__flujo_id__ejecutar_post
+      parameters:
+      - name: campana_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Campana Id
+      - name: flujo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Flujo Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 128
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EjecutarFlujo'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlujoEjecutado'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/recorridos/{campana_id}/personas:
+    get:
+      summary: Personas Del Recorrido
+      description: 'Las personas con recorrido abierto en la campaña, para elegir
+        a quién ejecutar un flujo de prueba
+
+        (teléfono enmascarado). Mismo permiso que ejecutar: `knowledge:publish`.'
+      operationId: personas_del_recorrido_v1_recorridos__campana_id__personas_get
+      parameters:
+      - name: campana_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Campana Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonasDelRecorrido'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/calendario:
     get:
       summary: Leer
@@ -4383,6 +4689,68 @@ components:
         24 h). Desde aquí el bot
 
         es el único emisor.'
+    EjecucionFlujo:
+      properties:
+        recorrido_id:
+          type: string
+          format: uuid
+          title: Recorrido Id
+        persona:
+          type: string
+          title: Persona
+          description: 'El teléfono enmascarado: nunca completo.'
+        paso:
+          type: integer
+          title: Paso
+        descripcion:
+          type: string
+          title: Descripcion
+        estado:
+          type: string
+          enum:
+          - PENDIENTE
+          - ENVIADO
+          - CANCELADO
+          - OMITIDO
+          - EVALUADO
+          title: Estado
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+        hora:
+          type: string
+          format: date-time
+          title: Hora
+          description: Cuándo toca o tocó el paso.
+        prueba:
+          type: boolean
+          title: Prueba
+      type: object
+      required:
+      - recorrido_id
+      - persona
+      - paso
+      - descripcion
+      - estado
+      - motivo
+      - hora
+      - prueba
+      title: EjecucionFlujo
+    EjecutarFlujo:
+      properties:
+        recorrido_id:
+          type: string
+          format: uuid
+          title: Recorrido Id
+          description: La persona del recorrido a la que se le ejecuta el flujo de
+            verdad.
+      additionalProperties: false
+      type: object
+      required:
+      - recorrido_id
+      title: EjecutarFlujo
     ErrorEstandar:
       properties:
         code:
@@ -4540,6 +4908,16 @@ components:
       - id
       - title
       title: Fila
+    FlujoEjecutado:
+      properties:
+        filas:
+          type: integer
+          title: Filas
+          description: Pasos programados; 0 si la misma ejecución ya se había pedido.
+      type: object
+      required:
+      - filas
+      title: FlujoEjecutado
     HistorialRed:
       properties:
         red:
@@ -5224,6 +5602,24 @@ components:
       required:
       - items
       title: PaginaDecisiones
+    PaginaEjecuciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/EjecucionFlujo'
+          type: array
+          title: Items
+        siguiente:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Siguiente
+          description: El número de la página siguiente; nulo si no hay más.
+      type: object
+      required:
+      - items
+      - siguiente
+      title: PaginaEjecuciones
     PaginaMensajes:
       properties:
         items:
@@ -5278,6 +5674,68 @@ components:
       required:
       - items
       title: PaginaSeguimientos
+    PasoSimulado:
+      properties:
+        paso:
+          type: integer
+          title: Paso
+          description: Posición del paso en el flujo, contando acciones y condiciones.
+        tipo:
+          type: string
+          enum:
+          - ESPERAR
+          - CONDICION
+          - ENVIAR_TEXTO
+          - ENVIAR_PLANTILLA
+          - ENVIAR_PASO
+          - ENVIAR_BIENVENIDA
+          - MARCAR_ETAPA
+          title: Tipo
+        rama:
+          anyOf:
+          - type: string
+            enum:
+            - si
+            - 'no'
+          - type: 'null'
+          title: Rama
+          description: La rama de una condición a la que pertenece, si es de una.
+        en_minutos:
+          type: integer
+          title: En Minutos
+          description: Minutos desde el arranque del flujo hasta este paso.
+        descripcion:
+          type: string
+          title: Descripcion
+        resumen:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resumen
+          description: El texto o la plantilla, ya con los datos de la campaña.
+        estado:
+          type: string
+          enum:
+          - SALDRIA
+          - OMITIDO
+          title: Estado
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+          description: Por qué se omitiría, si se omite.
+      type: object
+      required:
+      - paso
+      - tipo
+      - rama
+      - en_minutos
+      - descripcion
+      - resumen
+      - estado
+      - motivo
+      title: PasoSimulado
     PendientesMetricas:
       properties:
         human:
@@ -5304,6 +5762,27 @@ components:
       - capture_sync
       - media
       title: PendientesMetricas
+    PersonaDelRecorrido:
+      properties:
+        recorrido_id:
+          type: string
+          format: uuid
+          title: Recorrido Id
+        nombre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Nombre
+        telefono_enmascarado:
+          type: string
+          title: Telefono Enmascarado
+          description: Nunca el teléfono completo.
+      type: object
+      required:
+      - recorrido_id
+      - nombre
+      - telefono_enmascarado
+      title: PersonaDelRecorrido
     PersonaRed:
       properties:
         id_externo:
@@ -5333,6 +5812,17 @@ components:
 
         Nunca un correo ni otro dato de contacto: el nombre se limpia antes de salir
         del portero.'
+    PersonasDelRecorrido:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PersonaDelRecorrido'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: PersonasDelRecorrido
     PlantillaCreada:
       properties:
         id:
@@ -6097,6 +6587,29 @@ components:
       - scopes
       - cuentas
       title: SesionRestaurada
+    SimulacionFlujo:
+      properties:
+        flujo:
+          type: string
+          title: Flujo
+        nombre:
+          type: string
+          title: Nombre
+        activo:
+          type: boolean
+          title: Activo
+        pasos:
+          items:
+            $ref: '#/components/schemas/PasoSimulado'
+          type: array
+          title: Pasos
+      type: object
+      required:
+      - flujo
+      - nombre
+      - activo
+      - pasos
+      title: SimulacionFlujo
     SobreIntegracion:
       properties:
         schema_version:
