@@ -104,8 +104,8 @@ Son las 5 pruebas de la tabla, en el entorno de pruebas (bases de ensayo y canal
 - **A-02** (provisional, hasta que responda Kelin) Textos iniciales: los del ejemplo de la arquitectura (P1). Se
   editan en el panel. El seguimiento viene **apagado** en cada campaña y lo enciende una persona cuando Kelin
   confirma sus textos. Nada sale a un cliente con un texto que ella no vio.
-- **A-03** (provisional, P3) Aplica a quien está en el recorrido de la campaña y todavía no se inscribió (estados
+- **A-03** (confirmado por Ricardo el 24/11/2026; antes provisional, P3) Aplica a quien está en el recorrido de la campaña y todavía no se inscribió (estados
   INTERES, INSCRIPCION, CONDICIONES o CHECKOUT). Es la lectura más prudente: menos mensajes.
-- **A-04** (provisional, P4) Se detiene con cualquier mensaje del lead, con la baja, con un pago confirmado **y
+- **A-04** (confirmado por Ricardo el 24/11/2026; antes provisional, P4) Se detiene con cualquier mensaje del lead, con la baja, con un pago confirmado **y
   también** cuando se inscribe gratis (pasa a CONFIRMACION). La misma lectura prudente.
 - **A-05** (provisional, P2) A las 20 h va texto. La nota de voz queda como opción cuando Kelin la grabe.
