@@ -278,9 +278,7 @@ class Numeros:
             if proposito == "MARCA":  # el nombre anterior de VENTAS (la API ya lo normaliza)
                 proposito = nuevos["proposito"] = "VENTAS"
             if proposito in PROPOSITOS_CON_GUIA and not (guia or "").strip():
-                raise ErrorDominio(
-                    "proposito_sin_guia", "Un número de este propósito necesita su guía", 422
-                )
+                raise ErrorDominio("proposito_sin_guia", "Un número de este propósito necesita su guía", 422)
             notas = nuevos.get("asistente_notas_voz")
             if notas is not None and len(notas) > MAX_NOTAS_DE_VOZ:
                 raise ErrorDominio("demasiadas_notas", "Un número admite hasta 5 notas de voz", 409)
