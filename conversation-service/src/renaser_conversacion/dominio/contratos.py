@@ -5,7 +5,7 @@ import binascii
 import hashlib
 import re
 from datetime import UTC, time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido, validar_flujos
 from renaser_conversacion.dominio.modelos import digest
 
 MAX_IMAGEN = 524288  # Mismo tope que medio_saliente: una entrada QR pesa unos pocos KiB.
@@ -1035,6 +1036,9 @@ class DefinicionRecorrido(Contrato):
     inicio: IdRecorrido
     pasos: list[PasoRecorrido] = Field(min_length=1, max_length=12)
     seguimiento: SeguimientoRecorrido | None = None
+    flujos: list[FlujoRecorrido] | None = (
+        None  # spec 039, R4: opcional; sin él la definición es la de siempre
+    )
 
     @model_validator(mode="after")
     def coherente(self):
@@ -1049,6 +1053,8 @@ class DefinicionRecorrido(Contrato):
             for opcion in paso.opciones:
                 if opcion.accion.tipo == "IR_A_PASO" and opcion.accion.paso not in ids:
                     raise ValueError("Una opción salta a un paso que no existe")
+        if self.flujos:
+            validar_flujos(self.flujos, tipo=self.tipo, pasos_ids=set(ids), etapas=get_args(EstadoCanonico))
         return self
 
     def paso(self, paso_id: str) -> PasoRecorrido | None:
