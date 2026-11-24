@@ -110,3 +110,29 @@ async def test_cambiar_la_frase_publicada_vale_sin_reiniciar(almacen, mundo):
     assert propuesta.motivo.startswith(f"recorrido:{gratis}:1:bienvenida")
     # La frase anterior ya no enruta.
     assert (await mundo.decir(GRATIS, remitente="51999999002")) is None
+
+
+async def test_con_recorrido_abierto_la_frase_de_otra_campana_no_reatribuye(mundo):
+    gratis, vip = dos_campanas(mundo)
+    await mundo.decir(GRATIS)
+    assert atribuciones(mundo.almacen) == [CODIGO_A]
+    await mundo.decir(VIP)
+    assert atribuciones(mundo.almacen) == [CODIGO_A]
+    abiertos = [r for r in mundo.recorridos() if r["abierto"]]
+    assert [str(r["campana_id"]) for r in abiertos] == [str(gratis)]
+
+
+async def test_tras_cerrar_el_recorrido_la_frase_nueva_si_entra(mundo):
+    gratis, vip = dos_campanas(mundo)
+    await mundo.decir(GRATIS)
+    with mundo.almacen.conexion() as conn:
+        conn.execute("UPDATE recorrido SET abierto=false,motivo_cierre='TERMINADO',revision=revision+1")
+    propuesta = await mundo.decir(VIP)
+    assert propuesta.motivo.startswith(f"recorrido:{vip}:1:bienvenida")
+    assert atribuciones(mundo.almacen) == [CODIGO_A, CODIGO_B]
+
+
+async def test_la_frase_en_medio_del_mensaje_no_atribuye(mundo):
+    dos_campanas(mundo)
+    assert await mundo.decir(f"Buenas, {GRATIS.lower()}") is None
+    assert atribuciones(mundo.almacen) == []

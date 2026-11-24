@@ -73,8 +73,8 @@ def test_el_codigo_de_la_variante_sigue_atribuyendo():
     assert grupos.campana_de_codigo(pubs, CODIGO_VARIANTE)["variante_id"] == VARIANTE_ID
     assert grupos.campana_de_codigo(pubs, CODIGO_CAMPANA).get("variante_id") is None
     assert oferta_publicada.evento_de_la_campana(pubs, CODIGO_VARIANTE) == EVENTO_ID
-    assert codigo_por_frase("hola, quiero la experiencia vip", pubs) == CODIGO_VARIANTE
-    assert codigo_por_frase("hola, quiero la entrada general", pubs) == CODIGO_CAMPANA
+    assert codigo_por_frase("quiero la experiencia vip, hola", pubs) == CODIGO_VARIANTE
+    assert codigo_por_frase("quiero la entrada general, hola", pubs) == CODIGO_CAMPANA
 
 
 def test_la_oferta_del_evento_la_da_la_campana_y_la_variante_solo_por_su_codigo():

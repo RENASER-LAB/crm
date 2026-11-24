@@ -21,10 +21,24 @@ def test_normaliza_mayusculas_tildes_y_espacios():
     assert normalizar(None) == ""
 
 
-def test_contiene_sin_importar_mayusculas_ni_tildes():
+def test_empieza_con_la_frase_sin_importar_mayusculas_ni_tildes():
     pub = [camp(A, "Quiero la experiencia VIP")]
-    assert codigo_por_frase("hola!! QUIERO la EXPERIENCIA vip, gracias", pub) == A
+    assert codigo_por_frase("QUIERO la EXPERIENCIA vip, gracias", pub) == A
     assert codigo_por_frase("Quiero la experiencia", pub) is None
+
+
+def test_la_frase_en_medio_no_enruta():
+    pub = [camp(A, "Hola, quiero información")]
+    assert codigo_por_frase("Hola, quiero información del taller", pub) == A
+    assert codigo_por_frase("Buenas, hola quiero información", pub) is None
+    assert (
+        codigo_por_frase("hola!! quiero la experiencia vip", [camp(A, "Quiero la experiencia VIP")]) is None
+    )
+
+
+def test_tolera_puntuacion_final_de_la_frase_y_exige_limite_de_palabra():
+    assert codigo_por_frase("hola, quiero información", [camp(A, "Hola, quiero información.")]) == A
+    assert codigo_por_frase("quiero mi entrada gratisimo", [camp(A, "Quiero mi entrada gratis")]) is None
 
 
 def test_frase_corta_se_ignora():
