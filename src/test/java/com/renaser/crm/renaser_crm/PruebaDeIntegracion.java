@@ -122,6 +122,8 @@ public abstract class PruebaDeIntegracion {
         jdbc.sql("update crm.flyer_version set version_base_id = null").update();
         // Igual con la respuesta del agente, que apunta al mensaje al que contesta (V22).
         jdbc.sql("delete from crm.flyer_mensaje where autor = 'AGENTE'").update();
+        // El cerebro de una marca (V68) apunta a ella: se quitan sus preguntas antes de vaciar «marca». Las generales no se tocan.
+        jdbc.sql("delete from crm.conocimiento_faq where marca_id is not null").update();
         TABLAS.forEach(tabla -> jdbc.sql("delete from crm." + tabla).update());
         sembrarMarcas();
     }

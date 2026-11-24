@@ -185,6 +185,47 @@ class MarcasIT extends PruebaDeIntegracion {
         asignar("whatsapp", NUMERO.toString(), marca, 503);
     }
 
+    @Test
+    @DisplayName("C1: la voz se crea y se edita; vacía es válida; 2001 caracteres se rechaza; la auditoría no lleva su texto")
+    void vozDeLaMarca() throws Exception {
+        String voz = "Cercana y directa. Habla de tú.";
+        JsonNode m = json.readTree(mvc.perform(post(MARCAS).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", voz))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String id = m.get("id").asText();
+        assertThat(m.get("voz").asText()).isEqualTo(voz);
+        assertThat(m.get("tieneLogo").asBoolean()).isFalse();
+        assertThat(detalle(id).get("voz").asText()).isEqualTo(voz);
+
+        String otra = "Formal, sin emojis.";
+        JsonNode editada = json.readTree(mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", otra))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(editada.get("voz").asText()).isEqualTo(otra);
+
+        // El límite es 2000: justo en el tope pasa, uno más se rechaza sin recortar.
+        mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", "a".repeat(2000)))))
+                .andExpect(status().isOk());
+        String rechazo = mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", "a".repeat(2001)))))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(rechazo).get("code").asText()).isEqualTo("voz_invalida");
+        assertThat(detalle(id).get("voz").asText()).hasSize(2000);
+
+        // Vacía es válida: la marca queda sin voz.
+        mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Marca de prueba\",\"voz\":\"   \"}")).andExpect(status().isOk());
+        assertThat(detalle(id).has("voz")).isFalse();
+
+        // La auditoría dice que la voz cambió, nunca lo que dice.
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion in ('MARCA_CREADA','MARCA_ACTUALIZADA')")
+                .query(String.class).list()).isNotEmpty().allSatisfy(d -> assertThat(d)
+                        .doesNotContain(voz).doesNotContain(otra).doesNotContain("aaaa"));
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where detalle like '%voz cambiada%'").query(Long.class).single())
+                .isGreaterThanOrEqualTo(3L);
+    }
+
     // ------------------------------------------------------------------ ayudas
 
     private JsonNode crear(String nombre, int estado) throws Exception {

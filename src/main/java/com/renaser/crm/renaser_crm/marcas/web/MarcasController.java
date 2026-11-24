@@ -39,7 +39,7 @@ public class MarcasController {
     }
 
     /** Iniciales y color son opcionales: si faltan se proponen. */
-    public record MarcaRequest(String nombre, String iniciales, String color) {
+    public record MarcaRequest(String nombre, String iniciales, String color, String voz) {
     }
 
     @GetMapping
@@ -50,7 +50,7 @@ public class MarcasController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MarcaResponse crear(@RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
     }
 
     @GetMapping("/{id}")
@@ -60,7 +60,7 @@ public class MarcasController {
 
     @PutMapping("/{id}")
     public MarcaResponse editar(@PathVariable UUID id, @RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), ACTOR));
+        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
     }
 
     /**
@@ -86,12 +86,12 @@ public class MarcasController {
 
     /** {@code archivada} es la marca fuera de uso; {@code cuentas}, cuántas cuentas de Meta tiene asignadas. */
     public record MarcaResponse(UUID id, String nombre, String slug, String iniciales, String color, boolean archivada,
-                                java.time.Instant archivadaEn, int cuentas, int eventos) {
+                                java.time.Instant archivadaEn, int cuentas, int eventos, String voz, boolean tieneLogo) {
 
         static MarcaResponse de(MarcaConCuentas m) {
             var x = m.marca();
             return new MarcaResponse(x.id(), x.nombre(), x.slug(), x.iniciales(), x.color(), x.archivada(), x.archivadaEn(),
-                    m.cuentas(), m.eventos());
+                    m.cuentas(), m.eventos(), x.voz(), x.tieneLogo());
         }
     }
 }
