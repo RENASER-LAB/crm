@@ -109,3 +109,7 @@ Son las 5 pruebas de la tabla, en el entorno de pruebas (bases de ensayo y canal
 - **A-04** (confirmado por Ricardo el 24/11/2026; antes provisional, P4) Se detiene con cualquier mensaje del lead, con la baja, con un pago confirmado **y
   también** cuando se inscribe gratis (pasa a CONFIRMACION). La misma lectura prudente.
 - **A-05** (provisional, P2) A las 20 h va texto. La nota de voz queda como opción cuando Kelin la grabe.
+- **A-06** (Ricardo, 24/11/2026) Manda el Encargo. R6 literal: se detiene si el lead **responde, paga o pide no
+  recibir mensajes**. Inscribirse por el bot exige responder (tocar botones), así que también lo detiene. El
+  seguimiento es del flujo de entrada: a los inscritos los atiende su propio flujo («inscritos hasta el evento» de la
+  arquitectura), no este.
