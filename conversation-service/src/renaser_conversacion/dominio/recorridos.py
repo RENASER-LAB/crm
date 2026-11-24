@@ -160,6 +160,7 @@ MARCADORES = (
     "como_llegar",
     "precio",
     "enlace_pago",
+    "enlace",
     "grupo",
     "quien_dirige",
 )
@@ -254,6 +255,8 @@ def datos_de_campana(publicaciones: list[dict], campana_id, grupo_url: str = "")
         lugar = dias[0].get("lugar") or evento.get("lugar") or {}
         partes = [p for p in (lugar.get("sede"), lugar.get("direccion")) if p]
         datos["lugar"] = ", ".join(dict.fromkeys(partes)) or campana.get("ciudad")
+        # Spec 039 (C5): el enlace de la sesión en línea es del día (como la sede); el del primer día manda.
+        datos["enlace"] = lugar.get("enlace_virtual")
     else:
         datos["lugar"] = campana.get("ciudad")
     return {k: str(v).strip() for k, v in datos.items() if v not in (None, "") and str(v).strip()}
