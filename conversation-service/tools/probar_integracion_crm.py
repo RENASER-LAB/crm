@@ -6232,6 +6232,616 @@ async def probar_marcas(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_FRASE = "renaser-frase-ficticio"
+TOKEN_FRASE = "credencial-ficticia-frase-http"
+TOKEN_CONSOLA_FRASE = "consola-ficticia-frase-http"
+PNID_FRASE = "88420"
+VISIBLE_FRASE = "51928439942"
+FRASE_GRATIS = "Quiero mi entrada gratis para el sábado"
+FRASE_VIP = "Quiero la experiencia VIP del sábado"
+FRASE_VARIANTE = "Vi el anuncio y quiero mi lugar en el taller del sábado"
+FRASE_NUEVA = "Quiero mi cupo sin costo para el sábado"
+
+
+async def probar_entrada_por_frase(salida):
+    """Entrada por frase y etapas (spec 037, R1–R3), por HTTP real de punta a punta, de pago y gratuito.
+
+    Un bot real (la API de FastAPI en un hilo, canal falso) y un CRM real (el JAR): un evento gratuito y otro de
+    pago, cada uno con su campaña y su recorrido publicado, más una variante de la gratuita con su propia frase.
+    R3: la frase se guarda por la API admin como la consola (menos de 8 caracteres es 400; si choca con otra, avisa
+    sin bloquear). R2: por webhook firmado, SIN código, la frase decide la campaña y su primer paso; «hola» queda
+    sin contexto; el código (c:…) sigue mandando. R3: cambiar la frase vale sin reiniciar. R1: etapas Cita y
+    Cliente a mano, filtros por etapa y por campaña, y volver a la etapa calculada.
+
+    Límites: el enlace de WhatsApp que arma la consola no se prueba aquí (es de la consola): solo que el texto que
+    llega sin código se atribuye por frase. El pago de la entrada no se completa (lo cubren los casos de pago).
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}2{n:02d}" for n in range(1, 20)}
+    cuenta = nuevo_id()
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_frase_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_FRASE),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_FRASE),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, campanas_creadas = None, None, [], []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Paraíso',%s)""",
+                (cuenta, AMBITO_FRASE, PNID_FRASE, VISIBLE_FRASE),
+            )
+            con.execute(CALENDARIO_ABIERTO, (cuenta,))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_FRASE.encode()).hexdigest(),
+                "ambito": AMBITO_FRASE,
+                "cuentas": [str(cuenta)],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_FRASE, "account_id": str(cuenta), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_FRASE}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_FRASE}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_FRASE}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            "--renaser.marcas.meta.habilitado=true",
+            "--renaser.marcas.meta.modo=fake",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-frase.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de la entrada por frase terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de la entrada por frase no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            # --- 1. Un evento gratuito y uno de pago, cada uno con su campaña, publicados en el número del bot.
+            eventos = {}
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            for clave, nombre, pago in (
+                ("gratis", "Taller gratis frase", False),
+                ("pago", "Retiro VIP frase", True),
+            ):
+                condiciones = (
+                    {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"} if pago else {}
+                )
+                alta = httpx.post(
+                    base + "/api/admin/altas",
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                    json={
+                        "evento": {"nombre": f"{nombre} {sufijo}", "quienDirige": "Ana Torres"},
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "09:00", "fin": "18:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Local de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            **condiciones,
+                        },
+                        "prepararConIA": False,
+                    },
+                )
+                assert alta.status_code == 201, alta.text
+                ids = alta.json()
+                campanas_creadas.append(ids["campanaId"])
+                detalle = httpx.get(base + "/api/admin/eventos/" + ids["eventoId"]).json()
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ids["eventoId"],),
+                    )
+                camp = httpx.get(base + "/api/admin/campanas/" + ids["campanaId"]).json()
+                eventos[clave] = {
+                    **ids,
+                    "slug": detalle["slug"],
+                    "codigo": camp["codigo"],
+                    "nombre": f"{nombre} {sufijo}",
+                }
+            verificar(
+                "Evento gratuito y evento de pago creados por la API admin, cada uno con su campaña activa",
+                all(e["codigo"] for e in eventos.values())
+                and eventos["gratis"]["codigo"] != eventos["pago"]["codigo"],
+            )
+
+            def campana(clave):
+                return httpx.get(base + "/api/admin/campanas/" + eventos[clave]["campanaId"]).json()
+
+            def guardar_frase(clave, frase):
+                actual = campana(clave)
+                return httpx.put(
+                    base + "/api/admin/campanas/" + eventos[clave]["campanaId"],
+                    json={
+                        "nombre": actual["nombre"],
+                        "saludoWa": frase,
+                        "expectedVersion": actual["version"],
+                    },
+                )
+
+            # --- 2. R3: la frase corta se rechaza; las frases válidas se guardan; si chocan avisa sin bloquear.
+            corta = guardar_frase("gratis", "  Hola  ")
+            verificar(
+                "R3: una frase de menos de 8 caracteres responde 400 y no se guarda",
+                corta.status_code == 400 and not campana("gratis").get("saludoWa"),
+                codigo=corta.status_code,
+            )
+            g = guardar_frase("gratis", FRASE_GRATIS)
+            verificar(
+                "R3: la frase de la campaña gratuita se guarda sin avisos",
+                g.status_code == 200 and g.json()["saludoWa"] == FRASE_GRATIS and g.json()["avisos"] == [],
+                respuesta=g.json() if g.status_code == 200 else g.text,
+            )
+            choque = guardar_frase("pago", "  QUIERO   mi ENTRADA gratis para el SABADO ")
+            verificar(
+                "R3: una frase que choca (otras mayúsculas, tildes y espacios) se guarda y devuelve avisos no vacíos",
+                choque.status_code == 200 and len(choque.json()["avisos"]) >= 1,
+                avisos=choque.json().get("avisos") if choque.status_code == 200 else choque.text,
+            )
+            v = guardar_frase("pago", FRASE_VIP)
+            verificar(
+                "R3: la frase VIP de la campaña de pago se guarda sin avisos",
+                v.status_code == 200 and v.json()["avisos"] == [] and v.json()["saludoWa"] == FRASE_VIP,
+                respuesta=v.json() if v.status_code == 200 else v.text,
+            )
+            # Una variante activa de la gratuita con su propia frase.
+            var = httpx.post(
+                base + f"/api/admin/campanas/{eventos['gratis']['campanaId']}/variantes",
+                headers={"Idempotency-Key": str(nuevo_id())},
+                json={"nombre": "Anuncio de Instagram", "prepararConIA": False},
+            )
+            assert var.status_code == 201, var.text
+            variante = var.json()
+            corta_v = httpx.put(
+                base + f"/api/admin/variantes/{variante['id']}",
+                json={"nombre": "Anuncio de Instagram", "saludoWa": "Quiero"},
+            )
+            guardada_v = httpx.put(
+                base + f"/api/admin/variantes/{variante['id']}",
+                json={"nombre": "Anuncio de Instagram", "saludoWa": FRASE_VARIANTE},
+            )
+            verificar(
+                "R3: la variante rechaza una frase corta (400) y guarda la suya sin avisos",
+                corta_v.status_code == 400
+                and guardada_v.status_code == 200
+                and guardada_v.json()["saludoWa"] == FRASE_VARIANTE
+                and guardada_v.json()["avisos"] == [],
+                variante=variante["codigo"],
+            )
+
+            # --- 3. El recorrido de cada campaña, publicado.
+            for clave, tipo in (("gratis", "GRATUITO"), ("pago", "PAGADO")):
+                cid = eventos[clave]["campanaId"]
+                plantilla = httpx.post(
+                    base + f"/api/admin/campanas/{cid}/recorrido/plantilla",
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                    json={"tipo": tipo},
+                )
+                assert plantilla.status_code == 201, plantilla.text
+                publicada = httpx.post(
+                    base + f"/api/admin/campanas/{cid}/recorrido/publicaciones",
+                    headers={"Idempotency-Key": str(nuevo_id())},
+                    json={"motivo": "ensayo de la entrada por frase"},
+                )
+                assert publicada.status_code == 201, publicada.text
+            verificar("Recorrido publicado en las dos campañas (gratuito y de pago)", True)
+
+            # --- 4. R2: el bot lee lo publicado y decide por la frase, sin código.
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono, texto):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_FRASE,
+                    {
+                        "id": "wamid.frase." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                )
+
+            def situacion(telefono):
+                with store.conexion() as con:
+                    codigos = [
+                        f["codigo"]
+                        for f in con.execute(
+                            """SELECT a.codigo FROM atribucion_campana a JOIN conversacion c ON c.id=a.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor LIKE %s
+                            ORDER BY a.created_at""",
+                            ("%" + telefono,),
+                        ).fetchall()
+                    ]
+                    recorridos = [
+                        (str(f["campana_id"]), f["paso"], f["abierto"])
+                        for f in con.execute(
+                            """SELECT r.campana_id, r.paso, r.abierto FROM recorrido r JOIN conversacion c ON c.id=r.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor LIKE %s
+                            ORDER BY r.created_at""",
+                            ("%" + telefono,),
+                        ).fetchall()
+                    ]
+                return codigos, recorridos
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_FRASE), frozenset({cuenta}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [cuenta])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def escribir(n, texto):
+                    antes = len(canal.salidas)
+                    decir(tel[n], texto)
+                    await correr()
+                    propios = [s for s in canal.salidas[antes:] if s["interlocutor"] == tel[n]]
+                    textos = [texto_de(s["contenido"]) for s in propios]
+                    return (*situacion(tel[n]), textos)
+
+                await sincronizar()
+                cod = {
+                    "gratis": eventos["gratis"]["codigo"],
+                    "pago": eventos["pago"]["codigo"],
+                    "variante": variante["codigo"],
+                }
+                camp = {k: eventos[k]["campanaId"] for k in ("gratis", "pago")}
+
+                # Evento gratuito: la frase literal (sin código) atribuye y abre la bienvenida de su recorrido.
+                codigos, recorridos, textos = await escribir(1, FRASE_GRATIS)
+                verificar(
+                    "R2 gratis: «"
+                    + FRASE_GRATIS
+                    + "» sin código atribuye la campaña gratuita y abre su primer paso",
+                    codigos == [cod["gratis"]]
+                    and recorridos == [(camp["gratis"], "bienvenida", True)]
+                    and any("Es gratis" in t for t in textos)
+                    and not any("(c:" in t for t in textos),
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                # Evento de pago: minúsculas y sin tildes.
+                codigos, recorridos, textos = await escribir(2, "quiero la experiencia vip del sabado")
+                verificar(
+                    "R2 pago: «quiero la experiencia vip del sabado» (minúsculas, sin tildes) atribuye la campaña de pago "
+                    "y abre su primer paso, sin la información de un evento gratis",
+                    codigos == [cod["pago"]]
+                    and recorridos == [(camp["pago"], "bienvenida", True)]
+                    and textos
+                    and not any("Es gratis" in t for t in textos)
+                    and not any("(c:" in t for t in textos),
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                # La frase dentro de un mensaje más largo («contiene»).
+                codigos, recorridos, _ = await escribir(
+                    3, "Buenas tardes, QUIERO LA EXPERIENCIA VIP DEL SÁBADO, gracias"
+                )
+                verificar(
+                    "R2: la frase dentro de un mensaje más largo también atribuye (por «contiene»)",
+                    codigos == [cod["pago"]] and recorridos == [(camp["pago"], "bienvenida", True)],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                )
+                # «hola»: sin contexto, no atribuye ninguna campaña ni abre recorrido.
+                codigos, recorridos, textos = await escribir(4, "hola")
+                verificar(
+                    "R2 sin contexto: «hola» no atribuye ninguna campaña ni abre recorrido",
+                    codigos == [] and recorridos == [],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                # La variante: su frase atribuye el código de la variante y corre el recorrido de su campaña madre.
+                codigos, recorridos, textos = await escribir(5, FRASE_VARIANTE)
+                verificar(
+                    "R2 variante: la frase de la variante atribuye el código de la variante y abre el recorrido de su campaña",
+                    codigos == [cod["variante"]]
+                    and recorridos == [(camp["gratis"], "bienvenida", True)]
+                    and bool(textos),
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                # El código de la variante sigue atribuyendo y corre el recorrido de la campaña madre (como antes).
+                codigos, recorridos, textos = await escribir(
+                    13, f"Hola, vengo del anuncio (c:{cod['variante']})"
+                )
+                verificar(
+                    "R2 con código de variante: (c:…) de la variante atribuye su código y abre el recorrido de la campaña",
+                    codigos == [cod["variante"]] and recorridos == [(camp["gratis"], "bienvenida", True)],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                # Con código sigue igual: manda el código, aunque el texto traiga la frase de la otra campaña.
+                codigos, recorridos, _ = await escribir(6, f"Hola, quiero ir (c:{cod['gratis']})")
+                verificar(
+                    "R2 con código: (c:…) sigue atribuyendo la campaña del código, como antes",
+                    codigos == [cod["gratis"]] and recorridos == [(camp["gratis"], "bienvenida", True)],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                )
+                codigos, recorridos, _ = await escribir(7, f"{FRASE_VIP} (c:{cod['gratis']})")
+                verificar(
+                    "R2 con código: si el mensaje trae el código y la frase de otra campaña, manda el código",
+                    codigos == [cod["gratis"]] and recorridos == [(camp["gratis"], "bienvenida", True)],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                )
+
+                # --- 5. R3: cambiar la frase vale sin reiniciar nada.
+                cambio = guardar_frase("gratis", FRASE_NUEVA)
+                assert cambio.status_code == 200 and cambio.json()["avisos"] == [], cambio.text
+                await sincronizar()
+                codigos, recorridos, textos = await escribir(8, FRASE_NUEVA)
+                verificar(
+                    "R3: tras cambiar la frase de la campaña gratuita, la frase nueva enruta a esa campaña (sin reiniciar)",
+                    codigos == [cod["gratis"]]
+                    and recorridos == [(camp["gratis"], "bienvenida", True)]
+                    and any("Es gratis" in t for t in textos),
+                    codigos=codigos,
+                    recorridos=recorridos,
+                    respuesta=textos,
+                )
+                codigos, recorridos, _ = await escribir(9, FRASE_GRATIS)
+                verificar(
+                    "R3: la frase anterior ya no enruta (sin contexto)",
+                    codigos == [] and recorridos == [],
+                    codigos=codigos,
+                    recorridos=recorridos,
+                )
+                codigos, _, _ = await escribir(10, "quiero la experiencia vip del sabado")
+                verificar(
+                    "R3: la frase de la campaña de pago, que no se tocó, sigue enrutando",
+                    codigos == [cod["pago"]],
+                    codigos=codigos,
+                )
+
+            # --- 6. R1: Cita y Cliente a mano, filtros por etapa y por campaña, volver a la calculada.
+            nombres = {}
+            for clave, nombre in (("cita", "Ana Cita"), ("cliente", "Beto Cliente"), ("pago", "Carla Pago")):
+                evento = eventos["pago" if clave == "pago" else "gratis"]
+                nombres[clave] = f"{nombre} {sufijo}"
+                n_tel = {"cita": 11, "cliente": 12, "pago": 1}[clave]
+                r = httpx.post(
+                    base + "/api/intake",
+                    json={
+                        "eventoSlug": evento["slug"],
+                        "nombre": nombres[clave],
+                        "telefono": "+" + (tel[n_tel] if clave != "pago" else f"519{sufijo}300"),
+                        "consentimiento": {
+                            "aceptado": True,
+                            "textoVersion": "v1",
+                            "textoAceptado": "Acepto recibir mensajes por WhatsApp sobre este evento.",
+                            "canalOrigen": "LANDING",
+                        },
+                        "origen": {"utm_source": "meta", "campana": evento["codigo"], "campana_version": 1},
+                    },
+                )
+                assert r.status_code == 201, r.text
+
+            def tablero(clave_evento, **filtros):
+                r = httpx.get(
+                    base + "/api/admin/oportunidades",
+                    params={"eventoId": eventos[clave_evento]["eventoId"], **filtros},
+                )
+                assert r.status_code == 200, r.text
+                return r.json()
+
+            def en_columna(tab, etapa):
+                col = next(c for c in tab["columnas"] if c["etapa"] == etapa)
+                return col["total"], [t.get("nombre") for t in col["tarjetas"]], col["tarjetas"]
+
+            def contacto_de(clave):
+                evento_de = "gratis" if clave != "pago" else "pago"
+                for col in tablero(evento_de)["columnas"]:
+                    for t in col["tarjetas"]:
+                        if t.get("nombre") == nombres[clave]:
+                            return t["contactoId"]
+                raise AssertionError(
+                    "la persona no está en el tablero: "
+                    + nombres[clave]
+                    + " "
+                    + json.dumps(tablero(evento_de), ensure_ascii=False)[:1500]
+                )
+
+            ev_g = eventos["gratis"]["eventoId"]
+            ids_c = {k: contacto_de(k) for k in nombres}
+            total_antes = tablero("gratis")["total"]
+            etapas_antes = [c["etapa"] for c in tablero("gratis")["columnas"]]
+            verificar(
+                "R1: el tablero trae las siete etapas del Encargo y Perdido, con Cita y Cliente",
+                {"NUEVO", "INTERESADO", "INSCRITO", "CONFIRMADO", "ASISTIO", "CITA", "CLIENTE", "PERDIDO"}
+                <= set(etapas_antes),
+                etapas=etapas_antes,
+            )
+            for clave, etapa in (("cita", "CITA"), ("cliente", "CLIENTE")):
+                put = httpx.put(
+                    base + f"/api/admin/oportunidades/{ids_c[clave]}/eventos/{ev_g}/etapa",
+                    json={"etapa": etapa, "nota": "marcado por el ensayo", "autor": "e2e"},
+                )
+                assert put.status_code == 204, put.text
+            total_cita, nombres_cita, tarjetas_cita = en_columna(tablero("gratis"), "CITA")
+            total_cli, nombres_cli, tarjetas_cli = en_columna(tablero("gratis"), "CLIENTE")
+            verificar(
+                "R1: una persona marcada CITA y otra CLIENTE aparecen en su columna, marcadas a mano",
+                nombres_cita == [nombres["cita"]]
+                and nombres_cli == [nombres["cliente"]]
+                and tarjetas_cita[0]["manual"] is True
+                and tarjetas_cli[0]["manual"] is True,
+                cita=nombres_cita,
+                cliente=nombres_cli,
+            )
+            solo_cita = tablero("gratis", etapa="CITA")
+            verificar(
+                "R1: el filtro etapa=CITA deja solo esa columna llena",
+                en_columna(solo_cita, "CITA")[1] == [nombres["cita"]]
+                and en_columna(solo_cita, "CLIENTE")[0] == 0
+                and solo_cita["total"] == 1,
+                total=solo_cita["total"],
+            )
+            por_campana = tablero("gratis", campanaId=eventos["gratis"]["campanaId"])
+            verificar(
+                "R1: el filtro campanaId (campaña gratuita) conserva a quienes llegaron de ella, con su origen",
+                en_columna(por_campana, "CITA")[1] == [nombres["cita"]]
+                and en_columna(por_campana, "CLIENTE")[1] == [nombres["cliente"]]
+                and all(
+                    (t["origen"] or {}).get("campanaId") == eventos["gratis"]["campanaId"]
+                    for c in por_campana["columnas"]
+                    for t in c["tarjetas"]
+                ),
+                total=por_campana["total"],
+            )
+            cruzado = tablero("gratis", campanaId=eventos["pago"]["campanaId"])
+            pago_tab = tablero("pago", campanaId=eventos["pago"]["campanaId"])
+            verificar(
+                "R1: el filtro campanaId de la campaña de pago no trae a las personas de la gratuita; sí a la suya",
+                cruzado["total"] == 0
+                and nombres["pago"] in [t.get("nombre") for c in pago_tab["columnas"] for t in c["tarjetas"]],
+                gratis_con_campana_pago=cruzado["total"],
+                pago=pago_tab["total"],
+            )
+            lista = httpx.get(base + "/api/admin/contactos", params={"eventoId": ev_g, "etapa": "CLIENTE"})
+            verificar(
+                "R1: la lista de contactos se filtra por etapa=CLIENTE",
+                lista.status_code == 200
+                and [i["nombre"] for i in lista.json()["items"]] == [nombres["cliente"]]
+                and lista.json()["items"][0]["etapa"] == "CLIENTE",
+                respuesta=lista.json() if lista.status_code == 200 else lista.text,
+            )
+            for clave in ("cita", "cliente"):
+                borrar = httpx.delete(base + f"/api/admin/oportunidades/{ids_c[clave]}/eventos/{ev_g}/etapa")
+                assert borrar.status_code == 204, borrar.text
+            despues = tablero("gratis")
+            verificar(
+                "R1: DELETE vuelve a la etapa calculada (Cita y Cliente quedan vacías, nadie se pierde)",
+                en_columna(despues, "CITA")[0] == 0
+                and en_columna(despues, "CLIENTE")[0] == 0
+                and despues["total"] == total_antes,
+                total=despues["total"],
+            )
+
+        api.close()
+        return resultados
+    except Exception as e:  # noqa: BLE001 - se informa como una verificación fallida y la corrida sale con código 1
+        import traceback
+
+        resultados.append(
+            {
+                "caso": "Error inesperado en la corrida",
+                "estado": "FALLIDO",
+                "error": repr(e)[:600],
+                "traza": traceback.format_exc().splitlines()[-6:],
+            }
+        )
+        return resultados
+    finally:
+        # Que las corridas siguientes sobre la misma base no choquen con estas frases (aunque esta haya fallado).
+        for cid in campanas_creadas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def store_numeros(store, phone_number_id):
     """Las cuentas del bot con ese número de Meta (para comprobar que algo no se creó)."""
     with store.conexion() as con:
@@ -6284,6 +6894,18 @@ def main():
         # Solo los interesados de la landing (spec 026).
         print(json.dumps(asyncio.run(probar_interesados(salida)), ensure_ascii=False, indent=2))
         return
+    if sys.argv[1:] == ["entrada-por-frase"]:
+        # Solo la entrada por frase y las etapas (spec 037, R1–R3).
+        casos = asyncio.run(probar_entrada_por_frase(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
     if sys.argv[1:] == ["seguimiento"]:
         # Solo la calificación y el seguimiento de interesados (spec 031).
         print(json.dumps(asyncio.run(probar_seguimiento(salida)), ensure_ascii=False, indent=2))
