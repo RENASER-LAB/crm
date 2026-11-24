@@ -38,6 +38,9 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     void prepararCatalogo() {
         // Las preguntas frecuentes (V37) entran en el feed de cualquier credencial: se empieza sin ninguna.
         jdbc.sql("delete from crm.conocimiento_faq").update();
+        // Las marcas (spec 038) también entran en el feed; aquí se cuentan solo eventos, campañas y preguntas.
+        // PublicacionesMarcasIT es la que prueba la publicación de las marcas.
+        jdbc.sql("update crm.marca set archivada_en = current_timestamp").update();
         evento =eventos.save(new Evento(EVENTO, "us4-publicaciones", "Congreso ficticio", "Auditorio de prueba",
                 -16.4, -71.5, 15, 10, zona.getId(), reloj.instant()));
         dia = crearDiaFuturo(evento);

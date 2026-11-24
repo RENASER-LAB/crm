@@ -134,6 +134,7 @@ public class PublicacionesConversacion {
         }
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         grupos().forEach(v -> vigentes.put(v.entidad(), v));
+        marcas().forEach(v -> vigentes.put(v.entidad(), v));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -215,7 +216,7 @@ public class PublicacionesConversacion {
      */
     private List<Vigente> faqs() {
         return jdbc.sql("""
-                select id, pregunta, palabras, respuesta, revision, aprobada_por, publico from crm.conocimiento_faq
+                select id, pregunta, palabras, respuesta, revision, aprobada_por, publico, marca_id from crm.conocimiento_faq
                 where retirada = false and aprobada_por is not null order by id
                 """).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -229,8 +230,12 @@ public class PublicacionesConversacion {
                         for (Object o : (Object[]) arreglo.getArray()) if (o != null) palabras.add(o.toString());
                     }
                     contenido.put("respuesta", recortar(rs.getString("respuesta")));
-                    contenido.putObject("facts").put("faq_id", id.toString()).put("pregunta", rs.getString("pregunta"))
+                    var facts = contenido.putObject("facts").put("faq_id", id.toString()).put("pregunta", rs.getString("pregunta"))
                             .put("faq_revision", rs.getLong("revision"));
+                    // Spec 038: la pregunta de una marca dice de cuál (su cerebro). Las generales no llevan la clave, así
+                    // que su contenido y su hash no cambian y no se republican.
+                    UUID marca = rs.getObject("marca_id", UUID.class);
+                    if (marca != null) facts.put("marca_id", marca.toString());
                     return new Vigente("faq:" + id, SIN_EVENTO, contenido, null, rs.getString("aprobada_por"), false);
                 }).list();
     }
@@ -262,6 +267,36 @@ public class PublicacionesConversacion {
         if (lista.isEmpty()) return List.of();
         contenido.put("respuesta", "Grupos de WhatsApp (" + lista.size() + ").");
         return List.of(new Vigente("grupos:catalogo", SIN_EVENTO, contenido, null, "crm:grupos", false));
+    }
+
+    /**
+     * Las marcas activas (spec 038): una publicación {@code marca:<id>} por marca, sin caducidad y para cualquier credencial,
+     * con su voz y los números del bot que tiene asignados ({@code facts.cuentas}, ids de {@code cuenta_marca}). El barrido
+     * de {@link #resolver} compara con lo ya publicado: reasignar un número o cambiar la voz republica sola, sin cambios no
+     * anota nada, y una marca archivada ya no está aquí, así que se retira con un tombstone. Se lee por SQL: {@code marcas}
+     * no se importa desde aquí.
+     */
+    private List<Vigente> marcas() {
+        Map<UUID, List<String>> cuentas = new java.util.HashMap<>();
+        jdbc.sql("select cuenta_id, marca_id from crm.cuenta_marca").query((rs, i) -> {
+            cuentas.computeIfAbsent(rs.getObject("marca_id", UUID.class), k -> new java.util.ArrayList<>())
+                    .add(rs.getObject("cuenta_id", UUID.class).toString());
+            return Boolean.TRUE;
+        }).list();
+        return jdbc.sql("select id, nombre, slug, voz from crm.marca where archivada_en is null order by id").query((rs, i) -> {
+            UUID id = rs.getObject("id", UUID.class);
+            ObjectNode contenido = c.json.createObjectNode().put("type", "MARCA");
+            contenido.putArray("palabras");
+            // El contrato exige una respuesta no vacía; el bot no la usa para contestar: lee voz y cuentas de «facts».
+            contenido.put("respuesta", recortar(rs.getString("nombre")));
+            ObjectNode facts = contenido.putObject("facts").put("marca_id", id.toString()).put("nombre", rs.getString("nombre"))
+                    .put("slug", rs.getString("slug"));
+            String voz = rs.getString("voz");
+            if (voz == null) facts.putNull("voz"); else facts.put("voz", voz);
+            ArrayNode lista = facts.putArray("cuentas");
+            cuentas.getOrDefault(id, List.of()).stream().sorted().forEach(lista::add);
+            return new Vigente("marca:" + id, SIN_EVENTO, contenido, null, "crm:marca", false);
+        }).list();
     }
 
     /**
