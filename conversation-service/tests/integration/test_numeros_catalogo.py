@@ -234,7 +234,7 @@ async def test_cada_numero_saluda_con_su_bienvenida(almacen, cuenta, kelin):
 @pytest.mark.asyncio
 async def test_un_numero_de_marca_responde_con_su_guia_y_deriva_lo_que_no_sabe(almacen, cuenta, kelin):
     catalogo(almacen, cuenta, kelin)
-    actualizar(almacen, kelin["id"], proposito="MARCA", guia=GUIA)
+    actualizar(almacen, kelin["id"], proposito="VENTAS", guia=GUIA)
     mensaje(almacen, "222", "¿quiénes son? cuéntame quiénes somos")
     envio = await contestar(almacen)
     assert envio["contenido"]["body"] == GUIA
@@ -248,7 +248,7 @@ async def test_un_numero_de_marca_responde_con_su_guia_y_deriva_lo_que_no_sabe(a
 @pytest.mark.asyncio
 async def test_un_numero_de_marca_con_codigo_de_su_evento_sigue_el_camino_normal(almacen, cuenta, kelin):
     catalogo(almacen, cuenta, kelin)
-    actualizar(almacen, kelin["id"], proposito="MARCA", guia=GUIA)
+    actualizar(almacen, kelin["id"], proposito="VENTAS", guia=GUIA)
     mensaje(almacen, "222", f"hola (c:{COD_KELIN})")
     cuerpo = (await contestar(almacen))["contenido"]["body"]
     assert cuerpo != GUIA and "wa.me" not in cuerpo
