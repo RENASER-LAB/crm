@@ -43,7 +43,8 @@ def decision_calendario(contexto: dict, ahora: datetime) -> calendario.Decision 
     """Decisión del calendario de contacto para un envío proactivo, o None si no aplica (no es proactivo
     o el contexto no trae `calendario`). El contexto aporta `calendario` (Configuracion), `conteos`
     (Conteos de la persona) y, opcional, `transaccional_pendiente`."""
-    clase = calendario.clase(contexto["origen"])
+    # `clase_calendario`: un origen mixto (el seguimiento: texto en la ventana o plantilla) dice su clase.
+    clase = contexto.get("clase_calendario") or calendario.clase(contexto["origen"])
     if clase is None or contexto.get("calendario") is None:
         return None
     return calendario.decidir(
@@ -110,6 +111,11 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         # Avisos «te toca» de EX (spec 007). No es un origen de POST /v1/envios.
         "POSTULACION": "POSTULACION",
     }
+    if contexto["origen"] == "SEGUIMIENTO":
+        # Spec 036: dentro de las 24 h el texto es un servicio a quien ya escribió; la plantilla (fuera de la
+        # ventana) es de campaña y necesita el permiso de campaña.
+        tipo = (contexto.get("contenido") or {}).get("type")
+        finalidades["SEGUIMIENTO"] = "CAMPANA" if tipo == "template" else "SERVICIO"
     if contexto["origen"] not in finalidades:
         return "proposito_no_habilitado"
     aut, referencia = contexto.get("autorizacion_local"), contexto.get("autorizacion_ref")
