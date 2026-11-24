@@ -191,6 +191,41 @@ class RecorridosAdminControllerIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("seguimiento (spec 036): la plantilla lo trae apagado, se guarda y se publica; sin el bloque todo sigue igual; uno mal formado no se guarda")
+    void seguimientoGuardarYPublicar() throws Exception {
+        JsonNode creada = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated()));
+        JsonNode def = creada.path("borrador");
+        assertThat(def.path("seguimiento").path("activo").asBoolean(true)).isFalse();
+        assertThat(def.path("seguimiento").path("pasos").size()).isEqualTo(5);
+
+        // Publicar con el seguimiento apagado: la versión lo lleva tal cual al bot.
+        JsonNode v1 = leer(publicar("Con seguimiento apagado", Uuid7.nuevo()).andExpect(status().isCreated()));
+        assertThat(v1.path("definicion").path("seguimiento").path("pasos").size()).isEqualTo(5);
+        assertThat(flujo().path("versiones").get(0).path("definicion").path("seguimiento").path("activo").asBoolean(true)).isFalse();
+
+        // Encenderlo con una plantilla sin aprobar impide publicar y dice cuál.
+        ObjectNode encendido = (ObjectNode) def.deepCopy();
+        ((ObjectNode) encendido.get("seguimiento")).put("activo", true);
+        leer(guardar(encendido, 1, Uuid7.nuevo()).andExpect(status().isOk()));
+        JsonNode rechazo = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(rechazo.path("faltas").toString()).contains("seguimiento").contains("invitacion_evento");
+
+        // Un seguimiento mal formado no se guarda.
+        ObjectNode mal = (ObjectNode) def.deepCopy();
+        ((ObjectNode) mal.get("seguimiento").get("pasos").get(1)).put("tras_minutos", 10);
+        JsonNode invalida = leer(guardar(mal, 2, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(invalida.path("faltas").get(0).path("campo").asString()).isEqualTo("seguimiento");
+
+        // Compatibilidad: un recorrido sin el bloque se guarda y se publica como antes, sin inventarle uno.
+        ObjectNode viejo = (ObjectNode) def.deepCopy();
+        viejo.remove("seguimiento");
+        ((ObjectNode) viejo.get("pasos").get(0).get("mensaje")).put("texto", "Hola, soy el bot de {{evento}}.");
+        guardar(viejo, 2, Uuid7.nuevo()).andExpect(status().isOk());
+        JsonNode v2 = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isCreated()));
+        assertThat(v2.path("definicion").has("seguimiento")).isFalse();
+    }
+
+    @Test
     @DisplayName("publicar crea una versión inmutable, es idempotente por clave, no repite lo mismo y deja auditoría")
     void publicarVersiones() throws Exception {
         JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");

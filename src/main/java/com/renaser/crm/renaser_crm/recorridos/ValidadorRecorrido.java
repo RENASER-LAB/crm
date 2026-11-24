@@ -80,7 +80,7 @@ public class ValidadorRecorrido {
             f.add(new Falta(null, "pasos", "La conversación no tiene la forma esperada."));
             return f;
         }
-        sobrantes(d, Set.of("tipo", "inicio", "pasos"), null, f);
+        sobrantes(d, Set.of("tipo", "inicio", "pasos", "seguimiento"), null, f);
         String tipo = texto(d, "tipo");
         if (!"GRATUITO".equals(tipo) && !"PAGADO".equals(tipo)) {
             f.add(new Falta(null, "tipo", "El tipo de conversación debe ser GRATUITO o PAGADO."));
@@ -101,7 +101,108 @@ public class ValidadorRecorrido {
             f.add(new Falta(null, "pasos", "Son demasiados pasos: el máximo es 12."));
         }
         for (JsonNode p : pasos) formaPaso(p, f);
+        formaSeguimiento(d.get("seguimiento"), f);
         return f;
+    }
+
+    // ------------------------------------------------------------------ seguimiento si no responde (spec 036, R5)
+
+    static final int SEGUIMIENTO_MAX_PASOS = 5;
+    static final int SEGUIMIENTO_MIN_MINUTOS = 15;
+    static final int SEGUIMIENTO_MAX_MINUTOS = 10080;
+    static final int SEGUIMIENTO_MAX_LINEAS = 3;
+    static final int SEGUIMIENTO_MAX_LETRAS = 600;
+    private static final Pattern NOMBRE_PLANTILLA = Pattern.compile("^[a-z0-9_]{1,512}$");
+    /** Variables del seguimiento: {nombre} (una llave) y {{evento}} {{fecha}} {{hora}}. */
+    private static final Pattern VARIABLE_SEGUIMIENTO = Pattern.compile("\\{nombre}|\\{\\{\\s*(?:evento|fecha|hora)\\s*}}");
+
+    /** El bloque {@code seguimiento} es opcional: sin él, el recorrido se comporta como siempre. */
+    private void formaSeguimiento(JsonNode s, List<Falta> f) {
+        if (s == null || s.isNull()) return;
+        String campo = "seguimiento";
+        if (!s.isObject()) {
+            f.add(new Falta(null, campo, "El seguimiento si no responde no tiene la forma esperada."));
+            return;
+        }
+        sobrantes(s, Set.of("activo", "pasos"), null, f);
+        if (s.has("activo") && !s.get("activo").isBoolean()) {
+            f.add(new Falta(null, campo, "El seguimiento debe estar marcado como activo o apagado."));
+        }
+        JsonNode pasos = s.get("pasos");
+        if (pasos == null || !pasos.isArray()) {
+            f.add(new Falta(null, campo, "El seguimiento no tiene la lista de pasos."));
+            return;
+        }
+        if (pasos.size() > SEGUIMIENTO_MAX_PASOS) {
+            f.add(new Falta(null, campo, "El seguimiento tiene demasiados pasos: el máximo es " + SEGUIMIENTO_MAX_PASOS + "."));
+        }
+        int anterior = 0, n = 0;
+        for (JsonNode p : pasos) {
+            n++;
+            String q = "El paso " + n + " del seguimiento ";
+            if (!p.isObject()) {
+                f.add(new Falta(null, campo, q + "no tiene la forma esperada."));
+                continue;
+            }
+            sobrantes(p, Set.of("tras_minutos", "tipo", "variantes", "plantilla"), null, f);
+            JsonNode t = p.get("tras_minutos");
+            if (t == null || !t.isInt() || t.asInt() < SEGUIMIENTO_MIN_MINUTOS || t.asInt() > SEGUIMIENTO_MAX_MINUTOS) {
+                f.add(new Falta(null, campo, q + "debe escribir a los " + SEGUIMIENTO_MIN_MINUTOS + " minutos o más y hasta 7 días ("
+                        + SEGUIMIENTO_MAX_MINUTOS + " minutos)."));
+            } else {
+                if (t.asInt() <= anterior) {
+                    f.add(new Falta(null, campo, q + "debe escribir después que el paso anterior: los tiempos tienen que ir creciendo."));
+                }
+                anterior = t.asInt();
+            }
+            String tipo = texto(p, "tipo");
+            if ("TEXTO".equals(tipo)) {
+                if (p.has("plantilla")) f.add(new Falta(null, campo, q + "es de texto y no puede llevar plantilla."));
+                JsonNode v = p.get("variantes");
+                if (v == null || !v.isArray() || v.isEmpty() || v.size() > 3) {
+                    f.add(new Falta(null, campo, q + "necesita de 1 a 3 variantes de texto."));
+                } else {
+                    for (JsonNode x : v) textoSeguimiento(x, q, campo, f);
+                }
+            } else if ("PLANTILLA".equals(tipo)) {
+                if (p.has("variantes")) f.add(new Falta(null, campo, q + "es de plantilla y no puede llevar variantes de texto."));
+                String pl = texto(p, "plantilla");
+                if (pl == null || !NOMBRE_PLANTILLA.matcher(pl).matches()) {
+                    f.add(new Falta(null, campo, q + "necesita el nombre de una plantilla (letras minúsculas, números y _)."));
+                }
+            } else {
+                f.add(new Falta(null, campo, q + "debe ser de tipo TEXTO o PLANTILLA."));
+            }
+        }
+    }
+
+    private static void textoSeguimiento(JsonNode x, String q, String campo, List<Falta> f) {
+        if (x == null || !x.isString() || x.asString().isBlank()) {
+            f.add(new Falta(null, campo, q + "tiene una variante vacía."));
+            return;
+        }
+        String t = x.asString();
+        if (t.codePointCount(0, t.length()) > SEGUIMIENTO_MAX_LETRAS) {
+            f.add(new Falta(null, campo, q + "tiene una variante de más de " + SEGUIMIENTO_MAX_LETRAS + " letras."));
+        }
+        if (t.strip().split("\\R", -1).length > SEGUIMIENTO_MAX_LINEAS) {
+            f.add(new Falta(null, campo, q + "tiene una variante de más de " + SEGUIMIENTO_MAX_LINEAS + " líneas."));
+        }
+        if (LLAVES.matcher(VARIABLE_SEGUIMIENTO.matcher(t).replaceAll("")).find()) {
+            f.add(new Falta(null, campo, q + "usa una variable que no existe. Solo se pueden usar {nombre}, {{evento}}, {{fecha}} y {{hora}}."));
+        }
+    }
+
+    /** Un seguimiento encendido solo puede usar plantillas aprobadas: fuera de las 24 horas no hay otra forma de escribir. */
+    private void plantillasDelSeguimiento(JsonNode d, List<Falta> f) {
+        JsonNode s = d.get("seguimiento");
+        if (s == null || !s.path("activo").asBoolean(false)) return;
+        for (JsonNode p : s.get("pasos")) {
+            if ("PLANTILLA".equals(texto(p, "tipo")) && !plantillas.aprobada(texto(p, "plantilla"))) {
+                f.add(new Falta(null, "seguimiento", "El seguimiento usa la plantilla \"" + texto(p, "plantilla")
+                        + "\", que no existe o todavía no está aprobada por WhatsApp."));
+            }
+        }
     }
 
     private void formaPaso(JsonNode p, List<Falta> f) {
@@ -221,6 +322,7 @@ public class ValidadorRecorrido {
             reglasDelPaso(p, tipo, estadosDelTipo, pasos, datos, f);
         }
         alcanzables(d, pasos, f);
+        plantillasDelSeguimiento(d, f);
         return f;
     }
 

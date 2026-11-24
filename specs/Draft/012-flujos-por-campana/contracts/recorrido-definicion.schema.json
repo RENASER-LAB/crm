@@ -8,6 +8,26 @@
   "properties": {
     "tipo": {"enum": ["GRATUITO", "PAGADO"]},
     "inicio": {"type": "string", "pattern": "^[a-z0-9_]{1,32}$"},
+    "seguimiento": {
+      "type": "object", "required": ["activo", "pasos"], "additionalProperties": false,
+      "description": "Spec 036 (R5): mensajes de seguimiento si la persona no responde. Opcional; apagado por defecto.",
+      "properties": {
+        "activo": {"type": "boolean", "default": false},
+        "pasos": {
+          "type": "array", "maxItems": 5,
+          "items": {
+            "type": "object", "required": ["tras_minutos", "tipo"], "additionalProperties": false,
+            "properties": {
+              "tras_minutos": {"type": "integer", "minimum": 15, "maximum": 10080},
+              "tipo": {"enum": ["TEXTO", "PLANTILLA"]},
+              "variantes": {"type": "array", "minItems": 1, "maxItems": 3,
+                            "items": {"type": "string", "minLength": 1, "maxLength": 600}},
+              "plantilla": {"type": "string", "pattern": "^[a-z0-9_]{1,512}$"}
+            }
+          }
+        }
+      }
+    },
     "pasos": {
       "type": "array", "minItems": 1, "maxItems": 12,
       "items": {

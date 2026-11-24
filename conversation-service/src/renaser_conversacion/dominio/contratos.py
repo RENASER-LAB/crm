@@ -3,6 +3,7 @@
 import base64
 import binascii
 import hashlib
+import re
 from datetime import UTC, time
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -987,10 +988,53 @@ class PasoRecorrido(Contrato):
     recordatorio: RecordatorioRecorrido | None = None
 
 
+_VARIABLE_SEGUIMIENTO = re.compile(r"\{nombre\}|\{\{\s*(?:evento|fecha|hora)\s*\}\}")
+
+
+class PasoSeguimiento(Contrato):
+    """Un mensaje de seguimiento si la persona no responde (spec 036, R5)."""
+
+    tras_minutos: int = Field(ge=15, le=10080)
+    tipo: Literal["TEXTO", "PLANTILLA"]
+    variantes: list[str] | None = Field(default=None, min_length=1, max_length=3)
+    plantilla: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
+
+    @model_validator(mode="after")
+    def coherente(self):
+        if self.tipo == "TEXTO":
+            if self.plantilla is not None or not self.variantes:
+                raise ValueError("Un paso de texto lleva variantes y no plantilla")
+            for variante in self.variantes:
+                if not variante.strip() or len(variante) > 600:
+                    raise ValueError("Cada variante tiene de 1 a 600 caracteres")
+                if len(variante.strip().splitlines()) > 3:
+                    raise ValueError("Cada variante tiene como máximo 3 líneas")
+                if re.search(r"[{}]", _VARIABLE_SEGUIMIENTO.sub("", variante)):
+                    raise ValueError("Variables permitidas: {nombre} {{evento}} {{fecha}} {{hora}}")
+        elif self.variantes is not None or self.plantilla is None:
+            raise ValueError("Un paso de plantilla lleva plantilla y no variantes")
+        return self
+
+
+class SeguimientoRecorrido(Contrato):
+    """Bloque opcional de la definición: apagado por defecto; hasta 5 pasos con tiempos crecientes."""
+
+    activo: bool = False
+    pasos: list[PasoSeguimiento] = Field(max_length=5)
+
+    @model_validator(mode="after")
+    def crecientes(self):
+        tiempos = [p.tras_minutos for p in self.pasos]
+        if any(b <= a for a, b in zip(tiempos, tiempos[1:], strict=False)):
+            raise ValueError("Los tiempos del seguimiento deben ser estrictamente crecientes")
+        return self
+
+
 class DefinicionRecorrido(Contrato):
     tipo: Literal["GRATUITO", "PAGADO"]
     inicio: IdRecorrido
     pasos: list[PasoRecorrido] = Field(min_length=1, max_length=12)
+    seguimiento: SeguimientoRecorrido | None = None
 
     @model_validator(mode="after")
     def coherente(self):
