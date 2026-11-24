@@ -45,7 +45,7 @@ describe('MarcaDetalle', () => {
 
   afterEach(() => http.verify());
 
-  async function pintar(): Promise<ComponentFixture<MarcaDetalle>> {
+  async function pintar(cerebro: unknown[] = []): Promise<ComponentFixture<MarcaDetalle>> {
     const f = TestBed.createComponent(MarcaDetalle);
     f.componentRef.setInput('id', 'm1');
     f.detectChanges();
@@ -55,6 +55,11 @@ describe('MarcaDetalle', () => {
     http.expectOne('/api/admin/cuentas-meta').flush(CUENTAS);
     http.expectOne('/api/admin/marcas/m1/atribucion').flush(ATRIBUCION);
     await f.whenStable();
+    f.detectChanges();
+    TestBed.tick();
+    http.expectOne({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m1' }).flush(cerebro);
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r));
     f.detectChanges();
     return f;
   }
@@ -71,6 +76,13 @@ describe('MarcaDetalle', () => {
     const cuentas = el(f).querySelector('[aria-label="Cuentas de la marca"]')!;
     expect(cuentas.textContent).toContain('paraisorenaser');
     expect(cuentas.textContent).not.toContain('escuelarenaser');
+  });
+
+  it('trae las secciones Identidad y Cerebro, y el aviso «Sin cerebro» cuando no hay preguntas', async () => {
+    const f = await pintar();
+    expect(el(f).querySelector('#t-identidad')?.textContent).toContain('Identidad');
+    expect(el(f).querySelector('#t-cerebro')?.textContent).toContain('Cerebro');
+    expect(el(f).querySelector('#sin-cerebro')?.textContent).toContain('usa solo su guía');
   });
 
   it('el reporte separa las cuentas de otras marcas y suma por la marca que trajo a la gente', async () => {
