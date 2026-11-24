@@ -400,6 +400,36 @@ public class PublicacionesConversacion {
                     Instant hasta = vigentes.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
                     resultado.add(new Vigente("campana:" + fila.getKey(), e.getId(), fila.getValue(), hasta, "crm:campana-activa",
                             false));
+                    variantesActivas(fila.getKey(), fila.getValue()).forEach(v -> resultado.add(
+                            new Vigente(v.entidad(), e.getId(), v.contenido(), hasta, "crm:campana-activa", false)));
+                });
+        return resultado;
+    }
+
+    /**
+     * R3 (spec 037): cada variante ACTIVA de una campaña activa se publica como una publicación {@code CAMPANA} más
+     * ({@code variante:<id>}): copia de los hechos de su campaña con su propio {@code codigo} (el del enlace del
+     * anuncio) y su propio {@code saludo_wa} (la frase de entrada que se edita en /variantes/:id; sin frase, no lleva
+     * ninguna: no hereda la de la campaña). Conserva {@code campana_id}, así que el bot resuelve el código de la
+     * variante a su campaña ({@code campana_del_codigo}) y la frase a ese código, y suma {@code variante_id} y
+     * {@code variante}. Una variante archivada no sale, y el barrido de {@link #resolver} retira la que ya estaba.
+     */
+    private List<Vigente> variantesActivas(UUID campanaId, ObjectNode campana) {
+        var resultado = new ArrayList<Vigente>();
+        jdbc.sql("""
+                select id, nombre, codigo, saludo_wa from crm.campana_variante
+                where campana_id = ? and estado = 'ACTIVA' order by creado_en, id
+                """).param(campanaId).query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    ObjectNode contenido = campana.deepCopy();
+                    ObjectNode hechos = (ObjectNode) contenido.path("facts");
+                    hechos.put("codigo", rs.getString("codigo")).put("variante_id", rs.getString("id"))
+                            .put("variante", rs.getString("nombre"));
+                    hechos.remove("saludo_wa");
+                    if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    contenido.put("respuesta", recortar(rs.getString("nombre") + " · " + campana.path("respuesta").asString("")));
+                    contenido.remove("palabras");
+                    palabras(contenido, rs.getString("nombre"), rs.getString("codigo"));
+                    resultado.add(new Vigente("variante:" + rs.getString("id"), null, contenido, null, "crm:campana-activa", false));
                 });
         return resultado;
     }

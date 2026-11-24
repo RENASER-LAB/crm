@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.BorradoresIA;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DiasDeCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EmbudoCampanas;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.FraseDeEntrada;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Preparacion;
@@ -99,10 +100,12 @@ public class CampanasAdminController {
     private final Preparacion preparacion;
     private final PublicarCampana publicar;
     private final BorradoresIA borradores;
+    private final FraseDeEntrada frases;
 
     public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
                                    EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
-                                   PublicarCampana publicar, BorradoresIA borradores) {
+                                   PublicarCampana publicar, BorradoresIA borradores, FraseDeEntrada frases) {
+        this.frases = frases;
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
@@ -121,8 +124,9 @@ public class CampanasAdminController {
     @PostMapping("/eventos/{eventoId}/campanas")
     @ResponseStatus(HttpStatus.CREATED)
     public ConsultasCampanas.CampanaVista crear(@PathVariable UUID eventoId, @RequestBody CampanaGuardar peticion) {
-        return consultas.campana(gestion.crear(eventoId, peticion.nombre(), peticion.diaEventoId(),
-                peticion.saludoWa(), dias(peticion)).getId());
+        UUID id = gestion.crear(eventoId, peticion.nombre(), peticion.diaEventoId(),
+                peticion.saludoWa(), dias(peticion)).getId();
+        return consultas.campana(id).conAvisos(frases.avisos(id, null, peticion.saludoWa()));
     }
 
     @GetMapping("/campanas/{campanaId}")
@@ -139,7 +143,7 @@ public class CampanasAdminController {
         gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(),
                 dias(new CampanaGuardar(peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), peticion.dias())),
                 peticion.expectedVersion(), peticion.condiciones());
-        return consultas.campana(campanaId);
+        return consultas.campana(campanaId).conAvisos(frases.avisos(campanaId, null, peticion.saludoWa()));
     }
 
     @PostMapping("/campanas/{campanaId}/archivar")
@@ -160,7 +164,7 @@ public class CampanasAdminController {
         if (conIa) {
             borradores.lanzarPendientes(campanaId);
         }
-        return consultas.variante(id);
+        return consultas.variante(id).conAvisos(frases.avisos(campanaId, id, p.saludoWa()));
     }
 
     /** La «Lista para publicar»: cada pieza con su estado, su motivo en llano y su acción. */

@@ -312,6 +312,10 @@ public class AltaCampana {
                     + " caracteres.");
         }
         String saludo = vacioANulo(c.saludoWa());
+        if (saludo != null && FraseDeEntrada.normalizar(saludo).length() < FraseDeEntrada.MINIMO) {
+            errores.put("campana.saludoWa", "La frase de entrada necesita al menos " + FraseDeEntrada.MINIMO
+                    + " letras, o activaría la ruta con cualquier saludo.");
+        }
         if (saludo == null && origen != null) {
             saludo = origen.getSaludoWa();
         }

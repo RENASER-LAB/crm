@@ -191,6 +191,10 @@ public class GestionVariantes {
     public Variante editar(UUID varianteId, String nombre, String saludoWa) {
         Variante variante = variante(varianteId);
         String limpio = nombre == null ? variante.getNombre() : GestionCampanas.nombre(nombre, NOMBRE_MAX);
+        // Solo si la frase cambia: no se rechaza una variante por la frase corta que el equipo ya tenía (A-02).
+        if (!FraseDeEntrada.normalizar(saludoWa).equals(FraseDeEntrada.normalizar(variante.getSaludoWa()))) {
+            FraseDeEntrada.exigirLargo(saludoWa);
+        }
         boolean repetido = variantes.findByCampanaIdOrderByCreadoEnAsc(variante.getCampanaId()).stream()
                 .anyMatch(v -> !v.getId().equals(varianteId) && v.getNombre().equalsIgnoreCase(limpio));
         if (repetido) {
@@ -441,6 +445,7 @@ public class GestionVariantes {
     private Variante nueva(Campana campana, String nombre, String saludoWa, UUID duplicadaDe, UUID id) {
         campana.exigirActiva();
         String limpio = GestionCampanas.nombre(nombre, NOMBRE_MAX);
+        FraseDeEntrada.exigirLargo(saludoWa);
         if (variantes.existsByCampanaIdAndNombreIgnoreCase(campana.getId(), limpio)) {
             throw new OperacionNoPermitidaException("Ya hay una variante llamada «" + limpio + "» en esta campaña");
         }

@@ -37,7 +37,14 @@ public class ConsultasCampanas {
                                java.math.BigDecimal precio, String moneda, String enlacePago, String comoLlegar,
                                String quienDirige,
                                @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                               String modoCobro) {
+                               String modoCobro, List<String> avisos) {
+
+        /** Los avisos de R3 al guardar la frase de entrada (no bloquean). */
+        public CampanaVista conAvisos(List<String> avisos) {
+            return new CampanaVista(id, eventoId, diaEventoId, nombre, codigo, estado, rutaActiva, rutaRespuestas,
+                    inscripcionWhatsappDelEvento, saludoWa, variantes, dias, version, ciudad, cupos, modalidad, acceso,
+                    precio, moneda, enlacePago, comoLlegar, quienDirige, horaRegistro, modoCobro, avisos);
+        }
     }
 
     /**
@@ -78,7 +85,7 @@ public class ConsultasCampanas {
                                   List<String> dominiosLandings, UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
                                   List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento,
-                                  MedicionVariantes.Vista medicion, CuentaDeVariante cuenta) {
+                                  MedicionVariantes.Vista medicion, CuentaDeVariante cuenta, List<String> avisos) {
 
         /** Su enlace propio, el que va en el anuncio y mide de dónde vino cada inscripción (specs/011, FR-023). */
         @com.fasterxml.jackson.annotation.JsonProperty("enlace")
@@ -89,7 +96,14 @@ public class ConsultasCampanas {
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
                     hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, dominiosLandings, campanaId, sinCambios,
-                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion, cuenta);
+                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion, cuenta, avisos);
+        }
+
+        /** Los avisos de R3 al guardar la frase de entrada (no bloquean). */
+        public VarianteDetalle conAvisos(List<String> avisos) {
+            return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
+                    hallazgosAbiertos, saludoWa, rutaUrl, enlacePropio, dominioLandings, dominiosLandings, campanaId, sinCambios,
+                    endpointRegistro, versiones, revision, opciones, mapeo, diasEvento, medicion, cuenta, avisos);
         }
     }
 
@@ -186,7 +200,7 @@ public class ConsultasCampanas {
                         .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
                         .toList(),
-                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()), cuentaDe(v.getRedCuentaId()));
+                medicion.vista(v, s.campana(), s.evento().nombre(), s.vigente()), cuentaDe(v.getRedCuentaId()), List.of());
     }
 
     /** La cuenta que anuncia, con su marca; {@code null} si la variante no tiene cuenta. */
@@ -218,7 +232,7 @@ public class ConsultasCampanas {
                 c.getEstado().name(), c.isRutaActiva(), rutaRespuestas(c.getId()), inscripcionWa, c.getSaludoWa(),
                 suyas, dias(c.getId()), c.getVersion(), c.getCiudad(), c.getCupos(), c.getModalidad().name(),
                 c.getAcceso().name(), c.getPrecio(), c.getMoneda(), c.getEnlacePago(), c.getComoLlegar(),
-                c.getQuienDirige(), c.getHoraRegistro(), c.getModoCobro().name());
+                c.getQuienDirige(), c.getHoraRegistro(), c.getModoCobro().name(), List.of());
     }
 
     private List<DiaCampanaVista> dias(UUID campanaId) {

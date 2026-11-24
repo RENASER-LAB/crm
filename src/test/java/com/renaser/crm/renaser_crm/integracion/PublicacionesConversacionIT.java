@@ -194,6 +194,57 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         throw new AssertionError("La pregunta " + id + " no está en la lista");
     }
 
+    /** R3 (spec 037): la frase de entrada de la campaña y la de sus variantes activas viajan al bot en los hechos. */
+    @Test
+    void laFraseDeEntradaDeLaCampanaYDeSusVariantesViajaAlBot() throws Exception {
+        JsonNode antes = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana);
+        assertThat(antes.path("content").path("facts").has("saludo_wa")).isFalse();
+        String cursor = feed(null, 50).path("next_cursor").asString();
+
+        jdbc.sql("update crm.campana set saludo_wa = 'Quiero mi entrada gratis' where id = ?").param(campana).update();
+        Timestamp t = Timestamp.from(Instant.now());
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Anuncio 1', 'us4v1', 'ACTIVA', 'Quiero ir al taller VIP', 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Anuncio viejo', 'us4v2', 'ARCHIVADA', 'Esta ya no corre', 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+
+        JsonNode items = feed(cursor, 50).path("items");
+        JsonNode r = deLaEntidad(items, "campana:" + campana);
+        assertThat(r).as("la campaña cambió y sale como revisión nueva").isNotNull();
+        assertThat(r.path("content").path("facts").path("saludo_wa").asString()).isEqualTo("Quiero mi entrada gratis");
+
+        // La variante activa sale como otra publicación CAMPANA, con su código y su frase, atada a su campaña.
+        JsonNode v = null;
+        for (JsonNode i : items) {
+            if (i.path("external_entity").asString().startsWith("variante:")) {
+                assertThat(v).as("solo la activa").isNull();
+                v = i;
+            }
+        }
+        assertThat(v).isNotNull();
+        assertThat(v.path("retired").asBoolean()).isFalse();
+        assertThat(v.path("content").path("type").asString()).isEqualTo("CAMPANA");
+        JsonNode hechos = v.path("content").path("facts");
+        assertThat(hechos.path("codigo").asString()).isEqualTo("us4v1");
+        assertThat(hechos.path("saludo_wa").asString()).isEqualTo("Quiero ir al taller VIP");
+        assertThat(hechos.path("campana_id").asString()).isEqualTo(campana.toString());
+        assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
+        assertThat(hechos.path("variante").asString()).isEqualTo("Anuncio 1");
+        assertThat(feed(cursor, 50).toString()).doesNotContain("us4v2", "Esta ya no corre");
+
+        // Al archivarla, se retira.
+        String cursor2 = feed(null, 50).path("next_cursor").asString();
+        jdbc.sql("update crm.campana_variante set estado = 'ARCHIVADA' where codigo = 'us4v1'").update();
+        JsonNode retirada = null;
+        for (JsonNode i : feed(cursor2, 50).path("items")) {
+            if (i.path("external_entity").asString().startsWith("variante:")) retirada = i;
+        }
+        assertThat(retirada).isNotNull();
+        assertThat(retirada.path("retired").asBoolean()).isTrue();
+    }
+
     static JsonNode deLaEntidad(Iterable<JsonNode> items, String entidad) {
         for (JsonNode i : items) if (i.path("external_entity").asString().equals(entidad)) return i;
         return null;

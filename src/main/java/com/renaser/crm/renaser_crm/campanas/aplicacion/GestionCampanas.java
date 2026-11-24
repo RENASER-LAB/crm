@@ -67,6 +67,7 @@ public class GestionCampanas {
                          List<DiasDeCampana.DiaPedido> dias) {
         eventos.evento(eventoId);
         String limpio = nombre(nombre, NOMBRE_MAX);
+        FraseDeEntrada.exigirLargo(saludoWa);
         if (dias == null) {
             exigirDiaDelEvento(eventoId, diaEventoId);
         } else {
@@ -106,6 +107,10 @@ public class GestionCampanas {
         Campana campana = campana(campanaId);
         campana.exigirActiva();
         String limpio = nombre(nombre, NOMBRE_MAX);
+        // Solo si la frase cambia: no se rechaza una campaña por la frase corta que el equipo ya tenía (A-02).
+        if (!FraseDeEntrada.normalizar(saludoWa).equals(FraseDeEntrada.normalizar(campana.getSaludoWa()))) {
+            FraseDeEntrada.exigirLargo(saludoWa);
+        }
         if (dias == null) {
             exigirDiaDelEvento(campana.getEventoId(), diaEventoId);
         }
