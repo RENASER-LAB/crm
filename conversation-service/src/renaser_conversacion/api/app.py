@@ -14,6 +14,7 @@ from renaser_conversacion.api import (
     contactos,
     conversaciones,
     ex,
+    historial,
     integracion,
     interes,
     metricas,
@@ -121,6 +122,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(recorridos.router)
     app.include_router(calendario.router)
     app.include_router(clientes.router)
+    app.include_router(historial.router)
     return app
 
 
