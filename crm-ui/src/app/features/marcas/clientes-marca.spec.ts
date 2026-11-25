@@ -53,7 +53,7 @@ describe('ClientesMarca (spec 040, C8)', () => {
   it('lista a los clientes con el teléfono enmascarado y, sin ninguno, lo dice', async () => {
     const f = await pintar();
     expect(el(f).querySelector('[data-cliente="k1"]')?.textContent).toContain('+51 999 ••• 222');
-    expect(el(f).querySelector('[data-cliente="k1"]')?.textContent).toContain('Importación');
+    expect(el(f).querySelector('[data-cliente="k1"]')?.textContent).toContain('CSV');
     const g = await pintar([]);
     expect(el(g).textContent).toContain('Todavía no hay clientes');
   });

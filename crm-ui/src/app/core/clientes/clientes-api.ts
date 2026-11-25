@@ -7,6 +7,11 @@ import { textoDeError } from '../../shared/error-http';
  * Clientes de una marca (spec 040, C8): quién ya compró algo de la marca y en qué programa. Se marca a mano en la ficha o se
  * importa de una lista; el CRM se lo cuenta al bot, que ya no lo trata como un lead nuevo.
  */
+/** De dónde salió: a mano, de un CSV o de un pago confirmado. */
+export type OrigenCliente = 'MANUAL' | 'IMPORTACION' | 'PAGO';
+
+export const ETIQUETA_ORIGEN: Record<OrigenCliente, string> = { MANUAL: 'A mano', IMPORTACION: 'CSV', PAGO: 'Pago' };
+
 export interface ClienteDeMarca {
   id: string;
   /** Enmascarado. */
@@ -15,7 +20,7 @@ export interface ClienteDeMarca {
   programa: string;
   compradoEn: string | null;
   nota?: string | null;
-  origen: 'MANUAL' | 'IMPORTACION';
+  origen: OrigenCliente;
 }
 
 export interface PaginaClientes {
@@ -50,7 +55,7 @@ export interface ClienteDePersona {
   programa: string;
   compradoEn: string | null;
   nota?: string | null;
-  origen: 'MANUAL' | 'IMPORTACION';
+  origen: OrigenCliente;
 }
 
 export interface ClienteNuevo {

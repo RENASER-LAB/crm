@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
 import {
   ClientesApi,
+  ETIQUETA_ORIGEN,
   ETIQUETA_RESULTADO,
   FilaImportacion,
   InformeImportacion,
@@ -101,7 +102,7 @@ const FILAS_VISIBLES = 50;
               @for (c of lista.value().items; track c.id) {
                 <tr [attr.data-cliente]="c.id">
                   <td>{{ c.telefono }}</td><td>{{ c.nombre || '—' }}</td><td>{{ c.programa }}</td>
-                  <td>{{ c.compradoEn ? dia(c.compradoEn) : '—' }}</td><td>{{ c.origen === 'MANUAL' ? 'A mano' : 'Importación' }}</td>
+                  <td>{{ c.compradoEn ? dia(c.compradoEn) : '—' }}</td><td>{{ origenes[c.origen] }}</td>
                 </tr>
               }
             </tbody>
@@ -144,6 +145,7 @@ export class ClientesMarca {
   protected readonly limites = LIMITES_CLIENTES;
   protected readonly variables = VARIABLES_MENSAJE.join(', ');
   protected readonly resultados = ETIQUETA_RESULTADO;
+  protected readonly origenes = ETIQUETA_ORIGEN;
   protected readonly dia = formatoDia;
 
   protected readonly q = signal('');

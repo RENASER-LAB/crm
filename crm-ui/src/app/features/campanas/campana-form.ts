@@ -53,6 +53,8 @@ export interface FormularioCampana {
   enlacePago: string;
   /** Con el CRM, cada persona recibe su propio código de pago y el enlace no hace falta (specs/018). */
   modoCobro: ModoCobro;
+  /** Al confirmarse el pago, marcar a la persona como cliente de la marca (spec 040); por defecto sí en las de pago. */
+  marcarCliente: boolean;
   /** Vacío = 30 minutos antes del inicio. */
   horaRegistro: string;
   /** Vacío = el del evento. */
@@ -101,7 +103,7 @@ export function formularioVacio(): FormularioCampana {
   return {
     nombre: '', fechas: [fechaVacia()], ciudad: '', sede: '', direccion: '', mapsUrl: '', enlaceVirtual: '', comoLlegar: '',
     cupos: '', modalidad: 'PRESENCIAL', acceso: 'GRATIS', precio: '', enlacePago: '', modoCobro: 'ENLACE_EXTERNO',
-    horaRegistro: '', quienDirige: '',
+    marcarCliente: true, horaRegistro: '', quienDirige: '',
   };
 }
 
@@ -112,7 +114,7 @@ function enOrden<T extends { fecha: string; inicio: string }>(dias: readonly T[]
 /** Lo que no son las fechas: para «Copiar de una campaña anterior» y para editar. */
 export function condicionesDe(c: CondicionesCampana): Pick<
   FormularioCampana,
-  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'modoCobro' | 'horaRegistro'
+  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'modoCobro' | 'marcarCliente' | 'horaRegistro'
   | 'quienDirige'
 > {
   return {
@@ -124,6 +126,7 @@ export function condicionesDe(c: CondicionesCampana): Pick<
     precio: c.precio == null ? '' : String(c.precio),
     enlacePago: c.enlacePago ?? '',
     modoCobro: c.modoCobro ?? 'ENLACE_EXTERNO',
+    marcarCliente: c.marcarClienteAlPagar ?? c.acceso === 'PAGO',
     horaRegistro: c.horaRegistro?.slice(0, 5) ?? '',
     quienDirige: c.quienDirige ?? '',
   };
@@ -266,7 +269,7 @@ function nulo(texto: string): string | null {
 }
 
 /** Cuándo, dónde y cuánto, como lo esperan el alta y el guardado. */
-export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<CondicionesCampana, never>> {
+export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<CondicionesCampana, 'marcarClienteAlPagar'>> {
   const pago = f.acceso === 'PAGO';
   const n = numero(f.cupos);
   const p = numero(f.precio);
@@ -305,7 +308,8 @@ export function cuerpoEditar(
   version: number,
   extra: Pick<CampanaGuardar, 'saludoWa' | 'diaEventoId'> = {},
 ): CampanaEditar {
-  return { ...cuerpoDe(f, extra), ...condicionesDeFormulario(f), expectedVersion: version };
+  const pago = f.acceso === 'PAGO';
+  return { ...cuerpoDe(f, extra), ...condicionesDeFormulario(f), ...(pago ? { marcarClienteAlPagar: f.marcarCliente } : {}), expectedVersion: version };
 }
 
 /** Los datos de la campaña del alta (`DatosCampana` del contrato). */
@@ -574,6 +578,9 @@ let siguienteForm = 0;
                     <label><input type="radio" [name]="id + '-cobro'" value="ENLACE_EXTERNO" [checked]="f().modoCobro === 'ENLACE_EXTERNO'"
                                   (change)="cambiar('modoCobro', 'ENLACE_EXTERNO')" /> Enlace externo (Hotmart u otro)</label>
                   </span>
+                  <label class="casilla"><input type="checkbox" name="marcarCliente" [checked]="f().marcarCliente"
+                                                (change)="cambiar('marcarCliente', $any($event.target).checked)" />
+                    Al confirmarse el pago, marcar como cliente de la marca</label>
                   @if (f().modoCobro === 'CRM') {
                     <small class="muted">Cada persona recibe por WhatsApp su propio código de pago (Yape o transferencia, según
                       la cuenta de cobro activa en Ajustes → Cobros). Al confirmarse el pago le llega su entrada.</small>
