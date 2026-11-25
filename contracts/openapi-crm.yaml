@@ -2686,8 +2686,379 @@ paths:
         '404': { description: "No existe la cuenta, el tipo o la marca" }
         '409': { description: "La marca está archivada (code marca_archivada)" }
         '503': { description: "El bot no contesta (code bot_no_disponible)" }
+  /api/admin/marcas/{marcaId}/material:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Biblioteca de material de la marca (spec 040, C6). Filtra por tipo, estado y texto (nombre, descripción, palabras)
+      parameters:
+        - { name: tipo, in: query, required: false, schema: { type: string, enum: [IMAGEN, VIDEO, AUDIO, PDF, ENLACE] } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [ACTIVA, INACTIVA] } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Una página de piezas, content: { application/json: { schema: { $ref: '#/components/schemas/MaterialPagina' } } } }
+        '404': { description: Esa marca no existe }
+    post:
+      summary: Crear una pieza (spec 040, FR-01 a FR-04). Auditado MATERIAL_CREADO. Un ENLACE va como JSON con enlaceUrl y sin archivo; los demás tipos, como multipart con archivo
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo, nombre, tipo]
+              properties:
+                archivo: { type: string, format: binary }
+                tipo: { type: string, enum: [IMAGEN, VIDEO, AUDIO, PDF] }
+                nombre: { type: string, minLength: 1, maxLength: 120 }
+                descripcion: { type: string, maxLength: 300 }
+                palabras: { type: array, items: { type: string, minLength: 2, maxLength: 40 }, maxItems: 20 }
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialEnlaceRequest' }
+      responses:
+        '201': { description: La pieza creada, content: { application/json: { schema: { $ref: '#/components/schemas/Material' } } } }
+        '400': { description: "Formato o tamaño no permitido, o falta el archivo (code archivo_invalido)" }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Nombre, palabras o enlace inválidos (code material_invalido)" }
+        '502': { description: "El almacén de archivos no respondió (code almacen_no_disponible); no se guardó nada" }
+  /api/admin/marcas/{marcaId}/material/{id}:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Editar nombre, descripción, palabras y, si llega, reemplazar el archivo (queda el anterior en el almacén). Auditado MATERIAL_ACTUALIZADO
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [nombre]
+              properties:
+                archivo: { type: string, format: binary }
+                nombre: { type: string, minLength: 1, maxLength: 120 }
+                descripcion: { type: string, maxLength: 300 }
+                palabras: { type: array, items: { type: string, minLength: 2, maxLength: 40 }, maxItems: 20 }
+          application/json:
+            schema: { $ref: '#/components/schemas/MaterialEnlaceRequest' }
+      responses:
+        '200': { description: La pieza, content: { application/json: { schema: { $ref: '#/components/schemas/Material' } } } }
+        '400': { description: "Formato o tamaño no permitido (code archivo_invalido)" }
+        '404': { description: La pieza no existe en esa marca }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Datos inválidos (code material_invalido)" }
+        '502': { description: "El almacén de archivos no respondió (code almacen_no_disponible)" }
+  /api/admin/marcas/{marcaId}/material/{id}/desactivar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Desactivar la pieza (no hay borrado físico). Sale del bot en la siguiente revisión. Auditado MATERIAL_DESACTIVADO
+      responses:
+        '200': { description: La pieza, content: { application/json: { schema: { $ref: '#/components/schemas/Material' } } } }
+        '404': { description: La pieza no existe en esa marca }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+  /api/admin/marcas/{marcaId}/material/{id}/activar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Reactivar la pieza. Auditado MATERIAL_ACTIVADO
+      responses:
+        '200': { description: La pieza, content: { application/json: { schema: { $ref: '#/components/schemas/Material' } } } }
+        '404': { description: La pieza no existe en esa marca }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+  /api/admin/marcas/{marcaId}/material/{id}/archivo:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Vista previa del archivo con su Content-Type guardado, sin caché
+      responses:
+        '200': { description: El archivo, content: { '*/*': { schema: { type: string, format: binary } } } }
+        '404': { description: La pieza no existe, es un enlace o no tiene archivo }
+  /api/admin/marcas/{marcaId}/biblioteca/ajustes:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Topes de tamaño por tipo y línea antes de enviar. Sin fila, los techos de WhatsApp
+      responses:
+        '200': { description: Los ajustes con sus techos, content: { application/json: { schema: { $ref: '#/components/schemas/AjustesBiblioteca' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Cambiar los topes (hacia abajo de los techos de WhatsApp) y la línea antes de enviar. Auditado BIBLIOTECA_AJUSTES_ACTUALIZADOS
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AjustesBibliotecaRequest' } } }
+      responses:
+        '200': { description: Los ajustes, content: { application/json: { schema: { $ref: '#/components/schemas/AjustesBiblioteca' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Un tope pasa del techo de WhatsApp o el texto es largo (code ajustes_invalidos)" }
+  /api/admin/marcas/{marcaId}/agendas:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Agendas de citas uno a uno de la marca (spec 040, C7)
+      parameters: [{ name: archivadas, in: query, required: false, schema: { type: boolean, default: false } }]
+      responses:
+        '200': { description: Las agendas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Agenda' } } } } }
+        '404': { description: Esa marca no existe }
+    post:
+      summary: Crear una agenda (nace inactiva). El número, si llega, debe ser de la marca. Auditado AGENDA_CREADA
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgendaRequest' } } }
+      responses:
+        '201': { description: La agenda, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Datos inválidos o un número que no es de la marca (code agenda_invalida)" }
+  /api/admin/agendas/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: La agenda con sus tramos y bloqueos
+      responses:
+        '200': { description: La agenda, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+    put:
+      summary: Editar la agenda. Auditado AGENDA_ACTUALIZADA
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgendaRequest' } } }
+      responses:
+        '200': { description: La agenda, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "Agenda archivada (code agenda_archivada) o marca archivada (code marca_archivada)" }
+        '422': { description: "Datos inválidos (code agenda_invalida)" }
+  /api/admin/agendas/{id}/activar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Activar la agenda. Exige número de la marca y las cinco plantillas aprobadas en ese número. Auditado AGENDA_ACTIVADA
+      responses:
+        '200': { description: La agenda activa, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "Falta número, alguna plantilla falta o no está aprobada, o el bot no respondió (code agenda_incompleta; el mensaje dice cuál)" }
+  /api/admin/agendas/{id}/archivar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Archivar la agenda. No borra sus citas ni las cancela. Auditado AGENDA_ARCHIVADA
+      responses:
+        '200': { description: La agenda archivada, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+  /api/admin/agendas/{id}/horarios:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Reemplaza los tramos semanales de la agenda. Un cuerpo vacío deja la agenda sin horarios
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [tramos], properties: { tramos: { type: array, items: { $ref: '#/components/schemas/AgendaTramo' } } } } } }
+      responses:
+        '200': { description: La agenda, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "Agenda archivada (code agenda_archivada)" }
+        '422': { description: "Un tramo termina antes de empezar o el día no es de 1 a 7 (code tramo_invalido)" }
+  /api/admin/agendas/{id}/bloqueos:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Agregar un bloqueo (rango con motivo) que quita horarios
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgendaBloqueoRequest' } } }
+      responses:
+        '201': { description: La agenda, content: { application/json: { schema: { $ref: '#/components/schemas/Agenda' } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "Agenda archivada (code agenda_archivada)" }
+        '422': { description: "El rango es inválido (code bloqueo_invalido)" }
+  /api/admin/agendas/{id}/bloqueos/{bloqueoId}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }, { name: bloqueoId, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      summary: Quitar un bloqueo
+      responses:
+        '204': { description: Quitado }
+        '404': { description: No existe ese bloqueo en esa agenda }
+  /api/admin/agendas/{id}/disponibilidad:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Horarios libres con hora local y UTC, en orden y paginados. Sin tramos, lista vacía
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosLibres' } } } }
+        '404': { description: Esa agenda no existe }
+  /api/admin/agendas/{id}/citas:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Citas de la agenda por rango y estado, con sus avisos (teléfono enmascarado)
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [AGENDADA, ASISTIO, NO_ASISTIO, CANCELADA, REAGENDADA] } }
+      responses:
+        '200': { description: Las citas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Cita' } } } } }
+        '404': { description: Esa agenda no existe }
+    post:
+      summary: Agendar desde el panel (origen PANEL). Con Idempotency-Key. Auditado CITA_AGENDADA
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CitaRequest' } } }
+      responses:
+        '201': { description: La cita, content: { application/json: { schema: { $ref: '#/components/schemas/Cita' } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "horario_ocupado, ya_tiene_cita (con la cita existente) o agenda_inactiva" }
+        '422': { description: "horario_invalido (fuera de la grilla o pasado) o telefono_invalido" }
+  /api/admin/citas/{id}/reagendar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Reagendar. La cita vieja pasa a REAGENDADA y sus avisos a CANCELADO; nace la nueva con sus avisos
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [inicio], properties: { inicio: { type: string, format: date-time } } } } }
+      responses:
+        '201': { description: La cita nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Cita' } } } }
+        '404': { description: Esa cita no existe }
+        '409': { description: "horario_ocupado o cita_no_agendada" }
+        '422': { description: "horario_invalido" }
+  /api/admin/citas/{id}/cancelar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Cancelar. Los avisos pendientes quedan CANCELADO; con avisar=true sale el mensaje de reagendar
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { avisar: { type: boolean, default: false } } } } }
+      responses:
+        '200': { description: La cita, content: { application/json: { schema: { $ref: '#/components/schemas/Cita' } } } }
+        '404': { description: Esa cita no existe }
+        '409': { description: "cita_no_agendada" }
+  /api/admin/citas/{id}/asistencia:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Marcar Asistió o No asistió. «No asistió» envía una sola vez el aviso de reagendar. Nada lo marca solo
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [asistio], properties: { asistio: { type: boolean } } } } }
+      responses:
+        '200': { description: La cita, content: { application/json: { schema: { $ref: '#/components/schemas/Cita' } } } }
+        '404': { description: Esa cita no existe }
+        '409': { description: "cita_no_agendada" }
+  /api/admin/agendas/{id}/google:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Estado del Google Calendar de la agenda (spec 040, C7). Apagado hasta que el servidor tenga las credenciales de Google
+      responses:
+        '200': { description: 'configurado = el servidor tiene credenciales; conectado = la agenda tiene el calendario de su responsable; cuenta = a nombre de quién', content: { application/json: { schema: { type: object, properties: { configurado: { type: boolean }, conectado: { type: boolean }, cuenta: { type: string, nullable: true } } } } } }
+        '404': { description: Esa agenda no existe }
+    post:
+      summary: La dirección de Google donde el responsable da su permiso (la consola redirige ahí). Al volver, el CRM guarda el permiso cifrado y regresa a /agendas/{id}
+      responses:
+        '200': { description: La dirección, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "El servidor no tiene credenciales de Google (code google_no_configurado)" }
+    delete:
+      summary: Desconectar el calendario. Se borra el permiso guardado; los eventos ya creados quedan en Google
+      responses:
+        '200': { description: El estado, content: { application/json: { schema: { type: object, properties: { configurado: { type: boolean }, conectado: { type: boolean }, cuenta: { type: string, nullable: true } } } } } }
+        '404': { description: Esa agenda no existe }
+  /api/admin/google/callback:
+    get:
+      summary: Donde Google devuelve al responsable (code y state firmado). Redirige 302 a /agendas/{id}
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        '302': { description: A la agenda en la consola }
+        '400': { description: "El state no es válido (code google_estado_invalido)" }
+        '502': { description: "Google no respondió (code google_no_disponible)" }
+  /api/admin/agendas/{id}/plantillas:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Las cinco plantillas que la agenda necesita, su estado en el número de la agenda y el texto sugerido si faltan
+      responses:
+        '200': { description: Las cinco, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaDeAgenda' } } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "La agenda no tiene número (code agenda_sin_numero)" }
+  /api/admin/marcas/{marcaId}/clientes:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Clientes de la marca (spec 040, C8). El teléfono sale enmascarado
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string } }
+        - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200': { description: Una página, content: { application/json: { schema: { $ref: '#/components/schemas/ClientesPagina' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/marcas/{marcaId}/clientes/importacion:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    post:
+      summary: Importar clientes desde un CSV (UTF-8, separador coma o punto y coma; columnas telefono, programa, fecha y nombre). Con simular=true devuelve el informe sin escribir
+      parameters: [{ name: simular, in: query, required: false, schema: { type: boolean, default: true } }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } }
+      responses:
+        '200': { description: El informe, content: { application/json: { schema: { $ref: '#/components/schemas/InformeImportacion' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '415': { description: "Un .xlsx todavía no se admite: guárdalo como CSV (code formato_no_admitido)" }
+        '422': { description: "Faltan columnas (code columnas_faltantes) o pasa de 5000 filas (code demasiadas_filas)" }
+  /api/admin/marcas/{marcaId}/clientes/mensaje:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: El mensaje para clientes de la marca; vacío = el neutro del bot
+      responses:
+        '200': { description: El mensaje, content: { application/json: { schema: { $ref: '#/components/schemas/MensajeParaClientes' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Guardar el mensaje (0 a 600, con {nombre}, {programa} y {asistente}). Auditado MARCA_MENSAJE_CLIENTE_ACTUALIZADO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MensajeParaClientes' } } }
+      responses:
+        '200': { description: El mensaje, content: { application/json: { schema: { $ref: '#/components/schemas/MensajeParaClientes' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Pasa de 600 caracteres (code mensaje_invalido)" }
+  /api/admin/contactos/{contactoId}/clientes:
+    parameters: [{ $ref: '#/components/parameters/ContactoId' }]
+    get:
+      summary: La marca «Cliente» de la persona, por marca y programa
+      responses:
+        '200': { description: Las filas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ClienteDeMarca' } } } } }
+    post:
+      summary: Poner la marca «Cliente» (o actualizar el programa). Auditado CLIENTE_PUESTO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ClienteRequest' } } }
+      responses:
+        '201': { description: La fila, content: { application/json: { schema: { $ref: '#/components/schemas/ClienteDeMarca' } } } }
+        '404': { description: "La persona no existe en el CRM ni en el bot, o la marca no existe" }
+        '409': { description: "La marca está archivada (code marca_archivada)" }
+        '422': { description: "Programa, fecha o nota inválidos (code cliente_invalido)" }
+  /api/admin/contactos/{contactoId}/clientes/{id}:
+    parameters: [{ $ref: '#/components/parameters/ContactoId' }, { name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      summary: Quitar la marca. La persona vuelve a ser lead; no se borra nada más. Auditado CLIENTE_QUITADO
+      responses:
+        '204': { description: Quitada }
+        '404': { description: No existe esa fila para esa persona }
+  /api/admin/contactos/{contactoId}/citas:
+    parameters: [{ $ref: '#/components/parameters/ContactoId' }]
+    get:
+      summary: Las citas de la persona en todas las agendas
+      responses:
+        '200': { description: Las citas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Cita' } } } } }
+  /api/admin/contactos/{contactoId}/historial:
+    parameters: [{ $ref: '#/components/parameters/ContactoId' }]
+    get:
+      summary: El historial único de la persona en una marca. Junta los mensajes de todos los números de esa marca, por hora, rotulados con el número. El bot es la autoridad; el CRM solo hace de proxy
+      parameters:
+        - { name: marca, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: Una página, content: { application/json: { schema: { $ref: '#/components/schemas/HistorialPagina' } } } }
+        '404': { description: La marca no existe }
+        '503': { description: "El bot no respondió (code bot_no_disponible)" }
 components:
   parameters:
+    MarcaId: { name: marcaId, in: path, required: true, schema: { type: string, format: uuid } }
+    ContactoId: { name: contactoId, in: path, required: true, description: 'El id público del contacto (UUID v3 del teléfono); el teléfono nunca viaja en la URL', schema: { type: string, format: uuid } }
     CuentaPlantillas:
       name: cuentaId
       in: query
@@ -2713,6 +3084,230 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    MaterialEnlaceRequest:
+      type: object
+      required: [nombre]
+      properties:
+        tipo: { type: string, enum: [ENLACE] }
+        nombre: { type: string, minLength: 1, maxLength: 120 }
+        descripcion: { type: string, maxLength: 300, nullable: true }
+        palabras: { type: array, items: { type: string, minLength: 2, maxLength: 40 }, maxItems: 20 }
+        enlaceUrl: { type: string, maxLength: 500, description: 'URL https' }
+    Material:
+      type: object
+      required: [id, marcaId, tipo, nombre, palabras, activo]
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        tipo: { type: string, enum: [IMAGEN, VIDEO, AUDIO, PDF, ENLACE] }
+        nombre: { type: string }
+        descripcion: { type: string, nullable: true }
+        palabras: { type: array, items: { type: string } }
+        mime: { type: string, nullable: true }
+        bytes: { type: integer, format: int64, nullable: true }
+        archivoNombre: { type: string, nullable: true }
+        enlaceUrl: { type: string, nullable: true }
+        activo: { type: boolean }
+        creadaEn: { type: string, format: date-time }
+        actualizadaEn: { type: string, format: date-time }
+    MaterialPagina:
+      type: object
+      required: [items, pagina, tamano, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Material' } }
+        pagina: { type: integer }
+        tamano: { type: integer }
+        total: { type: integer, format: int64 }
+    AjustesBibliotecaRequest:
+      type: object
+      properties:
+        maxImagenMb: { type: integer, minimum: 1, maximum: 5 }
+        maxAudioMb: { type: integer, minimum: 1, maximum: 16 }
+        maxVideoMb: { type: integer, minimum: 1, maximum: 16 }
+        maxPdfMb: { type: integer, minimum: 1, maximum: 100 }
+        textoEnvio: { type: string, maxLength: 200, nullable: true, description: 'La línea antes de enviar; vacío = la neutra del bot' }
+    AjustesBiblioteca:
+      allOf:
+        - { $ref: '#/components/schemas/AjustesBibliotecaRequest' }
+        - type: object
+          properties:
+            techos: { type: object, description: 'Los máximos de WhatsApp por tipo, en MB', additionalProperties: { type: integer } }
+    AgendaTramo:
+      type: object
+      required: [diaSemana, desde, hasta]
+      properties:
+        diaSemana: { type: integer, minimum: 1, maximum: 7, description: '1 = lunes' }
+        desde: { type: string, example: '09:00' }
+        hasta: { type: string, example: '13:00' }
+    AgendaBloqueoRequest:
+      type: object
+      required: [desde, hasta]
+      properties:
+        desde: { type: string, format: date-time }
+        hasta: { type: string, format: date-time }
+        motivo: { type: string, nullable: true }
+    AgendaRequest:
+      type: object
+      required: [nombre, responsable, duracionMin]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 80 }
+        responsable: { type: string, minLength: 1, maxLength: 80 }
+        duracionMin: { type: integer, minimum: 5, maximum: 480 }
+        enlaceVideollamada: { type: string, maxLength: 500, nullable: true }
+        eventoId: { type: string, format: uuid, nullable: true }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Número del bot por el que escribe; debe ser de la marca' }
+        cobro: { type: string, enum: [SIN_COBRO, PAGAR_ANTES_DE_ELEGIR, RESERVAR_Y_PAGAR], default: SIN_COBRO, description: 'Cómo se cobra la cita. Con cobro, el precio es obligatorio. Está modelado en datos y API; el cobro en sí todavía no se ejecuta (lo dice el reporte de la entrega)' }
+        precio: { type: number, nullable: true, description: 'En soles; obligatorio y mayor que cero si hay cobro' }
+        cobroCampanaId: { type: string, format: uuid, nullable: true, description: 'La campaña de pago cuyos medios se reutilizan' }
+        zona: { type: string, default: America/Lima }
+        anticipacionHoras: { type: integer, minimum: 0, maximum: 720, default: 0 }
+        diasAdelante: { type: integer, minimum: 1, maximum: 90, default: 14 }
+        avisoLargoMin: { type: integer, default: 1440 }
+        avisoCortoMin: { type: integer, default: 60 }
+        textoPreparacion: { type: string, maxLength: 1000, nullable: true }
+        preparacionMinAntes: { type: integer, nullable: true, description: 'Nulo = justo después de confirmar' }
+        frases: { type: array, items: { type: string }, maxItems: 20 }
+        plantillas: { type: object, description: 'Nombre de la plantilla Meta por aviso, con las claves CONFIRMACION, RECORDATORIO_LARGO, RECORDATORIO_CORTO, PREPARACION y REAGENDAR', additionalProperties: { type: string } }
+        textos: { type: object, description: 'Texto libre de CONFIRMACION y REAGENDAR (con {nombre}, {fecha}, {responsable}, {duracion} y {enlace})', additionalProperties: { type: string } }
+    Agenda:
+      allOf:
+        - { $ref: '#/components/schemas/AgendaRequest' }
+        - type: object
+          required: [id, marcaId, activa]
+          properties:
+            id: { type: string, format: uuid }
+            marcaId: { type: string, format: uuid }
+            activa: { type: boolean }
+            archivadaEn: { type: string, format: date-time, nullable: true }
+            tramos: { type: array, items: { $ref: '#/components/schemas/AgendaTramo' } }
+            bloqueos: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, desde: { type: string, format: date-time }, hasta: { type: string, format: date-time }, motivo: { type: string, nullable: true } } } }
+            googleConectado: { type: boolean }
+    HorarioLibre:
+      type: object
+      required: [inicio, fin, local]
+      properties:
+        inicio: { type: string, format: date-time, description: UTC }
+        fin: { type: string, format: date-time }
+        local: { type: string, description: 'Hora en la zona de la agenda' }
+    HorariosLibres:
+      type: object
+      required: [items, total, pagina, hayMas]
+      properties:
+        items: { type: array, items: { type: object, properties: { inicio: { type: string, format: date-time }, fin: { type: string, format: date-time } } } }
+        total: { type: integer, format: int64 }
+        pagina: { type: integer }
+        hayMas: { type: boolean }
+    CitaRequest:
+      type: object
+      required: [telefono, inicio]
+      properties:
+        telefono: { type: string }
+        nombre: { type: string, nullable: true }
+        inicio: { type: string, format: date-time }
+    CitaAviso:
+      type: object
+      properties:
+        tipo: { type: string, enum: [CONFIRMACION, PREPARACION, RECORDATORIO_LARGO, RECORDATORIO_CORTO, REAGENDAR] }
+        enviarEn: { type: string, format: date-time }
+        estado: { type: string, enum: [PENDIENTE, ENVIADO, OMITIDO, CANCELADO] }
+        motivo: { type: string, nullable: true }
+    Cita:
+      type: object
+      required: [id, agendaId, inicio, fin, estado, origen]
+      properties:
+        id: { type: string, format: uuid }
+        agendaId: { type: string, format: uuid }
+        telefono: { type: string, description: Enmascarado en listas }
+        contactoId: { type: string, format: uuid }
+        nombre: { type: string, nullable: true }
+        inicio: { type: string, format: date-time }
+        fin: { type: string, format: date-time }
+        estado: { type: string, enum: [AGENDADA, ASISTIO, NO_ASISTIO, CANCELADA, REAGENDADA] }
+        origen: { type: string, enum: [BOT, PANEL] }
+        reagendadaDe: { type: string, format: uuid, nullable: true }
+        etapa: { type: string, nullable: true, description: 'CITA si la agenda tiene evento ligado; si no, lo dice el detalle' }
+        avisos: { type: array, items: { $ref: '#/components/schemas/CitaAviso' } }
+    PlantillaDeAgenda:
+      type: object
+      properties:
+        tipo: { type: string, enum: [CONFIRMACION, RECORDATORIO_LARGO, RECORDATORIO_CORTO, PREPARACION, REAGENDAR] }
+        nombre: { type: string, nullable: true }
+        estado: { type: string, enum: [APROBADA, PENDIENTE, RECHAZADA, NO_EXISTE], description: 'Sin nombre en la agenda también es NO_EXISTE' }
+        variables: { type: array, items: { type: string } }
+        textoSugerido: { type: string }
+        conBoton: { type: boolean }
+    ClienteRequest:
+      type: object
+      required: [marcaId, programa]
+      properties:
+        marcaId: { type: string, format: uuid }
+        programa: { type: string, minLength: 1, maxLength: 120 }
+        compradoEn: { type: string, format: date, nullable: true, description: No futura }
+        nota: { type: string, maxLength: 200, nullable: true }
+    ClienteDeMarca:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        marca: { type: string, description: 'El nombre de la marca (en la ficha de la persona)' }
+        contactoId: { type: string, format: uuid }
+        telefono: { type: string, description: 'Enmascarado; la ficha no lo repite' }
+        programa: { type: string }
+        compradoEn: { type: string, format: date, nullable: true }
+        nota: { type: string, nullable: true }
+        origen: { type: string, enum: [MANUAL, IMPORTACION, PAGO], description: 'PAGO: lo marcó el pago confirmado de una campaña con la opción activada' }
+        creadoPor: { type: string }
+        creadaEn: { type: string, format: date-time }
+    CampanaMarcarCliente:
+      type: object
+      description: 'Spec 040, C8: la opción «Al confirmarse el pago, marcar como cliente de la marca». GET /api/admin/campanas/{id} y PUT lo traen y lo guardan como marcarClienteAlPagar junto a lo de siempre. Sin valor puesto vale true en las campañas de pago y false en las gratuitas; solo actúa en pagos nuevos y un reembolso nunca quita al cliente'
+      properties:
+        marcarClienteAlPagar: { type: boolean }
+    ClientesPagina:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ClienteDeMarca' } }
+        pagina: { type: integer }
+        tamano: { type: integer }
+        total: { type: integer, format: int64 }
+    InformeImportacion:
+      type: object
+      properties:
+        simulacion: { type: boolean }
+        total: { type: integer, description: Filas con datos del archivo }
+        altas: { type: integer }
+        actualizaciones: { type: integer }
+        duplicadas: { type: integer }
+        rechazadas: { type: integer }
+        filas:
+          type: array
+          items:
+            type: object
+            properties:
+              fila: { type: integer, description: 'Número de fila del archivo (la 1 es la cabecera)' }
+              resultado: { type: string, enum: [ALTA, ACTUALIZACION, DUPLICADA, RECHAZADA] }
+              motivo: { type: string, nullable: true, enum: [telefono_invalido, falta_programa, fecha_mal_escrita, fecha_futura, programa_largo, repetida_en_el_archivo] }
+              programa: { type: string }
+              telefono: { type: string, nullable: true, description: 'Enmascarado; nunca completo' }
+    MensajeParaClientes:
+      type: object
+      properties:
+        mensaje: { type: string, maxLength: 600, nullable: true, description: 'Con {nombre}, {programa} y {asistente}' }
+    HistorialMensaje:
+      type: object
+      properties:
+        id: { type: string }
+        numero: { type: string, description: 'Nombre del número y últimos 3 dígitos, por ejemplo «Principal ···222»' }
+        direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
+        tipo: { type: string }
+        texto: { type: string, nullable: true }
+        plantilla: { type: string, nullable: true }
+        occurredAt: { type: string, format: date-time }
+    HistorialPagina:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/HistorialMensaje' } }
+        siguiente: { type: string, nullable: true, description: 'El cursor de la página siguiente; ausente si no hay más' }
     Marca:
       type: object
       required: [id, nombre, slug, iniciales, color, archivada, cuentas]
@@ -4805,6 +5400,7 @@ components:
         nuevos de la campaña (V37) y expectedVersion. Un dato nuevo ausente no se toca.
       allOf:
         - $ref: '#/components/schemas/CampanaGuardar'
+        - $ref: '#/components/schemas/CampanaMarcarCliente'
         - type: object
           required: [expectedVersion]
           properties:

@@ -12,7 +12,9 @@ import java.util.Objects;
 public record MedioPorEnlace(Tipo tipo, String enlace, String mime, String nombreArchivo) {
 
     public enum Tipo {
-        IMAGEN("image"), VIDEO("video"), DOCUMENTO("document");
+        IMAGEN("image"), VIDEO("video"), DOCUMENTO("document"),
+        /** Spec 040: una nota de voz o un audio por enlace; WhatsApp no admite pie ni nombre de archivo en un audio. */
+        AUDIO("audio");
 
         private final String deWhatsApp;
 
@@ -20,7 +22,7 @@ public record MedioPorEnlace(Tipo tipo, String enlace, String mime, String nombr
             this.deWhatsApp = deWhatsApp;
         }
 
-        /** El nombre del tipo en la API de WhatsApp ({@code image}, {@code video}, {@code document}). */
+        /** El nombre del tipo en la API de WhatsApp ({@code image}, {@code video}, {@code document}, {@code audio}). */
         public String deWhatsApp() {
             return deWhatsApp;
         }

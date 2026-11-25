@@ -11,6 +11,10 @@ public final class ArchivosPermitidos {
 
     public static final long MB = 1024L * 1024;
     public static final Set<String> IMAGENES = Set.of("image/png", "image/jpeg");
+    /** Spec 040 (biblioteca de material): los tipos que WhatsApp admite por enlace. Solo se agregan; logo y bienvenida no cambian. */
+    public static final Set<String> AUDIOS = Set.of("audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr");
+    public static final Set<String> VIDEOS = Set.of("video/mp4", "video/3gpp");
+    public static final Set<String> PDFS = Set.of("application/pdf");
 
     private ArchivosPermitidos() {
     }
@@ -33,7 +37,14 @@ public final class ArchivosPermitidos {
         if (tipo.startsWith("image/") && !firmaDeImagen(tipo, contenido)) {
             throw invalido("El archivo no es una imagen " + (tipo.equals("image/png") ? "PNG" : "JPEG") + " válida.");
         }
+        if (tipo.equals("application/pdf") && !firmaDePdf(contenido)) {
+            throw invalido("El archivo no es un PDF válido.");
+        }
         return tipo;
+    }
+
+    private static boolean firmaDePdf(byte[] b) {
+        return b.length > 5 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F' && b[4] == '-';
     }
 
     private static boolean firmaDeImagen(String tipo, byte[] b) {

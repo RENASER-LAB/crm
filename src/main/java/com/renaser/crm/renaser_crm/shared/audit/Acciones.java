@@ -245,6 +245,28 @@ public final class Acciones {
     public static final String MARCA_LOGO_ACTUALIZADO = "MARCA_LOGO_ACTUALIZADO";
     public static final String CUENTA_META_ASIGNADA = "CUENTA_META_ASIGNADA";
     public static final String CUENTAS_META_SINCRONIZADAS = "CUENTAS_META_SINCRONIZADAS";
+    /** Biblioteca de material, agendas, citas y clientes por marca (spec 040). El detalle nunca lleva teléfonos completos. */
+    public static final String MATERIAL_CREADO = "MATERIAL_CREADO";
+    public static final String MATERIAL_ACTUALIZADO = "MATERIAL_ACTUALIZADO";
+    public static final String MATERIAL_ARCHIVO_CAMBIADO = "MATERIAL_ARCHIVO_CAMBIADO";
+    public static final String MATERIAL_DESACTIVADO = "MATERIAL_DESACTIVADO";
+    public static final String MATERIAL_ACTIVADO = "MATERIAL_ACTIVADO";
+    public static final String BIBLIOTECA_AJUSTES_ACTUALIZADOS = "BIBLIOTECA_AJUSTES_ACTUALIZADOS";
+    public static final String AGENDA_CREADA = "AGENDA_CREADA";
+    public static final String AGENDA_ACTUALIZADA = "AGENDA_ACTUALIZADA";
+    public static final String AGENDA_ACTIVADA = "AGENDA_ACTIVADA";
+    public static final String AGENDA_ARCHIVADA = "AGENDA_ARCHIVADA";
+    public static final String AGENDA_HORARIOS_CAMBIADOS = "AGENDA_HORARIOS_CAMBIADOS";
+    public static final String AGENDA_BLOQUEO_AGREGADO = "AGENDA_BLOQUEO_AGREGADO";
+    public static final String AGENDA_BLOQUEO_QUITADO = "AGENDA_BLOQUEO_QUITADO";
+    public static final String CITA_AGENDADA = "CITA_AGENDADA";
+    public static final String CITA_REAGENDADA = "CITA_REAGENDADA";
+    public static final String CITA_CANCELADA = "CITA_CANCELADA";
+    public static final String CITA_ASISTENCIA = "CITA_ASISTENCIA";
+    public static final String CLIENTE_PUESTO = "CLIENTE_PUESTO";
+    public static final String CLIENTE_QUITADO = "CLIENTE_QUITADO";
+    public static final String CLIENTES_IMPORTADOS = "CLIENTES_IMPORTADOS";
+    public static final String MARCA_MENSAJE_CLIENTE_ACTUALIZADO = "MARCA_MENSAJE_CLIENTE_ACTUALIZADO";
 
     private Acciones() {
     }

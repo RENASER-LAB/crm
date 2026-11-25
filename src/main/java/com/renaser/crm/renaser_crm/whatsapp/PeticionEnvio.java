@@ -30,6 +30,8 @@ import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
  *                  la plantilla manda el texto del botón, como siempre.
  * @param cuenta    la cuenta del bot (el número de WhatsApp) por la que sale (spec 025); {@code null} = el principal de
  *                  siempre. No entra en la clave: reintentar por otra cuenta no es otro envío lógico.
+ * @param venceEn   hasta cuándo sirve el envío si el servicio lo difiere (spec 040: un recordatorio de cita no sale después de la cita);
+ *                  {@code null} = la vigencia de siempre de su origen.
  * @param medio     sólo con {@link Tipo#MEDIO} y {@link Tipo#PLANTILLA_CON_MEDIO}: el archivo por enlace
  *                  (specs/019). En {@code MEDIO}, {@code texto} es el pie.
  */
@@ -48,10 +50,26 @@ public record PeticionEnvio(
         java.time.Instant momento,
         MedioPorEnlace medio,
         List<String> botonesRapidos,
-        UUID cuenta) {
+        UUID cuenta,
+        java.time.Instant venceEn) {
 
     public PeticionEnvio {
         botonesRapidos = botonesRapidos == null ? List.of() : List.copyOf(botonesRapidos);
+    }
+
+    /** Sin vencimiento propio: la forma de antes de la spec 040. */
+    public PeticionEnvio(UUID asistenteId, String telefono, Tipo tipo, String plantilla, List<String> params,
+                         MediaAdjunto imagen, Ubicacion ubicacion, String texto, MensajeInteractivo interactivo,
+                         OrigenEnvio origen, String clave, java.time.Instant momento, MedioPorEnlace medio,
+                         List<String> botonesRapidos, UUID cuenta) {
+        this(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo, origen, clave,
+                momento, medio, botonesRapidos, cuenta, null);
+    }
+
+    /** La misma petición que no se envía después de {@code limite}. */
+    public PeticionEnvio conVencimiento(java.time.Instant limite) {
+        return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
+                origen, clave, momento, medio, botonesRapidos, cuenta, limite);
     }
 
     /** Sin cuenta: la forma de antes de la spec 025; sale por el número principal de siempre. */
@@ -74,19 +92,19 @@ public record PeticionEnvio(
     /** La misma petición con su clave lógica estable y el instante del que derivan sus fechas. */
     public PeticionEnvio conClave(String nueva, java.time.Instant instante) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, nueva, instante, medio, botonesRapidos, cuenta);
+                origen, nueva, instante, medio, botonesRapidos, cuenta, venceEn);
     }
 
     /** La misma petición saliendo por la cuenta (el número de WhatsApp) dada; {@code null} = el principal. */
     public PeticionEnvio conCuenta(UUID nueva) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, botonesRapidos, nueva);
+                origen, clave, momento, medio, botonesRapidos, nueva, venceEn);
     }
 
     /** La misma petición con el payload de cada botón de respuesta rápida de su plantilla. */
     public PeticionEnvio conBotones(List<String> payloads) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, payloads, cuenta);
+                origen, clave, momento, medio, payloads, cuenta, venceEn);
     }
 
     public enum Tipo {
