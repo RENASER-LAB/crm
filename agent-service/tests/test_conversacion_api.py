@@ -165,7 +165,7 @@ async def test_health_informa_el_chat_sin_secretos():
     async with servicio() as (c, _):
         b = (await c.get("/health")).json()
     chat = b["agente_chat"]
-    assert chat["modo"] == "falso" and chat["listo"] == "sí" and {"cola", "en_curso", "s_promedio_ms"} <= set(chat)
+    assert chat["modo"] == "falso" and chat["listo"] == "sí" and {"cola", "cola_max", "en_curso", "s_promedio_ms"} <= set(chat)
     assert TOKEN not in str(b)
 
 

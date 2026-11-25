@@ -197,7 +197,7 @@ public interface BandejaConversacion {
     }
 
     /** {@code GET /v1/agente/mediciones} (spec 041, C-09): tiempos y descartes del agente, solo lectura. */
-    default Respuesta medicionesDelAgente() {
+    default Respuesta medicionesDelAgente(UUID cuentaId) {
         throw new NoDisponible("este cliente del bot no maneja las mediciones del agente");
     }
 
@@ -410,8 +410,9 @@ public interface BandejaConversacion {
         }
 
         @Override
-        public Respuesta medicionesDelAgente() {
-            return llamar("GET", "/v1/agente/mediciones", Map.of(), null, null);
+        public Respuesta medicionesDelAgente(UUID cuentaId) {
+            // El bot mide por número: account_id es obligatorio (si no, 422).
+            return llamar("GET", "/v1/agente/mediciones", Map.of("account_id", cuentaId.toString()), null, null);
         }
 
         @Override

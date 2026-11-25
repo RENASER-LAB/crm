@@ -10,7 +10,7 @@ paths:
     get:
       summary: >-
         Estado del servicio. `agentes` es el del analista y `agente_chat` el del chat de ventas (spec 041) - modo, listo,
-        sesion_chatgpt, respaldo_clave, esfuerzo, cola, en_curso, s_promedio_ms y la pausa por límite del plan. Sin secretos.
+        sesion_chatgpt, respaldo_clave, esfuerzo, cola, cola_max, en_curso, s_promedio_ms y la pausa por límite del plan. Sin secretos.
       responses: { '200': { description: OK } }
   /agent/feedback/resumen:
     post:

@@ -176,17 +176,21 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("estado: el servicio y las mediciones del bot sin ningún campo secreto; con el servicio caído, listo false y sin error")
     void estado() throws Exception {
-        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":true,\"modo\":\"CHATGPT\",\"sesion_chatgpt\":\"activa\","
-                + "\"respaldo_clave\":\"configurado\",\"api_key\":\"sk-secreto\",\"cola\":2,\"cola_max\":2,\"pausa_limite_hasta\":null}}");
-        BOT.responder("GET /v1/agente/mediciones", 200, "{\"p50_ms\":900,\"p95_ms\":2400,\"pct_respaldo\":3.5,\"pct_saturado\":0,\"access_token\":\"zzz\"}");
+        // Forma real de /health.agente_chat del servicio de modelos: textos «sí»/«no», cola y pausa en segundos.
+        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"modo\":\"chatgpt\",\"listo\":\"sí\",\"sesion_chatgpt\":\"sí\","
+                + "\"respaldo_clave\":\"no\",\"esfuerzo\":\"low\",\"api_key\":\"sk-secreto\",\"cola\":2,\"cola_max\":2,\"en_curso\":1,"
+                + "\"s_promedio_ms\":4000,\"pausado_por_limite\":true,\"pausa_limite_segundos\":600}}");
+        BOT.responder("GET /v1/numeros", 200, "{\"items\":[" + numero(",\"agente_ia\":true") + "]}");
+        BOT.responder("GET /v1/agente/mediciones", 200, "{\"turns\":10,\"p50_ms\":900,\"p95_ms\":2400,\"fallback_pct\":3.5,\"saturated_pct\":0,\"access_token\":\"zzz\"}");
         JsonNode e = json.readTree(mvc.perform(get("/api/admin/agente/estado")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(e.get("listo").asBoolean()).isTrue();
-        assertThat(e.get("modo").asText()).isEqualTo("CHATGPT");
-        assertThat(e.get("sesionChatgpt").asText()).isEqualTo("activa");
-        assertThat(e.get("respaldoClave").asText()).isEqualTo("configurado");
+        assertThat(e.get("modo").asText()).isEqualTo("chatgpt");
+        assertThat(e.get("sesionChatgpt").asBoolean()).isTrue();
+        assertThat(e.get("respaldoClave").asBoolean()).isFalse();
         assertThat(e.get("cola").asInt()).isEqualTo(2);
         assertThat(e.get("colaMax").asInt()).isEqualTo(2);
         assertThat(e.get("saturado").asBoolean()).isTrue();
+        assertThat(e.get("pausaLimiteHasta").isString()).isTrue();
         assertThat(e.get("mediciones").get("p95Ms").asInt()).isEqualTo(2400);
         assertThat(e.get("mediciones").get("pctRespaldo").asDouble()).isEqualTo(3.5);
         assertThat(e.toString()).doesNotContain("sk-secreto").doesNotContain("zzz").doesNotContain("api_key").doesNotContain("token");
@@ -197,7 +201,7 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         assertThat(caido.get("listo").asBoolean()).isFalse();
         assertThat(caido.get("modo").isNull()).isTrue();
         assertThat(caido.get("mediciones").isNull()).isTrue();
-        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":false}}");
+        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":\"no: falta iniciar sesión con ChatGPT\"}}");
         assertThat(json.readTree(mvc.perform(get("/api/admin/agente/estado")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
                 .get("listo").asBoolean()).isFalse();
     }

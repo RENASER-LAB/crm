@@ -249,4 +249,4 @@ async def test_el_estado_no_lleva_secretos_ni_texto():
     reloj = Reloj()
     d = despacho(ModeloLento(reloj), reloj)
     await d.ejecutar("s", "texto-del-lead")
-    assert set(d.estado()) == {"cola", "en_curso", "s_promedio_ms", "pausa_limite_segundos", "pausado_por_limite"}
+    assert set(d.estado()) == {"cola", "cola_max", "en_curso", "s_promedio_ms", "pausa_limite_segundos", "pausado_por_limite"}

@@ -53,7 +53,7 @@ class Despacho:
     def estado(self) -> dict:
         ahora = self._reloj()
         pausada = self._pausa_hasta is not None and ahora < self._pausa_hasta
-        return {"cola": self._en_cola, "en_curso": self._en_curso, "s_promedio_ms": round(self.s_promedio_s * 1000),
+        return {"cola": self._en_cola, "cola_max": self._cola_max, "en_curso": self._en_curso, "s_promedio_ms": round(self.s_promedio_s * 1000),
                 "pausa_limite_segundos": round(self._pausa_hasta - ahora) if pausada and self._pausa_hasta else 0,
                 "pausado_por_limite": pausada}
 
