@@ -77,13 +77,17 @@ public class GestionClientes {
         ClienteDeMarca resultado;
         if (actual.isPresent()) {
             var a = actual.get();
-            resultado = new ClienteDeMarca(a.id(), marcaId, telefono, limpio, fecha, notaLimpia, a.origen(), a.campanaId(), a.creadoPor(), a.creadaEn(), ahora);
+            // Un pago nuevo no reescribe lo que ya se sabía de quien ya era cliente: conserva la fecha original y su nota.
+            boolean alPagar = origen == OrigenDeCliente.PAGO;
+            LocalDate fechaFinal = alPagar && a.compradoEn() != null ? a.compradoEn() : fecha;
+            String notaFinal = alPagar && notaLimpia == null ? a.nota() : notaLimpia;
+            resultado = new ClienteDeMarca(a.id(), marcaId, telefono, limpio, fechaFinal, notaFinal, a.origen(), a.campanaId(), a.creadoPor(), a.creadaEn(), ahora);
             repositorio.actualizar(resultado);
         } else {
             resultado = new ClienteDeMarca(Uuid7.nuevo(), marcaId, telefono, limpio, fecha, notaLimpia, origen, campanaId, actor, ahora, ahora);
             repositorio.insertar(resultado);
         }
-        avisarAlBot(marcaId, telefono, limpio, "ALTA", fecha, ahora);
+        avisarAlBot(marcaId, telefono, limpio, "ALTA", resultado.compradoEn(), ahora);
         auditoria.registrar(actor, Acciones.CLIENTE_PUESTO, "cliente", resultado.id(), null, "marca=" + marcaId + "; programa=" + limpio + "; origen="
                 + resultado.origen() + "; telefono=" + Telefonos.enmascarar(telefono));
         return resultado;
