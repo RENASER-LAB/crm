@@ -16,6 +16,7 @@ import {
 import { GestionEventos } from '../../core/eventos/gestion-eventos';
 import { palabrasDeTexto } from '../../shared/error-http';
 import { Etiqueta, TonoEtiqueta } from '../../shared/ui/etiqueta';
+import { CitasAgenda } from './citas-agenda';
 import { HorariosAgenda } from './horarios-agenda';
 
 const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> = {
@@ -31,7 +32,7 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
  */
 @Component({
   selector: 'app-agenda-detalle',
-  imports: [RouterLink, Etiqueta, HorariosAgenda],
+  imports: [RouterLink, Etiqueta, HorariosAgenda, CitasAgenda],
   template: `
     @if (agenda.error() && !agenda.hasValue()) {
       <p class="card vacio error" role="alert">No se pudo cargar la agenda. <button type="button" (click)="agenda.reload()">Reintentar</button></p>
@@ -140,6 +141,8 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
           <button type="submit" [disabled]="ocupado()">Guardar plantillas</button>
         </form>
       </section>
+
+      <app-citas-agenda [agenda]="a" />
 
       <app-horarios-agenda [agenda]="a" (cambiada)="agenda.reload()" />
     }

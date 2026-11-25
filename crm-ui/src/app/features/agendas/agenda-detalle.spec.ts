@@ -42,6 +42,7 @@ describe('AgendaDetalle (spec 040, C7)', () => {
     f.detectChanges();
     TestBed.tick();
     http.expectOne('/api/admin/eventos/numeros-propuestos?marcaId=m1').flush(NUMEROS);
+    http.expectOne((r) => r.url === '/api/admin/agendas/a1/citas').flush([]);
     await asentar(f);
     return f;
   }
