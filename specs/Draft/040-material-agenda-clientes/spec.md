@@ -265,3 +265,10 @@ Las tres pruebas literales en el entorno de pruebas, más:
 - **Q9 · Biblioteca.** ¿Qué tipos y tamaños máximos necesitas (imagen 5 MB, video 16 MB, PDF 100 MB)? ¿Cómo se llaman las categorías
   («ficha», «brochure», «audio de bienvenida»)? (sin categorías: nombre, descripción y palabras clave). ¿La persona debe poder pedir
   el material con sus propias palabras (lo hace el agente en el Sprint 2) o con palabras que tú fijas? (palabras que fija el equipo).
+
+## Aclaraciones de Ricardo (25/11/2026, en el chat)
+
+- **A-01 (C8, cliente que ya compró):** es quien pagó un programa **y** quien pagó cualquier entrada VIP, además del alta a mano y la importación. Cada campaña tiene la opción «Al confirmarse el pago, marcar como cliente de la marca», activada por defecto en las de pago y sin aplicarse hacia atrás.
+- **A-02 (C8, importación):** solo CSV.
+- **A-03 (C7, cobro de la cita):** las tres opciones, configurables por agenda: sin cobro (por defecto), pagar antes de elegir horario, o reservar y pagar antes de la cita.
+- **A-04 (C7, agenda):** conectada a Google Calendar. La agenda propia es la base; con Google conectado, la disponibilidad descuenta lo ocupado del responsable y la cita se crea, se mueve o se borra en su calendario. Queda apagada hasta tener las credenciales de Google como variables del servidor.
