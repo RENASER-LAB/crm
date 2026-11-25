@@ -3662,6 +3662,224 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/clientes/aplicar:
+    post:
+      summary: Aplicar
+      description: Altas y bajas de clientes de un número, idempotentes por `(número,
+        persona, programa)`.
+      operationId: aplicar_v1_clientes_aplicar_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Aplicar'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicar'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/clientes/reconciliar:
+    post:
+      summary: Reconciliar
+      description: Reemplaza la lista de clientes de ESE número por la dada y conserva
+        cuándo se les saludó.
+      operationId: reconciliar_v1_clientes_reconciliar_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reconciliar'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoReconciliar'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/historial:
+    get:
+      summary: Historial
+      description: Los mensajes de la persona en esas cuentas, juntos y rotulados
+        (scope `chat:read` en cada una).
+      operationId: historial_v1_historial_get
+      parameters:
+      - name: interlocutor
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+      - name: cuentas
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          description: Las cuentas (números) de la marca; repetir el parámetro.
+          title: Cuentas
+        description: Las cuentas (números) de la marca; repetir el parámetro.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaHistorial'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/envios/{id}:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
   /v1/politicas:
@@ -3722,6 +3940,26 @@ components:
       required:
       - tipo
       title: AdjuntoRed
+    Aplicar:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        cambios:
+          items:
+            $ref: '#/components/schemas/CambioDeCliente'
+          type: array
+          maxItems: 5000
+          minItems: 1
+          title: Cambios
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - cambios
+      title: Aplicar
     ArchivoDelAsistente:
       properties:
         clave:
@@ -4000,6 +4238,45 @@ components:
       title: CalendarioContacto
       description: Horario y topes de contacto proactivo de una cuenta (lo lee y escribe
         F2 en `/v1/calendario`).
+    CambioDeCliente:
+      properties:
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        programa:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Programa
+        comprado_en:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Comprado En
+        origen:
+          anyOf:
+          - type: string
+            enum:
+            - MANUAL
+            - IMPORTACION
+            - PAGO
+          - type: 'null'
+          title: Origen
+        accion:
+          type: string
+          enum:
+          - ALTA
+          - BAJA
+          title: Accion
+      additionalProperties: false
+      type: object
+      required:
+      - interlocutor
+      - programa
+      - accion
+      title: CambioDeCliente
     CambioNumero:
       properties:
         nombre:
@@ -4080,6 +4357,38 @@ components:
       additionalProperties: false
       type: object
       title: CambioNumero
+    Cliente:
+      properties:
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        programa:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Programa
+        comprado_en:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Comprado En
+        origen:
+          anyOf:
+          - type: string
+            enum:
+            - MANUAL
+            - IMPORTACION
+            - PAGO
+          - type: 'null'
+          title: Origen
+      additionalProperties: false
+      type: object
+      required:
+      - interlocutor
+      - programa
+      title: Cliente
     ComandoAtencion:
       properties:
         expected_revision:
@@ -4321,6 +4630,7 @@ components:
           - image
           - video
           - document
+          - audio
           title: Kind
         link:
           type: string
@@ -5077,6 +5387,7 @@ components:
           - image
           - video
           - document
+          - audio
           title: Kind
         link:
           type: string
@@ -5103,6 +5414,54 @@ components:
 
         Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename`
         solo en un documento.'
+    MensajeDeHistorial:
+      properties:
+        message_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Message Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        direction:
+          type: string
+          enum:
+          - ENTRANTE
+          - SALIENTE
+          title: Direction
+        type:
+          type: string
+          title: Type
+        text:
+          type: string
+          title: Text
+        template:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Template
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - message_id
+      - account_id
+      - conversation_id
+      - direction
+      - type
+      - text
+      - occurred_at
+      title: MensajeDeHistorial
     MensajeHistorial:
       properties:
         mensaje_id:
@@ -5620,6 +5979,22 @@ components:
       - items
       - siguiente
       title: PaginaEjecuciones
+    PaginaHistorial:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MensajeDeHistorial'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: PaginaHistorial
     PaginaMensajes:
       properties:
         items:
@@ -6042,6 +6417,25 @@ components:
       - ok
       - detalle
       title: PuntoComprobacion
+    Reconciliar:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        clientes:
+          items:
+            $ref: '#/components/schemas/Cliente'
+          type: array
+          maxItems: 50000
+          title: Clientes
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - clientes
+      title: Reconciliar
     RecorridoConversacion:
       properties:
         recorrido_id:
@@ -6175,6 +6569,27 @@ components:
       - estado
       - revision
       title: ResultadoAplicacion
+    ResultadoAplicar:
+      properties:
+        altas:
+          type: integer
+          title: Altas
+        actualizadas:
+          type: integer
+          title: Actualizadas
+        bajas:
+          type: integer
+          title: Bajas
+        sin_efecto:
+          type: integer
+          title: Sin Efecto
+      type: object
+      required:
+      - altas
+      - actualizadas
+      - bajas
+      - sin_efecto
+      title: ResultadoAplicar
     ResultadoComprobacion:
       properties:
         listo:
@@ -6309,6 +6724,23 @@ components:
       required:
       - resultado
       title: ResultadoInteres
+    ResultadoReconciliar:
+      properties:
+        total:
+          type: integer
+          title: Total
+        altas:
+          type: integer
+          title: Altas
+        bajas:
+          type: integer
+          title: Bajas
+      type: object
+      required:
+      - total
+      - altas
+      - bajas
+      title: ResultadoReconciliar
     ResumenConversacion:
       properties:
         conversation_id:
