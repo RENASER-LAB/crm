@@ -7,7 +7,11 @@ info:
     con él (docs/limpieza-bot-antiguo.md). Las conversaciones de WhatsApp las atiende conversation-service.
 paths:
   /health:
-    get: { responses: { '200': { description: OK } } }
+    get:
+      summary: >-
+        Estado del servicio. `agentes` es el del analista y `agente_chat` el del chat de ventas (spec 041) - modo, listo,
+        sesion_chatgpt, respaldo_clave, esfuerzo, cola, en_curso, s_promedio_ms y la pausa por límite del plan. Sin secretos.
+      responses: { '200': { description: OK } }
   /agent/feedback/resumen:
     post:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } } }
@@ -277,7 +281,32 @@ paths:
       responses:
         '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/SeguimientoResult' } } } }
         '422': { description: Entrada inválida (más de 30 mensajes, puntaje fuera de 0 a 100) }
+  /agent/conversacion/responder:
+    post:
+      summary: >-
+        Agente conversacional de ventas por WhatsApp (spec 041, R10). El bot arma el contexto ya recortado (sin teléfonos,
+        ids de la persona ni secretos) y recibe burbujas y acciones PROPUESTAS; el servicio solo piensa, el bot valida,
+        ejecuta y registra. Piensa con la suscripción de ChatGPT (Codex) en una sesión PROPIA del chat y con esfuerzo
+        `low`; la clave de API solo entra de respaldo si está configurada. Tope de 18 s por llamada (el bot corta a los 20 s).
+        Cola de admisión - si la espera estimada no cabe en el tope responde `saturado` en menos de 100 ms; si el plan llega
+        a su límite, `limite_plan` al instante durante AGENTE_CHAT_PAUSA_LIMITE_MIN minutos. Nunca un 500 - pase lo que pase
+        con el modelo, 200 con disponible=false y un motivo cerrado (saturado, timeout, sin_sesion, sesion_vencida,
+        limite_plan, modelo_no_disponible, salida_invalida, error o guarda:<cual>). Las guardas del servicio (fuente,
+        cifras, monto, garantías, negar ser asistente, validar pagos, marca interna) descartan la salida con
+        guarda:<cual>; el bot las repite. El texto de la persona es dato no confiable y no se escribe en logs.
+      security: [ { agenteToken: [] } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionResult' } } } }
+        '401': { description: Falta la cabecera X-Agente-Token o no vale (sin AGENTE_TOKEN en el servicio la ruta queda cerrada) }
+        '422': { description: Entrada inválida (campo fuera del contrato, historial de más de 24000 caracteres, sin mensajes nuevos) }
 components:
+  securitySchemes:
+    agenteToken:
+      type: apiKey
+      in: header
+      name: X-Agente-Token
+      description: Secreto de servidor compartido con el bot (AGENTE_TOKEN)
   schemas:
     AnalisisProyectoRequest:
       type: object
@@ -690,3 +719,129 @@ components:
               diaEventoId: { type: string, format: uuid, nullable: true }
               confianza: { type: number, minimum: 0, maximum: 1 }
         motivo: { type: string, nullable: true, description: por qué disponible=false }
+    ConversacionRequest:
+      type: object
+      additionalProperties: false
+      required: [turno, mensajes_nuevos]
+      properties:
+        version: { type: integer, enum: [1] }
+        turno: { type: string, minLength: 1, maxLength: 80, description: Id opaco del turno; solo correlaciona }
+        instrucciones: { type: string, maxLength: 16000, description: Instrucciones de la marca y del número }
+        voz: { type: string, maxLength: 3000 }
+        asistente:
+          type: object
+          additionalProperties: false
+          properties:
+            nombre: { type: string, maxLength: 80 }
+            tono: { type: string, maxLength: 300 }
+        textos:
+          type: object
+          additionalProperties: false
+          description: Los textos que pone el CÓDIGO del bot; el modelo no los repite ni los contradice
+          properties:
+            es_asistente: { type: string, maxLength: 400 }
+            sin_dato: { type: string, maxLength: 400 }
+            pase_humano: { type: string, maxLength: 400 }
+        hechos:
+          type: object
+          additionalProperties: true
+          description: >-
+            Hechos publicados por el CRM (campana, evento con su entrada gratis o monto y cupos, agendas y material con su
+            ref, grupo). Cada clave de primer nivel y cada ref es una fuente válida
+        cerebro:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, texto]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 64 }
+              tipo: { type: string, maxLength: 40 }
+              texto: { type: string, maxLength: 4000 }
+        perfil:
+          type: object
+          additionalProperties: false
+          properties:
+            nombre: { type: string, nullable: true, maxLength: 80 }
+            negocio: { type: string, nullable: true, maxLength: 200 }
+            temperatura: { type: string, nullable: true, enum: [FRIO, TIBIO, CALIENTE] }
+            dolor: { type: string, nullable: true, maxLength: 500 }
+            notas: { type: string, nullable: true, maxLength: 1000 }
+        historial:
+          type: array
+          maxItems: 200
+          description: En total, hasta 24000 caracteres de texto
+          items:
+            type: object
+            additionalProperties: false
+            required: [autor, texto]
+            properties:
+              autor: { type: string, enum: [lead, agente, flujo, humano] }
+              cuando: { type: string, maxLength: 60 }
+              texto: { type: string, maxLength: 4000 }
+        mensajes_nuevos:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [texto]
+            properties:
+              texto: { type: string, minLength: 1, maxLength: 4000 }
+        marcas_de_control:
+          type: object
+          additionalProperties: false
+          properties:
+            sospechoso: { type: boolean }
+            pregunta_si_es_bot: { type: boolean }
+        herramientas:
+          type: array
+          description: Solo las que el código del bot dejaría ejecutar hoy; una acción fuera de esta lista es salida_invalida
+          items: { $ref: '#/components/schemas/HerramientaConversacion' }
+        limites:
+          type: object
+          additionalProperties: false
+          properties:
+            timeout_s: { type: number, exclusiveMinimum: 0, maximum: 120, default: 20 }
+            max_burbujas: { type: integer, minimum: 1, maximum: 8, default: 5 }
+    HerramientaConversacion:
+      type: string
+      enum: [inscribir, ofrecer_vip, enviar_datos_pago, registrar_captura, enviar_grupo, calificar, cambiar_etapa, pasar_a_humano, agendar_cita, detener_mensajes]
+    ConversacionResult:
+      type: object
+      required: [disponible]
+      properties:
+        disponible: { type: boolean }
+        proveedor: { type: string, nullable: true, enum: [SUSCRIPCION, CLAVE_API, FALSO] }
+        modelo: { type: string, nullable: true }
+        ms_cola: { type: integer, nullable: true }
+        ms_modelo: { type: integer, nullable: true }
+        tokens_entrada: { type: integer, nullable: true }
+        tokens_salida: { type: integer, nullable: true }
+        motivo:
+          type: string
+          nullable: true
+          description: "Por qué disponible=false: saturado, timeout, sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, salida_invalida, error o guarda:<cual> (fuga_de_prompt, promesa, niega_asistente, pago_validado, precio_programa, sin_fuente, cifra_inventada)"
+        salida:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [tipo, burbujas]
+          properties:
+            tipo: { type: string, enum: [informativa, conversacional, pase] }
+            burbujas: { type: array, minItems: 1, maxItems: 8, items: { type: string, maxLength: 1500 } }
+            fuentes: { type: array, maxItems: 20, items: { type: string }, description: Ids del contexto de la petición }
+            acciones:
+              type: array
+              maxItems: 3
+              items:
+                type: object
+                additionalProperties: false
+                required: [herramienta]
+                properties:
+                  herramienta: { $ref: '#/components/schemas/HerramientaConversacion' }
+                  parametros: { type: object, additionalProperties: true }
+            tema_delicado: { type: boolean }
+            sin_dato: { type: boolean }
