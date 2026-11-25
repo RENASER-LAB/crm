@@ -158,7 +158,10 @@ public class SolicitudesEnvio {
                 // Bienvenida (specs/019): el archivo viaja por enlace firmado, nunca en bytes (un video es de 16 MB).
                 n.put("type", "media");
                 medio(n, p.medio());
-                if (p.texto() != null && !p.texto().isBlank()) n.put("caption", recortar(p.texto(), MAX_PIE));
+                // Un audio no lleva pie: WhatsApp lo rechaza (spec 040, FR-14).
+                if (p.texto() != null && !p.texto().isBlank() && p.medio().tipo() != MedioPorEnlace.Tipo.AUDIO) {
+                    n.put("caption", recortar(p.texto(), MAX_PIE));
+                }
             }
             case PLANTILLA_CON_MEDIO -> {
                 plantilla(n, p);

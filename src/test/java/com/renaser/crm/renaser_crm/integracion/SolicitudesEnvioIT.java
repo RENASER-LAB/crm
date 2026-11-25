@@ -235,6 +235,17 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     static final String ENLACE = "https://crm.example.pe/archivos/bienvenida?clave=k&mime=video%2Fmp4&exp=1&firma=ab";
 
     @Test
+    void unAudioPorEnlaceSaleSinPieNiNombre() {
+        MedioPorEnlace audio = new MedioPorEnlace(MedioPorEnlace.Tipo.AUDIO, ENLACE, "audio/ogg", "nota.ogg");
+        JsonNode contenido = traducir(PeticionEnvio.medio(UUID.randomUUID(), "+51999999411", audio, "Un pie que no debe salir",
+                OrigenEnvio.AGENDA).conClave("agenda:audio-1", Instant.now())).getFirst().cuerpo().path("content");
+        assertThat(contenido.path("kind").asString()).isEqualTo("audio");
+        assertThat(contenido.path("link").asString()).isEqualTo(ENLACE);
+        assertThat(contenido.has("caption")).as("WhatsApp no admite pie en un audio").isFalse();
+        assertThat(contenido.has("filename")).as("ni nombre de archivo").isFalse();
+    }
+
+    @Test
     void bienvenidaConArchivoViajaPorEnlaceLibreOEnLaCabeceraDeLaPlantilla() {
         MedioPorEnlace video = new MedioPorEnlace(MedioPorEnlace.Tipo.VIDEO, ENLACE, "video/mp4", "v.mp4");
         JsonNode libre = traducir(PeticionEnvio.medio(UUID.randomUUID(), "+51999999410", video, "¡Bienvenida!",
