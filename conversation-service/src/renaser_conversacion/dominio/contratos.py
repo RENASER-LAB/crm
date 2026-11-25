@@ -22,6 +22,7 @@ from pydantic import (
 )
 
 from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido, validar_flujos
+from renaser_conversacion.dominio.contrato_material import validar_audio
 from renaser_conversacion.dominio.modelos import digest
 
 MAX_IMAGEN = 524288  # Mismo tope que medio_saliente: una entrada QR pesa unos pocos KiB.
@@ -155,7 +156,7 @@ class MedioEnlace(SinOpcionalesVacios):
     Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename` solo en un documento.
     """
 
-    kind: Literal["image", "video", "document"]
+    kind: Literal["image", "video", "document", "audio"]
     link: str = Field(min_length=12, max_length=2048, pattern=r"^https://[^\s]+$")
     filename: str | None = Field(default=None, min_length=1, max_length=240)
 
@@ -163,6 +164,7 @@ class MedioEnlace(SinOpcionalesVacios):
     def nombre_solo_en_documento(self):
         if self.filename is not None and self.kind != "document":
             raise ValueError("Solo un documento lleva nombre de archivo")
+        validar_audio(self.kind, self.filename)
         return self
 
 
@@ -185,6 +187,8 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     def una_cabecera(self):
         if self.header_image is not None and self.header_media is not None:
             raise ValueError("Una plantilla lleva una sola cabecera")
+        if self.header_media is not None:
+            validar_audio(self.header_media.kind, None, cabecera=True)
         return self
 
 
@@ -199,6 +203,11 @@ class ContenidoMedio(MedioEnlace):
 
     type: Literal["media"]
     caption: str | None = Field(default=None, min_length=1, max_length=1024)
+
+    @model_validator(mode="after")
+    def audio_sin_pie(self):
+        validar_audio(self.kind, self.filename, self.caption)
+        return self
 
 
 class ContenidoUbicacion(Contrato):
