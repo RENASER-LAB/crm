@@ -15,7 +15,7 @@ from event_agent.agents.conversacion.schemas import (
 )
 from event_agent.proveedores.base import ErrorIA, Motivo, Proveedor, RespuestaIA
 
-from .ayuda_conversacion import TOKEN, ajustes, despacho_falso, mensajes, peticion, responder, servicio
+from .ayuda_conversacion import TOKEN, ajustes, mensajes, peticion, responder, servicio
 
 pytestmark = pytest.mark.anyio
 
