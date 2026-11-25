@@ -3,6 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClientesApi } from '../../core/clientes/clientes-api';
+import { PersonaApi } from '../../core/clientes/persona-api';
+import { MarcasApi } from '../../core/marcas/marcas';
 import { RecorridosApi } from '../../core/recorridos/recorridos-api';
 import { SeguimientosApi } from '../../core/seguimientos/seguimientos-api';
 import { ContactoFichaPage } from './contacto-ficha';
@@ -49,16 +52,27 @@ describe('ContactoFichaPage', () => {
   /** El seguimiento habla con el bot por el proxy: aquí se simula para ver solo la ficha. */
   const seguimientos = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn() };
   const recorridos = { deContacto: vi.fn(), decisiones: vi.fn() };
+  /** Lo de la spec 040 (cliente, citas, historial) tiene sus propias pruebas: aquí se simula vacío. */
+  const clientes = { deLaPersona: vi.fn() };
+  const persona = { citas: vi.fn(), historial: vi.fn() };
+  const marcas = { listar: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
     seguimientos.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'bot-c1' });
     recorridos.deContacto.mockResolvedValue([]);
     recorridos.decisiones.mockResolvedValue({ items: [], next_cursor: null });
+    clientes.deLaPersona.mockResolvedValue([]);
+    persona.citas.mockResolvedValue([]);
+    persona.historial.mockResolvedValue({ items: [], siguiente: null });
+    marcas.listar.mockResolvedValue([]);
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: SeguimientosApi, useValue: seguimientos },
-        { provide: RecorridosApi, useValue: recorridos }],
+        { provide: RecorridosApi, useValue: recorridos },
+        { provide: ClientesApi, useValue: clientes },
+        { provide: PersonaApi, useValue: persona },
+        { provide: MarcasApi, useValue: marcas }],
     });
     http = TestBed.inject(HttpTestingController);
   });

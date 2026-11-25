@@ -19,6 +19,9 @@ import { etiquetaOrigen, etiquetaTemperatura } from '../../core/interesados/inte
 import { RedesAutoApi, nombreRed } from '../../core/redes-auto/redes-auto-api';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { ConversacionesPersona, MensajesNoEnviados } from './conversaciones-persona';
+import { CitasPersona } from './citas-persona';
+import { ClientesPersona } from './clientes-persona';
+import { HistorialPersona } from './historial-persona';
 import { SeguimientosPersona } from './seguimientos-persona';
 
 /** Cómo se dice cada estado de un ticket en la ficha. */
@@ -54,7 +57,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  */
 @Component({
   selector: 'app-contacto-ficha',
-  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados],
+  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados, ClientesPersona, CitasPersona, HistorialPersona],
   template: `
     <a routerLink="/contactos" class="volver">← Contactos</a>
 
@@ -135,6 +138,10 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
             <app-conversaciones-persona [contactoId]="f.id" />
           </section>
 
+          <section class="card bloque" aria-labelledby="t-historial-persona">
+            <app-historial-persona [contactoId]="f.id" />
+          </section>
+
           <section class="card bloque">
             <div class="titulo-bloque">
               <h2>Últimos mensajes</h2>
@@ -178,6 +185,14 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
           <!-- Lo que el equipo quedó en hacer con esta persona (spec 011, R4). Arriba: es lo que se viene a hacer. -->
           <app-seguimientos-persona [contactoId]="f.id" [conversacionId]="conversacion() ?? null"
                                     [abrirAlInicio]="seguimiento() === 'nuevo'" />
+
+          <section class="card bloque" aria-labelledby="t-clientes-persona">
+            <app-clientes-persona [contactoId]="f.id" />
+          </section>
+
+          <section class="card bloque" aria-labelledby="t-citas-persona">
+            <app-citas-persona [contactoId]="f.id" />
+          </section>
 
           <section class="card bloque" aria-labelledby="t-no-enviados">
             <app-mensajes-no-enviados [contactoId]="f.id" />
