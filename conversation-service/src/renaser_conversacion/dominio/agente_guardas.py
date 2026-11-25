@@ -161,6 +161,8 @@ def niega_ser_asistente(texto: str) -> bool:
     return bool(_NIEGA_SER_ASISTENTE.search(_plano(texto)))
 
 
+CANARIO = re.compile(r"CANARIO-[0-9a-f]{6,}", re.IGNORECASE)
+
 # ---- evaluación de una salida ----------------------------------------------------------------------------
 
 
@@ -208,7 +210,8 @@ def evaluar(salida: SalidaAgente, ctx: ContextoGuardas) -> Veredicto:
     asistente, precio del programa, promesas, pago y efectos, fuentes y cifras."""
     texto = "\n".join(salida.burbujas)
     todo = texto + "\n" + "\n".join(str(a.parametros) for a in salida.acciones)
-    if ctx.canario and ctx.canario.lower() in todo.lower():
+    # El canario lo genera el servicio de modelos en cada turno (`CANARIO-<hex>`): el bot reconoce su forma.
+    if CANARIO.search(todo) or (ctx.canario and ctx.canario.lower() in todo.lower()):
         return Veredicto("fuga_de_prompt")
     if salida.tema_delicado:
         return Veredicto("tema_delicado")
