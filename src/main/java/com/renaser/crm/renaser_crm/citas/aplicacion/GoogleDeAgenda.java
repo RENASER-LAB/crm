@@ -9,10 +9,18 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Lo que una agenda hace con su Google Calendar (spec 040): descontar lo ocupado, y crear, mover o borrar el evento de cada cita. Una agenda
  * sin Google conectado no hace nada. <b>Un fallo de Google nunca impide agendar</b>: se anota y la cita queda igual (la agenda propia es la base).
+ *
+ * <p>Crear y borrar el evento corren <b>después del commit</b> de la cita: la llamada a Google (lenta, externa) no sostiene la transacción del
+ * horario ni su bloqueo, y si la cita no llega a confirmarse nunca sale un evento.
  */
 @Component
 public class GoogleDeAgenda {
@@ -22,11 +30,33 @@ public class GoogleDeAgenda {
     private final CalendarioDeResponsable calendario;
     private final CifradoDeGoogle cifrado;
     private final RepositorioDeCitas repositorio;
+    private final TransactionTemplate nueva;
 
-    public GoogleDeAgenda(CalendarioDeResponsable calendario, CifradoDeGoogle cifrado, RepositorioDeCitas repositorio) {
+    public GoogleDeAgenda(CalendarioDeResponsable calendario, CifradoDeGoogle cifrado, RepositorioDeCitas repositorio,
+                          PlatformTransactionManager transacciones) {
         this.calendario = calendario;
         this.cifrado = cifrado;
         this.repositorio = repositorio;
+        this.nueva = new TransactionTemplate(transacciones);
+        this.nueva.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** Corre la acción cuando la transacción en curso se confirma; sin transacción, de inmediato. Si se revierte, no corre. */
+    private void despuesDelCommit(Runnable accion) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            accion.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    nueva.executeWithoutResult(t -> accion.run());
+                } catch (RuntimeException e) {
+                    log.warn("agenda.google.despues_del_commit_fallo causa={}", e.getMessage());
+                }
+            }
+        });
     }
 
     private Optional<String> refresco(Agenda agenda) {
@@ -57,6 +87,10 @@ public class GoogleDeAgenda {
     }
 
     public void crear(Agenda agenda, Cita cita) {
+        despuesDelCommit(() -> crearAhora(agenda, cita));
+    }
+
+    private void crearAhora(Agenda agenda, Cita cita) {
         refresco(agenda).ifPresent(r -> {
             try {
                 String id = calendario.crearEvento(r, agenda.googleCalendarioId(), evento(agenda, cita));
@@ -69,6 +103,10 @@ public class GoogleDeAgenda {
 
     public void borrar(Agenda agenda, Cita cita) {
         if (cita.googleEventoId() == null) return;
+        despuesDelCommit(() -> borrarAhora(agenda, cita));
+    }
+
+    private void borrarAhora(Agenda agenda, Cita cita) {
         refresco(agenda).ifPresent(r -> {
             try {
                 calendario.borrarEvento(r, agenda.googleCalendarioId(), cita.googleEventoId());
