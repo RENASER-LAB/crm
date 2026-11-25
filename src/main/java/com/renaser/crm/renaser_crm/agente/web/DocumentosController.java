@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -36,7 +37,8 @@ public class DocumentosController {
         this.documentos = documentos;
     }
 
-    public record DocumentoRequest(String tipo, String titulo, String texto, List<String> palabras, Boolean siempre, Boolean activo) {
+    public record DocumentoRequest(String tipo, String titulo, String texto, List<String> palabras, Boolean siempre, Boolean activo,
+                                   Integer revision) {
         Datos aDatos() {
             Tipo t;
             try {
@@ -81,13 +83,14 @@ public class DocumentosController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public DocumentoResponse crear(@PathVariable UUID marcaId, @RequestBody DocumentoRequest c) {
+    public DocumentoResponse crear(@PathVariable UUID marcaId, @RequestHeader(value = "Idempotency-Key", required = false) String clave,
+                                   @RequestBody DocumentoRequest c) {
         return DocumentoResponse.de(documentos.crear(marcaId, c.aDatos(), ACTOR));
     }
 
     @PutMapping("/{doc}")
     public DocumentoResponse editar(@PathVariable UUID marcaId, @PathVariable UUID doc, @RequestBody DocumentoRequest c) {
-        return DocumentoResponse.de(documentos.editar(marcaId, doc, c.aDatos(), ACTOR));
+        return DocumentoResponse.de(documentos.editar(marcaId, doc, c.aDatos(), c.revision(), ACTOR));
     }
 
     @DeleteMapping("/{doc}")

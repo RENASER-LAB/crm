@@ -27,7 +27,13 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
                             List<Inscripcion> inscripciones, List<Interes> interes,
                             Conversacion conversacion, List<MensajeCorto> ultimosMensajes,
                             List<String> etiquetas, List<Nota> notas, List<Evento> linea,
-                            List<Atribucion> atribuciones, List<ContactoRed> contactosRed) {
+                            List<Atribucion> atribuciones, List<ContactoRed> contactosRed,
+                            List<Calificacion> calificaciones) {
+
+    /** Lo que el agente (o el panel) aprendió de la persona en una marca (spec 041): temperatura, negocio, dolor y notas cortas. */
+    public record Calificacion(UUID marcaId, String marca, String temperatura, String dolor, String negocio, String notas, String origen,
+                               Instant actualizadaEn) {
+    }
 
     /**
      * Una ficha de red (Instagram, Facebook) vinculada a este teléfono por el código de un solo uso (specs/014).

@@ -60,8 +60,9 @@ public class IntegracionAgenteController {
     @PostMapping("/perfil")
     public ResponseEntity<JsonNode> perfil(@RequestHeader(value = "Authorization", required = false) String token, @RequestBody byte[] cuerpo) {
         JsonNode n = json.leer(cuerpo);
-        var s = sujeto(token, n, Set.of("account_id", "subject_ref"), Set.of("marca"));
-        return ok(() -> perfil(agente.perfil(s.cuenta(), s.interlocutor())));
+        var s = sujeto(token, n, Set.of("account_id", "subject_ref"), Set.of("marca", "evento"));
+        UUID evento = n.has("evento") ? json.id(n, "evento", false) : null;
+        return ok(() -> perfil(agente.perfil(s.cuenta(), s.interlocutor(), evento)));
     }
 
     @PostMapping("/calificacion")
@@ -118,7 +119,8 @@ public class IntegracionAgenteController {
         texto(r, "temperatura", p.temperatura());
         texto(r, "dolor", p.dolor());
         texto(r, "notas", p.notas());
-        return r.put("asistio", p.asistio()).put("tieneCita", p.tieneCita()).put("pagoValidado", p.pagoValidado());
+        return r.put("asistio", p.asistio()).put("tieneCita", p.tieneCita()).put("pagoValidado", p.pagoValidado())
+                .put("pago_validado", p.pagoValidado()).put("inscrita", p.inscrita());
     }
 
     private static void texto(ObjectNode r, String campo, String valor) {

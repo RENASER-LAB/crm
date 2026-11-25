@@ -63,10 +63,18 @@ public class GestionDocumentos {
         return nuevo;
     }
 
-    @Transactional
     public DocumentoDelCerebro editar(UUID marcaId, UUID id, Datos datos, String actor) {
+        return editar(marcaId, id, datos, null, actor);
+    }
+
+    /** @param revisionBase la revisión que se estaba viendo; si ya no es la vigente, 409 {@code revision_obsoleta}. Nulo = no se compara. */
+    @Transactional
+    public DocumentoDelCerebro editar(UUID marcaId, UUID id, Datos datos, Integer revisionBase, String actor) {
         activa(marcaId);
         DocumentoDelCerebro actual = deLaMarca(marcaId, id);
+        if (revisionBase != null && revisionBase != actual.revision()) {
+            throw new RechazoConCodigoException(409, "revision_obsoleta", "Otra persona cambió este documento antes que tú. Ábrelo de nuevo.");
+        }
         Datos v = validar(datos);
         boolean activo = datos.activo() == null ? actual.activo() : datos.activo();
         if (activo && !actual.activo()) exigirCupo(marcaId);

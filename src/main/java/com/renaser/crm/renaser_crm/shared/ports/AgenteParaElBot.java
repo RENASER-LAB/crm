@@ -13,7 +13,7 @@ public interface AgenteParaElBot {
 
     /** Lo que {@code calificar} guardó (nulo si nada) y tres hechos de la persona en la marca. */
     record Perfil(String nombre, String negocio, String temperatura, String dolor, String notas, boolean asistio, boolean tieneCita,
-                  boolean pagoValidado) {
+                  boolean pagoValidado, boolean inscrita) {
     }
 
     /** Lo que el agente aprendió; los campos nulos no se tocan. */
@@ -42,7 +42,8 @@ public interface AgenteParaElBot {
     /** La marca a la que pertenece la cuenta; vacío si no tiene. */
     Optional<UUID> marcaDe(UUID cuentaId);
 
-    Perfil perfil(UUID cuentaId, String interlocutor);
+    /** @param eventoId el evento de la campaña, para {@code inscrita}; nulo = inscrita en cualquier evento de la marca */
+    Perfil perfil(UUID cuentaId, String interlocutor, UUID eventoId);
 
     /** Guarda lo aprendido (upsert por marca y persona) y devuelve el perfil. 422 {@code calificacion_invalida} o {@code dato_delicado}. */
     Perfil calificar(UUID cuentaId, String interlocutor, Calificacion calificacion);

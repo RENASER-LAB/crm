@@ -57,6 +57,8 @@ public class GestionAgente {
         Map<String, String> limpios;
         try {
             limpios = TextosDelAgente.validar(textos);
+        } catch (TextosDelAgente.VariableDesconocida e) {
+            throw new RechazoConCodigoException(422, "variable_desconocida", e.getMessage());
         } catch (IllegalArgumentException e) {
             throw invalido(e.getMessage());
         }

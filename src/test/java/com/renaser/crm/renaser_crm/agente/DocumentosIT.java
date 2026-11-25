@@ -52,6 +52,18 @@ class DocumentosIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("el PUT con la revisión que se veía: si ya no es la vigente, 409 revision_obsoleta; el POST acepta Idempotency-Key")
+    void revisionObsoleta() throws Exception {
+        JsonNode d = json.readTree(mvc.perform(post(BASE).header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipo\":\"CEREBRO\",\"titulo\":\"Uno\",\"texto\":\"T\"}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String url = BASE + "/" + d.get("id").asText();
+        enviar(put(url), "{\"tipo\":\"CEREBRO\",\"titulo\":\"Uno\",\"texto\":\"T2\",\"revision\":1}", 200);
+        assertThat(enviar(put(url), "{\"tipo\":\"CEREBRO\",\"titulo\":\"Uno\",\"texto\":\"T3\",\"revision\":1}", 409).get("code").asText())
+                .isEqualTo("revision_obsoleta");
+        enviar(put(url), "{\"tipo\":\"CEREBRO\",\"titulo\":\"Uno\",\"texto\":\"T3\",\"revision\":2}", 200);
+    }
+
+    @Test
     @DisplayName("desactivar no borra: sube la revisión, sale de la lista de activos y vuelve con PUT activo true; la lista filtra por tipo, estado y texto")
     void desactivar() throws Exception {
         JsonNode d = alta("Uno", 201);

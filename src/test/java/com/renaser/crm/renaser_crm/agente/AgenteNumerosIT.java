@@ -88,7 +88,7 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
     void conPermiso() throws Exception {
         TestPropertyValues.of("renaser.agente.encender-permitido=true").applyTo(entorno);
         BOT.responder("PATCH /v1/numeros/{id}", 200, numero(",\"agente_ia\":true,\"agente_espera_s\":8,\"agente_tope_dia\":30,"
-                + "\"agente_instrucciones\":\"Habla corto\",\"agente_estado\":{\"listo\":true,\"api_key\":\"sk-secreto\"},"
+                + "\"agente_instrucciones\":\"Habla corto\",\"agente_estado\":\"RESPALDO\",\"agente_motivo_respaldo\":\"saturado\","
                 + "\"agente_ultima_respuesta\":{\"via\":\"modelo\",\"motivo\":null}"));
         JsonNode n = json.readTree(cambiar("{\"agenteIa\":true,\"agenteEsperaS\":8,\"agenteTopeDia\":30,\"agenteInstrucciones\":\" Habla corto \"}")
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -101,7 +101,9 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         assertThat(n.get("agenteEsperaS").asInt()).isEqualTo(8);
         assertThat(n.get("agenteInstrucciones").asText()).isEqualTo("Habla corto");
         assertThat(n.get("agenteUltimaRespuesta").get("via").asText()).isEqualTo("modelo");
-        assertThat(n.get("agenteEstado").has("api_key")).isFalse();
+        assertThat(n.get("agenteEstado").asText()).isEqualTo("RESPALDO");
+        assertThat(n.get("agenteMotivoRespaldo").asText()).isEqualTo("saturado");
+        assertThat(n.get("agentePuedeEncender").asBoolean()).isTrue();
         var detalle = jdbc.sql("select detalle from crm.auditoria where accion = 'AGENTE_NUMERO_ENCENDIDO'").query(String.class).single();
         assertThat(detalle).contains("agenteIa").doesNotContain("Habla corto");
     }
@@ -174,22 +176,27 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("estado: el servicio y las mediciones del bot sin ningún campo secreto; con el servicio caído, listo false y sin error")
     void estado() throws Exception {
-        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":true,\"sesion\":\"activa\",\"api_key\":\"sk-secreto\","
-                + "\"cola\":{\"largo\":2,\"token\":\"t\"},\"p95_ms\":2100}}");
-        BOT.responder("GET /v1/agente/mediciones", 200, "{\"p50_ms\":900,\"p95_ms\":2400,\"descartes\":1,\"access_token\":\"zzz\"}");
+        BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":true,\"modo\":\"CHATGPT\",\"sesion_chatgpt\":\"activa\","
+                + "\"respaldo_clave\":\"configurado\",\"api_key\":\"sk-secreto\",\"cola\":2,\"cola_max\":2,\"pausa_limite_hasta\":null}}");
+        BOT.responder("GET /v1/agente/mediciones", 200, "{\"p50_ms\":900,\"p95_ms\":2400,\"pct_respaldo\":3.5,\"pct_saturado\":0,\"access_token\":\"zzz\"}");
         JsonNode e = json.readTree(mvc.perform(get("/api/admin/agente/estado")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(e.get("listo").asBoolean()).isTrue();
-        assertThat(e.get("servicio").get("agente_chat").get("p95_ms").asInt()).isEqualTo(2100);
-        assertThat(e.get("servicio").get("agente_chat").get("cola").get("largo").asInt()).isEqualTo(2);
-        assertThat(e.get("bot").get("p50_ms").asInt()).isEqualTo(900);
+        assertThat(e.get("modo").asText()).isEqualTo("CHATGPT");
+        assertThat(e.get("sesionChatgpt").asText()).isEqualTo("activa");
+        assertThat(e.get("respaldoClave").asText()).isEqualTo("configurado");
+        assertThat(e.get("cola").asInt()).isEqualTo(2);
+        assertThat(e.get("colaMax").asInt()).isEqualTo(2);
+        assertThat(e.get("saturado").asBoolean()).isTrue();
+        assertThat(e.get("mediciones").get("p95Ms").asInt()).isEqualTo(2400);
+        assertThat(e.get("mediciones").get("pctRespaldo").asDouble()).isEqualTo(3.5);
         assertThat(e.toString()).doesNotContain("sk-secreto").doesNotContain("zzz").doesNotContain("api_key").doesNotContain("token");
 
         BOT.responder("GET /health", 503, "{}");
         BOT.responder("GET /v1/agente/mediciones", 404, "{}");
         JsonNode caido = json.readTree(mvc.perform(get("/api/admin/agente/estado")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(caido.get("listo").asBoolean()).isFalse();
-        assertThat(caido.get("servicio").isNull()).isTrue();
-        assertThat(caido.get("bot").isNull()).isTrue();
+        assertThat(caido.get("modo").isNull()).isTrue();
+        assertThat(caido.get("mediciones").isNull()).isTrue();
         BOT.responder("GET /health", 200, "{\"status\":\"ok\",\"agente_chat\":{\"listo\":false}}");
         assertThat(json.readTree(mvc.perform(get("/api/admin/agente/estado")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
                 .get("listo").asBoolean()).isFalse();

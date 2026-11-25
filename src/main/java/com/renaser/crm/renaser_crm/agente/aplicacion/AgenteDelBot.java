@@ -56,16 +56,17 @@ public class AgenteDelBot implements AgenteParaElBot {
 
     @Override
     @Transactional(readOnly = true)
-    public Perfil perfil(UUID cuentaId, String interlocutor) {
+    public Perfil perfil(UUID cuentaId, String interlocutor, UUID eventoId) {
         UUID marca = marca(cuentaId);
-        return armar(marca, telefono(interlocutor));
+        if (eventoId != null && !hechos.eventoEsDeLaMarca(eventoId, marca)) throw new Rechazo(404, "evento_no_encontrado");
+        return armar(marca, telefono(interlocutor), eventoId);
     }
 
-    private Perfil armar(UUID marca, String telefono) {
+    private Perfil armar(UUID marca, String telefono, UUID eventoId) {
         Fila f = calificaciones.de(marca, telefono).orElse(null);
         return new Perfil(f == null ? null : f.nombre(), f == null ? null : f.negocio(), f == null ? null : f.temperatura(),
                 f == null ? null : f.dolor(), f == null ? null : f.notas(), hechos.asistio(marca, telefono),
-                hechos.tieneCita(marca, telefono, reloj.instant()), hechos.pagoValidado(marca, telefono));
+                hechos.tieneCita(marca, telefono, reloj.instant()), hechos.pagoValidado(marca, telefono), hechos.inscrita(marca, telefono, eventoId));
     }
 
     @Override
@@ -84,7 +85,7 @@ public class AgenteDelBot implements AgenteParaElBot {
         calificaciones.guardar(marca, telefono, new Fila(nombre != null ? nombre : actual.nombre(), negocio != null ? negocio : actual.negocio(),
                 temperatura != null ? temperatura : actual.temperatura(), dolor != null ? dolor : actual.dolor(),
                 notas != null ? notas : actual.notas(), "AGENTE"), reloj.instant());
-        return armar(marca, telefono);
+        return armar(marca, telefono, null);
     }
 
     /** Vacío = no viene; con texto, sin espacios de más; un largo mayor al de la tabla es 422. */

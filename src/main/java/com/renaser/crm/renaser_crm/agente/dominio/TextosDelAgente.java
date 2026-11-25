@@ -19,6 +19,13 @@ public final class TextosDelAgente {
 
     private static final Pattern LLAVES = Pattern.compile("\\{([^{}]*)\\}");
 
+    /** Una variable entre llaves que no es {nombre}, {marca} ni {asistente}. */
+    public static final class VariableDesconocida extends IllegalArgumentException {
+        public VariableDesconocida(String mensaje) {
+            super(mensaje);
+        }
+    }
+
     private TextosDelAgente() {
     }
 
@@ -48,7 +55,7 @@ public final class TextosDelAgente {
             Matcher m = LLAVES.matcher(texto);
             while (m.find()) {
                 if (!VARIABLES.contains(m.group(1))) {
-                    throw new IllegalArgumentException("En «" + e.getKey() + "» la variable {" + m.group(1)
+                    throw new VariableDesconocida("En «" + e.getKey() + "» la variable {" + m.group(1)
                             + "} no existe. Usa {nombre}, {marca} o {asistente}.");
                 }
             }

@@ -93,7 +93,8 @@ class AgenteIT extends PruebaDeIntegracion {
     void validaciones() throws Exception {
         assertThat(guardar("{\"instrucciones\":\"" + "x".repeat(12001) + "\"}", 422).get("code").asText()).isEqualTo("agente_invalido");
         guardar("{\"instrucciones\":\"" + "x".repeat(12000) + "\"}", 200);
-        guardar("{\"versionBase\":1,\"instrucciones\":\"a\",\"textos\":{\"sin_dato\":\"Hola {apellido}\"}}", 422);
+        assertThat(guardar("{\"versionBase\":1,\"instrucciones\":\"a\",\"textos\":{\"sin_dato\":\"Hola {apellido}\"}}", 422).get("code").asText())
+                .isEqualTo("variable_desconocida");
         guardar("{\"versionBase\":1,\"instrucciones\":\"a\",\"textos\":{\"sin_dato\":\"Hola {nombre\"}}", 422);
         guardar("{\"versionBase\":1,\"instrucciones\":\"a\",\"textos\":{\"saludo\":\"Hola\"}}", 422);
         guardar("{\"versionBase\":1,\"instrucciones\":\"a\",\"textos\":{\"sin_dato\":\"" + "y".repeat(601) + "\"}}", 422);

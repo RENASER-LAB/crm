@@ -48,6 +48,13 @@ public class HechosDeLaPersonaJdbc implements HechosDeLaPersona {
     }
 
     @Override
+    public boolean inscrita(UUID marcaId, String telefono, UUID eventoId) {
+        String base = "select count(*) from crm.asistente a join crm.evento e on e.id = a.evento_id where a.telefono_normalizado = ?"
+                + " and e.marca_id = ? and a.estado not in ('CANCELADO','BAJA')";
+        return eventoId == null ? contar(base, telefono, marcaId) > 0 : contar(base + " and a.evento_id = ?", telefono, marcaId, eventoId) > 0;
+    }
+
+    @Override
     public boolean eventoEsDeLaMarca(UUID eventoId, UUID marcaId) {
         return contar("select count(*) from crm.evento where id = ? and marca_id = ?", eventoId, marcaId) > 0;
     }

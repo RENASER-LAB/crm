@@ -117,6 +117,23 @@ class AgenteIntegracionIT extends BaseConversacionUS4 {
     }
 
     @Test
+    @DisplayName("perfil: inscrita según el evento pedido (no cuenta cancelada ni de baja ni de otro evento) y pago_validado con el nombre del bot")
+    void inscrita() throws Exception {
+        Evento e = evento("insc");
+        Evento otro = evento("insc-otro");
+        assertThat(json(llamar("/perfil", cuerpo(PERSONA).put("evento", e.getId().toString()), 200, false)).get("inscrita").asBoolean()).isFalse();
+        asistente(e, TEL, "REGISTRADO");
+        JsonNode si = json(llamar("/perfil", cuerpo(PERSONA).put("evento", e.getId().toString()), 200, false));
+        assertThat(si.get("inscrita").asBoolean()).isTrue();
+        assertThat(si.get("pago_validado").asBoolean()).isFalse();
+        assertThat(json(llamar("/perfil", cuerpo(PERSONA).put("evento", otro.getId().toString()), 200, false)).get("inscrita").asBoolean()).isFalse();
+        assertThat(json(llamar("/perfil", cuerpo(PERSONA), 200, false)).get("inscrita").asBoolean()).isTrue();
+        jdbc.sql("update crm.asistente set estado = 'CANCELADO' where telefono_normalizado = ?").param(TEL).update();
+        assertThat(json(llamar("/perfil", cuerpo(PERSONA).put("evento", e.getId().toString()), 200, false)).get("inscrita").asBoolean()).isFalse();
+        llamar("/perfil", cuerpo(PERSONA).put("evento", UUID.randomUUID().toString()), 404, false);
+    }
+
+    @Test
     @DisplayName("un evento de otra marca no cuenta: ni asistencia ni pago de la marca de la cuenta")
     void otraMarca() throws Exception {
         Evento e = evento("ajeno");
@@ -238,4 +255,23 @@ class AgenteIntegracionIT extends BaseConversacionUS4 {
         llamar("/calificacion", desigual.put("negocio", "Solo de la persona del subject_ref"), 200, true);
         assertThat(jdbc.sql("select telefono_normalizado from crm.lead_calificacion").query(String.class).single()).isEqualTo("+51999000444");
     }
+
+    @Test
+    @DisplayName("la ficha del contacto trae calificaciones por marca con lo que el agente guardó")
+    void fichaConCalificaciones() throws Exception {
+        asistente(evento("ficha"), TEL, "REGISTRADO");
+        llamar("/calificacion", cuerpo(PERSONA).put("negocio", "Panadería").put("temperatura", "TIBIO"), 200, true);
+        UUID clave = contactos.idDe(TEL);
+        JsonNode ficha = json.readTree(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/admin/contactos/" + clave))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(ficha.get("calificaciones")).hasSize(1);
+        JsonNode c = ficha.get("calificaciones").get(0);
+        assertThat(c.get("marcaId").asText()).isEqualTo(MARCA.toString());
+        assertThat(c.get("marca").asText()).isEqualTo("Paraíso Renaser");
+        assertThat(c.get("negocio").asText()).isEqualTo("Panadería");
+        assertThat(c.get("temperatura").asText()).isEqualTo("TIBIO");
+        assertThat(c.get("origen").asText()).isEqualTo("AGENTE");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired com.renaser.crm.renaser_crm.shared.ports.ResolvedorDeContactos contactos;
 }

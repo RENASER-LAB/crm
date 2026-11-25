@@ -20,6 +20,9 @@ public interface HechosDeLaPersona {
     /** Tiene una orden PAGADA en un evento de la marca. */
     boolean pagoValidado(UUID marcaId, String telefono);
 
+    /** Tiene una inscripción vigente (no cancelada ni de baja) en ese evento de la marca, o en cualquiera de la marca si {@code eventoId} es nulo. */
+    boolean inscrita(UUID marcaId, String telefono, UUID eventoId);
+
     boolean eventoEsDeLaMarca(UUID eventoId, UUID marcaId);
 
     /** Cuándo se creó su cita AGENDADA más reciente en una agenda de la marca ligada a ese evento; vacío si no tiene. */

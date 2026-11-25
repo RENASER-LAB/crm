@@ -376,6 +376,8 @@ public class NumerosWhatsAppController {
         n.put("proposito", "MARCA".equals(proposito) ? "VENTAS" : proposito);
         asistente(b, n);
         agenteDelNumero(b, n);
+        // La consola deshabilita el interruptor si el servidor no permite encender (renaser.agente.encender-permitido).
+        n.put("agentePuedeEncender", entorno.getProperty("renaser.agente.encender-permitido", Boolean.class, false));
         n.put("estado", b.path("estado").asString(""));
         n.put("principal", b.path("principal").asBoolean(false));
         n.put("coexistencia", b.path("coexistencia").asBoolean(false));
@@ -406,7 +408,10 @@ public class NumerosWhatsAppController {
             if (b.path("agente_instrucciones").isString()) n.put("agenteInstrucciones", b.path("agente_instrucciones").asString());
             else n.putNull("agenteInstrucciones");
         }
-        if (b.path("agente_estado").isObject()) n.set("agenteEstado", escalares(b.path("agente_estado")));
+        // APAGADO, ENCENDIDO, SIN_INSTRUCCIONES o RESPALDO; un bot que lo manda como objeto solo deja pasar sus valores simples.
+        if (b.path("agente_estado").isString()) n.put("agenteEstado", b.path("agente_estado").asString());
+        else if (b.path("agente_estado").isObject()) n.set("agenteEstado", escalares(b.path("agente_estado")));
+        if (b.path("agente_motivo_respaldo").isString()) n.put("agenteMotivoRespaldo", b.path("agente_motivo_respaldo").asString());
         if (b.path("agente_ultima_respuesta").isObject()) n.set("agenteUltimaRespuesta", escalares(b.path("agente_ultima_respuesta")));
     }
 

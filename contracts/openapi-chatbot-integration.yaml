@@ -2586,6 +2586,7 @@ components:
         account_id: { type: string, format: uuid }
         subject_ref: { $ref: '#/components/schemas/SujetoCita' }
         marca: { type: string, format: uuid }
+        evento: { type: string, format: uuid, description: 'El evento de la campaña, para inscrita. Debe ser de la marca de la cuenta (404 evento_no_encontrado); sin él, inscrita vale para cualquier evento de la marca' }
       required: [account_id, subject_ref]
       type: object
     PerfilDePersona:
@@ -2600,7 +2601,9 @@ components:
         asistio: { type: boolean }
         tieneCita: { type: boolean }
         pagoValidado: { type: boolean }
-      required: [asistio, tieneCita, pagoValidado]
+        pago_validado: { type: boolean, description: 'Igual que pagoValidado, con el nombre que lee el bot' }
+        inscrita: { type: boolean, description: 'Tiene una inscripción vigente (no cancelada ni de baja) en el evento pedido, o en cualquiera de la marca si no se pide' }
+      required: [asistio, tieneCita, pagoValidado, pago_validado, inscrita]
       type: object
     CalificacionRequest:
       additionalProperties: false

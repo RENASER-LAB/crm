@@ -5,7 +5,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -15,12 +14,10 @@ import tools.jackson.databind.node.ObjectNode;
 /**
  * El estado del servicio de modelos y del agente en el bot, de solo lectura (spec 041, C-09, FR-70): {@code GET /health} del servicio y
  * {@code GET /v1/agente/mediciones} del bot. <b>Nunca falla</b>: si el servicio o el bot no contestan, lo dice ({@code listo: false}, {@code null})
- * y la consola sigue. Antes de devolver nada se quitan los campos que parezcan secretos (claves, tokens, sesiones, rutas de archivos).
+ * y la consola sigue. Solo salen campos simples con nombre fijo: nada más del servicio o del bot llega a la consola.
  */
 @Component
 public class EstadoDelAgente {
-
-    private static final int PROFUNDIDAD = 4;
 
     private final BandejaConversacion bot;
     private final ObjectMapper json;
@@ -37,13 +34,36 @@ public class EstadoDelAgente {
     public ObjectNode estado() {
         ObjectNode r = json.createObjectNode();
         JsonNode servicio = servicio();
-        boolean listo = servicio != null && !(servicio.path("agente_chat").isObject() && servicio.path("agente_chat").path("listo").isBoolean()
-                && !servicio.path("agente_chat").path("listo").asBoolean());
+        JsonNode chat = servicio == null ? json.createObjectNode() : servicio.path("agente_chat");
+        boolean listo = servicio != null && !(chat.path("listo").isBoolean() && !chat.path("listo").asBoolean());
         r.put("listo", listo);
-        if (servicio == null) r.putNull("servicio"); else r.set("servicio", servicio);
-        JsonNode mediciones = mediciones();
-        if (mediciones == null) r.putNull("bot"); else r.set("bot", mediciones);
+        // Solo valores simples y con nombre fijo: nada de lo que el servicio mande de más (claves, sesiones, rutas) llega a la consola.
+        simple(r, "modo", chat.path("modo"));
+        simple(r, "sesionChatgpt", chat.has("sesion_chatgpt") ? chat.path("sesion_chatgpt") : chat.path("sesion"));
+        simple(r, "respaldoClave", chat.path("respaldo_clave"));
+        JsonNode cola = chat.path("cola").isObject() ? chat.path("cola").path("largo") : chat.path("cola");
+        simple(r, "cola", cola);
+        JsonNode colaMax = chat.has("cola_max") ? chat.path("cola_max") : chat.path("cola").path("max");
+        simple(r, "colaMax", colaMax);
+        boolean saturado = chat.path("saturado").isBoolean() ? chat.path("saturado").asBoolean()
+                : cola.isNumber() && colaMax.isNumber() && colaMax.asInt() > 0 && cola.asInt() >= colaMax.asInt();
+        r.put("saturado", saturado);
+        simple(r, "pausaLimiteHasta", chat.path("pausa_limite_hasta"));
+        JsonNode m = mediciones();
+        if (m == null) {
+            r.putNull("mediciones");
+        } else {
+            ObjectNode o = r.putObject("mediciones");
+            simple(o, "p50Ms", m.path("p50_ms"));
+            simple(o, "p95Ms", m.path("p95_ms"));
+            simple(o, "pctRespaldo", m.path("pct_respaldo"));
+            simple(o, "pctSaturado", m.path("pct_saturado"));
+        }
         return r;
+    }
+
+    private static void simple(ObjectNode r, String campo, JsonNode v) {
+        if (v.isString() || v.isNumber() || v.isBoolean()) r.set(campo, v); else r.putNull(campo);
     }
 
     private JsonNode servicio() {
@@ -52,7 +72,7 @@ public class EstadoDelAgente {
             HttpResponse<byte[]> respuesta = http.send(peticion, HttpResponse.BodyHandlers.ofByteArray());
             if (respuesta.statusCode() / 100 != 2 || respuesta.body().length > 1024 * 1024) return null;
             JsonNode n = json.readTree(respuesta.body());
-            return n.isObject() ? limpio(n, 0) : null;
+            return n.isObject() ? n : null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
@@ -64,34 +84,9 @@ public class EstadoDelAgente {
     private JsonNode mediciones() {
         try {
             var r = bot.medicionesDelAgente();
-            return r != null && r.ok() && r.cuerpo() != null && r.cuerpo().isObject() ? limpio(r.cuerpo(), 0) : null;
+            return r != null && r.ok() && r.cuerpo() != null && r.cuerpo().isObject() ? r.cuerpo() : null;
         } catch (RuntimeException e) {
             return null;
         }
-    }
-
-    /** Copia lo que no parece un secreto, hasta {@link #PROFUNDIDAD} niveles: sin claves, tokens, sesiones, cookies, rutas ni credenciales. */
-    private JsonNode limpio(JsonNode n, int nivel) {
-        if (n.isObject()) {
-            ObjectNode r = json.createObjectNode();
-            if (nivel >= PROFUNDIDAD) return r;
-            n.properties().forEach(e -> {
-                String k = e.getKey().toLowerCase(Locale.ROOT);
-                if (k.contains("token") || k.contains("clave") || k.contains("secret") || k.contains("key") || k.contains("auth")
-                        || k.contains("password") || k.contains("sesion") || k.contains("session") || k.contains("cookie") || k.contains("path")
-                        || k.contains("ruta") || k.contains("credencial")) {
-                    return;
-                }
-                r.set(e.getKey(), limpio(e.getValue(), nivel + 1));
-            });
-            return r;
-        }
-        if (n.isArray()) {
-            var r = json.createArrayNode();
-            if (nivel >= PROFUNDIDAD) return r;
-            n.forEach(v -> r.add(limpio(v, nivel + 1)));
-            return r;
-        }
-        return n;
     }
 }
