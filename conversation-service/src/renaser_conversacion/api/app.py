@@ -9,6 +9,7 @@ from psycopg_pool import PoolClosed, PoolTimeout
 
 from renaser_conversacion.api import (
     calendario,
+    clientes,
     consola,
     contactos,
     conversaciones,
@@ -119,6 +120,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(ex.router)
     app.include_router(recorridos.router)
     app.include_router(calendario.router)
+    app.include_router(clientes.router)
     return app
 
 
