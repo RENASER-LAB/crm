@@ -2936,6 +2936,34 @@ paths:
         '200': { description: La cita, content: { application/json: { schema: { $ref: '#/components/schemas/Cita' } } } }
         '404': { description: Esa cita no existe }
         '409': { description: "cita_no_agendada" }
+  /api/admin/agendas/{id}/google:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Estado del Google Calendar de la agenda (spec 040, C7). Apagado hasta que el servidor tenga las credenciales de Google
+      responses:
+        '200': { description: 'configurado = el servidor tiene credenciales; conectado = la agenda tiene el calendario de su responsable; cuenta = a nombre de quién', content: { application/json: { schema: { type: object, properties: { configurado: { type: boolean }, conectado: { type: boolean }, cuenta: { type: string, nullable: true } } } } } }
+        '404': { description: Esa agenda no existe }
+    post:
+      summary: La dirección de Google donde el responsable da su permiso (la consola redirige ahí). Al volver, el CRM guarda el permiso cifrado y regresa a /agendas/{id}
+      responses:
+        '200': { description: La dirección, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
+        '404': { description: Esa agenda no existe }
+        '409': { description: "El servidor no tiene credenciales de Google (code google_no_configurado)" }
+    delete:
+      summary: Desconectar el calendario. Se borra el permiso guardado; los eventos ya creados quedan en Google
+      responses:
+        '200': { description: El estado, content: { application/json: { schema: { type: object, properties: { configurado: { type: boolean }, conectado: { type: boolean }, cuenta: { type: string, nullable: true } } } } } }
+        '404': { description: Esa agenda no existe }
+  /api/admin/google/callback:
+    get:
+      summary: Donde Google devuelve al responsable (code y state firmado). Redirige 302 a /agendas/{id}
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        '302': { description: A la agenda en la consola }
+        '400': { description: "El state no es válido (code google_estado_invalido)" }
+        '502': { description: "Google no respondió (code google_no_disponible)" }
   /api/admin/agendas/{id}/plantillas:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -3128,6 +3156,9 @@ components:
         enlaceVideollamada: { type: string, maxLength: 500, nullable: true }
         eventoId: { type: string, format: uuid, nullable: true }
         cuentaId: { type: string, format: uuid, nullable: true, description: 'Número del bot por el que escribe; debe ser de la marca' }
+        cobro: { type: string, enum: [SIN_COBRO, PAGAR_ANTES_DE_ELEGIR, RESERVAR_Y_PAGAR], default: SIN_COBRO, description: 'Cómo se cobra la cita. Con cobro, el precio es obligatorio. Está modelado en datos y API; el cobro en sí todavía no se ejecuta (lo dice el reporte de la entrega)' }
+        precio: { type: number, nullable: true, description: 'En soles; obligatorio y mayor que cero si hay cobro' }
+        cobroCampanaId: { type: string, format: uuid, nullable: true, description: 'La campaña de pago cuyos medios se reutilizan' }
         zona: { type: string, default: America/Lima }
         anticipacionHoras: { type: integer, minimum: 0, maximum: 720, default: 0 }
         diasAdelante: { type: integer, minimum: 1, maximum: 90, default: 14 }
@@ -3136,8 +3167,8 @@ components:
         textoPreparacion: { type: string, maxLength: 1000, nullable: true }
         preparacionMinAntes: { type: integer, nullable: true, description: 'Nulo = justo después de confirmar' }
         frases: { type: array, items: { type: string }, maxItems: 20 }
-        plantillas: { type: object, description: 'Nombre de la plantilla Meta por aviso: confirmacion, recordatorioLargo, recordatorioCorto, preparacion, reagendar', additionalProperties: { type: string } }
-        textos: { type: object, description: 'Texto libre de confirmacion y reagendar', additionalProperties: { type: string } }
+        plantillas: { type: object, description: 'Nombre de la plantilla Meta por aviso, con las claves CONFIRMACION, RECORDATORIO_LARGO, RECORDATORIO_CORTO, PREPARACION y REAGENDAR', additionalProperties: { type: string } }
+        textos: { type: object, description: 'Texto libre de CONFIRMACION y REAGENDAR (con {nombre}, {fecha}, {responsable}, {duracion} y {enlace})', additionalProperties: { type: string } }
     Agenda:
       allOf:
         - { $ref: '#/components/schemas/AgendaRequest' }
@@ -3149,7 +3180,8 @@ components:
             activa: { type: boolean }
             archivadaEn: { type: string, format: date-time, nullable: true }
             tramos: { type: array, items: { $ref: '#/components/schemas/AgendaTramo' } }
-            bloqueos: { type: array, items: { type: object } }
+            bloqueos: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, desde: { type: string, format: date-time }, hasta: { type: string, format: date-time }, motivo: { type: string, nullable: true } } } }
+            googleConectado: { type: boolean }
     HorarioLibre:
       type: object
       required: [inicio, fin, local]
@@ -3159,9 +3191,10 @@ components:
         local: { type: string, description: 'Hora en la zona de la agenda' }
     HorariosLibres:
       type: object
-      required: [items, pagina, hayMas]
+      required: [items, total, pagina, hayMas]
       properties:
-        items: { type: array, items: { $ref: '#/components/schemas/HorarioLibre' } }
+        items: { type: array, items: { type: object, properties: { inicio: { type: string, format: date-time }, fin: { type: string, format: date-time } } } }
+        total: { type: integer, format: int64 }
         pagina: { type: integer }
         hayMas: { type: boolean }
     CitaRequest:
@@ -3197,11 +3230,12 @@ components:
     PlantillaDeAgenda:
       type: object
       properties:
-        aviso: { type: string, enum: [confirmacion, recordatorioLargo, recordatorioCorto, preparacion, reagendar] }
+        tipo: { type: string, enum: [CONFIRMACION, RECORDATORIO_LARGO, RECORDATORIO_CORTO, PREPARACION, REAGENDAR] }
         nombre: { type: string, nullable: true }
-        estado: { type: string, enum: [APROBADA, PENDIENTE, RECHAZADA, NO_EXISTE, SIN_NOMBRE] }
+        estado: { type: string, enum: [APROBADA, PENDIENTE, RECHAZADA, NO_EXISTE], description: 'Sin nombre en la agenda también es NO_EXISTE' }
         variables: { type: array, items: { type: string } }
-        textoSugerido: { type: string, nullable: true }
+        textoSugerido: { type: string }
+        conBoton: { type: boolean }
     ClienteRequest:
       type: object
       required: [marcaId, programa]
@@ -3215,14 +3249,20 @@ components:
       properties:
         id: { type: string, format: uuid }
         marcaId: { type: string, format: uuid }
+        marca: { type: string, description: 'El nombre de la marca (en la ficha de la persona)' }
         contactoId: { type: string, format: uuid }
-        telefono: { type: string, description: 'Enmascarado salvo en la ficha' }
+        telefono: { type: string, description: 'Enmascarado; la ficha no lo repite' }
         programa: { type: string }
         compradoEn: { type: string, format: date, nullable: true }
         nota: { type: string, nullable: true }
-        origen: { type: string, enum: [MANUAL, IMPORTACION] }
+        origen: { type: string, enum: [MANUAL, IMPORTACION, PAGO], description: 'PAGO: lo marcó el pago confirmado de una campaña con la opción activada' }
         creadoPor: { type: string }
         creadaEn: { type: string, format: date-time }
+    CampanaMarcarCliente:
+      type: object
+      description: 'Spec 040, C8: la opción «Al confirmarse el pago, marcar como cliente de la marca». GET /api/admin/campanas/{id} y PUT lo traen y lo guardan como marcarClienteAlPagar junto a lo de siempre. Sin valor puesto vale true en las campañas de pago y false en las gratuitas; solo actúa en pagos nuevos y un reembolso nunca quita al cliente'
+      properties:
+        marcarClienteAlPagar: { type: boolean }
     ClientesPagina:
       type: object
       properties:
@@ -3234,18 +3274,21 @@ components:
       type: object
       properties:
         simulacion: { type: boolean }
-        filas: { type: integer }
+        total: { type: integer, description: Filas con datos del archivo }
         altas: { type: integer }
         actualizaciones: { type: integer }
         duplicadas: { type: integer }
-        rechazadas:
+        rechazadas: { type: integer }
+        filas:
           type: array
           items:
             type: object
             properties:
-              fila: { type: integer }
-              motivo: { type: string, enum: [telefono_invalido, falta_programa, fecha_mal_escrita, fecha_futura, programa_largo] }
-              telefono: { type: string, description: 'Enmascarado; nunca completo' }
+              fila: { type: integer, description: 'Número de fila del archivo (la 1 es la cabecera)' }
+              resultado: { type: string, enum: [ALTA, ACTUALIZACION, DUPLICADA, RECHAZADA] }
+              motivo: { type: string, nullable: true, enum: [telefono_invalido, falta_programa, fecha_mal_escrita, fecha_futura, programa_largo, repetida_en_el_archivo] }
+              programa: { type: string }
+              telefono: { type: string, nullable: true, description: 'Enmascarado; nunca completo' }
     MensajeParaClientes:
       type: object
       properties:
@@ -3253,10 +3296,9 @@ components:
     HistorialMensaje:
       type: object
       properties:
-        cuentaId: { type: string, format: uuid }
-        numero: { type: string, description: 'Nombre del número y últimos 3 dígitos' }
-        conversacionId: { type: string, format: uuid }
-        direccion: { type: string }
+        id: { type: string }
+        numero: { type: string, description: 'Nombre del número y últimos 3 dígitos, por ejemplo «Principal ···222»' }
+        direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
         tipo: { type: string }
         texto: { type: string, nullable: true }
         plantilla: { type: string, nullable: true }
@@ -3265,7 +3307,7 @@ components:
       type: object
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/HistorialMensaje' } }
-        nextCursor: { type: string, nullable: true }
+        siguiente: { type: string, nullable: true, description: 'El cursor de la página siguiente; ausente si no hay más' }
     Marca:
       type: object
       required: [id, nombre, slug, iniciales, color, archivada, cuentas]
@@ -5358,6 +5400,7 @@ components:
         nuevos de la campaña (V37) y expectedVersion. Un dato nuevo ausente no se toca.
       allOf:
         - $ref: '#/components/schemas/CampanaGuardar'
+        - $ref: '#/components/schemas/CampanaMarcarCliente'
         - type: object
           required: [expectedVersion]
           properties:

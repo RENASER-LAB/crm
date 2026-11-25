@@ -2440,12 +2440,28 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
       - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 9 } }
-      - { name: despues, in: query, required: false, schema: { type: integer, format: int64 } }
+      - { name: despues, in: query, required: false, schema: { type: string, format: date-time } }
       responses:
         '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosDeAgenda' } } } }
         '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '404': { description: 'agenda_no_encontrada: no existe, no está activa o es de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/citas/{id}/horarios:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_citas_horarios
+      summary: 'Spec 040, C7: los horarios libres de la agenda de una cita (el botón Reagendar solo trae la cita). Misma forma que los de la agenda; 404 si la cita no es de la marca del número'
+      x-implementation-status: implemented
+      x-required-scope: crm:agenda:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+      - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 9 } }
+      - { name: despues, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosDeAgenda' } } } }
+        '404': { description: cita_no_encontrada, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
   /api/integraciones/conversacion/v1/agendas/{id}/citas:
     post:
       operationId: post__api_integraciones_conversacion_v1_agendas_citas
@@ -2465,7 +2481,7 @@ paths:
         '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '404': { description: agenda_no_encontrada, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
-        '409': { description: 'horario_ocupado o ya_tiene_cita (con la cita existente en cita_existente)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo horario_ocupado, ya_tiene_cita (con «cita»: id, inicio_utc e inicio_local de la que ya tiene) o agenda_inactiva', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '422': { description: horario_invalido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
   /api/integraciones/conversacion/v1/citas/{id}/reagendar:
     post:
@@ -2486,7 +2502,7 @@ paths:
         '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '404': { description: 'cita_no_encontrada: no existe, es de otra persona o de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
-        '409': { description: 'horario_ocupado o cita_no_agendada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo horario_ocupado, cita_no_agendada o ya_tiene_cita', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '422': { description: horario_invalido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
 components:
   schemas:
@@ -2503,32 +2519,28 @@ components:
       type: object
     HorariosDeAgenda:
       additionalProperties: false
-      description: 'Spec 040, C7. inicio_epoch es el cursor y el id de la fila (cita:<agenda>:<epoch>); hora_local sale en la zona de la agenda.'
+      description: 'Spec 040, C7. next_cursor es el inicio del último horario entregado si hay más; el bot lo devuelve como «despues» (ISO, solo horarios posteriores). inicio_local lleva el desfase de la zona de la agenda.'
       properties:
-        agenda_id: { type: string, format: uuid }
-        nombre: { type: string }
-        zona: { type: string }
         items:
           type: array
           items:
             type: object
             properties:
-              inicio: { type: string, format: date-time }
-              fin: { type: string, format: date-time }
-              inicio_epoch: { type: integer, format: int64 }
-              hora_local: { type: string }
-            required: [inicio, fin, inicio_epoch, hora_local]
-        siguiente: { type: integer, format: int64, nullable: true }
-      required: [agenda_id, items]
+              inicio_utc: { type: string, format: date-time }
+              inicio_local: { type: string, format: date-time }
+            required: [inicio_utc, inicio_local]
+        next_cursor: { type: string, format: date-time, nullable: true }
+      required: [items]
       type: object
     AgendarCita:
       additionalProperties: false
-      description: 'Spec 040, C7. La identidad es la de /operaciones: subject_ref con account_id e interlocutor (la cuenta debe ser de la marca de la agenda). En un reagendar, la agenda es la de la cita.'
+      description: 'Spec 040, C7. La identidad es la de /operaciones: account_id y subject_ref (de la misma cuenta, que debe ser de la marca de la agenda). Idempotency-Key «cita:<id del mensaje>». En un reagendar, la agenda es la de la cita.'
       properties:
+        account_id: { type: string, format: uuid }
         subject_ref: { $ref: '#/components/schemas/SujetoCita' }
-        inicio: { type: string, format: date-time }
+        inicio_utc: { type: string, format: date-time }
         nombre: { type: string, maxLength: 120, nullable: true }
-      required: [subject_ref, inicio]
+      required: [account_id, subject_ref, inicio_utc]
       type: object
     SujetoCita:
       additionalProperties: false
@@ -2544,17 +2556,19 @@ components:
       type: object
     CitaAgendada:
       additionalProperties: false
+      description: 'Spec 040, C7. texto_confirmacion es el texto libre de la agenda con las variables resueltas, para enviarlo por chat.'
       properties:
         id: { type: string, format: uuid }
+        inicio_utc: { type: string, format: date-time }
+        inicio_local: { type: string, format: date-time }
         agenda_id: { type: string, format: uuid }
-        inicio: { type: string, format: date-time }
-        fin: { type: string, format: date-time }
+        fin_utc: { type: string, format: date-time }
         hora_local: { type: string }
         responsable: { type: string }
         enlace_videollamada: { type: string, nullable: true }
-        texto_confirmacion: { type: string, nullable: true, description: 'El texto libre de la agenda con las variables resueltas; el bot lo envía por chat. Nulo si la agenda no lo configuró' }
+        texto_confirmacion: { type: string, nullable: true }
         estado: { type: string }
-      required: [id, agenda_id, inicio, fin, hora_local, estado]
+      required: [id, inicio_utc, inicio_local]
       type: object
     CatalogoRedes:
       additionalProperties: false

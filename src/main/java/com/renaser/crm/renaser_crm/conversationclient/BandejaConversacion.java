@@ -173,6 +173,21 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja los flujos");
     }
 
+    /** {@code POST /v1/clientes/aplicar} (spec 040, C8): altas y bajas de clientes de un número, idempotentes. */
+    default Respuesta aplicarClientes(JsonNode cuerpo) {
+        throw new NoDisponible("este cliente del bot no maneja los clientes por número");
+    }
+
+    /** {@code POST /v1/clientes/reconciliar} (spec 040, C8): reemplaza la lista de clientes de ese número. */
+    default Respuesta reconciliarClientes(JsonNode cuerpo) {
+        throw new NoDisponible("este cliente del bot no maneja los clientes por número");
+    }
+
+    /** {@code GET /v1/historial} (spec 040, C8): los mensajes de una persona en las cuentas dadas, juntos y por hora. */
+    default Respuesta historial(String interlocutor, java.util.List<UUID> cuentas, String cursor, int limite) {
+        throw new NoDisponible("este cliente del bot no maneja el historial único");
+    }
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -350,6 +365,25 @@ public interface BandejaConversacion {
             q.put("limit", "1000");
             if (cursor != null) q.put("cursor", cursor);
             return llamar("GET", "/v1/contactos", q, null, null);
+        }
+
+        @Override
+        public Respuesta aplicarClientes(JsonNode cuerpo) {
+            return llamar("POST", "/v1/clientes/aplicar", Map.of(), cuerpo, null);
+        }
+
+        @Override
+        public Respuesta reconciliarClientes(JsonNode cuerpo) {
+            return llamar("POST", "/v1/clientes/reconciliar", Map.of(), cuerpo, null);
+        }
+
+        @Override
+        public Respuesta historial(String interlocutor, java.util.List<UUID> cuentas, String cursor, int limite) {
+            StringBuilder ruta = new StringBuilder("/v1/historial?interlocutor=").append(URLEncoder.encode(interlocutor, StandardCharsets.UTF_8))
+                    .append("&limit=").append(limite);
+            cuentas.forEach(c -> ruta.append("&cuentas=").append(c));
+            if (cursor != null) ruta.append("&cursor=").append(URLEncoder.encode(cursor, StandardCharsets.UTF_8));
+            return llamar("GET", ruta.toString(), Map.of(), null, null);
         }
 
         @Override
