@@ -30,6 +30,23 @@ export const ETIQUETA_ESTADO_AVISO: Record<EstadoAviso, string> = {
   PENDIENTE: 'Pendiente', ENVIADO: 'Enviado', OMITIDO: 'Omitido', CANCELADO: 'Cancelado',
 };
 
+export type CobroDeCita = 'SIN_COBRO' | 'PAGAR_ANTES_DE_ELEGIR' | 'RESERVAR_Y_PAGAR';
+
+export const OPCIONES_COBRO: readonly { valor: CobroDeCita; etiqueta: string }[] = [
+  { valor: 'SIN_COBRO', etiqueta: 'Sin cobro' },
+  { valor: 'PAGAR_ANTES_DE_ELEGIR', etiqueta: 'Pagar antes de elegir horario' },
+  { valor: 'RESERVAR_Y_PAGAR', etiqueta: 'Reservar y pagar antes de la cita' },
+];
+
+/** Si el servidor tiene credenciales de Google y si el calendario del responsable está conectado. */
+export interface EstadoGoogle {
+  /** El CRM tiene las credenciales de Google; sin ellas no se puede conectar nadie. */
+  configurado: boolean;
+  conectado: boolean;
+  /** La cuenta de Google conectada, si la dice el CRM. */
+  cuenta?: string | null;
+}
+
 export const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'] as const;
 
 export interface Tramo {
@@ -68,6 +85,10 @@ export interface Agenda {
   plantillas: Partial<Record<TipoAviso, string | null>>;
   /** El texto libre de la confirmación y de reagendar. */
   textos: Partial<Record<'CONFIRMACION' | 'REAGENDAR', string | null>>;
+  /** Cómo se cobra la cita; ausente = sin cobro. */
+  cobro?: CobroDeCita;
+  /** Cuánto cuesta la cita, en soles; solo con cobro. */
+  precio?: number | null;
   activa: boolean;
   archivadaEn?: string | null;
   tramos?: Tramo[];
@@ -208,6 +229,19 @@ export class AgendasApi {
 
   agregarBloqueo(id: string, b: { desde: string; hasta: string; motivo: string | null }): Promise<Bloqueo> {
     return firstValueFrom(this.http.post<Bloqueo>(`${BASE}/agendas/${id}/bloqueos`, b));
+  }
+
+  googleEstado(id: string): Promise<EstadoGoogle> {
+    return firstValueFrom(this.http.get<EstadoGoogle>(`${BASE}/agendas/${id}/google`));
+  }
+
+  /** Empieza el OAuth: el CRM devuelve la dirección de Google a la que hay que ir. */
+  googleConectar(id: string): Promise<{ url: string }> {
+    return firstValueFrom(this.http.post<{ url: string }>(`${BASE}/agendas/${id}/google`, {}));
+  }
+
+  googleDesconectar(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`${BASE}/agendas/${id}/google`));
   }
 
   quitarBloqueo(id: string, bloqueoId: string): Promise<void> {

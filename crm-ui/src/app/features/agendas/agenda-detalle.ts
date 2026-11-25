@@ -5,6 +5,7 @@ import {
   AgendaEntrada,
   AgendasApi,
   ETIQUETA_AVISO,
+  OPCIONES_COBRO,
   PlantillaDeAgenda,
   TIPOS_AVISO,
   TipoAviso,
@@ -17,6 +18,7 @@ import { GestionEventos } from '../../core/eventos/gestion-eventos';
 import { palabrasDeTexto } from '../../shared/error-http';
 import { Etiqueta, TonoEtiqueta } from '../../shared/ui/etiqueta';
 import { CitasAgenda } from './citas-agenda';
+import { GoogleAgenda } from './google-agenda';
 import { HorariosAgenda } from './horarios-agenda';
 
 const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> = {
@@ -32,7 +34,7 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
  */
 @Component({
   selector: 'app-agenda-detalle',
-  imports: [RouterLink, Etiqueta, HorariosAgenda, CitasAgenda],
+  imports: [RouterLink, Etiqueta, HorariosAgenda, CitasAgenda, GoogleAgenda],
   template: `
     @if (agenda.error() && !agenda.hasValue()) {
       <p class="card vacio error" role="alert">No se pudo cargar la agenda. <button type="button" (click)="agenda.reload()">Reintentar</button></p>
@@ -82,6 +84,15 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
                   <option [value]="n.cuentaId" [selected]="d().cuentaId === n.cuentaId">{{ n.nombre }} · {{ n.numeroVisible }}</option>
                 }
               </select></label>
+            <label class="campo"><span>Cobro de la cita</span>
+              <select name="cobro" (change)="poner('cobro', $any($event.target).value)">
+                @for (o of opcionesCobro; track o.valor) { <option [value]="o.valor" [selected]="(d().cobro ?? 'SIN_COBRO') === o.valor">{{ o.etiqueta }}</option> }
+              </select></label>
+            @if ((d().cobro ?? 'SIN_COBRO') !== 'SIN_COBRO') {
+              <label class="campo"><span>Precio de la cita (S/)</span>
+                <input type="number" name="precio" min="0" step="0.01" [value]="d().precio ?? ''"
+                       (input)="poner('precio', $any($event.target).value === '' ? null : $any($event.target).valueAsNumber)" /></label>
+            }
             <label class="campo ancho"><span>Enlace de la videollamada (opcional)</span>
               <input type="url" name="enlaceVideollamada" maxlength="500" placeholder="https://" [value]="d().enlaceVideollamada ?? ''"
                      (input)="poner('enlaceVideollamada', $any($event.target).value.trim() || null)" /></label>
@@ -142,6 +153,8 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
         </form>
       </section>
 
+      <app-google-agenda [agenda]="a" />
+
       <app-citas-agenda [agenda]="a" />
 
       <app-horarios-agenda [agenda]="a" (cambiada)="agenda.reload()" />
@@ -180,6 +193,7 @@ export class AgendaDetalle {
   protected readonly tipos = TIPOS_AVISO;
   protected readonly etiquetas = ETIQUETA_AVISO;
   protected readonly palabras = palabrasDeTexto;
+  protected readonly opcionesCobro = OPCIONES_COBRO;
   protected readonly estadoPlantilla = (p: PlantillaDeAgenda) => ESTADOS_PLANTILLA[p.estado] ?? { texto: p.estado, tono: 'neutro' as TonoEtiqueta };
 
   protected readonly agenda = resource({ params: () => this.id(), loader: ({ params }) => this.api.detalle(params) });
@@ -230,6 +244,7 @@ export class AgendaDetalle {
     if (!x.nombre.trim() || !x.responsable.trim()) return void this.error.set('Faltan el nombre y quién atiende.');
     if (!Number.isInteger(x.duracionMin) || x.duracionMin < 5 || x.duracionMin > 480) return void this.error.set('La cita dura entre 5 y 480 minutos.');
     if (x.enlaceVideollamada && !/^https:\/\/\S+$/i.test(x.enlaceVideollamada)) return void this.error.set('El enlace de la videollamada debe empezar con https://');
+    if ((x.cobro ?? 'SIN_COBRO') !== 'SIN_COBRO' && !(typeof x.precio === 'number' && x.precio > 0)) return void this.error.set('Con cobro, escribe cuánto cuesta la cita.');
     if (x.frases.length > 20) return void this.error.set('Hasta 20 frases.');
     await this.correr(async () => {
       await this.api.guardar(this.id(), { ...x, nombre: x.nombre.trim(), responsable: x.responsable.trim() });

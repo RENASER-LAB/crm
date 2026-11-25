@@ -43,6 +43,7 @@ describe('AgendaDetalle (spec 040, C7)', () => {
     TestBed.tick();
     http.expectOne('/api/admin/eventos/numeros-propuestos?marcaId=m1').flush(NUMEROS);
     http.expectOne((r) => r.url === '/api/admin/agendas/a1/citas').flush([]);
+    http.expectOne('/api/admin/agendas/a1/google').flush({ configurado: true, conectado: false });
     await asentar(f);
     return f;
   }
@@ -150,6 +151,30 @@ describe('AgendaDetalle (spec 040, C7)', () => {
     await asentar(f);
     TestBed.tick();
     http.expectOne('/api/admin/agendas/a1').flush({ ...AGENDA, zona: 'Pacific/Auckland' });
+    await asentar(f);
+  });
+
+  it('el cobro de la cita parte en «Sin cobro»; con cobro pide el precio y lo envía', async () => {
+    const f = await pintar();
+    expect(el(f).querySelector<HTMLSelectElement>('[name="cobro"]')!.value).toBe('SIN_COBRO');
+    expect(el(f).querySelector('[name="precio"]')).toBeNull();
+    const c = el(f).querySelector<HTMLSelectElement>('[name="cobro"]')!;
+    c.value = 'RESERVAR_Y_PAGAR';
+    c.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    el(f).querySelector<HTMLButtonElement>('section[aria-labelledby="t-datos"] button[type="submit"]')!.click();
+    f.detectChanges();
+    expect(el(f).querySelector('[role="alert"]')?.textContent).toContain('cuánto cuesta');
+    escribir(f, 'precio', '50');
+    el(f).querySelector<HTMLButtonElement>('section[aria-labelledby="t-datos"] button[type="submit"]')!.click();
+    f.detectChanges();
+    const r = http.expectOne({ method: 'PUT', url: '/api/admin/agendas/a1' });
+    expect(r.request.body).toMatchObject({ cobro: 'RESERVAR_Y_PAGAR', precio: 50 });
+    r.flush(AGENDA);
+    await asentar(f);
+    TestBed.tick();
+    http.expectOne('/api/admin/agendas/a1/plantillas').flush(PLANTILLAS);
+    http.expectOne('/api/admin/agendas/a1').flush(AGENDA);
     await asentar(f);
   });
 });
