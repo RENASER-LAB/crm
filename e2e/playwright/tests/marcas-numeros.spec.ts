@@ -81,7 +81,7 @@ test('marcas y números: logo, voz, cerebro de la marca, y propósito, marca y a
       const tarjeta = page.getByRole('list', { name: 'Números de WhatsApp' }).getByRole('listitem').first();
       await tarjeta.getByRole('button', { name: 'Editar' }).click();
       await tarjeta.getByLabel('Para qué se usa').selectOption('VENTAS');
-      await tarjeta.getByLabel('Marca', { exact: true }).selectOption({ label: nombreMarca });
+      await tarjeta.getByRole('combobox', { name: 'Marca', exact: true }).selectOption({ label: nombreMarca });
       await tarjeta.getByLabel(/^Guía del bot/).fill('Soy {asistente}: acompañamos a quienes quieren crecer con calma.');
       await tarjeta.getByLabel(/^Nombre/).last().fill('Mía');
       await page.screenshot({ path: `${CAPTURAS}/numero-038-editar.png`, fullPage: true });

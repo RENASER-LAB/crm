@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { avisoDeZona, diaEnZona, errorDeAgenda, formatoEnZona, motivoSinActivar } from './agendas-api';
+import { avisoDeZona, instanteDelDia, diaEnZona, errorDeAgenda, formatoEnZona, motivoSinActivar } from './agendas-api';
 
 const plantilla = (tipo: 'CONFIRMACION' | 'PREPARACION', estado: string) => ({ tipo, nombre: 'x', estado });
 
@@ -23,6 +23,12 @@ describe('Agendas (spec 040, C7)', () => {
     // 2026-11-03T20:30Z = 15:30 en Lima (UTC-5).
     expect(formatoEnZona('2026-11-03T20:30:00Z', 'America/Lima')).toContain('15:30');
     expect(diaEnZona('2026-11-04T02:00:00Z', 'America/Lima')).toBe('2026-11-03');
+  });
+
+  it('pide las citas por instantes: un día va como su primer y su último instante, y un instante pasa igual', () => {
+    expect(instanteDelDia('2026-11-03', false)).toBe(new Date(2026, 10, 3, 0, 0, 0, 0).toISOString());
+    expect(instanteDelDia('2026-11-03', true)).toBe(new Date(2026, 10, 3, 23, 59, 59, 999).toISOString());
+    expect(instanteDelDia('2026-11-03T05:00:00Z', false)).toBe('2026-11-03T05:00:00Z');
   });
 
   it('traduce los rechazos del CRM', () => {

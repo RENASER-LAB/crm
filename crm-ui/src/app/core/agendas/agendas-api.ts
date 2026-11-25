@@ -163,6 +163,12 @@ export function motivoSinActivar(a: Pick<Agenda, 'cuentaId'>, plantillas: readon
   return faltan.length ? `Falta la plantilla aprobada de: ${faltan.join(', ')}.` : null;
 }
 
+/** El CRM pide instantes (`2026-11-03T05:00:00.000Z`), no días: el día `2026-11-03` va como su primer o su último instante en la zona del navegador. */
+export function instanteDelDia(dia: string, finDelDia: boolean): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return dia;
+  return new Date(`${dia}T${finDelDia ? '23:59:59.999' : '00:00:00'}`).toISOString();
+}
+
 /** Aviso cuando el navegador está en otra zona que la agenda; nulo si coinciden. */
 export function avisoDeZona(zona: string, navegador: string = Intl.DateTimeFormat().resolvedOptions().timeZone): string | null {
   return zona === navegador ? null : `Los horarios se calculan en ${zona}; tu navegador está en ${navegador}.`;
@@ -260,8 +266,8 @@ export class AgendasApi {
 
   citas(id: string, desde?: string, hasta?: string, estado?: EstadoCita): Promise<Cita[]> {
     let p = new HttpParams();
-    if (desde) p = p.set('desde', desde);
-    if (hasta) p = p.set('hasta', hasta);
+    if (desde) p = p.set('desde', instanteDelDia(desde, false));
+    if (hasta) p = p.set('hasta', instanteDelDia(hasta, true));
     if (estado) p = p.set('estado', estado);
     return firstValueFrom(this.http.get<Cita[]>(`${BASE}/agendas/${id}/citas`, { params: p }));
   }
