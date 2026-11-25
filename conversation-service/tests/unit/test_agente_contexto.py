@@ -237,3 +237,31 @@ def test_las_instrucciones_suman_el_complemento_del_numero_y_el_asistente():
     a = armado(config={"instrucciones": "De la marca.", "complemento": "Del número.", "textos": {}})
     assert a.peticion.instrucciones == "De la marca.\n\nDel número."
     assert a.peticion.asistente.nombre == "Luna" and a.peticion.voz == "cercana"
+
+
+def test_la_peticion_al_servicio_cumple_el_contrato_openapi_agent():
+    """D-04: lo que el bot manda a POST /agent/conversacion/responder es exactamente ConversacionRequest (snake_case,
+    sin claves de más: el esquema es additionalProperties=false) y la respuesta cabe en RespuestaModelo."""
+    from pathlib import Path
+
+    import jsonschema
+    import yaml
+
+    from renaser_conversacion.dominio.agente_salida import RespuestaModelo
+
+    contrato = yaml.safe_load(
+        (Path(__file__).resolve().parents[3] / "contracts/openapi-agent.yaml").read_text()
+    )
+    esquemas = contrato["components"]["schemas"]
+    peticion = armado().peticion.model_dump(
+        mode="json", exclude_none=True
+    )  # jsonschema no entiende `nullable`
+    resolvedor = jsonschema.RefResolver.from_schema({"components": contrato["components"]})
+    jsonschema.validate(
+        peticion,
+        {**esquemas["ConversacionRequest"], "components": contrato["components"]},
+        resolver=resolvedor,
+    )
+    assert all(k == k.lower() and "-" not in k for k in peticion)
+    # Cada propiedad de la respuesta del contrato es un campo del cliente (nada se pierde por el camino).
+    assert set(esquemas["ConversacionResult"]["properties"]) <= set(RespuestaModelo.model_fields)
