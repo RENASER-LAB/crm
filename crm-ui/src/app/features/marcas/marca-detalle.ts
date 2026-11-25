@@ -4,6 +4,7 @@ import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-e
 import { AtribucionMarca, CuentaMeta, MarcasApi, etiquetaEstado, etiquetaTipo, mensajeDeError } from '../../core/marcas/marcas';
 import { formatoDia } from '../../shared/fechas';
 import { CerebroMarca } from './cerebro-marca';
+import { ExtrasMarca } from './extras-marca';
 import { IdentidadMarca } from './identidad-marca';
 import { LogoMarca } from './logo-marca';
 
@@ -14,7 +15,7 @@ import { LogoMarca } from './logo-marca';
  */
 @Component({
   selector: 'app-marca-detalle',
-  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca],
+  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, ExtrasMarca],
   template: `
     <p class="atras"><a routerLink="/marcas">← Marcas</a></p>
 
@@ -44,6 +45,8 @@ import { LogoMarca } from './logo-marca';
       <app-identidad-marca [marca]="m" (cambiada)="alCambiar()" />
 
       <app-cerebro-marca [marca]="m" />
+
+      <app-extras-marca [marca]="m" />
 
       <section aria-labelledby="t-eventos">
         <div class="titulo-seccion">
