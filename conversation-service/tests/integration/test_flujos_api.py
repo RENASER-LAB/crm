@@ -45,7 +45,9 @@ def api(almacen):
 
 @pytest.fixture
 def token(almacen, cuenta):
-    return Autenticacion(almacen).alta_servicio(cuenta["ambito"], ["knowledge:publish"], [cuenta["id"]])
+    return Autenticacion(almacen).alta_servicio(
+        cuenta["ambito"], ["followup:read", "followup:write"], [cuenta["id"]]
+    )
 
 
 def ruta(mundo, accion, flujo_id="gracias"):

@@ -3127,7 +3127,7 @@ paths:
       description: 'Lo que haría el flujo con una persona imaginaria, paso a paso
         y con las dos ramas de cada condición.
 
-        No escribe ni envía nada. Scope `knowledge:publish`.'
+        No escribe ni envía nada. Scope `followup:read`.'
       operationId: simular_flujo_v1_recorridos__campana_id__flujos__flujo_id__simular_post
       parameters:
       - name: campana_id
@@ -3199,7 +3199,7 @@ paths:
       description: 'Los pasos del flujo por persona, con su estado y su motivo; el
         teléfono va enmascarado.
 
-        Scope `knowledge:publish`.'
+        Scope `followup:read`.'
       operationId: ejecuciones_de_flujo_v1_recorridos__campana_id__flujos__flujo_id__ejecuciones_get
       parameters:
       - name: campana_id
@@ -3280,7 +3280,7 @@ paths:
         verdad para esa persona, con sus mismas
 
         reglas por envío. 409 `flujo_apagado` si no está activo en la vigente. Scope
-        `knowledge:publish`.'
+        `followup:write`.'
       operationId: ejecutar_flujo_v1_recorridos__campana_id__flujos__flujo_id__ejecutar_post
       parameters:
       - name: campana_id
@@ -3367,7 +3367,7 @@ paths:
       description: 'Las personas con recorrido abierto en la campaña, para elegir
         a quién ejecutar un flujo de prueba
 
-        (teléfono enmascarado). Mismo permiso que ejecutar: `knowledge:publish`.'
+        (teléfono enmascarado). Scope `followup:read`.'
       operationId: personas_del_recorrido_v1_recorridos__campana_id__personas_get
       parameters:
       - name: campana_id

@@ -128,35 +128,39 @@ def _flujos(request: Request) -> FlujosRecorrido:
     return FlujosRecorrido(request.app.state.almacen)
 
 
-def _autorizar(request: Request, actor: dict, campana_id: UUID) -> FlujosRecorrido:
-    """Lo mismo que decide el contenido del recorrido: `knowledge:publish` en el ámbito de la campaña."""
+def _autorizar(request: Request, actor: dict, campana_id: UUID, scope: str) -> FlujosRecorrido:
+    """Quien atiende desde la consola: `followup:read` para ver y simular, `followup:write` para ejecutar de verdad,
+    en el ámbito de la campaña. Es lo que tiene la credencial de la consola; `knowledge:publish` es de quien publica
+    el contenido (el CRM por su feed) y la consola no lo tiene."""
     flujos = _flujos(request)
     ambito = flujos.ambito_de(campana_id)
     with request.app.state.almacen.conexion() as conn:
-        vigente_en_ambito(conn, actor, "knowledge:publish", ambito)
+        vigente_en_ambito(conn, actor, scope, ambito)
     return flujos
 
 
 def _simular(request, actor, campana_id, flujo_id):
-    return _autorizar(request, actor, campana_id).simular(campana_id, flujo_id)
+    return _autorizar(request, actor, campana_id, "followup:read").simular(campana_id, flujo_id)
 
 
 def _ejecuciones(request, actor, campana_id, flujo_id, pagina):
-    return _autorizar(request, actor, campana_id).ejecuciones(campana_id, flujo_id, pagina)
+    return _autorizar(request, actor, campana_id, "followup:read").ejecuciones(campana_id, flujo_id, pagina)
 
 
 def _personas(request, actor, campana_id):
-    return _autorizar(request, actor, campana_id).personas(campana_id)
+    return _autorizar(request, actor, campana_id, "followup:read").personas(campana_id)
 
 
 def _ejecutar(request, actor, campana_id, flujo_id, recorrido_id, clave):
-    return _autorizar(request, actor, campana_id).ejecutar(campana_id, flujo_id, recorrido_id, clave)
+    return _autorizar(request, actor, campana_id, "followup:write").ejecutar(
+        campana_id, flujo_id, recorrido_id, clave
+    )
 
 
 @router.post("/recorridos/{campana_id}/flujos/{flujo_id}/simular", response_model=SimulacionFlujo)
 async def simular_flujo(request: Request, campana_id: UUID, flujo_id: str):
     """Lo que haría el flujo con una persona imaginaria, paso a paso y con las dos ramas de cada condición.
-    No escribe ni envía nada. Scope `knowledge:publish`."""
+    No escribe ni envía nada. Scope `followup:read`."""
     actor = await principal(request, escritura=True)
     return await run_in_threadpool(_simular, request, actor, campana_id, flujo_id)
 
@@ -166,7 +170,7 @@ async def ejecuciones_de_flujo(
     request: Request, campana_id: UUID, flujo_id: str, pagina: Annotated[int, Query(ge=1)] = 1
 ):
     """Los pasos del flujo por persona, con su estado y su motivo; el teléfono va enmascarado.
-    Scope `knowledge:publish`."""
+    Scope `followup:read`."""
     actor = await principal(request)
     return await run_in_threadpool(_ejecuciones, request, actor, campana_id, flujo_id, pagina)
 
@@ -182,7 +186,7 @@ async def ejecutar_flujo(
     clave: Annotated[str | None, Header(alias="Idempotency-Key", max_length=128)] = None,
 ):
     """«Ejecutar con una persona del recorrido»: programa el flujo de verdad para esa persona, con sus mismas
-    reglas por envío. 409 `flujo_apagado` si no está activo en la vigente. Scope `knowledge:publish`."""
+    reglas por envío. 409 `flujo_apagado` si no está activo en la vigente. Scope `followup:write`."""
     actor = await principal(request, escritura=True)
     return await run_in_threadpool(_ejecutar, request, actor, campana_id, flujo_id, body.recorrido_id, clave)
 
@@ -190,6 +194,6 @@ async def ejecutar_flujo(
 @router.get("/recorridos/{campana_id}/personas", response_model=PersonasDelRecorrido)
 async def personas_del_recorrido(request: Request, campana_id: UUID):
     """Las personas con recorrido abierto en la campaña, para elegir a quién ejecutar un flujo de prueba
-    (teléfono enmascarado). Mismo permiso que ejecutar: `knowledge:publish`."""
+    (teléfono enmascarado). Scope `followup:read`."""
     actor = await principal(request)
     return await run_in_threadpool(_personas, request, actor, campana_id)
