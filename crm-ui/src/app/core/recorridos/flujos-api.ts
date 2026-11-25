@@ -26,7 +26,7 @@ export const MAX_VARIANTES_FLUJO = 3;
 // ------------------------------------------------------------------ lo que devuelve el bot
 
 export interface PasoRastro {
-  /** Posición del paso en el flujo (empieza en 1), o `null` si es la espera. */
+  /** Posición del paso en el flujo (el bot lo numera desde 0; se muestra sumando 1), o `null` si es la espera. */
   paso?: number | null;
   tipo: string;
   rama?: 'si' | 'no' | null;
