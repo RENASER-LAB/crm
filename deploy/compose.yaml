@@ -271,9 +271,22 @@ services:
       AGENTES_ESFUERZO: ${AGENTES_ESFUERZO:-xhigh}
       # Tope total de una tarea, en segundos (con xhigh puede tardar minutos).
       AGENTES_TIMEOUT_S: ${AGENTES_TIMEOUT_S:-900}
+      # Chat de ventas (spec 041): sesion de ChatGPT PROPIA en /app/codex-chat (volumen agentes-codex-chat), esfuerzo low,
+      # tope de 18 s. La clave de API NO se usa en el chat salvo AGENTE_CHAT_RESPALDO_CLAVE=true. deploy/agentes-suscripcion.md.
+      AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+      AGENTES_CHAT_CODEX_HOME: /app/codex-chat
+      AGENTES_CHAT_MODELO: ${AGENTES_CHAT_MODELO:-}
+      AGENTES_CHAT_ESFUERZO: ${AGENTES_CHAT_ESFUERZO:-low}
+      AGENTE_CHAT_TIMEOUT_S: ${AGENTE_CHAT_TIMEOUT_S:-18}
+      AGENTE_CHAT_COLA_MAX: ${AGENTE_CHAT_COLA_MAX:-3}
+      AGENTE_CHAT_PAUSA_LIMITE_MIN: ${AGENTE_CHAT_PAUSA_LIMITE_MIN:-30}
+      AGENTE_CHAT_RESPALDO_SATURACION: ${AGENTE_CHAT_RESPALDO_SATURACION:-botones}
+      AGENTE_CHAT_RESPALDO_CLAVE: ${AGENTE_CHAT_RESPALDO_CLAVE:-false}
     volumes:
       # La sesion de ChatGPT del agente (Codex renueva los tokens y reescribe auth.json): sobrevive a una imagen nueva.
       - agentes-codex:/app/codex
+      # La sesion de ChatGPT del chat de ventas: aparte de la del analista (dos lugares con el mismo auth.json se quitan los tokens).
+      - agentes-codex-chat:/app/codex-chat
     # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
     # El healthcheck viene en la imagen (GET /health).
 
@@ -544,3 +557,5 @@ volumes:
   landings-codex:
   # La sesion de ChatGPT del agente de reportes (spec 028): aparte de landings-codex.
   agentes-codex:
+  # La sesion de ChatGPT del chat de ventas (spec 041): aparte de agentes-codex.
+  agentes-codex-chat:
