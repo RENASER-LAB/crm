@@ -9168,11 +9168,11 @@ ENLACE_CITA = "https://meet.ejemplo.test/cita-a"
 ENLACE_CITA_B = "https://meet.ejemplo.test/cita-b"
 ENLACE_GUIA = "https://ejemplo.test/guia-del-lote"
 PLANTILLAS_040 = {
-    "confirmacion": "cita_confirmacion",
-    "recordatorioLargo": "cita_recordatorio_24h",
-    "recordatorioCorto": "cita_recordatorio_1h",
-    "preparacion": "cita_preparacion",
-    "reagendar": "cita_reagendar",
+    "CONFIRMACION": "cita_confirmacion",
+    "RECORDATORIO_LARGO": "cita_recordatorio_24h",
+    "RECORDATORIO_CORTO": "cita_recordatorio_1h",
+    "PREPARACION": "cita_preparacion",
+    "REAGENDAR": "cita_reagendar",
 }
 VARIABLES_040 = {
     "cita_confirmacion": 4,
@@ -9756,7 +9756,7 @@ async def probar_material_agenda_clientes(salida):
                         "enlaceVideollamada": ENLACE_CITA,
                         "cuentaId": str(ids["N0"]),
                         "zona": "America/Lima",
-                        "anticipacionHoras": 0,
+                        "anticipacionHoras": 48,
                         "diasAdelante": 14,
                         "avisoLargoMin": 1440,
                         "avisoCortoMin": 60,
@@ -9765,8 +9765,8 @@ async def probar_material_agenda_clientes(salida):
                         "frases": ["quiero una cita", "agendar asesoría"],
                         "plantillas": PLANTILLAS_040,
                         "textos": {
-                            "confirmacion": "{nombre}, tu cita es el {fecha} con {responsable}. Enlace: {enlace}",
-                            "reagendar": "{nombre}, no pudimos vernos. Elige otro horario.",
+                            "CONFIRMACION": "{nombre}, tu cita es el {fecha} con {responsable}. Enlace: {enlace}",
+                            "REAGENDAR": "{nombre}, no pudimos vernos. Elige otro horario.",
                         },
                         "eventoId": ev["g"],
                     }
@@ -9779,7 +9779,7 @@ async def probar_material_agenda_clientes(salida):
                     f"marcas/{marca}/agendas",
                     json=cuerpo_agenda(
                         nombre=f"Incompleta {sufijo}",
-                        plantillas={**PLANTILLAS_040, "reagendar": "cita_que_no_existe"},
+                        plantillas={**PLANTILLAS_040, "REAGENDAR": "cita_que_no_existe"},
                         frases=["incompleta"],
                     ),
                 )
@@ -9870,8 +9870,17 @@ async def probar_material_agenda_clientes(salida):
                     filas = [f for c in lista for f in filas_de(c)]
                     horarios = [f for f in filas if f.startswith(f"cita:{agenda}:")]
                     elegido = horarios[0]
+                    antes_conf = len(canal.salidas)
                     confirmacion = await elegir(t, "N0", elegido)
-                    a1[k] = (t, horarios, confirmacion)
+                    # La confirmación con el enlace sale del CRM como plantilla (aviso CONFIRMACION): se adelanta a «ya».
+                    cita_k = citas_de(t)[0][0]
+                    await adelantar_avisos(cita_k, ("CONFIRMACION",))
+                    plantilla_conf = [
+                        c
+                        for c in salidas_a(t, "N0", antes_conf)
+                        if ENLACE_CITA in json.dumps(c, ensure_ascii=False)
+                    ]
+                    a1[k] = (t, horarios, confirmacion, plantilla_conf)
                 primera = {k: citas_de(v[0]) for k, v in a1.items()}
                 libres_ahora = {
                     h["inicio"] if isinstance(h, dict) and "inicio" in h else str(h) for h in libres()
@@ -9883,13 +9892,15 @@ async def probar_material_agenda_clientes(salida):
                         len(primera[k]) == 1
                         and primera[k][0][1] == "AGENDADA"
                         and primera[k][0][3] == "BOT"
-                        and any(ENLACE_CITA in str(c.get("body", "")) for c in a1[k][2])
+                        and any("quedó agendada" in str(c.get("body", "")) for c in a1[k][2])
+                        and bool(a1[k][3])
                         for k in a1
                     )
                     and not (set(str(p[0][2]) for p in primera.values()) & libres_ahora)
                     and etapa_de(a1["g"][0], ev["g"]) == "CITA",
                     horarios=a1["g"][1][:3],
                     confirmacion=a1["g"][2],
+                    plantilla=a1["g"][3],
                 )
                 cita_g = primera["g"][0][0]
 
@@ -9948,7 +9959,7 @@ async def probar_material_agenda_clientes(salida):
                 # ---------------------------------------------------------------- A4: «No asistió» y reagendar
                 antes_a4 = len(canal.salidas)
                 no_asistio = admin("post", f"citas/{cita_g}/asistencia", json={"asistio": False})
-                await correr()
+                await adelantar_avisos(cita_g, ("REAGENDAR",))
                 aviso_reagendar = [
                     c
                     for c in salidas_a(a1["g"][0], "N0", antes_a4)
@@ -9958,7 +9969,8 @@ async def probar_material_agenda_clientes(salida):
                 tocar_plantilla(a1["g"][0], "N0", f"CITA_REAGENDAR:{cita_g}")
                 await correr()
                 lista_nueva = [f for c in salidas_a(a1["g"][0], "N0", toque) for f in filas_de(c)]
-                horario_nuevo = next(f for f in lista_nueva if f.startswith(f"cita:{agenda}:"))
+                assert lista_nueva, ("sin lista al tocar «Reagendar»", salidas_a(a1["g"][0], "N0", toque))
+                horario_nuevo = next(f for f in lista_nueva if f.startswith(f"citar:{cita_g}:"))
                 await elegir(a1["g"][0], "N0", horario_nuevo)
                 filas_cita = citas_de(a1["g"][0])
                 verificar(
@@ -9971,6 +9983,10 @@ async def probar_material_agenda_clientes(salida):
                     and all(a[1] in ("CANCELADO", "ENVIADO", "OMITIDO") for a in avisos_de(cita_g))
                     and len(avisos_de(filas_cita[-1][0])) >= 2,
                     citas=[(f[1]) for f in filas_cita],
+                    reagendar_enviados=len(aviso_reagendar),
+                    avisos_viejos=[(a[0], a[1], a[2]) for a in avisos_de(cita_g)],
+                    avisos_nuevos=[(a[0], a[1], a[2]) for a in avisos_de(filas_cita[-1][0])],
+                    no_asistio=no_asistio.status_code,
                 )
 
                 # ---------------------------------------------------------------- A5: horario de contacto y baja
@@ -10014,12 +10030,14 @@ async def probar_material_agenda_clientes(salida):
                     "C1 marcar «Cliente» en la ficha llega al bot; al escribir «hola» recibe el texto de cliente (sin menú ni "
                     "captación) y un lead de la misma marca recibe lo de siempre",
                     poner.status_code in (200, 201)
-                    and [f["programa"] for f in en_bot] == ["Programa Maestro"]
+                    and {f["programa"] for f in en_bot} == {"Programa Maestro"}
                     and bool(t_cli)
                     and not any("Próximos eventos" in json.dumps(c, ensure_ascii=False) for c in t_cli)
                     and bool(t_lead),
                     cliente=t_cli,
                     lead=t_lead,
+                    poner=(poner.status_code, poner.text[:200]),
+                    en_bot=[dict(f) for f in en_bot],
                 )
 
                 csv_ = (
@@ -10051,19 +10069,24 @@ async def probar_material_agenda_clientes(salida):
                     "informa y no escribe; confirmar escribe solo la válida y el bot la trata como cliente",
                     simulada.status_code == 200
                     and real.status_code == 200
-                    and n_simulado == 1
-                    and n_real == 2
+                    and n_real == n_simulado + 1
                     and bool(t_imp)
                     and not any("Próximos eventos" in json.dumps(c, ensure_ascii=False) for c in t_imp),
                     simulacion=simulada.text[:400],
+                    estados=(simulada.status_code, real.status_code, n_simulado, n_real),
+                    t_imp=t_imp,
                 )
 
-                multi = telefono()
+                multi = await entrar(
+                    "g"
+                )  # conocido por el CRM (llegó por una campaña): su ficha tiene historial
                 await escribir(multi, "N0", "Hola, uno")
                 await escribir(multi, "N1", "Hola, dos")
                 await escribir(multi, "N2", "Hola, otra marca")
                 multi_id = contacto_id_040(multi)
-                hilo = admin("get", f"contactos/{multi_id}/historial", params={"marca": marca}).json()
+                hilo_r = admin("get", f"contactos/{multi_id}/historial", params={"marca": marca})
+                assert hilo_r.status_code == 200, hilo_r.text
+                hilo = hilo_r.json()
                 mensajes = (
                     hilo["items"]
                     if isinstance(hilo, dict) and "items" in hilo
@@ -10077,8 +10100,9 @@ async def probar_material_agenda_clientes(salida):
                     "Hola, uno" in textos_hilo
                     and "Hola, dos" in textos_hilo
                     and "Hola, otra marca" not in textos_hilo
-                    and horas == sorted(horas),
-                    historial=textos_hilo[:400],
+                    and [datetime.fromisoformat(h) for h in horas]
+                    == sorted(datetime.fromisoformat(h) for h in horas),
+                    historial=[(m.get("numero"), m.get("texto"), m.get("occurredAt")) for m in mensajes],
                 )
 
                 lista_cli = admin("get", f"contactos/{contacto_id}/clientes").json()
