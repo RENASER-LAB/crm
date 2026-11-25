@@ -118,7 +118,13 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
             )
             assert operation["x-required-scope"]
             assert operation["security"]
-            if method in ("post", "patch"):
+            # `perfil` y `entrada` (spec 041) son POST de consulta sin efecto: no escriben nada, así que
+            # no llevan Idempotency-Key. Todo otro POST/PATCH sí.
+            consultas_sin_efecto = (
+                "/api/integraciones/conversacion/v1/personas/perfil",
+                "/api/integraciones/conversacion/v1/personas/entrada",
+            )
+            if method in ("post", "patch") and path not in consultas_sin_efecto:
                 assert any(p["name"] == "Idempotency-Key" and p["required"] for p in operation["parameters"])
     contenido = design["components"]["schemas"]["SolicitudEnvio"]["properties"]["content"]
     assert contenido["discriminator"]["propertyName"] == "type"
