@@ -103,6 +103,34 @@ class Settings(BaseSettings):
     # repositorio (infraestructura/ex_fake_contextos.json); sin fixture, el contexto por defecto.
     ex_fake_contexto: str = ""
 
+    # Agente con IA (spec 041). Apagado por defecto: sin ello el bot se comporta exactamente como hoy.
+    # `real` llama a `agente_url` (servicio de modelos, red interna); `falso` es el modelo en proceso.
+    agente_modo: Literal["apagado", "real", "falso"] = "apagado"
+    agente_url: str = ""
+    agente_token: SecretStr = SecretStr("")
+    agente_timeout_s: float = Field(default=20, gt=0, le=60)
+    agente_trabajadores: int = Field(default=4, ge=1, le=16)
+    agente_pausa_min_s: float = Field(default=2, ge=0, le=10)
+    agente_pausa_max_s: float = Field(default=6, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def validar_agente(self):
+        if self.agente_modo == "apagado":
+            return self
+        if self.agente_pausa_min_s > self.agente_pausa_max_s:
+            raise ValueError("La pausa mínima del agente no puede superar a la máxima")
+        if self.lease_seconds <= self.agente_timeout_s + self.crm_timeout_s * 3 + 5:
+            raise ValueError("El lease debe cubrir el modelo del agente, el CRM y la escritura con margen")
+        if self.agente_modo == "real":
+            url = httpx.URL(self.agente_url or "http://")
+            if not self.agente_url or url.username or url.password or url.query or url.fragment:
+                raise ValueError("El agente real exige el origen del servicio de modelos sin credenciales")
+            if not self.agente_token.get_secret_value():
+                raise ValueError("El agente real exige CONVERSATION_AGENTE_TOKEN")
+        if self.environment == "production" and self.agente_modo == "falso":
+            raise ValueError("Producción no admite el modelo falso del agente")
+        return self
+
     @model_validator(mode="after")
     def validar_produccion(self):
         if self.lease_seconds <= self.model_timeout_s + 2:

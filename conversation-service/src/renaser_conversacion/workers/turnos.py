@@ -4,6 +4,7 @@ import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
+from renaser_conversacion.dominio.agente import Agente
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.citas import Citas
 from renaser_conversacion.dominio.clientes import Clientes
@@ -19,6 +20,9 @@ from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
+from renaser_conversacion.infraestructura.agente_crm import CrmAgente
+from renaser_conversacion.infraestructura.agente_puertos import PuertosReales
+from renaser_conversacion.infraestructura.agente_registro import RegistroAgente
 from renaser_conversacion.infraestructura.crm_agenda import CrmAgenda
 from renaser_conversacion.infraestructura.crm_material import CrmMaterial
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
@@ -51,6 +55,7 @@ class Turnos:
         recorridos=None,
         material=None,
         citas=None,
+        agente_modelo=None,
     ):
         self.cola = Cola(almacen)
         self.precios = Precios(almacen)
@@ -81,6 +86,18 @@ class Turnos:
         self.material = material or Material(CrmMaterial(crm) if crm else None)
         self.citas = citas or Citas(CrmAgenda(crm) if crm else None)
         self.clientes = Clientes(almacen)
+        # Spec 041: el agente con IA. Sin modelo (modo apagado) o sin CRM no existe: turno como siempre.
+        self.agente = None
+        if agente_modelo is not None and crm is not None:
+            registro = RegistroAgente(almacen)
+            crm_agente = CrmAgente(crm)
+            self.agente = Agente(
+                almacen.settings,
+                agente_modelo,
+                registro,
+                crm_agente,
+                PuertosReales(herramientas, self.pagos, self.grupos, self.citas, crm_agente, registro),
+            )
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -169,8 +186,10 @@ class Turnos:
             respuesta=CONTINUA_POR_WHATSAPP.format(enlace=enlace), motivo="red_continua_por_whatsapp"
         )
 
-    async def una_vez(self) -> bool:
-        turno = await asyncio.to_thread(self.cola.tomar)
+    async def una_vez(self, modo: str = "general") -> bool:
+        """Un turno. `modo="agente"` es el del trabajador del agente con IA (spec 041); el worker general
+        solo ve los turnos del agente que su trabajador no atendió a tiempo (modo respaldo)."""
+        turno = await asyncio.to_thread(self.cola.tomar, modo)
         if not turno:
             return False
         # Instagram/Messenger (spec 014): sin teléfono no hay inscripción, recorridos de campaña ni EX.
@@ -266,6 +285,17 @@ class Turnos:
             else:
                 propuesta = await self.citas.atender(turno)
                 modelo = Citas.MODELO if propuesta else modelo
+        propuesta_agente = None
+        if not propuesta and not red and not turno.get("codigos") and self.agente is not None:
+            # Spec 041: el agente con IA va después de captura, pagos, vínculo, grupos, recorrido, material
+            # y cita, y antes de clientes, guía, captación y menú. `None` si no aplica: turno como siempre.
+            propuesta_agente = (
+                self.agente.por_ausencia(turno)
+                if turno.get("modo_respaldo")
+                else await self.agente.atender(turno)
+            )
+            if propuesta_agente is not None:
+                propuesta, modelo = propuesta_agente, Agente.MODELO
         # Spec 040: quien es cliente de la marca de este número no recibe lo de «lead nuevo».
         lista_clientes = []
         if not propuesta and not red:
@@ -342,12 +372,21 @@ class Turnos:
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
             propuesta = menu.no_lo_se(propuesta.motivo)
         # Spec 022: solo el código, con el hecho del CRM, puede decir que el pago ya llegó; la IA nunca.
-        if modelo != Material.MODELO:
+        if modelo not in (Material.MODELO, Agente.MODELO):
             propuesta = sin_afirmar_pago(propuesta)
-        propuesta = self.interes.con_saludo(turno, propuesta)
+        if propuesta_agente is None:
+            propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
-        await asyncio.to_thread(
-            self.cola.completar, turno, propuesta, modelo, consumo, efectos, config_version
+        completado = await asyncio.to_thread(
+            self.cola.completar,
+            turno,
+            propuesta,
+            modelo,
+            consumo,
+            efectos,
+            propuesta_agente.contexto_version if propuesta_agente else config_version,
         )
+        if propuesta_agente is not None:
+            await self.agente.cerrar(turno, propuesta_agente, completado)
         return True
