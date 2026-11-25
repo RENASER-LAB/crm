@@ -84,8 +84,17 @@ class CitasIT extends BaseConversacionUS4 {
         }
     }
 
+    /** Los números del bot: ninguno es el principal salvo que la prueba lo diga. */
+    static class NumerosFalsos implements com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp {
+        volatile boolean principal;
+
+        @Override public List<Numero> disponibles() { return List.of(); }
+        @Override public boolean esPrincipal(UUID cuentaId) { return principal; }
+    }
+
     @TestConfiguration
     static class Pruebas {
+        @Bean @Primary NumerosFalsos numerosFalsos() { return new NumerosFalsos(); }
         @Bean @Primary RelojMovil relojMovil() { return new RelojMovil(); }
         @Bean @Primary RutaFalsa rutaFalsa() { return new RutaFalsa(); }
         @Bean @Primary PlantillasFalsas plantillasFalsas() { return new PlantillasFalsas(); }
@@ -94,6 +103,8 @@ class CitasIT extends BaseConversacionUS4 {
     @Autowired RelojMovil reloj2;
     @Autowired RutaFalsa ruta;
     @Autowired PlantillasFalsas plantillas;
+    @Autowired NumerosFalsos numeros;
+    @Autowired com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas catalogo;
     @Autowired EnvioDeAvisos avisos;
     @Autowired CalendarioDeResponsable calendario;
     @Autowired AgendarCita agendarCita;
@@ -107,6 +118,7 @@ class CitasIT extends BaseConversacionUS4 {
         ruta.respuesta = new RutaDeSalida.Delegado(ResultadoEnvio.Estado.ENVIADO, "wamid.falso", null);
         plantillas.remotas = aprobadas();
         plantillas.rechazo = null;
+        numeros.principal = false;
         jdbc.sql("delete from crm.conversacion_publicacion").update();
         jdbc.sql("delete from crm.cuenta_marca where cuenta_id = ?").param(CUENTA).update();
         jdbc.sql("insert into crm.cuenta_marca (cuenta_id, marca_id, asignada_en) values (?, ?, current_timestamp)").params(CUENTA, MARCA).update();
@@ -250,6 +262,19 @@ class CitasIT extends BaseConversacionUS4 {
         assertThat(leer(mvc.perform(get("/api/admin/agendas/" + conCobro + "/citas")), 200).get(0).get("pagoPendiente").asBoolean()).isTrue();
         UUID gratis = agendaActiva("");
         assertThat(agendarPanel(gratis, "999999012", MARTES_9, 201).get("pagoPendiente").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("en el número principal las plantillas se leen del catálogo del CRM (cuenta por defecto), no del bot")
+    void plantillasDelNumeroPrincipal() throws Exception {
+        String id = leer(mvc.perform(post("/api/admin/marcas/" + MARCA + "/agendas").contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpoAgenda(""))), 201).get("id").asText();
+        numeros.principal = true;
+        plantillas.rechazo = "el bot no debería consultarse para el principal";
+        JsonNode lista = leer(mvc.perform(get("/api/admin/agendas/" + id + "/plantillas")), 200);
+        assertThat(lista).hasSize(5);
+        assertThat(lista.findValuesAsString("estado")).containsOnly("NO_EXISTE");
+        assertThat(leer(mvc.perform(post("/api/admin/agendas/" + id + "/activar")), 409).get("code").asText()).isEqualTo("agenda_incompleta");
     }
 
     @Test

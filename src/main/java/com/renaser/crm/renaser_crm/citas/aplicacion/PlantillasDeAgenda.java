@@ -4,6 +4,8 @@ import com.renaser.crm.renaser_crm.citas.dominio.Agenda;
 import com.renaser.crm.renaser_crm.citas.dominio.TipoDeAviso;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas;
+import com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasDeCuenta;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,10 +30,14 @@ public class PlantillasDeAgenda {
 
     private final RepositorioDeCitas repositorio;
     private final PlantillasDeCuenta cuentas;
+    private final CatalogoPlantillas catalogo;
+    private final NumerosWhatsApp numeros;
 
-    public PlantillasDeAgenda(RepositorioDeCitas repositorio, PlantillasDeCuenta cuentas) {
+    public PlantillasDeAgenda(RepositorioDeCitas repositorio, PlantillasDeCuenta cuentas, CatalogoPlantillas catalogo, NumerosWhatsApp numeros) {
         this.repositorio = repositorio;
         this.cuentas = cuentas;
+        this.catalogo = catalogo;
+        this.numeros = numeros;
     }
 
     @Transactional(readOnly = true)
@@ -44,21 +50,39 @@ public class PlantillasDeAgenda {
     }
 
     private List<Estado> estados(Agenda a) {
-        Map<String, PlantillasDeCuenta.Remota> remotas;
+        boolean principal;
         try {
-            remotas = cuentas.listar(a.cuentaId()).stream().collect(Collectors.toMap(PlantillasDeCuenta.Remota::nombre, r -> r, (x, y) -> x));
-        } catch (PlantillasDeCuenta.Rechazada e) {
-            throw new RechazoConCodigoException(409, "agenda_incompleta", e.getMessage());
-        } catch (PlantillasDeCuenta.NoDisponible e) {
-            throw new RechazoConCodigoException(409, "agenda_incompleta", "No pude consultar las plantillas del número ahora: " + e.getMessage());
+            principal = numeros.esPrincipal(a.cuentaId());
+        } catch (NumerosWhatsApp.NoDisponible e) {
+            throw new RechazoConCodigoException(409, "agenda_incompleta", "No pude consultar el número ahora: " + e.getMessage());
+        }
+        Map<String, PlantillasDeCuenta.Remota> remotas = Map.of();
+        if (!principal) {
+            try {
+                remotas = cuentas.listar(a.cuentaId()).stream().collect(Collectors.toMap(PlantillasDeCuenta.Remota::nombre, r -> r, (x, y) -> x));
+            } catch (PlantillasDeCuenta.Rechazada e) {
+                throw new RechazoConCodigoException(409, "agenda_incompleta", e.getMessage());
+            } catch (PlantillasDeCuenta.NoDisponible e) {
+                throw new RechazoConCodigoException(409, "agenda_incompleta", "No pude consultar las plantillas del número ahora: " + e.getMessage());
+            }
         }
         List<Estado> lista = new ArrayList<>();
         for (TipoDeAviso tipo : TipoDeAviso.values()) {
             String nombre = a.plantilla(tipo);
-            PlantillasDeCuenta.Remota r = nombre == null ? null : remotas.get(nombre);
-            lista.add(new Estado(tipo, nombre, traducir(r), variables(tipo), sugerido(tipo), tipo != TipoDeAviso.PREPARACION));
+            String estado = principal ? delPrincipal(nombre) : traducir(nombre == null ? null : remotas.get(nombre));
+            lista.add(new Estado(tipo, nombre, estado, variables(tipo), sugerido(tipo), tipo != TipoDeAviso.PREPARACION));
         }
         return lista;
+    }
+
+    /** El número principal usa la cuenta de WhatsApp por defecto del CRM: su estado está en el catálogo propio, no en el bot. */
+    private String delPrincipal(String nombre) {
+        if (nombre == null) return "NO_EXISTE";
+        return catalogo.buscar(nombre).map(p -> switch (p.estado()) {
+            case "APROBADA" -> "APROBADA";
+            case "EN_REVISION" -> "PENDIENTE";
+            default -> "RECHAZADA";
+        }).orElse("NO_EXISTE");
     }
 
     /** @throws RechazoConCodigoException 409 {@code agenda_incompleta} si falta el número o alguna plantilla no está aprobada, diciendo cuál */
