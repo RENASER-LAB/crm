@@ -2769,7 +2769,7 @@ paths:
       summary: Vista previa del archivo con su Content-Type guardado, sin caché
       responses:
         '200': { description: El archivo, content: { '*/*': { schema: { type: string, format: binary } } } }
-        '404': { description: La pieza no existe, es un enlace o no tiene archivo }
+        '404': { description: 'La pieza no existe, es un enlace o no tiene archivo' }
   /api/admin/marcas/{marcaId}/biblioteca/ajustes:
     parameters: [{ $ref: '#/components/parameters/MarcaId' }]
     get:

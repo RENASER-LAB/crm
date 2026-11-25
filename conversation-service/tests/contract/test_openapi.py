@@ -55,6 +55,8 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         "La primera foto que existe, para decir desde cuándo hay evolución",
         "Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto",
         "Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok",
+        # Spec 040.
+        "La pieza no existe, es un enlace o no tiene archivo",
     ]
     for texto in correcciones:
         original = original.replace("description: " + texto, "description: '" + texto + "'")
@@ -97,6 +99,12 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
         "/v1/seguimientos",
         "/v1/seguimientos/{id}",
         "/v1/metricas",
+        # Spec 040: material, horarios y citas que el bot pide al CRM.
+        "/api/integraciones/conversacion/v1/material/{id}/enlace",
+        "/api/integraciones/conversacion/v1/agendas/{id}/horarios",
+        "/api/integraciones/conversacion/v1/citas/{id}/horarios",
+        "/api/integraciones/conversacion/v1/agendas/{id}/citas",
+        "/api/integraciones/conversacion/v1/citas/{id}/reagendar",
     }
     for path, item in design["paths"].items():
         for method, operation in item.items():
