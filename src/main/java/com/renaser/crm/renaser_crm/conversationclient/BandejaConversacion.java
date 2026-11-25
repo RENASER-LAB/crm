@@ -153,6 +153,26 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja las plantillas de un número");
     }
 
+    /** {@code POST /v1/recorridos/{campana}/flujos/{flujo}/simular} (spec 039): lo que haría el flujo vigente, sin enviar ni escribir. */
+    default Respuesta simularFlujo(UUID campana, String flujo) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code GET /v1/recorridos/{campana}/flujos/{flujo}/ejecuciones?pagina=}: los pasos del flujo por persona (teléfono enmascarado). */
+    default Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code POST /v1/recorridos/{campana}/flujos/{flujo}/ejecutar} con {@code Idempotency-Key}: ejecuta de verdad para una persona. */
+    default Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code GET /v1/recorridos/{campana}/personas}: a quién se puede ejecutar un flujo de prueba (teléfono enmascarado). */
+    default Respuesta personasDelRecorrido(UUID campana) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -360,6 +380,36 @@ public interface BandejaConversacion {
         @Override
         public Respuesta crearPlantillaDeNumero(UUID id, JsonNode plantilla) {
             return llamar("POST", "/v1/numeros/" + id + "/plantillas", Map.of(), plantilla, null);
+        }
+
+        @Override
+        public Respuesta simularFlujo(UUID campana, String flujo) {
+            return llamar("POST", rutaDeFlujo(campana, flujo) + "/simular", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+            return llamar("GET", rutaDeFlujo(campana, flujo) + "/ejecuciones", Map.of("pagina", Integer.toString(pagina)),
+                    null, null);
+        }
+
+        @Override
+        public Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+            return llamar("POST", rutaDeFlujo(campana, flujo) + "/ejecutar", Map.of(),
+                    json.createObjectNode().put("recorrido_id", recorrido.toString()), clave);
+        }
+
+        @Override
+        public Respuesta personasDelRecorrido(UUID campana) {
+            return llamar("GET", "/v1/recorridos/" + campana + "/personas", Map.of(), null, null);
+        }
+
+        /** El id del flujo va en la ruta: solo letras minúsculas, números y guiones bajos (nunca un {@code /} ni un {@code ..}). */
+        private static String rutaDeFlujo(UUID campana, String flujo) {
+            if (flujo == null || !flujo.matches("^[a-z0-9_]{1,32}$")) {
+                throw new IllegalArgumentException("El identificador del flujo no es válido");
+            }
+            return "/v1/recorridos/" + campana + "/flujos/" + flujo;
         }
 
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {

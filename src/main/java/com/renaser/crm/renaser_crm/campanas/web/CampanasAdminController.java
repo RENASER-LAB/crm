@@ -51,7 +51,13 @@ public class CampanasAdminController {
 
     /** {@code id} ausente: día nuevo. Presente (solo al editar): uno que ya es de la campaña. */
     public record DiaCampanaGuardar(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
-                                    String direccion, String mapsUrl) {
+                                    String direccion, String mapsUrl, String enlaceVirtual) {
+
+        /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+        public DiaCampanaGuardar(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
+                                 String direccion, String mapsUrl) {
+            this(id, fecha, inicio, fin, sede, direccion, mapsUrl, null);
+        }
     }
 
     /**
@@ -101,11 +107,13 @@ public class CampanasAdminController {
     private final PublicarCampana publicar;
     private final BorradoresIA borradores;
     private final FraseDeEntrada frases;
+    private final DiasDeCampana diasDeCampana;
 
-    public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
+    public CampanasAdminController(DiasDeCampana diasDeCampana, GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
                                    EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
                                    PublicarCampana publicar, BorradoresIA borradores, FraseDeEntrada frases) {
         this.frases = frases;
+        this.diasDeCampana = diasDeCampana;
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
@@ -143,7 +151,14 @@ public class CampanasAdminController {
         gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(),
                 dias(new CampanaGuardar(peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), peticion.dias())),
                 peticion.expectedVersion(), peticion.condiciones());
-        return consultas.campana(campanaId).conAvisos(frases.avisos(campanaId, null, peticion.saludoWa()));
+        List<String> avisos = new java.util.ArrayList<>(frases.avisos(campanaId, null, peticion.saludoWa()));
+        boolean traeEnlace = peticion.dias() != null && peticion.dias().stream()
+                .anyMatch(d -> d != null && d.enlaceVirtual() != null && !d.enlaceVirtual().isBlank());
+        List<String> otras = traeEnlace ? diasDeCampana.otrasCampanasDeSusDias(campanaId) : List.of();
+        if (!otras.isEmpty()) { // FR-02: el enlace es del día y las otras campañas lo comparten
+            avisos.add("Este día también lo usan: " + String.join(", ", otras));
+        }
+        return consultas.campana(campanaId).conAvisos(avisos);
     }
 
     @PostMapping("/campanas/{campanaId}/archivar")
@@ -203,7 +218,7 @@ public class CampanasAdminController {
     private static List<DiasDeCampana.DiaPedido> dias(CampanaGuardar peticion) {
         return peticion.dias() == null ? null : peticion.dias().stream()
                 .map(d -> d == null ? null : new DiasDeCampana.DiaPedido(d.id(), d.fecha(), d.inicio(), d.fin(),
-                        d.sede(), d.direccion(), d.mapsUrl()))
+                        d.sede(), d.direccion(), d.mapsUrl(), d.enlaceVirtual()))
                 .toList();
     }
 }

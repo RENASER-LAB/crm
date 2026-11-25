@@ -36,7 +36,13 @@ public class DiasDeCampana {
      * @param id {@code null}: día nuevo; si viene, uno que ya es de la campaña
      */
     public record DiaPedido(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
-                            String direccion, String mapsUrl) {
+                            String direccion, String mapsUrl, String enlaceVirtual) {
+
+        /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+        public DiaPedido(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede, String direccion,
+                         String mapsUrl) {
+            this(id, fecha, inicio, fin, sede, direccion, mapsUrl, null);
+        }
     }
 
     private final GestionEventos gestionEventos;
@@ -100,6 +106,7 @@ public class DiasDeCampana {
         for (DiaPedido p : pedidos) {
             if (p.id() != null) {
                 gestionEventos.modificarDia(eventoId, p.id(), dia(p));
+                gestionEventos.cambiarEnlaceVirtual(eventoId, p.id(), p.enlaceVirtual()); // vacío lo borra
             }
         }
         for (DiaPedido p : pedidos) {
@@ -126,6 +133,37 @@ public class DiasDeCampana {
         }
     }
 
+    /** El enlace de la sesión de cada día de la campaña (solo los que lo tienen), para saber si una edición lo cambió. */
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, String> enlaces(UUID campanaId) {
+        java.util.Map<UUID, String> enlaces = new java.util.HashMap<>();
+        for (DiaEvento d : de(campanaId)) {
+            if (EnlaceDeSesion.limpio(d.getEnlaceVirtual()) != null) {
+                enlaces.put(d.getId(), d.getEnlaceVirtual());
+            }
+        }
+        return enlaces;
+    }
+
+    /**
+     * Los nombres de las otras campañas que usan algún día de esta (FR-02): el enlace es del día, así que cambiarlo
+     * desde una campaña lo cambia en todas. Vacío si el día es solo suyo.
+     */
+    @Transactional(readOnly = true)
+    public List<String> otrasCampanasDeSusDias(UUID campanaId) {
+        List<UUID> propios = ids(campanaId);
+        if (propios.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        select distinct c.nombre from crm.campana c
+                        where c.id <> :c and (c.dia_evento_id in (:d)
+                            or exists (select 1 from crm.campana_dia cd where cd.campana_id = c.id
+                                       and cd.dia_evento_id in (:d)))
+                        order by c.nombre""")
+                .param("c", campanaId).param("d", propios).query(String.class).list();
+    }
+
     public UUID primero(UUID campanaId) {
         return de(campanaId).stream().findFirst().map(DiaEvento::getId).orElse(null);
     }
@@ -145,7 +183,9 @@ public class DiasDeCampana {
         }
         Optional<DiaEvento> mismaFecha = dias.findByEventoIdAndFecha(eventoId, p.fecha());
         if (mismaFecha.isEmpty()) {
-            return gestionEventos.crearDia(eventoId, dia(p));
+            DiaEvento nuevo = gestionEventos.crearDia(eventoId, dia(p));
+            nuevo.cambiarEnlaceVirtual(EnlaceDeSesion.limpio(p.enlaceVirtual()));
+            return nuevo;
         }
         DiaEvento existente = mismaFecha.get();
         boolean mismoHorario = existente.getInicio().equals(p.inicio()) && existente.getFin().equals(p.fin());
@@ -159,6 +199,10 @@ public class DiasDeCampana {
             throw new OperacionNoPermitidaException("El evento ya tiene un día el " + p.fecha()
                     + " con otro horario o en otra sede. Un evento no puede tener dos días en la misma fecha:"
                     + " usa el mismo horario y sede o crea la campaña en otro evento.");
+        }
+        if (EnlaceDeSesion.limpio(p.enlaceVirtual()) != null) {
+            // Un día compartido conserva su enlace si esta campaña no trae uno; si trae, el día cambia para todas.
+            existente.cambiarEnlaceVirtual(EnlaceDeSesion.limpio(p.enlaceVirtual()));
         }
         return existente;
     }

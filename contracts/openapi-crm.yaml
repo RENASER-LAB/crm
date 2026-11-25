@@ -661,7 +661,7 @@ paths:
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/AltaCreada' } } } }
         '200': { description: 'Reintento con la misma clave y el mismo cuerpo: devuelve lo ya creado', content: { application/json: { schema: { $ref: '#/components/schemas/AltaCreada' } } } }
-        '409': { description: 'clave_reutilizada (otro cuerpo) · dia_ocupado (ese día ya tiene una campaña del evento) · nombre_repetido (ProblemDetail, detail en español)' }
+        '409': { description: 'clave_reutilizada (otro cuerpo) · dia_ocupado (ese día ya tiene una campaña del evento) · nombre_repetido · playbook_sin_contenido (copiarDe es un playbook sin contenido: no se crea nada) (ProblemDetail, detail en español)' }
         '422': { description: 'Errores por campo, en llano; no se crea nada', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
   /api/admin/campanas/{campanaId}/preparacion:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -674,6 +674,7 @@ paths:
     post:
       summary: Aprobar y publicar (o dejar lista sin publicar)
       description: >-
+        La campaña modelo de un playbook de fábrica no se publica: 409 campana_de_fabrica.
         Exige que todas las piezas estén LISTO. Con publicarAhora=true publica el evento y enciende la inscripción
         por WhatsApp si la campaña es gratis (apagada si es de pago). Con false deja todo listo y nada visible.
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
@@ -780,7 +781,7 @@ paths:
       responses:
         '201': { description: Versión publicada, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotVersion' } } } }
         '404': { description: 'Campaña sin borrador' }
-        '409': { description: 'code sin_cambios: es igual a la versión que ya usa el bot', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
+        '409': { description: 'code sin_cambios: es igual a la versión que ya usa el bot · campana_de_fabrica: es el modelo de un playbook y no se publica', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
         '422': { description: 'no_listo (cuerpo = lo que falta, por paso, como /validacion) o motivo de más de 300 letras (faltas vacío)', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotValidacion' } } } }
   /api/admin/campanas/{campanaId}/recorrido/vigente:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -803,6 +804,56 @@ paths:
         '204': { description: Retirada }
         '404': { description: 'La campaña no tiene conversación propia (repetir con la misma clave devuelve 204)' }
         '422': { description: 'Motivo vacío o de más de 300 letras', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
+  /api/admin/playbooks:
+    get:
+      summary: Los ocho playbooks de fábrica del Encargo y lo que cada uno pide (spec 039, C4)
+      description: >-
+        Solo están disponibles los que tienen campaña modelo con conversación válida (hoy el evento gratuito y el
+        de pago). Los demás salen con disponible=false y sin variables: «Sin contenido todavía».
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Playbook' } } } } }
+  /api/admin/campanas/{campanaId}/recorrido/flujos/{flujoId}/simulacion:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { name: flujoId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,32}$' } }
+    post:
+      summary: Simula el flujo guardado y publicado (spec 039, R4)
+      description: >-
+        Sin cuerpo. El bot calcula con una persona imaginaria qué haría paso a paso, con las dos ramas de cada
+        condición y los motivos de omisión. No envía ni escribe nada. Puente al bot.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SimulacionFlujo' } } } }
+        '404': { description: 'flujo_no_encontrado o campaña sin esa conversación', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+        '502': { description: 'bandeja_credencial: el bot no acepta la credencial de la consola', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+        '503': { description: 'bot_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+  /api/admin/campanas/{campanaId}/recorrido/flujos/{flujoId}/ejecuciones:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { name: flujoId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9_]{1,32}$' } }
+    get:
+      summary: Ejecuciones del flujo por persona, con el teléfono enmascarado
+      parameters: [{ name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EjecucionesFlujo' } } } }
+        '503': { description: 'bot_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+    post:
+      summary: Ejecutar con una persona del recorrido (de verdad, con las mismas reglas por envío)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [recorridoId], properties: { recorridoId: { type: string, format: uuid } } } } }
+      responses:
+        '202': { description: 'Programado; filas es 0 si la misma ejecución ya se había pedido', content: { application/json: { schema: { type: object, properties: { filas: { type: integer } } } } } }
+        '409': { description: 'flujo_apagado: el flujo no está activo en la versión vigente', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+        '422': { description: 'falta_persona o el bot rechazó la ejecución', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+        '503': { description: 'bot_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
+  /api/admin/campanas/{campanaId}/recorrido/personas:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: A quién se le puede ejecutar un flujo de prueba (personas con recorrido abierto; teléfono enmascarado)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PersonaDelRecorrido' } } } } }
+        '503': { description: 'bot_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/FlujoProblema' } } } }
   /api/admin/contactos/{contactoId}/recorridos:
     parameters: [{ name: contactoId, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -3177,6 +3228,7 @@ components:
         sede: { type: string, nullable: true, description: 'Sin sede ni dirección, el día es en el lugar del evento' }
         direccion: { type: string, nullable: true }
         mapsUrl: { type: string, nullable: true, description: las coordenadas del pin salen de aquí }
+        enlaceVirtual: { type: string, nullable: true, maxLength: 500, description: 'Spec 039: enlace https de la sesión en línea; solo en campañas VIRTUAL o MIXTA (422 si es PRESENCIAL); vacío lo borra. Es del día: otras campañas que lo comparten lo ven' }
     DiaCampana:
       type: object
       description: Los campos nulos no viajan en la respuesta
@@ -3188,6 +3240,7 @@ components:
         sede: { type: string, nullable: true, description: la propia del día; null = la del evento }
         direccion: { type: string, nullable: true }
         mapsUrl: { type: string, nullable: true }
+        enlaceVirtual: { type: string, nullable: true, description: 'Spec 039: enlace de la sesión en línea del día' }
         inscritos: { type: integer }
     Lugar:
       type: object
@@ -4798,6 +4851,7 @@ components:
         quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña' }
         horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
         saludoWa: { type: string, nullable: true, maxLength: 200, description: 'Saludo del enlace de WhatsApp (el mismo campo que en CampanaGuardar)' }
+        enlaceVirtual: { type: string, nullable: true, maxLength: 500, description: 'Spec 039: enlace https de la sesión en línea (se escribe en el día); solo con modalidad VIRTUAL o MIXTA' }
     EventoAlta:
       type: object
       description: Evento nuevo del alta; se ignora si viene eventoId
@@ -4819,7 +4873,7 @@ components:
         eventoId: { type: string, format: uuid, nullable: true, description: 'Si viene, se usa el evento existente y no se piden nombre, programa ni quién dirige' }
         evento: { $ref: '#/components/schemas/EventoAlta' }
         campana: { $ref: '#/components/schemas/DatosCampana' }
-        copiarDe: { type: string, format: uuid, nullable: true, description: 'Campaña de la que se copia todo menos los días' }
+        copiarDe: { type: string, format: uuid, nullable: true, description: 'Campaña de la que se copia todo menos los días. Si es el modelo de un playbook (spec 039) copia además el borrador de la conversación (sin publicar ni programar nada) y el acceso del modelo' }
         prepararConIA: { type: boolean, default: true }
     AltaCreada:
       type: object
@@ -5090,7 +5144,7 @@ components:
         alcanza_por_hecho: { type: boolean, description: 'true: solo se llega por un hecho del CRM (inscripción, pago, check-in)' }
         mensaje:
           type: object
-          description: 'Texto aprobado con marcadores cerrados ({{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}}) o una plantilla de WhatsApp aprobada'
+          description: 'Texto aprobado con marcadores cerrados ({{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}} {{enlace}}) o una plantilla de WhatsApp aprobada'
           properties:
             texto: { type: string, minLength: 1, maxLength: 1024 }
             plantilla: { type: string, minLength: 1, maxLength: 512 }
@@ -5112,6 +5166,112 @@ components:
         inicio: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
         pasos: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/RecorridoPaso' } }
         seguimiento: { $ref: '#/components/schemas/RecorridoSeguimiento' }
+        flujos:
+          type: array
+          maxItems: 5
+          description: 'Spec 039, R4. Opcional: sin este bloque (o vacío) la definición y su huella son las de siempre. Se guarda con solo la forma; lo demás (reglas de FR-22) impide publicar y sale en avisos y en la validación con campo flujos.<id>.pasos.<n> (n desde 0; en una rama flujos.<id>.pasos.<n>.si.<m>)'
+          items: { $ref: '#/components/schemas/RecorridoFlujo' }
+    RecorridoFlujo:
+      type: object
+      required: [id, nombre, disparador, pasos]
+      additionalProperties: false
+      properties:
+        id: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
+        nombre: { type: string, minLength: 1, maxLength: 60 }
+        activo: { type: boolean, default: false, description: 'Nace apagado: nada sale hasta que una persona lo encienda' }
+        disparador:
+          type: object
+          required: [tipo]
+          properties:
+            tipo: { type: string, enum: [FRASE_ENTRADA, INSCRIPCION_CONFIRMADA, PAGO_CONFIRMADO], description: 'INSCRIPCION_CONFIRMADA solo en recorridos GRATUITO; PAGO_CONFIRMADO solo en PAGADO' }
+        pasos:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: 'Hasta 10 pasos contando las esperas y los de las dos ramas; no más de 14 días en total'
+          items: { $ref: '#/components/schemas/RecorridoPasoFlujo' }
+    RecorridoPasoFlujo:
+      type: object
+      required: [tipo]
+      description: 'Unión por tipo. ESPERAR: minutos. CONDICION: condicion RESPONDIO con ramas si y no (acciones y esperas, sin otra condición). ENVIAR_TEXTO: variantes. ENVIAR_PLANTILLA: plantilla aprobada. ENVIAR_PASO: paso de la conversación. ENVIAR_BIENVENIDA: sin datos (la campaña debe tener bienvenida). MARCAR_ETAPA: etapa de la conversación'
+      properties:
+        tipo: { type: string, enum: [ESPERAR, CONDICION, ENVIAR_TEXTO, ENVIAR_PLANTILLA, ENVIAR_PASO, ENVIAR_BIENVENIDA, MARCAR_ETAPA] }
+        minutos: { type: integer, minimum: 15, maximum: 10080 }
+        condicion: { type: string, enum: [RESPONDIO] }
+        si: { type: array, items: { type: object } }
+        no: { type: array, items: { type: object } }
+        variantes: { type: array, minItems: 1, maxItems: 3, items: { type: string, minLength: 1, maxLength: 1024 } }
+        plantilla: { type: string, pattern: '^[a-z0-9_]{1,512}$' }
+        paso: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
+        etapa: { type: string }
+    Playbook:
+      type: object
+      required: [tipo, nombre, disponible, variables]
+      properties:
+        tipo: { type: string, enum: [EVENTO_GRATUITO, EVENTO_PAGADO, MASTERCLASS_VIRTUAL, RETIRO, CITA_UNO_A_UNO, VENTA_PRODUCTO, FIDELIZACION, REACTIVACION] }
+        nombre: { type: string, description: 'El del Encargo' }
+        disponible: { type: boolean, description: 'false = «Sin contenido todavía»: no se puede elegir y pedir una campaña de él es 409 playbook_sin_contenido' }
+        modeloId: { type: string, format: uuid, nullable: true, description: 'La campaña modelo; copiarDe del alta' }
+        variables:
+          type: array
+          items:
+            type: object
+            required: [clave, nombre]
+            properties:
+              clave: { type: string, description: 'fecha, ciudad, lugar, cupos, frase y, según el modelo, precio, cobro, como_llegar, quien_dirige, grupo o enlace' }
+              nombre: { type: string, description: 'El rótulo con el que la consola la muestra' }
+    SimulacionFlujo:
+      type: object
+      required: [flujo, nombre, activo, pasos]
+      properties:
+        flujo: { type: string }
+        nombre: { type: string }
+        activo: { type: boolean }
+        pasos:
+          type: array
+          items:
+            type: object
+            required: [paso, tipo, enMinutos, descripcion, estado]
+            properties:
+              paso: { type: integer }
+              tipo: { type: string }
+              rama: { type: string, nullable: true, enum: [si, no] }
+              enMinutos: { type: integer, description: 'Minutos desde el arranque del flujo' }
+              descripcion: { type: string }
+              resumen: { type: string, nullable: true, description: 'El texto o la plantilla ya con los datos de la campaña' }
+              estado: { type: string, enum: [SALDRIA, OMITIDO] }
+              motivo: { type: string, nullable: true }
+    EjecucionesFlujo:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [recorridoId, persona, paso, descripcion, estado, hora]
+            properties:
+              recorridoId: { type: string, format: uuid }
+              persona: { type: string, description: 'Teléfono enmascarado: nunca completo' }
+              paso: { type: integer }
+              descripcion: { type: string }
+              estado: { type: string, enum: [PENDIENTE, ENVIADO, CANCELADO, OMITIDO, EVALUADO] }
+              motivo: { type: string, nullable: true }
+              hora: { type: string, format: date-time }
+              prueba: { type: boolean }
+        siguiente: { type: integer, nullable: true, description: 'Número de la página siguiente; null si no hay más' }
+    PersonaDelRecorrido:
+      type: object
+      required: [recorridoId, telefono]
+      properties:
+        recorridoId: { type: string, format: uuid }
+        nombre: { type: string, nullable: true }
+        telefono: { type: string, description: 'Enmascarado: nunca completo' }
+    FlujoProblema:
+      type: object
+      properties:
+        code: { type: string, description: 'flujo_apagado, flujo_no_encontrado, falta_persona, bot_no_disponible, bandeja_credencial…' }
+        message: { type: string }
     RecorridoSeguimiento:
       type: object
       description: 'Seguimiento si la persona no responde (spec 036, R5). Opcional y apagado por defecto: un recorrido sin este bloque se comporta como siempre. Máximo 5 pasos con tiempos estrictamente crecientes; variables permitidas {nombre} {{evento}} {{fecha}} {{hora}}'

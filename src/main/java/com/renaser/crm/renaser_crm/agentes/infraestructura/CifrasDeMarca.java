@@ -71,7 +71,8 @@ class CifrasDeMarca implements FuenteDeCifrasDeMarca {
     @Override
     public List<UUID> marcasConEventos() {
         return jdbc.sql("select m.id from crm.marca m where m.archivada_en is null"
-                + " and exists (select 1 from crm.evento e where e.marca_id = m.id) order by m.nombre")
+                + " and exists (select 1 from crm.evento e where e.marca_id = m.id and not exists (select 1 from crm.campana c"
+                + " where c.evento_id = e.id and c.playbook is not null)) order by m.nombre")
                 .query(UUID.class).list();
     }
 
@@ -90,7 +91,8 @@ class CifrasDeMarca implements FuenteDeCifrasDeMarca {
         long confirmados = 0;
         long asistieron = 0;
         Map<DayOfWeek, Long> porDia = new EnumMap<>(DayOfWeek.class);
-        for (UUID eventoId : jdbc.sql("select id from crm.evento where marca_id = :m").param("m", marcaId)
+        for (UUID eventoId : jdbc.sql("select id from crm.evento e where marca_id = :m and not exists (select 1 from crm.campana c"
+                + " where c.evento_id = e.id and c.playbook is not null)").param("m", marcaId)
                 .query(UUID.class).list()) {
             KpisDeEvento.Kpis k;
             try {
@@ -155,7 +157,7 @@ class CifrasDeMarca implements FuenteDeCifrasDeMarca {
     /** Solo eventos de pago, {@code PAGO}; de pago y gratuitos, {@code MIXTO}; si no, {@code GRATIS}. */
     private Acceso acceso(UUID marcaId) {
         List<String> accesos = jdbc.sql("select distinct c.acceso from crm.campana c join crm.evento e on e.id = c.evento_id"
-                + " where e.marca_id = :m").param("m", marcaId).query(String.class).list();
+                + " where e.marca_id = :m and c.playbook is null").param("m", marcaId).query(String.class).list();
         boolean pago = accesos.contains("PAGO");
         boolean gratis = accesos.contains("GRATIS");
         if (pago && gratis) {

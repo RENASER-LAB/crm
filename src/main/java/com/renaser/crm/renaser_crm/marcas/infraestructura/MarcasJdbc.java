@@ -111,7 +111,8 @@ public class MarcasJdbc implements RepositorioDeMarcas {
     @Override
     public Map<UUID, Integer> eventosPorMarca() {
         Map<UUID, Integer> eventos = new HashMap<>();
-        jdbc.sql("select marca_id, count(*) from crm.evento group by marca_id").query((rs, n) -> {
+        jdbc.sql("select marca_id, count(*) from crm.evento e where not exists (select 1 from crm.campana c"
+                + " where c.evento_id = e.id and c.playbook is not null) group by marca_id").query((rs, n) -> {
             eventos.put(rs.getObject(1, UUID.class), rs.getInt(2));
             return 0;
         }).list();

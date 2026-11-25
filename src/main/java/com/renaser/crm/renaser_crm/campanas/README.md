@@ -335,3 +335,18 @@ corregir a mano.
 - **La maquetación no cambia qué lleva el flyer.** Mueve, agranda y pinta los bloques del diseño,
   pero no añade ni quita ninguno ni cambia sus textos (FR-117 de la 005): un campo opcional se quita
   corrigiendo el texto.
+
+## Variables y playbooks de fábrica (spec 039)
+
+- **El enlace de la sesión virtual es del día** (`dia_evento.enlace_virtual`, V69), no de la campaña: se escribe desde la
+  campaña (`DatosCampana.enlaceVirtual`, `DiaCampanaGuardar.enlaceVirtual`) con `EnlaceDeSesion` (https, hasta 500, sin
+  espacios; presencial lo rechaza) y lo leen el recordatorio (`ParametrosPlantilla`, al enviar), el feed al bot y el marcador
+  `{{enlace}}`.
+- **Un playbook es una campaña modelo marcada** (`campana.playbook`, un modelo por tipo) dentro del evento archivado
+  «Playbooks de fábrica». `SembradorDePlaybooks` lo crea al arrancar, sin repetir y sin tocar nada existente
+  (`renaser.playbooks.sembrar=false` lo apaga); `CatalogoDePlaybooks` dice cuáles tienen contenido y qué variables piden.
+- **No se mezcla con lo real:** el modelo no se publica (409 `campana_de_fabrica`) y se excluye (`playbook is null`, o el evento
+  de fábrica) del feed al bot, la frase de entrada, las cifras y el conteo por marca y la lista de eventos del panel. Quien
+  agregue una consulta que liste campañas o eventos debe hacer lo mismo.
+- **Alta desde un playbook:** `copiarDe` de un modelo copia además el borrador de la conversación; un tipo sin contenido es 409
+  `playbook_sin_contenido` y no crea nada.

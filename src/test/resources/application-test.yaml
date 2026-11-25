@@ -21,6 +21,9 @@ spring:
     clean-disabled: false
 
 renaser:
+  # Los playbooks de fábrica no se siembran al arrancar en las pruebas: cada prueba que los necesita llama al sembrador.
+  playbooks:
+    sembrar: false
   # El webhook de Hotmart encendido en las pruebas (specs/009-pagos-hotmart).
   hotmart:
     hottok: hottok-de-prueba

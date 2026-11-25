@@ -12,6 +12,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.revision.HuellaEvento;
+import com.renaser.crm.renaser_crm.recorridos.RecorridosCampana;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
@@ -103,7 +104,19 @@ public class AltaCampana {
                                String mapsUrl, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
                                CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago,
                                String quienDirige, @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                               String saludoWa, CondicionesCampana.ModoCobro modoCobro) {
+                               String saludoWa, CondicionesCampana.ModoCobro modoCobro,
+                               @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                               String enlaceVirtual) {
+
+        /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+        public DatosCampana(String nombre, List<DiaAlta> dias, String ciudad, String sede, String direccion,
+                            String mapsUrl, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
+                            CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago,
+                            String quienDirige, LocalTime horaRegistro, String saludoWa,
+                            CondicionesCampana.ModoCobro modoCobro) {
+            this(nombre, dias, ciudad, sede, direccion, mapsUrl, comoLlegar, cupos, modalidad, acceso, precio, moneda,
+                    enlacePago, quienDirige, horaRegistro, saludoWa, modoCobro, null);
+        }
     }
 
     /** @param repetida un reintento con la misma clave: el controlador responde 200 en vez de 201 */
@@ -113,7 +126,7 @@ public class AltaCampana {
 
     /** Lo que sí se va a crear, ya validado y con los valores por defecto puestos. */
     private record Plan(Evento existente, String nombreCampana, boolean nombreDado, List<DiasDeCampana.DiaPedido> dias,
-                        CondicionesCampana condiciones, String saludo) {
+                        CondicionesCampana condiciones, String saludo, Campana playbook) {
     }
 
     private final GestionEventos gestionEventos;
@@ -125,6 +138,8 @@ public class AltaCampana {
     private final CampanaRepository campanas;
     private final BorradoresIA borradores;
     private final AuditoriaService auditoria;
+    private final CatalogoDePlaybooks playbooks;
+    private final RecorridosCampana recorridos;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
@@ -133,8 +148,11 @@ public class AltaCampana {
 
     public AltaCampana(GestionEventos gestionEventos, NumerosDeEvento numerosDeEvento, MarcaDelEvento marcaDelEvento, GestionCampanas gestionCampanas, GestionVariantes gestionVariantes,
                        EventosDeCampanas eventos, CampanaRepository campanas, BorradoresIA borradores,
-                       AuditoriaService auditoria, JdbcClient jdbc, ObjectMapper json,
-                       PlatformTransactionManager transacciones, Clock reloj, ZoneId zona) {
+                       AuditoriaService auditoria, CatalogoDePlaybooks playbooks, RecorridosCampana recorridos,
+                       JdbcClient jdbc, ObjectMapper json, PlatformTransactionManager transacciones, Clock reloj,
+                       ZoneId zona) {
+        this.playbooks = playbooks;
+        this.recorridos = recorridos;
         this.gestionEventos = gestionEventos;
         this.numerosDeEvento = numerosDeEvento;
         this.marcaDelEvento = marcaDelEvento;
@@ -224,6 +242,10 @@ public class AltaCampana {
         }
         campana.fijarCondiciones(condiciones, reloj.instant());
         Variante variante = gestionVariantes.crear(campana.getId(), PRIMERA_LANDING, null);
+        if (plan.playbook() != null) {
+            // Spec 039: desde un playbook nace además con su conversación (borrador, sin publicar y sin programar nada).
+            recorridos.copiarBorrador(plan.playbook().getId(), campana.getId(), clave.toString());
+        }
 
         List<BorradorVista> preparados = alta.conIa()
                 ? borradores.encolar(campana.getId(), variante.getId(), true)
@@ -236,7 +258,9 @@ public class AltaCampana {
         auditoria.registrarConClave(ACTOR, ALTA_COMBINADA, "CAMPANA", campana.getId(), clave.toString(),
                 plan.existente() == null ? "EVENTO_NUEVO" : "EVENTO_EXISTENTE",
                 "{\"evento\":\"" + evento.getId() + "\",\"variante\":\"" + variante.getId() + "\",\"copiarDe\":"
-                        + GestionCampanas.comillas(alta.copiarDe()) + ",\"ia\":" + alta.conIa() + "}");
+                        + GestionCampanas.comillas(alta.copiarDe()) + ",\"ia\":" + alta.conIa()
+                        + (plan.playbook() == null ? "" : ",\"playbook\":\"" + plan.playbook().getPlaybook() + "\"")
+                        + "}");
         return new AltaCreada(evento.getId(), campana.getId(), variante.getId(), preparados, false);
     }
 
@@ -283,9 +307,20 @@ public class AltaCampana {
         Campana origen = alta.copiarDe() == null ? null : campanas.findById(alta.copiarDe())
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + alta.copiarDe()
                         + " para copiar"));
+        if (origen != null && origen.esPlaybook()) {
+            // 409 antes de crear nada: un tipo sin contenido no se ofrece ni se puede pedir.
+            boolean disponible = playbooks.deLaCampana(origen.getId()).map(CatalogoDePlaybooks.Playbook::disponible)
+                    .orElse(false);
+            if (!disponible) {
+                throw new ConflictoException("playbook_sin_contenido",
+                        "Este playbook todavía no tiene contenido: elige otro o empieza sin playbook.");
+            }
+        }
+        CondicionesCampana.Acceso accesoDelModelo = origen != null && origen.esPlaybook()
+                ? playbooks.accesoDelModelo(origen.getId()) : null;
         DatosCampana c = alta.campana() == null
                 ? new DatosCampana(null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                        null, null, null)
+                        null, null, null, null)
                 : alta.campana();
 
         List<DiasDeCampana.DiaPedido> dias = validarDias(c, errores);
@@ -327,8 +362,10 @@ public class AltaCampana {
         CondicionesCampana condiciones = conOrigen(new CondicionesCampana(c.ciudad(), c.cupos(), c.modalidad(),
                 c.acceso(), c.precio(), c.moneda(), c.enlacePago(), c.comoLlegar(), c.quienDirige(), c.horaRegistro(),
                 c.modoCobro()),
-                origen).normalizada();
+                origen, accesoDelModelo).normalizada();
         condiciones.errores().forEach((campo, mensaje) -> errores.putIfAbsent("campana." + campo, mensaje));
+        String enlace = EnlaceDeSesion.limpio(c.enlaceVirtual());
+        EnlaceDeSesion.validar(enlace, condiciones.modalidad(), "campana.enlaceVirtual", errores);
 
         if (!errores.isEmpty()) {
             throw new CamposInvalidosException(errores);
@@ -336,9 +373,10 @@ public class AltaCampana {
         String nombreCampana = nombre != null ? nombre : nombrePorDefecto(condiciones.ciudad(), dias);
         List<DiasDeCampana.DiaPedido> conLugar = dias.stream()
                 .map(d -> new DiasDeCampana.DiaPedido(null, d.fecha(), d.inicio(), d.fin(), sede,
-                        vacioANulo(c.direccion()), maps))
+                        vacioANulo(c.direccion()), maps, enlace))
                 .toList();
-        return new Plan(existente, nombreCampana, nombre != null, conLugar, condiciones, saludo);
+        return new Plan(existente, nombreCampana, nombre != null, conLugar, condiciones, saludo,
+                origen != null && origen.esPlaybook() ? origen : null);
     }
 
     private static void validarEventoNuevo(EventoAlta e, Map<String, String> errores) {
@@ -410,7 +448,8 @@ public class AltaCampana {
     }
 
     /** «Copiar de una campaña anterior»: lo que la petición no trae sale de esa campaña; los días nunca. */
-    private static CondicionesCampana conOrigen(CondicionesCampana pedidas, Campana origen) {
+    private static CondicionesCampana conOrigen(CondicionesCampana pedidas, Campana origen,
+                                                CondicionesCampana.Acceso accesoDelModelo) {
         if (origen == null) {
             return pedidas;
         }
@@ -419,7 +458,7 @@ public class AltaCampana {
                 pedidas.ciudad() != null ? pedidas.ciudad() : o.ciudad(),
                 pedidas.cupos() != null ? pedidas.cupos() : o.cupos(),
                 pedidas.modalidad() != null ? pedidas.modalidad() : o.modalidad(),
-                pedidas.acceso() != null ? pedidas.acceso() : o.acceso(),
+                pedidas.acceso() != null ? pedidas.acceso() : accesoDelModelo != null ? accesoDelModelo : o.acceso(),
                 pedidas.precio() != null ? pedidas.precio() : o.precio(),
                 pedidas.moneda() != null ? pedidas.moneda() : o.moneda(),
                 pedidas.enlacePago() != null ? pedidas.enlacePago() : o.enlacePago(),

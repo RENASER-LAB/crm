@@ -173,6 +173,34 @@ class RecorridosAdminControllerIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("spec 039: los flujos viajan en la versión publicada, con otra huella, y vuelven al volver a la versión")
+    void flujosEnLaVersionPublicada() throws Exception {
+        JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
+        JsonNode v1 = leer(publicar("Sin flujos", Uuid7.nuevo()).andExpect(status().isCreated()));
+        ObjectNode conFlujos = (ObjectNode) def.deepCopy();
+        conFlujos.set("flujos", json.readTree("""
+                [{"id":"gracias","nombre":"Gracias","activo":false,"disparador":{"tipo":"INSCRIPCION_CONFIRMADA"},
+                  "pasos":[{"tipo":"ESPERAR","minutos":15},
+                           {"tipo":"CONDICION","condicion":"RESPONDIO",
+                            "si":[{"tipo":"ENVIAR_TEXTO","variantes":["Gracias {nombre}"]}],
+                            "no":[{"tipo":"MARCAR_ETAPA","etapa":"INTERES"}]}]}]"""));
+        guardar(conFlujos, 1, Uuid7.nuevo()).andExpect(status().isOk());
+        JsonNode v2 = leer(publicar("Con flujos", Uuid7.nuevo()).andExpect(status().isCreated()));
+
+        assertThat(v2.path("definicion").path("flujos").get(0).path("id").asString()).isEqualTo("gracias");
+        assertThat(v2.path("huella").asString()).isNotEqualTo(v1.path("huella").asString());
+        // Volver a la 1: la vigente es la que no tiene flujos, y la 2 los conserva.
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"motivo\":\"prueba\"}"))
+                .andExpect(status().isOk());
+        JsonNode vista = flujo();
+        assertThat(vista.path("versionVigente").asInt()).isEqualTo(1);
+        for (JsonNode ver : vista.path("versiones")) {
+            assertThat(ver.path("definicion").has("flujos")).isEqualTo(ver.path("numero").asInt() == 2);
+        }
+    }
+
+    @Test
     @DisplayName("lo escrito a mano que no es de la campaña se avisa al guardar y bloquea publicar, con lo que falta")
     void validacionBloqueaPublicar() throws Exception {
         JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
