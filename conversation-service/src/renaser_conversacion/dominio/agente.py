@@ -200,12 +200,8 @@ class Agente:
             "tokens_salida": respuesta.tokens_salida,
         }
         if not respuesta.disponible or respuesta.salida is None:
-            motivo = respuesta.motivo or "error"
-            if motivo.startswith(
-                "guarda:"
-            ):  # el servicio ya frenó la salida: mismo pase que si la frena el bot
-                return self._por_guarda(motivo.split(":", 1)[1], textos, medicion | {"motivo": motivo})
-            return self.respaldo(motivo, turno, config, medicion)
+            # Cualquier motivo (también `guarda:<cual>`, que el servicio ya frenó): menú de botones y pase.
+            return self.respaldo(respuesta.motivo or "error", turno, config, medicion)
         salida = respuesta.salida
         veredicto = evaluar(salida, armado.guardas)
         if veredicto.reemplazo == "es_asistente":

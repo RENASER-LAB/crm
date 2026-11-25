@@ -192,12 +192,12 @@ async def test_las_guardas_descartan_lo_inventado_y_pasan_a_una_persona(almacen,
     assert p.burbujas == [esperado] and p.derivar and burbuja not in p.respuesta
 
 
-async def test_el_guardado_del_servicio_tambien_pasa_a_una_persona(almacen, cuenta):
+async def test_lo_que_el_servicio_ya_freno_cae_al_respaldo_con_pase(almacen, cuenta):
     agente, _, turno = montar(
         almacen, lambda p: RespuestaModelo(disponible=False, motivo="guarda:fuga_de_prompt")
     )
     p = await agente.atender(turno)
-    assert p.burbujas == ["Te paso con una persona."] and p.derivar and p.contenido_final is None
+    assert p.derivar and p.motivo == "agente_respaldo:guarda:fuga_de_prompt" and p.contenido_final
 
 
 async def test_sin_dato_usa_el_texto_del_codigo_y_pasa(almacen, cuenta):

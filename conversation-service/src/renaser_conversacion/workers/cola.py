@@ -1,5 +1,6 @@
+import random
 from contextlib import nullcontext
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from psycopg import errors
@@ -7,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
+from renaser_conversacion.dominio.agente_burbujas import horarios
 from renaser_conversacion.dominio.campanas import codigo_en, sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
@@ -208,6 +210,76 @@ class Cola:
                 (turno["ambito"], turno["interlocutor"], eleccion["campana_id"], eleccion["grupo_ref"]),
             )
 
+    @staticmethod
+    def _salidas(propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
+        """`[(contenido, no_antes_de)]`: un mensaje para una respuesta normal; las burbujas del agente con IA
+        (más la pregunta o el enlace que armó el código) con su hora de salida."""
+        burbujas = getattr(propuesta, "burbujas", None)
+        final = getattr(propuesta, "contenido_final", None)
+        if burbujas is None:
+            interactivo = getattr(propuesta, "contenido", None)
+            content = (
+                ADAPTADOR_CONTENIDO.validate_python(interactivo.model_dump(mode="json")).model_dump(
+                    mode="json"
+                )
+                if interactivo is not None
+                else {"type": "text", "body": propuesta.respuesta}
+            )
+            return [(adaptar_contenido(content) if en_red else content, None)]
+        contenidos = [{"type": "text", "body": b} for b in burbujas]
+        if final is not None:
+            contenidos.append(
+                ADAPTADOR_CONTENIDO.validate_python(final.model_dump(mode="json")).model_dump(mode="json")
+            )
+        textos = [c.get("body", "") for c in contenidos]
+        horas = horarios(textos, ahora(), azar=random.Random())
+        return list(zip(contenidos, horas, strict=True))
+
+    @staticmethod
+    def _escribir_salida(
+        conn, turno, propuesta, content, secuencia, revision, grant_id, en_red, clave, no_antes_de
+    ) -> None:
+        """Un mensaje saliente y su envío (el despachador de siempre lo manda y la política lo juzga)."""
+        mid, eid = nuevo_id(), nuevo_id()
+        texto = content.get("body", propuesta.respuesta) if (en_red or no_antes_de) else propuesta.respuesta
+        conn.execute(
+            """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+            contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+            (
+                mid,
+                turno["ambito"],
+                turno["cuenta_id"],
+                turno["id"],
+                secuencia,
+                content["type"],
+                texto,
+                Jsonb(content),
+                digest(content),
+                ahora(),
+            ),
+        )
+        conn.execute(
+            """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+            payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
+            destino_remoto,no_antes_de) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                eid,
+                turno["ambito"],
+                turno["cuenta_id"],
+                turno["id"],
+                mid,
+                clave,
+                digest(content),
+                Jsonb(content),
+                Jsonb({"id": str(grant_id), "revision": 1}),
+                revision,
+                ahora() + timedelta(minutes=5),
+                propuesta.derivar,
+                "portero" if en_red else None,
+                no_antes_de,
+            ),
+        )
+
     def completar(
         self,
         turno: dict,
@@ -244,7 +316,10 @@ class Cola:
                     )
                 return False
             if getattr(propuesta, "silencio", False):
-                # Turno atendido sin contestar (capturas repetidas de un pago): no se le escribe nada.
+                # Turno atendido sin contestar (capturas repetidas de un pago): no se le escribe nada. Con
+                # `baja` (el agente entendió «ya no me escriban») queda además en `supresion`.
+                if getattr(propuesta, "baja", False):
+                    self.almacen.registrar_baja(conn, turno["ambito"], turno["interlocutor"])
                 conn.execute(
                     """UPDATE conversacion SET revision=%s,procesada_hasta=%s,worker_token=NULL,
                     lease_until=NULL WHERE id=%s""",
@@ -322,21 +397,8 @@ class Cola:
                     "UPDATE cliente_cuenta SET saludado_en=now() WHERE cuenta_id=%s AND interlocutor=%s",
                     (turno["cuenta_id"], turno["interlocutor"]),
                 )
-            mid, eid = nuevo_id(), nuevo_id()
-            secuencia = actual["secuencia"] + 1
+            secuencia = actual["secuencia"]
             revision = actual["revision"] + 1
-            # Solo la ruta determinista aporta botones; el modelo devuelve texto plano.
-            interactivo = getattr(propuesta, "contenido", None)
-            content = (
-                ADAPTADOR_CONTENIDO.validate_python(interactivo.model_dump(mode="json")).model_dump(
-                    mode="json"
-                )
-                if interactivo is not None
-                else {"type": "text", "body": propuesta.respuesta}
-            )
-            if en_red:
-                # Instagram/Messenger: botones ≤ 3 de ≤ 20 caracteres; sin listas ni plantillas.
-                content = adaptar_contenido(content)
             grant_id = nuevo_id()
             conn.execute(
                 """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,
@@ -357,42 +419,29 @@ class Cola:
                     turno["ultima_entrada"] + timedelta(hours=24),
                 ),
             )
-            conn.execute(
-                """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
-                contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
-                (
-                    mid,
-                    turno["ambito"],
-                    turno["cuenta_id"],
-                    turno["id"],
+            # Una respuesta normal es un mensaje; la del agente con IA (spec 041) son varias burbujas con su
+            # hora de salida: todas en ESTA transacción y con la misma `revision` esperada, así que si la
+            # persona escribe en medio, las que faltan salen `revision_obsoleta` (no se le habla encima).
+            for i, (content, hora) in enumerate(self._salidas(propuesta, en_red)):
+                secuencia += 1
+                self._escribir_salida(
+                    conn,
+                    turno,
+                    propuesta,
+                    content,
                     secuencia,
-                    content["type"],
-                    content.get("body", propuesta.respuesta) if en_red else propuesta.respuesta,
-                    Jsonb(content),
-                    digest(content),
-                    ahora(),
-                ),
-            )
-            conn.execute(
-                """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
-                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
-                destino_remoto) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,%s)""",
-                (
-                    eid,
-                    turno["ambito"],
-                    turno["cuenta_id"],
-                    turno["id"],
-                    mid,
-                    f"turno:{turno['id']}:{turno['ultima_entrada_secuencia']}",
-                    digest(content),
-                    Jsonb(content),
-                    Jsonb({"id": str(grant_id), "revision": 1}),
                     revision,
-                    ahora() + timedelta(minutes=5),
-                    propuesta.derivar,
-                    "portero" if en_red else None,
-                ),
-            )
+                    grant_id,
+                    en_red,
+                    f"turno:{turno['id']}:{turno['ultima_entrada_secuencia']}" + (f":{i}" if i else ""),
+                    hora,
+                )
+            for ref in getattr(propuesta, "reservas_vip", ()):
+                conn.execute(
+                    """INSERT INTO agente_vip_ofrecido(ambito,interlocutor,evento_ref) VALUES(%s,%s,%s)
+                    ON CONFLICT DO NOTHING""",
+                    (turno["ambito"], turno["interlocutor"], ref),
+                )
             conn.execute(
                 """INSERT INTO ejecucion_ia(id,ambito,conversacion_id,turno,modelo,
                     config_version,fuentes,motivo,tokens,costo)
