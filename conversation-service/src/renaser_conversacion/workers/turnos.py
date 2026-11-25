@@ -5,8 +5,11 @@ import re
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
+from renaser_conversacion.dominio.citas import Citas
+from renaser_conversacion.dominio.clientes import Clientes
 from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
+from renaser_conversacion.dominio.material import Material
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
 from renaser_conversacion.dominio.numero_catalogo import redirigir
@@ -16,6 +19,8 @@ from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
+from renaser_conversacion.infraestructura.crm_agenda import CrmAgenda
+from renaser_conversacion.infraestructura.crm_material import CrmMaterial
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.portero.dominio import vinculo
 from renaser_conversacion.workers.cola import Cola
@@ -37,7 +42,16 @@ TELEFONO = re.compile(r"(?<![\w.])\+?\d(?:[\s.-]?\d){6,14}(?![\w])")
 
 
 class Turnos:
-    def __init__(self, almacen, coordinador, herramientas=None, postulantes=None, recorridos=None):
+    def __init__(
+        self,
+        almacen,
+        coordinador,
+        herramientas=None,
+        postulantes=None,
+        recorridos=None,
+        material=None,
+        citas=None,
+    ):
         self.cola = Cola(almacen)
         self.precios = Precios(almacen)
         self.coordinador = coordinador
@@ -61,6 +75,12 @@ class Turnos:
         self.pagos = MetodosDePago(almacen, herramientas)
         # Respuesta a un ofrecimiento de la landing (spec 026): «Sí», «Ahora no» o la fila de la lista.
         self.interes = RespuestaInteres(almacen)
+        # Spec 040: material de la biblioteca, citas por chat y clientes. Sin CRM no hay enlaces ni agendas;
+        # sin lo que publica la marca, ninguno hace nada y el turno sigue como siempre.
+        crm = getattr(herramientas, "crm", None)
+        self.material = material or Material(CrmMaterial(crm) if crm else None)
+        self.citas = citas or Citas(CrmAgenda(crm) if crm else None)
+        self.clientes = Clientes(almacen)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -235,7 +255,22 @@ class Turnos:
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
-        if not propuesta and not red and self._por_guia(turno):
+        if not propuesta and not red and not turno.get("codigos"):
+            # Spec 040: lo que la persona pidió de la biblioteca de su marca y la cita por chat. Van después
+            # de la campaña, los códigos, el recorrido abierto y el pago en curso, y antes de captación,
+            # menú e IA. Un código o una frase de campaña en el mensaje siguen mandando (FR-13).
+            propuesta = await self.material.atender(turno)
+            if propuesta:
+                modelo = Material.MODELO
+                turno.pop("saludo_interes", None)  # un saludo de oferta no va delante de un archivo
+            else:
+                propuesta = await self.citas.atender(turno)
+                modelo = Citas.MODELO if propuesta else modelo
+        # Spec 040: quien es cliente de la marca de este número no recibe lo de «lead nuevo».
+        lista_clientes = []
+        if not propuesta and not red:
+            lista_clientes = await asyncio.to_thread(self.clientes.de, turno)
+        if not propuesta and not red and not lista_clientes and self._por_guia(turno):
             # Número por guía (spec 025 y 038): sin código ni recorrido abierto, responde con su guía y el
             # cerebro de su marca (la IA elige entre opciones cerradas; no redacta) y, si no sabe, deriva.
             guia = {
@@ -249,6 +284,9 @@ class Turnos:
             # con grupo.
             propuesta = await asyncio.to_thread(self.grupos.atender, turno)
             modelo = grupos.MODELO if propuesta else modelo
+        if not propuesta and lista_clientes:
+            propuesta = await self.clientes.atender(turno, lista_clientes, self.guias)
+            modelo = Clientes.MODELO
         if not propuesta and red:
             propuesta = await asyncio.to_thread(self.dato_sin_verificar, turno)
             modelo = "red-dato-sin-verificar-v1" if propuesta else modelo
@@ -304,7 +342,8 @@ class Turnos:
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
             propuesta = menu.no_lo_se(propuesta.motivo)
         # Spec 022: solo el código, con el hecho del CRM, puede decir que el pago ya llegó; la IA nunca.
-        propuesta = sin_afirmar_pago(propuesta)
+        if modelo != Material.MODELO:
+            propuesta = sin_afirmar_pago(propuesta)
         propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)

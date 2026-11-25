@@ -80,15 +80,19 @@ class ClienteCRM:
         await self.http.aclose()
 
     def exigir_sujeto(self, sujeto: SujetoCanal):
-        if sujeto.account_id not in self.cuentas:
+        self.exigir_cuenta(sujeto.account_id)
+
+    def exigir_cuenta(self, cuenta_id: UUID):
+        if cuenta_id not in self.cuentas:
             raise ErrorDominio("fuera_de_ambito", "Cuenta no autorizada para este cliente CRM", 403)
 
     async def _request(
-        self, method: str, path: str, espera_s: float | None = None, **kwargs
+        self, method: str, path: str, espera_s: float | None = None, aceptar: tuple[int, ...] = (), **kwargs
     ) -> httpx.Response:
         """`espera_s` alarga el plazo de una llamada que sabemos lenta (cobrar con Yape son dos llamadas del
         CRM a la
-        pasarela); el resto usa el plazo corto de siempre."""
+        pasarela); el resto usa el plazo corto de siempre. `aceptar`: respuestas de rechazo que la llamada
+        sabe leer (el 409 de una agenda trae el motivo en el cuerpo) y no deben convertirse en error."""
         if espera_s is not None:
             kwargs["timeout"] = httpx.Timeout(espera_s)
         try:
@@ -99,6 +103,8 @@ class ClienteCRM:
             raise ErrorDominio("crm_temporal", "CRM temporalmente no disponible", 503, True) from None
         if response.status_code in (429, 500, 502, 503, 504):
             raise ErrorDominio("crm_temporal", "CRM temporalmente no disponible", 503, True)
+        if response.status_code in aceptar:
+            return response
         if response.status_code in (401, 403, 409, 422):
             raise ErrorDominio(
                 "crm_rechazo", "CRM rechazó la autorización o la petición", response.status_code
