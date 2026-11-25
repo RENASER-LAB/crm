@@ -30,6 +30,8 @@ class Motivo(str, Enum):
     TIMEOUT = "timeout"
     SALIDA_INVALIDA = "salida_invalida"
     ERROR = "error"
+    # Solo del chat de ventas (spec 041): la cola de admisión no cabe en el tope. Va FUERA de MOTIVOS_DE_RESPALDO.
+    SATURADO = "saturado"
 
 
 # Los motivos por los que, en modo suscripción, se prueba UNA vez con la clave de API.

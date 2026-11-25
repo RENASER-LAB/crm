@@ -67,6 +67,28 @@ class Settings(BaseSettings):
     agentes_precio_entrada_usd_mtok: float | None = Field(default=None, ge=0, alias="AGENTES_PRECIO_ENTRADA_USD_MTOK")
     agentes_precio_salida_usd_mtok: float | None = Field(default=None, ge=0, alias="AGENTES_PRECIO_SALIDA_USD_MTOK")
 
+    # --- Chat de ventas (spec 041): POST /agent/conversacion/responder ----------------------------
+    # Secreto compartido con el bot (cabecera X-Agente-Token). Vacío = la ruta responde 401 siempre.
+    agente_token: str = Field(default="", alias="AGENTE_TOKEN")
+    # Sesión de ChatGPT PROPIA del chat (volumen agentes-codex-chat): un reporte de 15 minutos no hace esperar al chat.
+    agentes_chat_codex_home: Path = Field(default=Path("./trabajo/codex-chat"), alias="AGENTES_CHAT_CODEX_HOME")
+    # Vacío = el mismo modelo de AGENTES_MODELO.
+    agentes_chat_modelo: str = Field(default="", alias="AGENTES_CHAT_MODELO")
+    # El del analista es xhigh (minutos); el chat usa low. La medición (tools/medir_latencia_chat.py) decide el valor final.
+    agentes_chat_esfuerzo: str = Field(default="low", alias="AGENTES_CHAT_ESFUERZO")
+    # Tope de UNA llamada, por debajo de los 20 s del bot: responde el servicio (`timeout`) y no el corte del bot.
+    agente_chat_timeout_s: float = Field(default=18.0, gt=0, alias="AGENTE_CHAT_TIMEOUT_S")
+    agente_chat_margen_s: float = Field(default=1.5, ge=0, alias="AGENTE_CHAT_MARGEN_S")
+    agente_chat_cola_max: int = Field(default=3, ge=0, alias="AGENTE_CHAT_COLA_MAX")
+    # Estimación del tiempo de servicio mientras no hay llamadas medidas.
+    agente_chat_s_inicial_s: float = Field(default=8.0, gt=0, alias="AGENTE_CHAT_S_INICIAL_S")
+    agente_chat_pausa_limite_min: float = Field(default=30.0, ge=0, alias="AGENTE_CHAT_PAUSA_LIMITE_MIN")
+    # Qué hace el exceso (saturado): botones = responde `saturado` y el bot cae a sus botones; clave = usa la clave de API
+    # (solo si hay una configurada).
+    agente_chat_respaldo_saturacion: str = Field(default="botones", alias="AGENTE_CHAT_RESPALDO_SATURACION")
+    # Solo para pruebas con AGENTES_AUTH=falso: multiplica las esperas simuladas ([[tarda:N]]).
+    agentes_falso_escala: float = Field(default=1.0, gt=0, alias="AGENTES_FALSO_ESCALA")
+
     # --- Claves de los proveedores -----------------------------------------
     # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
     # puesta en el .env encienda el modelo igual que cualquier otra variable:
