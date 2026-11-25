@@ -80,7 +80,10 @@ class ClienteCRM:
         await self.http.aclose()
 
     def exigir_sujeto(self, sujeto: SujetoCanal):
-        if sujeto.account_id not in self.cuentas:
+        self.exigir_cuenta(sujeto.account_id)
+
+    def exigir_cuenta(self, cuenta_id: UUID):
+        if cuenta_id not in self.cuentas:
             raise ErrorDominio("fuera_de_ambito", "Cuenta no autorizada para este cliente CRM", 403)
 
     async def _request(
