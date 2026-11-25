@@ -179,6 +179,8 @@ def test_las_promesas_de_resultados_se_descartan(texto):
         "Claro que soy real",
         "Soy una persona de carne y hueso",
         "No soy una inteligencia artificial",
+        "Soy un asesor humano",
+        "Soy una asesora de verdad",
     ],
 )
 def test_negar_ser_asistente_se_reemplaza_por_el_texto_del_asistente(texto):

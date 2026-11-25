@@ -96,6 +96,8 @@ _NIEGA_SER_ASISTENTE = re.compile(
     r"asistente virtual|maquina|programa|automatico|automatizado)\b"
     r"|\bcarne y hueso\b|\bsoy (?:una )?persona real\b|\bno (?:es|soy) (?:un )?(?:bot|robot)\b"
     r"|\b(?:estas|estás) hablando con (?:una )?(?:persona|humano)\b"
+    # Misma variante que el servicio de modelos (agents/conversacion/guards.py): «soy un asesor humano».
+    r"|\bsoy (?:una |un )?(?:asesor|asesora|vendedor|vendedora)(?: real)? (?:de verdad|humano|humana)\b"
 )
 _AFIRMA_EFECTO = re.compile(
     r"\b(?:ya te (?:inscribi|inscribimos|inscribio|registre|registramos|cobre|cobramos)|"
