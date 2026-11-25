@@ -36,8 +36,8 @@ describe('AgenteApi (spec 041, U-01)', () => {
 
   it('documentos: lista, crea con Idempotency-Key, cambia con la revisión y quita', async () => {
     const l = api.documentos('m1');
-    http.expectOne({ method: 'GET', url: '/api/admin/marcas/m1/documentos' }).flush([]);
-    await l;
+    http.expectOne({ method: 'GET', url: '/api/admin/marcas/m1/documentos' }).flush({ items: [{ ...DOC, id: 'd1', revision: 1 }], total: 1 });
+    expect((await l).map((d) => d.id)).toEqual(['d1']);
     const c = api.crearDocumento('m1', DOC, 'k1');
     const rc = http.expectOne({ method: 'POST', url: '/api/admin/marcas/m1/documentos' });
     expect(rc.request.headers.get('Idempotency-Key')).toBe('k1');

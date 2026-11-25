@@ -70,8 +70,10 @@ export class AgenteApi {
     return firstValueFrom(this.http.post<AgenteMarca>(`${this.base(marcaId)}/agente/versiones/${n}/restaurar`, {}));
   }
 
-  documentos(marcaId: string): Promise<Documento[]> {
-    return firstValueFrom(this.http.get<Documento[]>(`${this.base(marcaId)}/documentos`));
+  async documentos(marcaId: string): Promise<Documento[]> {
+    // El CRM responde {items, total} (contrato DocumentosDeMarca); se acepta también un arreglo suelto.
+    const r = await firstValueFrom(this.http.get<Documento[] | { items: Documento[] }>(`${this.base(marcaId)}/documentos`));
+    return Array.isArray(r) ? r : (r.items ?? []);
   }
 
   /** Reintentar con la misma `clave` no crea otro documento. */
