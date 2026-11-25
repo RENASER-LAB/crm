@@ -304,3 +304,15 @@ async def test_el_cliente_agenda_con_clave_e_identidad_y_lee_los_rechazos_de_neg
     with pytest.raises(ErrorDominio) as caida:
         await CrmAgenda(crm_http(responder(503, {}))).agendar(sujeto, AGENDA, BASE, "k")
     assert caida.value.retryable
+
+
+@pytest.mark.asyncio
+async def test_con_pago_antes_no_se_ofrecen_horarios_y_pasa_a_una_persona():
+    crm = AgendaFalsa(horarios(3))
+    c = Citas(crm)
+    p = await c.atender(turno("agendar cita", agendas=[agenda(cobro="PAGO_ANTES")]))
+    assert p.derivar and p.respuesta == citas.PAGO_PRIMERO and crm.llamadas == []
+    p = await c.atender(turno(elegida=f"cita:{AGENDA}:1900000000", agendas=[agenda(cobro="PAGO_ANTES")]))
+    assert p.derivar and crm.llamadas == []
+    sin = await c.atender(turno("agendar cita", agendas=[agenda(cobro="PAGO_DESPUES")]))
+    assert sin.contenido.rows and crm.llamadas

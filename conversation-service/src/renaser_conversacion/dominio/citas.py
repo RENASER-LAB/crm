@@ -31,11 +31,24 @@ ELEGIR = "Estos son los próximos horarios libres. Elige el que prefieras:"
 OCUPADO = "Ese horario ya no está libre. Estos siguen disponibles:"
 SIN_HORARIOS = "Por ahora no hay horarios libres. Una persona del equipo te ayuda a agendar."
 NO_DISPONIBLE = "Esa agenda ya no está disponible. Una persona del equipo te ayuda."
+PAGO_PRIMERO = "Para agendar esta cita primero hay que realizar el pago. Una persona del equipo te ayuda."
 NO_SE_PUDO = "No pude agendar tu cita ahora. Una persona del equipo te ayuda."
 AGENDA_A_ELEGIR = "¿Qué cita quieres agendar?"
 BOTON_LISTA = "Ver horarios"
 VER_MAS = "Ver más fechas"
 _FILA = re.compile(r"^(cita|citamas|citar|citarmas|citaag):([0-9a-fA-F-]{36})(?::(\d{9,11}))?$")
+
+
+def cobro_de(turno: dict, agenda_id: str) -> str:
+    """Cómo se cobra la cita de esa agenda según el CRM (`SIN_COBRO` si no lo dice)."""
+    for a in (turno.get("marca") or {}).get("agendas") or []:
+        if isinstance(a, dict) and str(a.get("id")) == str(agenda_id):
+            return str(a.get("cobro") or "SIN_COBRO")
+    return "SIN_COBRO"
+
+
+def pago_primero(agenda_id: str) -> Propuesta:
+    return Propuesta(respuesta=PAGO_PRIMERO, derivar=True, motivo=f"cita:pago_antes:{agenda_id}")
 
 
 def etiqueta(momento: datetime) -> str:
@@ -198,6 +211,8 @@ class Citas:
     async def _mostrar(self, turno, prefijo, destino, despues, cuerpo, pedida=False) -> Propuesta | None:
         """La lista de horarios libres. `pedida`: la persona tocó algo; si el CRM ya no ofrece la agenda se lo
         dice. Si solo escribió una frase y la agenda ya no está, el turno sigue como siempre."""
+        if prefijo == "cita" and cobro_de(turno, destino) == "PAGO_ANTES":
+            return pago_primero(destino)
         consulta = self.crm.horarios_de_cita if prefijo == "citar" else self.crm.horarios
         try:
             UUID(destino)
@@ -216,6 +231,8 @@ class Citas:
 
     async def _escribir(self, turno, entrada, tipo, destino, inicio: datetime) -> Propuesta:
         clave = f"cita:{entrada['id']}"
+        if tipo == "cita" and cobro_de(turno, destino) == "PAGO_ANTES":
+            return pago_primero(destino)
         try:
             sujeto = _sujeto(turno, entrada)
             if tipo == "cita":

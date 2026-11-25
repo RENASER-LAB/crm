@@ -26,6 +26,8 @@ class Cliente(BaseModel):
     interlocutor: Interlocutor
     programa: Programa
     comprado_en: date | None = None
+    # Quién lo marcó en el CRM; el bot solo lo recibe (no cambia el trato).
+    origen: Literal["MANUAL", "IMPORTACION", "PAGO"] | None = None
 
 
 class CambioDeCliente(Cliente):
