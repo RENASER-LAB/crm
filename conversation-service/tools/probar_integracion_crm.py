@@ -8094,6 +8094,1034 @@ async def probar_seguimiento_recorrido(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_039 = "renaser-039-variables-ficticio"
+TOKEN_039 = "credencial-ficticia-039-variables-http"
+TOKEN_CONSOLA_039 = "consola-ficticia-039-variables-http"
+PNID_039 = "88391"
+VISIBLE_039 = "51928439961"
+ENLACE_A = "https://meet.ejemplo.test/sala-a"
+ENLACE_B = "https://meet.ejemplo.test/sala-b"
+FLUJO_FRASE = "seguimiento_frase"
+FLUJO_HECHO = "confirmado"
+FLUJO_APAGADO = "apagado"
+
+
+def flujos_039(tipo_pago):
+    """Los tres flujos de ensayo de una campaña: por frase (con espera, condición y cola), por hecho y uno apagado."""
+    return [
+        {
+            "id": FLUJO_FRASE,
+            "nombre": "Gracias y recordatorio",
+            "activo": True,
+            "disparador": {"tipo": "FRASE_ENTRADA"},
+            "pasos": [
+                {"tipo": "ESPERAR", "minutos": 15},
+                {
+                    "tipo": "CONDICION",
+                    "condicion": "RESPONDIO",
+                    "si": [
+                        {
+                            "tipo": "ENVIAR_TEXTO",
+                            "variantes": ["{nombre}, gracias por responder. La sesión es aquí: {{enlace}}"],
+                        }
+                    ],
+                    "no": [{"tipo": "ENVIAR_PLANTILLA", "plantilla": "invitacion_evento"}],
+                },
+                {"tipo": "ESPERAR", "minutos": 1500},
+                {"tipo": "ENVIAR_TEXTO", "variantes": ["{nombre}, {{evento}} sigue en pie."]},
+            ],
+        },
+        {
+            "id": FLUJO_HECHO,
+            "nombre": "Lugar confirmado",
+            "activo": True,
+            "disparador": {"tipo": "PAGO_CONFIRMADO" if tipo_pago else "INSCRIPCION_CONFIRMADA"},
+            "pasos": [
+                {"tipo": "ENVIAR_TEXTO", "variantes": ["{nombre}, tu lugar en {{evento}} quedó confirmado."]}
+            ],
+        },
+        {
+            "id": FLUJO_APAGADO,
+            "nombre": "Apagado de ensayo",
+            "activo": False,
+            "disparador": {"tipo": "FRASE_ENTRADA"},
+            "pasos": [
+                {"tipo": "ESPERAR", "minutos": 15},
+                {"tipo": "ENVIAR_TEXTO", "variantes": ["Esto no debe salir nunca."]},
+            ],
+        },
+    ]
+
+
+async def probar_variables_playbooks_flujos(salida):
+    """Variables, playbooks de fábrica y flujos simples (spec 039, casos V1 a V11), de punta a punta.
+
+    Un bot real (API de FastAPI en un hilo, canal falso) y un CRM real (el JAR). Cada campaña se da de alta desde su
+    playbook de fábrica (evento gratuito y evento de pago) con modalidad virtual y enlace de la sesión. Los flujos
+    los arma la consola por la API (borrador con `flujos`, validación y publicación) y los corre `FlujosRecorrido`
+    con un reloj controlado: no se esperan horas. Lo que el CRM manda (recordatorios) sale por el canal falso.
+
+    Límites: el tope por hora y los topes del calendario los cubren las pruebas del bot (aquí solo el horario);
+    las plantillas se aprueban en la base del bot y en la del CRM porque no hay Meta real.
+    """
+    from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+
+    from renaser_conversacion.dominio.seguimiento_recorrido import SeguimientoNoResponde
+    from renaser_conversacion.workers.recorridos import Hechos
+
+    MIN_, DIA_ = timedelta(minutes=1), timedelta(days=1)
+
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    contador = {"n": 0}
+
+    def telefono():
+        contador["n"] += 1
+        return f"519{sufijo}{contador['n']:03d}"
+
+    renaser = nuevo_id()
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_039_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_039),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_039),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, creadas = None, None, [], []
+    falso_modelo = []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_039, PNID_039, VISIBLE_039),
+            )
+            con.execute(CALENDARIO_ABIERTO, (renaser,))
+            variables_plantilla = {
+                "entrada_dia": 3,
+                "recordatorio_evento": 4,
+                "ubicacion_evento": 2,
+                "encuesta_post_evento": 2,
+            }
+            for nombre_p, n in variables_plantilla.items():
+                con.execute(
+                    """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                    variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','TRAMITE',%s,'ensayo',
+                    now()+interval '60 days')""",
+                    (nuevo_id(), AMBITO_039, renaser, nombre_p, [str(i) for i in range(1, n + 1)]),
+                )
+            con.execute(
+                """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                variables,fuente,valid_until) VALUES(%s,%s,%s,'invitacion_evento','es','APROBADA','CAMPANA',%s,
+                'ensayo',now()+interval '60 days')""",
+                (nuevo_id(), AMBITO_039, renaser, ["1", "2", "3"]),
+            )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_039.encode()).hexdigest(),
+                "ambito": AMBITO_039,
+                "cuentas": [str(renaser)],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_039, "account_id": str(renaser), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNID_039}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_039}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_039}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-039.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de variables-playbooks-flujos terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 120, 0.4), "Java de variables-playbooks-flujos no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+            with psycopg.connect(DB) as con:
+                con.execute(
+                    """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                    creado_por,creado_en,actualizado_en) VALUES(%s,'invitacion_evento','es','MARKETING','APROBADA',
+                    %s,'META','ensayo',now(),now())
+                    ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
+                    (nuevo_id(), "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
+                )
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                cab.update(kw.pop("headers", {}))
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw
+                )
+
+            def bot_sql(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def bot_escalar(sentencia, *params):
+                return list(bot_sql(sentencia, *params)[0].values())[0]
+
+            # ------------------------------------------------------------------ V1 y V2: catálogo y alta desde el playbook
+            antes_agenda = escalar("SELECT count(*) FROM crm.envio_programado")
+            catalogo = admin("get", "playbooks").json()
+            por_tipo = {p["tipo"]: p for p in catalogo}
+            disponibles = sorted(p["tipo"] for p in catalogo if p["disponible"])
+            verificar(
+                "V1-V2 el catálogo trae los 8 playbooks del Encargo: solo evento gratuito y de pago tienen contenido; "
+                "el de pago pide precio y cobro, el gratuito no",
+                len(catalogo) == 8
+                and disponibles == ["EVENTO_GRATUITO", "EVENTO_PAGADO"]
+                and {"precio", "cobro"} <= {v["clave"] for v in por_tipo["EVENTO_PAGADO"]["variables"]}
+                and not {"precio", "cobro"} & {v["clave"] for v in por_tipo["EVENTO_GRATUITO"]["variables"]}
+                and all(not p["variables"] for p in catalogo if not p["disponible"]),
+                disponibles=disponibles,
+            )
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            ev, camp, cod, dia_de, rec_modelo = {}, {}, {}, {}, {}
+
+            def alta_desde(k, nombre, modelo, **condiciones):
+                r = admin(
+                    "post",
+                    "altas",
+                    json={
+                        "evento": {"nombre": f"{nombre} {sufijo}", "quienDirige": "Ana Torres"},
+                        "copiarDe": modelo,
+                        "prepararConIA": False,
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "18:00", "fin": "21:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Hotel de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            "cupos": 80,
+                            "modalidad": "VIRTUAL",
+                            "enlaceVirtual": ENLACE_A,
+                            **condiciones,
+                        },
+                    },
+                )
+                return r
+
+            for k, tipo, nombre, condiciones in (
+                ("g", "EVENTO_GRATUITO", "Masterclass gratuita 039", {}),
+                ("p", "EVENTO_PAGADO", "Masterclass de pago 039", {"precio": 30, "modoCobro": "CRM"}),
+            ):
+                r = alta_desde(k, nombre, por_tipo[tipo]["modeloId"], **condiciones)
+                assert r.status_code == 201, r.text
+                creadas.append(r.json()["campanaId"])
+                ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ev[k],),
+                    )
+                detalle = admin("get", f"campanas/{camp[k]}").json()
+                cod[k] = detalle["codigo"]
+                dia_de[k] = detalle["dias"][0]["id"]
+                vista = admin("get", f"campanas/{camp[k]}/recorrido/flujo").json()
+                rec_modelo[k] = vista
+                modelo_vista = admin("get", f"campanas/{por_tipo[tipo]['modeloId']}/recorrido/flujo").json()
+                verificar(
+                    f"V{1 if k == 'g' else 2} el alta desde «{por_tipo[tipo]['nombre']}» con solo las variables nace con el "
+                    "borrador del modelo, sin ruta activa, sin versión publicada, sin envíos y con el enlace en el día",
+                    vista["tipo"] == ("GRATUITO" if k == "g" else "PAGADO")
+                    and vista["borrador"] == modelo_vista["borrador"]
+                    and detalle["rutaActiva"] is False
+                    and detalle["acceso"] == ("GRATIS" if k == "g" else "PAGO")
+                    and not isinstance(vista.get("versionVigente"), int)
+                    and escalar("SELECT count(*) FROM crm.envio_programado") == antes_agenda
+                    and detalle["dias"][0].get("enlaceVirtual") == ENLACE_A,
+                    campana=camp[k],
+                )
+
+            # ------------------------------------------------------------------ V4: modelo sin contenido
+            sin_contenido = admin("get", "playbooks").json()
+            masterclass = next(p for p in sin_contenido if p["tipo"] == "MASTERCLASS_VIRTUAL")
+            falsa = admin(
+                "post",
+                "altas",
+                json={
+                    "evento": {"nombre": f"Falso modelo 039 {sufijo}", "quienDirige": "Ana Torres"},
+                    "campana": {
+                        "dias": [{"fecha": fecha, "inicio": "10:00", "fin": "12:00"}],
+                        "ciudad": "Lima",
+                        "sede": "Local de ensayo",
+                    },
+                    "prepararConIA": False,
+                },
+            )
+            assert falsa.status_code == 201, falsa.text
+            creadas.append(falsa.json()["campanaId"])
+            falso_modelo.append(falsa.json()["campanaId"])
+            with psycopg.connect(DB) as con:
+                con.execute(
+                    "UPDATE crm.campana SET playbook='MASTERCLASS_VIRTUAL' WHERE id=%s", (falso_modelo[0],)
+                )
+            n_eventos = escalar("SELECT count(*) FROM crm.evento")
+            n_campanas = escalar("SELECT count(*) FROM crm.campana")
+            rechazo = admin(
+                "post",
+                "altas",
+                json={
+                    "evento": {"nombre": f"No debe nacer 039 {sufijo}", "quienDirige": "Ana Torres"},
+                    "copiarDe": falso_modelo[0],
+                    "prepararConIA": False,
+                    "campana": {
+                        "dias": [{"fecha": fecha, "inicio": "10:00", "fin": "12:00"}],
+                        "ciudad": "Lima",
+                        "sede": "Local de ensayo",
+                    },
+                },
+            )
+            modelos = [por_tipo["EVENTO_GRATUITO"]["modeloId"], por_tipo["EVENTO_PAGADO"]["modeloId"]]
+            listas = json.dumps(
+                [
+                    admin("get", "eventos").json(),
+                    admin("get", "eventos", params={"archivados": "true"}).json(),
+                ]
+            )
+            publicar_modelo = admin("post", f"campanas/{modelos[0]}/publicar", json={"publicarAhora": True})
+            publicar_conv = admin(
+                "post", f"campanas/{modelos[1]}/recorrido/publicaciones", json={"motivo": "no"}
+            )
+            verificar(
+                "V4 un modelo sin contenido (masterclass virtual): no está disponible, pedirlo es 409 "
+                "playbook_sin_contenido y no se crea nada; los modelos de fábrica no salen en listas y publicarlos es 409",
+                not masterclass["disponible"]
+                and masterclass["variables"] == []
+                and rechazo.status_code == 409
+                and rechazo.json().get("codigo") == "playbook_sin_contenido"
+                and escalar("SELECT count(*) FROM crm.evento") == n_eventos
+                and escalar("SELECT count(*) FROM crm.campana") == n_campanas
+                and "Playbooks de fábrica" not in listas
+                and publicar_modelo.status_code == 409
+                and publicar_modelo.json().get("codigo") == "campana_de_fabrica"
+                and publicar_conv.status_code == 409,
+                rechazo=rechazo.text[:200],
+                publicar=publicar_modelo.text[:200],
+            )
+            with psycopg.connect(DB) as con:
+                con.execute("UPDATE crm.campana SET playbook=NULL WHERE id=%s", (falso_modelo[0],))
+            falso_modelo.clear()
+
+            # ------------------------------------------------------------------ Armar y publicar los flujos
+            def armar_flujos(k, motivo):
+                v = admin("get", f"campanas/{camp[k]}/recorrido/flujo").json()
+                borrador = v["borrador"]
+                borrador["flujos"] = flujos_039(k == "p")
+                r = admin(
+                    "put",
+                    f"campanas/{camp[k]}/recorrido/borrador",
+                    json={"definicion": borrador, "borradorRevision": v["borradorRevision"]},
+                )
+                assert r.status_code == 200, r.text
+                val = admin("get", f"campanas/{camp[k]}/recorrido/validacion").json()
+                assert val["lista"], val
+                r = admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": motivo})
+                assert r.status_code == 201, r.text
+
+            for k in ("g", "p"):
+                armar_flujos(k, "flujos de ensayo")
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono_, k, texto, perfil="Ana Torres", en=None):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_039,
+                    {
+                        "id": "wamid.039." + str(nuevo_id()),
+                        "from": telefono_,
+                        "timestamp": str(int((en or ahora()).timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    },
+                    perfil,
+                )
+
+            def drenar():
+                while envios.una_vez():
+                    pass
+
+            def estados_de(telefono_, flujo=None):
+                filas = bot_sql(
+                    """SELECT s.flujo,s.paso,s.estado,s.motivo,s.programado_en,s.prueba FROM seguimiento_envio s
+                    JOIN recorrido r ON r.id=s.recorrido_id JOIN conversacion c ON c.id=r.conversacion_id
+                    JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s AND s.flujo<>'seguimiento'
+                    ORDER BY s.created_at,s.paso""",
+                    telefono_,
+                )
+                return [f for f in filas if flujo is None or f["flujo"] == flujo]
+
+            def resumen(telefono_, flujo=None):
+                return [(f["paso"], f["estado"], f["motivo"]) for f in estados_de(telefono_, flujo)]
+
+            def salidas_flujo(telefono_, origen="FLUJO"):
+                return bot_sql(
+                    """SELECT e.contenido,e.estado,e.motivo,e.created_at FROM envio e
+                    JOIN conversacion c ON c.id=e.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                    WHERE e.origen=%s AND i.interlocutor=%s ORDER BY e.created_at,e.idempotency_key""",
+                    origen,
+                    telefono_,
+                )
+
+            def vuelta(t, hilos=2, flujos=True):
+                """Dos workers a la vez con el reloj en `t`, y uno nuevo (reinicio): dos pasadas por la agenda."""
+                from concurrent.futures import ThreadPoolExecutor
+
+                def una(_):
+                    return FlujosRecorrido(store, reloj=lambda: t).una_vez()
+
+                for _ in range(2):
+                    with ThreadPoolExecutor(hilos) as pool:
+                        list(pool.map(una, range(hilos)))
+                    una(0)
+                drenar()
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_039), frozenset({renaser}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def saludar(k, telefono_, nombre="Ana Torres", codigo=None):
+                    decir(telefono_, k, f"Hola, quiero info (c:{codigo or cod[k]})", nombre)
+                    await correr()
+
+                await sincronizar()
+                vigentes = {
+                    v["codigo"]: v
+                    for v in bot_sql("SELECT codigo,version,definicion FROM recorrido_version WHERE vigente")
+                }
+                verificar(
+                    "V1-V2 publicar llega al bot: la versión vigente de cada campaña trae sus tres flujos y el enlace de la "
+                    "sesión va en el feed del evento",
+                    all(
+                        cod[k] in vigentes
+                        and [f["id"] for f in vigentes[cod[k]]["definicion"]["flujos"]]
+                        == [FLUJO_FRASE, FLUJO_HECHO, FLUJO_APAGADO]
+                        for k in ("g", "p")
+                    )
+                    and any(
+                        ENLACE_A in json.dumps(r["contenido"], default=str)
+                        for r in bot_sql("SELECT contenido FROM publicacion")
+                    ),
+                    versiones={c: v["version"] for c, v in vigentes.items()},
+                )
+
+                # ---------------------------------------------------------------- V5 y V6: espera, condición, ventana
+                inicio = ahora()
+                p5 = {}
+                for k in ("g", "p"):
+                    for quien in ("A", "B"):
+                        p5[(k, quien)] = telefono()
+                        await saludar(k, p5[(k, quien)])
+                for k in ("g", "p"):
+                    decir(p5[(k, "A")], k, "Sí, me interesa, gracias", en=inicio + 1 * MIN_)
+                await correr()
+                verificar(
+                    "V5 a los 14 min todavía no sale nada del flujo (gratuito y de pago)",
+                    (vuelta(inicio + 10 * MIN_) or True)
+                    and all(not salidas_flujo(t) for t in p5.values())
+                    and all(
+                        resumen(p5[(k, q)], FLUJO_FRASE) == [(0, "PENDIENTE", None)]
+                        for k in "gp"
+                        for q in "AB"
+                    ),
+                    filas={f"{k}{q}": resumen(p5[(k, q)], FLUJO_FRASE) for k in "gp" for q in "AB"},
+                )
+                vuelta(inicio + 20 * MIN_)
+                a = {k: salidas_flujo(p5[(k, "A")]) for k in "gp"}
+                b = {k: salidas_flujo(p5[(k, "B")]) for k in "gp"}
+                verificar(
+                    "V5 a los 15 min la condición mira quién respondió: quien respondió recibe el texto con el enlace de la "
+                    "sesión y quien no, la plantilla; cada rama deja su fila EVALUADO y ENVIADO con motivo (gratuito y de pago)",
+                    all(
+                        resumen(p5[(k, "A")], FLUJO_FRASE)[:2]
+                        == [(0, "EVALUADO", "si"), (1, "ENVIADO", None)]
+                        and resumen(p5[(k, "B")], FLUJO_FRASE)[:2]
+                        == [(0, "EVALUADO", "no"), (2, "ENVIADO", None)]
+                        and len(a[k]) == 1
+                        and a[k][0]["contenido"]["type"] == "text"
+                        and ENLACE_A in a[k][0]["contenido"]["body"]
+                        and a[k][0]["contenido"]["body"].startswith("Ana, gracias por responder")
+                        and len(b[k]) == 1
+                        and b[k][0]["contenido"]["type"] == "template"
+                        and b[k][0]["contenido"]["name"] == "invitacion_evento"
+                        for k in "gp"
+                    ),
+                    A=resumen(p5[("g", "A")], FLUJO_FRASE),
+                    B=resumen(p5[("g", "B")], FLUJO_FRASE),
+                    texto=a["g"][0]["contenido"]["body"] if a["g"] else None,
+                )
+                vuelta(inicio + 1530 * MIN_)
+                verificar(
+                    "V6 pasadas las 24 h el texto de la cola no sale: queda OMITIDO ventana_cerrada; la plantilla ya había "
+                    "salido dentro de su rama; nunca texto libre fuera de la ventana (gratuito y de pago)",
+                    all(
+                        resumen(p5[(k, q)], FLUJO_FRASE)[-1] == (3, "OMITIDO", "ventana_cerrada")
+                        and len(salidas_flujo(p5[(k, q)])) == 1
+                        for k in "gp"
+                        for q in "AB"
+                    ),
+                    A=resumen(p5[("p", "A")], FLUJO_FRASE),
+                )
+
+                # ---------------------------------------------------------------- V8: disparo por hecho
+                async def hechos():
+                    h = Hechos(store, crm)
+                    h.LOTE = 500
+                    await h.una_vez()
+                    FlujosRecorrido(store).una_vez()
+                    drenar()
+
+                g8 = telefono()
+                await saludar("g", g8, "Gina Gratis")
+                await inscribir_y_confirmar(
+                    crm, renaser, UUID(ev["g"]), UUID(dia_de["g"]), g8, "Gina Gratis", True
+                )
+                await hechos()
+                filas_g = resumen(g8, FLUJO_HECHO)
+                texto_g = [
+                    e["contenido"].get("body", "")
+                    for e in salidas_flujo(g8)
+                    if "confirmado" in str(e["contenido"])
+                ]
+                await hechos()  # el worker reinicia: el mismo hecho no dispara dos veces
+                p8 = telefono()
+                await saludar("p", p8, "Paco Pago")
+                insc = await inscribir_completo(
+                    crm, renaser, UUID(ev["p"]), UUID(dia_de["p"]), p8, "Paco Pago"
+                )
+                await hechos()
+                antes_pago = resumen(p8, FLUJO_HECHO)
+                codigo_p8 = insc[2].instruccion_pago.codigo
+                pagado = pagar(base, codigo_p8)
+                await hechos()
+                filas_p = resumen(p8, FLUJO_HECHO)
+                await hechos()
+                verificar(
+                    "V8 inscripción confirmada (evento gratuito) dispara el flujo por hecho: una fila ENVIADA y un solo "
+                    "texto, aunque el worker se reinicie y el hecho se vuelva a leer",
+                    filas_g == [(0, "ENVIADO", None)]
+                    and resumen(g8, FLUJO_HECHO) == filas_g
+                    and len(texto_g) == 1
+                    and len([e for e in salidas_flujo(g8)]) == 1,
+                    filas=filas_g,
+                    texto=texto_g,
+                )
+                verificar(
+                    "V8 pago confirmado (evento de pago): inscribirse sin pagar no dispara nada; al confirmarse el pago sale "
+                    "una vez y el reinicio no lo repite",
+                    antes_pago == []
+                    and pagado.text == "PROCESADO"
+                    and filas_p == [(0, "ENVIADO", None)]
+                    and resumen(p8, FLUJO_HECHO) == filas_p
+                    and len(salidas_flujo(p8)) == 1,
+                    antes=antes_pago,
+                    despues=filas_p,
+                )
+
+                # ---------------------------------------------------------------- V9: baja, atención humana y bot pausado
+                t9 = ahora()
+                f9 = {}
+                for k in ("g", "p"):
+                    for quien in ("baja", "humano", "pausa"):
+                        f9[(k, quien)] = telefono()
+                        await saludar(k, f9[(k, quien)])
+                    decir(f9[(k, "baja")], k, "BAJA")
+                    await correr()
+                    with store.conexion() as con:
+                        con.execute(
+                            """UPDATE conversacion SET atencion='TOMADA',revision=revision+1 WHERE id IN
+                            (SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                            WHERE i.interlocutor=%s)""",
+                            (f9[(k, "humano")],),
+                        )
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE cuenta_canal SET bot_pausado=true,revision=revision+1 WHERE id=%s", (renaser,)
+                    )
+                # Nadie respondió: de haber salido algo, sería la plantilla de la rama «no» a los 15 min.
+                vuelta(t9 + 20 * MIN_)
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE cuenta_canal SET bot_pausado=false,revision=revision+1 WHERE id=%s",
+                        (renaser,),
+                    )
+                verificar(
+                    "V9 la baja y el pase a una persona cancelan el flujo con su motivo y el bot pausado no deja salir nada "
+                    "(gratuito y de pago)",
+                    all(
+                        all(
+                            f[1] == "CANCELADO" and f[2] in ("baja", "recorrido_cerrado")
+                            for f in resumen(f9[(k, "baja")], FLUJO_FRASE)
+                        )
+                        and all(
+                            f[1] == "CANCELADO" and f[2] == "atencion_humana"
+                            for f in resumen(f9[(k, "humano")], FLUJO_FRASE)
+                        )
+                        and not any(f[1] == "ENVIADO" for f in resumen(f9[(k, "pausa")], FLUJO_FRASE))
+                        and not salidas_flujo(f9[(k, "baja")])
+                        and not salidas_flujo(f9[(k, "humano")])
+                        and not salidas_flujo(f9[(k, "pausa")])
+                        for k in "gp"
+                    ),
+                    baja=resumen(f9[("g", "baja")], FLUJO_FRASE),
+                    humano=resumen(f9[("g", "humano")], FLUJO_FRASE),
+                    pausa=resumen(f9[("g", "pausa")], FLUJO_FRASE),
+                )
+
+                # ---------------------------------------------------------------- V11: simular y ejecutar con una persona
+                h11 = {}
+                for k in ("g", "p"):
+                    h11[k] = telefono()
+                    await saludar(k, h11[k], "Hugo Prueba")
+                recorrido_de = {
+                    k: bot_sql(
+                        """SELECT r.id FROM recorrido r JOIN conversacion c ON c.id=r.conversacion_id
+                        JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                        h11[k],
+                    )[0]["id"]
+                    for k in "gp"
+                }
+                conteos0 = {
+                    "seguimiento": bot_escalar("SELECT count(*) FROM seguimiento_envio"),
+                    "envio": bot_escalar("SELECT count(*) FROM envio"),
+                    "mensaje": bot_escalar("SELECT count(*) FROM mensaje WHERE direccion='SALIENTE'"),
+                }
+                sim = {
+                    k: admin("post", f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_FRASE}/simulacion")
+                    for k in "gp"
+                }
+                conteos1 = {
+                    "seguimiento": bot_escalar("SELECT count(*) FROM seguimiento_envio"),
+                    "envio": bot_escalar("SELECT count(*) FROM envio"),
+                    "mensaje": bot_escalar("SELECT count(*) FROM mensaje WHERE direccion='SALIENTE'"),
+                }
+                pasos_sim = {k: sim[k].json().get("pasos", []) for k in "gp"}
+                verificar(
+                    "V11 «Simular» muestra las dos ramas de la condición con sus motivos y el texto con la persona "
+                    "imaginaria y el enlace, y no escribe filas ni envía nada (gratuito y de pago)",
+                    all(
+                        sim[k].status_code == 200
+                        and {p["rama"] for p in pasos_sim[k]} >= {"si", "no"}
+                        and any(
+                            p["tipo"] == "ENVIAR_TEXTO"
+                            and p["rama"] == "si"
+                            and ENLACE_A in (p["resumen"] or "")
+                            and "Ana" in p["resumen"]
+                            for p in pasos_sim[k]
+                        )
+                        and any(p["motivo"] == "ventana_cerrada" for p in pasos_sim[k])
+                        for k in "gp"
+                    )
+                    and conteos0 == conteos1,
+                    conteos=conteos1,
+                    pasos=[(p["paso"], p["rama"], p["estado"], p["motivo"]) for p in pasos_sim["g"]],
+                )
+                personas = {k: admin("get", f"campanas/{camp[k]}/recorrido/personas") for k in "gp"}
+                apagado = {
+                    k: admin(
+                        "post",
+                        f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_APAGADO}/ejecuciones",
+                        json={"recorridoId": str(recorrido_de[k])},
+                    )
+                    for k in "gp"
+                }
+                clave_k = {k: str(nuevo_id()) for k in "gp"}
+                ejecutadas = {}
+                repetidas = {}
+                for k in "gp":
+                    cuerpo = {"recorridoId": str(recorrido_de[k])}
+                    ejecutadas[k] = admin(
+                        "post",
+                        f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_HECHO}/ejecuciones",
+                        json=cuerpo,
+                        headers={"Idempotency-Key": clave_k[k]},
+                    )
+                    repetidas[k] = admin(
+                        "post",
+                        f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_HECHO}/ejecuciones",
+                        json=cuerpo,
+                        headers={"Idempotency-Key": clave_k[k]},
+                    )
+                FlujosRecorrido(store).una_vez()
+                drenar()
+                listado = {
+                    k: admin("get", f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_HECHO}/ejecuciones")
+                    for k in "gp"
+                }
+                verificar(
+                    "V11 «Ejecutar con una persona» exige el flujo activo (409 flujo_apagado), programa de verdad una sola vez "
+                    "por clave, envía con las mismas reglas, deja el registro con prueba y el teléfono enmascarado "
+                    "(gratuito y de pago)",
+                    all(
+                        personas[k].status_code == 200
+                        and any(
+                            p["recorridoId"] == str(recorrido_de[k]) and h11[k] not in p["telefono"]
+                            for p in personas[k].json()
+                        )
+                        and apagado[k].status_code == 409
+                        and apagado[k].json().get("code") == "flujo_apagado"
+                        and ejecutadas[k].status_code == 202
+                        and ejecutadas[k].json()["filas"] >= 1
+                        and repetidas[k].status_code == 202
+                        and repetidas[k].json()["filas"] == 0
+                        and resumen(h11[k], FLUJO_HECHO) == [(0, "ENVIADO", None)]
+                        and estados_de(h11[k], FLUJO_HECHO)[0]["prueba"] is True
+                        and len(salidas_flujo(h11[k])) == 1
+                        and listado[k].status_code == 200
+                        and any(i["prueba"] and i["estado"] == "ENVIADO" for i in listado[k].json()["items"])
+                        and h11[k] not in listado[k].text
+                        for k in "gp"
+                    )
+                    and escalar(
+                        "SELECT count(*) FROM crm.auditoria WHERE accion='FLUJO_EJECUTADO' AND entidad_id::text = ANY(%s)",
+                        [camp["g"], camp["p"]],
+                    )
+                    >= 2,
+                    ejecutadas={k: ejecutadas[k].text for k in "gp"},
+                    apagado=apagado["g"].text,
+                    listado=listado["g"].text[:300],
+                )
+
+                # ---------------------------------------------------------------- V3: el enlace cambia sin reprogramar
+                async def inscribir_k(k, telefono_, nombre, evento=None, dia=None):
+                    await saludar(k, telefono_, nombre)
+                    evento, dia = UUID(evento or ev[k]), UUID(dia or dia_de[k])
+                    if k == "g":
+                        return await inscribir_y_confirmar(crm, renaser, evento, dia, telefono_, nombre, True)
+                    _, registro, resultado = await inscribir_completo(
+                        crm, renaser, evento, dia, telefono_, nombre
+                    )
+                    assert pagar(base, resultado.instruccion_pago.codigo).text == "PROCESADO"
+                    return registro
+
+                def agenda_filas(registro):
+                    return consulta(
+                        "SELECT id, plantilla, send_at, estado FROM crm.envio_programado WHERE asistente_id=%s ORDER BY id",
+                        registro,
+                    )
+
+                async def variable_4(telefono_):
+                    limite = time.monotonic() + 30
+                    while time.monotonic() < limite:
+                        for s_ in canal.salidas:
+                            c_ = s_["contenido"]
+                            if (
+                                s_["interlocutor"] == telefono_
+                                and c_.get("type") == "template"
+                                and c_["name"] == "recordatorio_evento"
+                            ):
+                                return c_["variables"]["4"]
+                        await correr()
+                        await asyncio.sleep(0.5)
+                    return None
+
+                for k in ("g", "p"):
+                    r1, r2 = telefono(), telefono()
+                    reg1 = await inscribir_k(k, r1, "Rita Uno")
+                    agenda1 = agenda_filas(reg1)
+                    await salir_del_crm(correr, reg1)
+                    antes_enlace = await variable_4(r1)
+                    reg2 = await inscribir_k(k, r2, "Rosa Dos")
+                    agenda_antes = agenda_filas(reg2)
+                    c = admin("get", f"campanas/{camp[k]}").json()
+                    cambio = admin(
+                        "put",
+                        f"campanas/{camp[k]}",
+                        json={**c, "dias": [{**d, "enlaceVirtual": ENLACE_B} for d in c["dias"]]},
+                    )
+                    agenda_despues = agenda_filas(reg2)
+                    await sincronizar()
+                    simulado = admin(
+                        "post", f"campanas/{camp[k]}/recorrido/flujos/{FLUJO_FRASE}/simulacion"
+                    ).json()
+                    textos_sim = " ".join((p["resumen"] or "") for p in simulado.get("pasos", []))
+                    await salir_del_crm(correr, reg2)
+                    despues_enlace = await variable_4(r2)
+                    verificar(
+                        "V3 masterclass virtual: el recordatorio dice el enlace A; al cambiarlo a B (con inscritos) la agenda "
+                        "queda idéntica (mismas filas y horas, sin reprogramar) y el recordatorio y el bot dicen B y no A "
+                        f"({'gratuito' if k == 'g' else 'de pago'})",
+                        cambio.status_code == 200
+                        and any(a_["plantilla"] == "recordatorio_evento" for a_ in agenda1)
+                        and antes_enlace is not None
+                        and ENLACE_A in antes_enlace
+                        and agenda_antes
+                        and agenda_antes == agenda_despues
+                        and despues_enlace is not None
+                        and ENLACE_B in despues_enlace
+                        and ENLACE_A not in despues_enlace
+                        and ENLACE_B in textos_sim
+                        and ENLACE_A not in textos_sim,
+                        antes=antes_enlace,
+                        despues=despues_enlace,
+                        cambio=cambio.status_code if cambio.status_code == 200 else cambio.text[:300],
+                    )
+
+                # ---------------------------------------------------------------- V10: sin flujos ni enlace, todo igual
+                for k, condiciones in (
+                    ("g", {}),
+                    ("p", {"acceso": "PAGO", "precio": 30, "moneda": "PEN", "modoCobro": "CRM"}),
+                ):
+                    alta = admin(
+                        "post",
+                        "altas",
+                        json={
+                            "evento": {
+                                "nombre": f"Taller simple {k} 039 {sufijo}",
+                                "quienDirige": "Ana Torres",
+                            },
+                            "campana": {
+                                "dias": [{"fecha": fecha, "inicio": "09:00", "fin": "18:00"}],
+                                "ciudad": "Lima",
+                                "sede": "Local de ensayo",
+                                "direccion": "Av. Ejército 101",
+                                **condiciones,
+                            },
+                            "prepararConIA": False,
+                        },
+                    )
+                    assert alta.status_code == 201, alta.text
+                    creadas.append(alta.json()["campanaId"])
+                    simple = alta.json()["campanaId"]
+                    with psycopg.connect(DB) as con:
+                        con.execute(
+                            "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                            (alta.json()["eventoId"],),
+                        )
+                    det = admin("get", f"campanas/{simple}").json()
+                    r = admin(
+                        "post",
+                        f"campanas/{simple}/recorrido/plantilla",
+                        json={"tipo": "GRATUITO" if k == "g" else "PAGADO"},
+                    )
+                    assert r.status_code == 201, r.text
+                    borrador, rev = r.json()["borrador"], r.json()["borradorRevision"]
+                    borrador["seguimiento"]["activo"] = True
+                    r = admin(
+                        "put",
+                        f"campanas/{simple}/recorrido/borrador",
+                        json={"definicion": borrador, "borradorRevision": rev},
+                    )
+                    assert r.status_code == 200, r.text
+                    assert admin("get", f"campanas/{simple}/recorrido/validacion").json()["lista"]
+                    r = admin(
+                        "post", f"campanas/{simple}/recorrido/publicaciones", json={"motivo": "sin flujos"}
+                    )
+                    assert r.status_code == 201, r.text
+                    vigente = r.json()
+                    vista = admin("get", f"campanas/{simple}/recorrido/flujo").json()
+                    vacia = admin(
+                        "put",
+                        f"campanas/{simple}/recorrido/borrador",
+                        json={
+                            "definicion": {**vista["borrador"], "flujos": []},
+                            "borradorRevision": vista["borradorRevision"],
+                        },
+                    )
+                    repetida = admin(
+                        "post", f"campanas/{simple}/recorrido/publicaciones", json={"motivo": "igual"}
+                    )
+                    await sincronizar()
+                    persona = telefono()
+                    await saludar(k, persona, "Sara Simple", det["codigo"])
+                    t10 = ahora() + 20 * MIN_
+                    SeguimientoNoResponde(store, reloj=lambda t=t10: t).una_vez()
+                    drenar()
+                    reg = await inscribir_k(
+                        k,
+                        telefono(),
+                        "Sofia Simple",
+                        alta.json()["eventoId"],
+                        admin("get", "eventos/" + alta.json()["eventoId"]).json()["dias"][0]["id"],
+                    )
+                    await salir_del_crm(correr, reg)
+                    con_sede = None
+                    for s_ in canal.salidas:
+                        c_ = s_["contenido"]
+                        if (
+                            c_.get("type") == "template"
+                            and c_["name"] == "recordatorio_evento"
+                            and "Local de ensayo" in str(c_.get("variables", {}).get("4", ""))
+                        ):
+                            con_sede = c_["variables"]["4"]
+                    verificar(
+                        "V10 una campaña sin flujos ni enlace queda igual: agregar «flujos» vacío no cambia la huella (409 "
+                        "sin_cambios), no programa filas de flujos, el recordatorio dice solo la sede y el seguimiento de la "
+                        f"036 sigue enviando ({'gratuito' if k == 'g' else 'de pago'})",
+                        vacia.status_code == 200
+                        and repetida.status_code == 409
+                        and repetida.json().get("codigo", repetida.json().get("code")) == "sin_cambios"
+                        and not estados_de(persona)
+                        and con_sede is not None
+                        and "en línea" not in con_sede
+                        and len(salidas_flujo(persona, "SEGUIMIENTO")) == 1
+                        and salidas_flujo(persona, "SEGUIMIENTO")[0]["contenido"]["type"] == "text",
+                        huella=vigente.get("huella"),
+                        repetida=repetida.text[:200],
+                        recordatorio=con_sede,
+                    )
+
+                # ---------------------------------------------------------------- V7: horario del contacto
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE seguimiento_envio SET estado='CANCELADO',motivo='ensayo',revision=revision+1 WHERE estado='PENDIENTE'"
+                    )
+                    con.execute(
+                        """UPDATE calendario_contacto SET hora_inicio='08:00',hora_fin='20:00',revision=revision+1
+                        WHERE cuenta_id=%s""",
+                        (renaser,),
+                    )
+                D = (datetime.now(LIMA_ZONA) + DIA_).date()
+                t1am = lima_a(D, 1)
+                e7 = {}
+                for k in ("g", "p"):
+                    e7[k] = telefono()
+                    await saludar(k, e7[k], "Elena Noche")
+                with store.conexion() as con:
+                    con.execute(
+                        """UPDATE seguimiento_envio SET programado_en=%s WHERE estado='PENDIENTE' AND flujo=%s""",
+                        (t1am, FLUJO_FRASE),
+                    )
+                vuelta(t1am)
+                reprogramados = {k: estados_de(e7[k], FLUJO_FRASE) for k in "gp"}
+                vuelta(lima_a(D, 7, 59))
+                sin_salir = all(not salidas_flujo(e7[k]) for k in "gp")
+                vuelta(lima_a(D, 8))
+                verificar(
+                    "V7 un paso que vence a la 1 a. m. no sale: el calendario lo reprograma a las 08:00 del horario de "
+                    "contacto y sale a esa hora, una vez (gratuito y de pago)",
+                    all(
+                        [(f["paso"], f["estado"]) for f in reprogramados[k]][:2]
+                        == [(0, "EVALUADO"), (2, "PENDIENTE")]
+                        and reprogramados[k][1]["motivo"] == "calendario_fuera_de_horario"
+                        and reprogramados[k][1]["programado_en"] == lima_a(D, 8)
+                        and resumen(e7[k], FLUJO_FRASE)[1] == (2, "ENVIADO", None)
+                        and len(salidas_flujo(e7[k])) == 1
+                        for k in "gp"
+                    )
+                    and sin_salir,
+                    antes=[(f["paso"], f["estado"], f["motivo"]) for f in reprogramados["g"]],
+                    despues=resumen(e7["g"], FLUJO_FRASE),
+                )
+                with store.conexion() as con:
+                    con.execute(CALENDARIO_ABIERTO, (renaser,))
+        api.close()
+        return resultados
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLIDO", "detalle": traceback.format_exc()})
+        return resultados
+    finally:
+        for cid in creadas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if falso_modelo:
+            try:
+                with psycopg.connect(DB) as con:
+                    con.execute("UPDATE crm.campana SET playbook=NULL WHERE id=%s", (falso_modelo[0],))
+            except psycopg.Error:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def main():
     if not JAR.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
@@ -8159,6 +9187,19 @@ def main():
                 {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
                 ensure_ascii=False,
                 indent=2,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["variables-playbooks-flujos"]:
+        # Solo variables, playbooks de fábrica y flujos simples (spec 039, C5, C4 y R4: V1 a V11).
+        casos = asyncio.run(probar_variables_playbooks_flujos(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
             )
         )
         sys.exit(1 if fallidos else 0)
