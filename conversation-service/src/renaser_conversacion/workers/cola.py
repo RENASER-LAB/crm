@@ -210,8 +210,7 @@ class Cola:
                 (turno["ambito"], turno["interlocutor"], eleccion["campana_id"], eleccion["grupo_ref"]),
             )
 
-    @staticmethod
-    def _salidas(propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
+    def _salidas(self, propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
         """`[(contenido, no_antes_de)]`: un mensaje para una respuesta normal; las burbujas del agente con IA
         (más la pregunta o el enlace que armó el código) con su hora de salida."""
         burbujas = getattr(propuesta, "burbujas", None)
@@ -232,7 +231,14 @@ class Cola:
                 ADAPTADOR_CONTENIDO.validate_python(final.model_dump(mode="json")).model_dump(mode="json")
             )
         textos = [c.get("body", "") for c in contenidos]
-        horas = horarios(textos, ahora(), azar=random.Random())
+        ajustes = self.almacen.settings
+        horas = horarios(
+            textos,
+            ahora(),
+            azar=random.Random(),
+            minimo=ajustes.agente_pausa_min_s,
+            maximo=ajustes.agente_pausa_max_s,
+        )
         return list(zip(contenidos, horas, strict=True))
 
     @staticmethod

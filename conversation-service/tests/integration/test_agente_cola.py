@@ -87,3 +87,13 @@ def test_varias_tareas_del_agente_no_toman_la_misma_conversacion(almacen, cuenta
     with ThreadPoolExecutor(max_workers=6) as pool:
         turnos = [t for t in pool.map(lambda _: cola.tomar("agente"), range(12)) if t]
     assert len(turnos) == 1
+
+
+def test_las_pausas_entre_burbujas_son_las_del_ajuste(almacen, cuenta):
+    from types import SimpleNamespace
+
+    con_agente(almacen, cuenta)
+    almacen.settings = almacen.settings.model_copy(update={"agente_pausa_min_s": 9, "agente_pausa_max_s": 9})
+    propuesta = SimpleNamespace(burbujas=["Hola", "¿Cómo estás?"], contenido_final=None)
+    horas = [h for _, h in Cola(almacen)._salidas(propuesta, False)]
+    assert (horas[1] - horas[0]).total_seconds() == 9
