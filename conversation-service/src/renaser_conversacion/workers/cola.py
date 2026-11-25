@@ -285,6 +285,12 @@ class Cola:
             efecto_vinculo = getattr(propuesta, "efecto_vinculo", None)
             if efecto_vinculo:
                 aplicar_efecto_vinculo(conn, turno, efecto_vinculo)
+            if getattr(propuesta, "saludo_cliente", False):
+                # Spec 040: el texto de cliente sale una vez por ventana de 24 h; se anota con la respuesta.
+                conn.execute(
+                    "UPDATE cliente_cuenta SET saludado_en=now() WHERE cuenta_id=%s AND interlocutor=%s",
+                    (turno["cuenta_id"], turno["interlocutor"]),
+                )
             mid, eid = nuevo_id(), nuevo_id()
             secuencia = actual["secuencia"] + 1
             revision = actual["revision"] + 1
