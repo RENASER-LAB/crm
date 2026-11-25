@@ -163,6 +163,56 @@ public final class BandejaFalsa implements BandejaConversacion {
         return ok(r);
     }
 
+    // ------------------------------------------------------------------ flujos del recorrido (spec 039)
+
+    private final List<ObjectNode> ejecucionesFalsas = new ArrayList<>();
+
+    /** Un flujo cualquiera se simula con sus dos ramas; «inexistente» no existe. Nada se escribe ni se envía. */
+    @Override
+    public synchronized Respuesta simularFlujo(UUID campana, String flujo) {
+        if ("inexistente".equals(flujo)) return error(404, "flujo_no_encontrado", "Ese flujo no está en la versión vigente.");
+        ObjectNode r = json.createObjectNode().put("flujo", flujo).put("nombre", flujo).put("activo", false);
+        ArrayNode pasos = r.putArray("pasos");
+        pasos.addObject().put("paso", 0).put("tipo", "CONDICION").putNull("rama").put("en_minutos", 15)
+                .put("descripcion", "¿Respondió?").putNull("resumen").put("estado", "SALDRIA").putNull("motivo");
+        pasos.addObject().put("paso", 1).put("tipo", "ENVIAR_TEXTO").put("rama", "si").put("en_minutos", 15)
+                .put("descripcion", "Envía un texto").put("resumen", "Texto de prueba").put("estado", "SALDRIA").putNull("motivo");
+        pasos.addObject().put("paso", 2).put("tipo", "ENVIAR_TEXTO").put("rama", "no").put("en_minutos", 15)
+                .put("descripcion", "Envía un texto").put("resumen", "Texto de prueba").put("estado", "OMITIDO")
+                .put("motivo", "ventana_cerrada");
+        return ok(r);
+    }
+
+    @Override
+    public synchronized Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+        ObjectNode r = json.createObjectNode();
+        ArrayNode items = r.putArray("items");
+        ejecucionesFalsas.stream().filter(e -> flujo.equals(e.path("flujo").asString())).forEach(items::add);
+        r.putNull("siguiente");
+        return ok(r);
+    }
+
+    @Override
+    public synchronized Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+        if ("apagado".equals(flujo)) return error(409, "flujo_apagado", "El flujo está apagado: enciéndelo para ejecutarlo.");
+        boolean repetida = ejecucionesFalsas.stream().anyMatch(e -> Objects.equals(clave, e.path("clave").asString(null)));
+        if (!repetida) {
+            ejecucionesFalsas.add(json.createObjectNode().put("flujo", flujo).put("clave", clave)
+                    .put("recorrido_id", recorrido.toString()).put("persona", "+51 ••• ••• 123").put("paso", 0)
+                    .put("descripcion", "Envía un texto").put("estado", "PENDIENTE").putNull("motivo")
+                    .put("hora", Instant.now().toString()).put("prueba", true));
+        }
+        return new Respuesta(202, json.createObjectNode().put("filas", repetida ? 0 : 1));
+    }
+
+    @Override
+    public synchronized Respuesta personasDelRecorrido(UUID campana) {
+        ObjectNode r = json.createObjectNode();
+        r.putArray("items").addObject().put("recorrido_id", "00000000-0000-7000-8000-000000000f01")
+                .put("nombre", "Persona de prueba").put("telefono_enmascarado", "+51 ••• ••• 123");
+        return ok(r);
+    }
+
     /** El registro integrado falso: el code «invalido» se rechaza; cualquier otro conecta (o reconecta) a Kelin. */
     @Override
     public synchronized Respuesta conectarNumero(JsonNode b, String clave) {

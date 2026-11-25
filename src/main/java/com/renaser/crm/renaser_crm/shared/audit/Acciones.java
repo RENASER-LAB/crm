@@ -82,6 +82,8 @@ public final class Acciones {
     public static final String CAMPANA_CREADA = "CAMPANA_CREADA";
     public static final String CAMPANA_EDITADA = "CAMPANA_EDITADA";
     public static final String CAMPANA_ARCHIVADA = "CAMPANA_ARCHIVADA";
+    /** «Ejecutar con una persona del recorrido» (spec 039, R4): el panel mandó un flujo de verdad a una persona. */
+    public static final String FLUJO_EJECUTADO = "FLUJO_EJECUTADO";
     public static final String CAMPANA_RUTA_ACTIVADA = "CAMPANA_RUTA_ACTIVADA";
     public static final String CAMPANA_RUTA_DESACTIVADA = "CAMPANA_RUTA_DESACTIVADA";
     public static final String CAMPANA_RUTA_COPIADA = "CAMPANA_RUTA_COPIADA";
