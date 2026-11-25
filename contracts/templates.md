@@ -52,3 +52,17 @@ lo que vuelve en el webhook y lleva el día: `CONFIRMO_DIA:<dia_evento_id>` y `N
 | `CONFIRMO_DIA:<día>` | operación `CONFIRMAR_DIA`: marca solo ese día (`inscripcion_dia.confirmado_en`) y su recordatorio lejano se suprime |
 | `NO_PODRE_DIA:<día>` | `ELEGIR_DIAS` con los demás días (o `CANCELAR_PARTICIPACION` si era el único): se quita el día, se cancelan sus pendientes y la entrada |
 Texto libre que dispara `AsistenteSolicitoBaja`: `baja`, `stop`, `no me escribas`, `dar de baja` (insensible a mayúsculas y puntuación).
+
+## Plantillas de las citas uno a uno (spec 040, C7)
+
+Los **nombres no están en el código**: cada agenda guarda el nombre de la plantilla Meta de cada aviso (categoría `UTILITY`, finalidad `TRAMITE`, origen `AGENDA`). Las variables son fijas. Se crean y aprueban después; una agenda no se activa mientras falte alguna.
+
+| Aviso (clave en la agenda) | Cuándo sale | Variables | Botón |
+|---|---|---|---|
+| `confirmacion` | al agendar desde el panel; por chat sale como texto libre de la agenda | `{{1}}` nombre (o «hola») · `{{2}}` fecha y hora local · `{{3}}` responsable · `{{4}}` enlace (o «te lo enviamos antes») | «Reagendar» (`CITA_REAGENDAR:<cita>`) |
+| `recordatorioLargo` | 24 h antes (editable por agenda) | las mismas cuatro | «Reagendar» |
+| `recordatorioCorto` | 1 h antes (editable por agenda) | las mismas cuatro | «Reagendar» |
+| `preparacion` | tras confirmar, o N minutos antes | `{{1}}` nombre · `{{2}}` texto de preparación (una línea, ≤ 1000) | — |
+| `reagendar` | al marcar «No asistió» o al cancelar con aviso | `{{1}}` nombre · `{{2}}` fecha de la cita | «Reagendar» |
+
+Los parámetros se arman **al enviar**: cambiar el enlace de la agenda llega a los avisos que aún no salieron.
