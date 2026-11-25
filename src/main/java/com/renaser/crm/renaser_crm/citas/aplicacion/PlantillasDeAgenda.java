@@ -47,6 +47,8 @@ public class PlantillasDeAgenda {
         Map<String, PlantillasDeCuenta.Remota> remotas;
         try {
             remotas = cuentas.listar(a.cuentaId()).stream().collect(Collectors.toMap(PlantillasDeCuenta.Remota::nombre, r -> r, (x, y) -> x));
+        } catch (PlantillasDeCuenta.Rechazada e) {
+            throw new RechazoConCodigoException(409, "agenda_incompleta", e.getMessage());
         } catch (PlantillasDeCuenta.NoDisponible e) {
             throw new RechazoConCodigoException(409, "agenda_incompleta", "No pude consultar las plantillas del número ahora: " + e.getMessage());
         }
