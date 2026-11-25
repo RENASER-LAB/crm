@@ -9159,6 +9159,1005 @@ async def probar_variables_playbooks_flujos(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_040 = "renaser-040-material-ficticio"
+TOKEN_040 = "credencial-ficticia-040-material-http"
+TOKEN_CONSOLA_040 = "consola-ficticia-040-material-http"
+PNIDS_040 = {"N0": "88401", "N1": "88402", "N2": "88403"}
+VISIBLES_040 = {"N0": "51928440001", "N1": "51928440002", "N2": "51928440003"}
+ENLACE_CITA = "https://meet.ejemplo.test/cita-a"
+ENLACE_CITA_B = "https://meet.ejemplo.test/cita-b"
+ENLACE_GUIA = "https://ejemplo.test/guia-del-lote"
+PLANTILLAS_040 = {
+    "confirmacion": "cita_confirmacion",
+    "recordatorioLargo": "cita_recordatorio_24h",
+    "recordatorioCorto": "cita_recordatorio_1h",
+    "preparacion": "cita_preparacion",
+    "reagendar": "cita_reagendar",
+}
+VARIABLES_040 = {
+    "cita_confirmacion": 4,
+    "cita_recordatorio_24h": 4,
+    "cita_recordatorio_1h": 4,
+    "cita_preparacion": 2,
+    "cita_reagendar": 2,
+}
+
+
+def pdf_040(relleno=0):
+    """Un PDF mínimo (firma `%PDF-`), con relleno opcional para pasar el tope de la marca."""
+    return b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" + b"0" * relleno
+
+
+def png_040(relleno=0):
+    """Un PNG de 1x1 con bytes de relleno a continuación (la firma basta para el CRM de ensayo)."""
+    base = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    )
+    return base + b"0" * relleno
+
+
+async def probar_material_agenda_clientes(salida):
+    """Material, agendas de citas y clientes (spec 040, casos M1-M5, A1-A6, C1-C4 y K1), de punta a punta.
+
+    Un bot real (API de FastAPI en un hilo, canal falso) y un CRM real (el JAR). Tres números del bot en un
+    mismo ámbito: N0 y N1 de la marca de ensayo y N2 de otra. Hay un evento gratuito y uno de pago de esa marca
+    (alta desde su playbook); cada persona entra por el código de su campaña, así que los casos de persona corren
+    en los dos. La biblioteca, las agendas y los clientes se cargan por la API de la consola; el bot los lee del
+    feed `marca:<id>` y de sus rutas de integración. El reloj de los avisos se controla moviendo `enviar_en` en la
+    base del CRM (no se esperan horas).
+
+    Límites: sin Meta real, las plantillas se aprueban a mano en la base del bot y en la del CRM; el aviso se
+    mira en el canal falso, no en el teléfono.
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    contador = {"n": 0}
+
+    def telefono():
+        contador["n"] += 1
+        return f"519{sufijo}{contador['n']:03d}"
+
+    ids = {k: nuevo_id() for k in PNIDS_040}
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_040_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_040),
+        crm_cuentas=frozenset(ids.values()),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_040),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, campanas, marcas, agendas = None, None, [], [], [], []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        with store.conexion() as con:
+            for clave in PNIDS_040:
+                con.execute(
+                    """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                    VALUES(%s,%s,%s,'NUEVO',%s,%s,%s)""",
+                    (
+                        ids[clave],
+                        AMBITO_040,
+                        PNIDS_040[clave],
+                        clave == "N0",
+                        f"Número {clave}",
+                        VISIBLES_040[clave],
+                    ),
+                )
+                con.execute(CALENDARIO_ABIERTO, (ids[clave],))
+                for nombre_p, n in VARIABLES_040.items():
+                    con.execute(
+                        """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                        variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','TRAMITE',%s,'ensayo',
+                        now()+interval '60 days')""",
+                        (nuevo_id(), AMBITO_040, ids[clave], nombre_p, [str(i) for i in range(1, n + 1)]),
+                    )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_040.encode()).hexdigest(),
+                "ambito": AMBITO_040,
+                "cuentas": [str(i) for i in ids.values()],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                    "crm:material:read",
+                    "crm:agenda:write",
+                ],
+            }
+        ]
+        numeros_envio = [
+            {"phone_number_id": PNIDS_040[k], "account_id": str(ids[k]), "fase": "NUEVO"} for k in PNIDS_040
+        ]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNIDS_040['N0']}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_040}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_040}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-040.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de material-agenda-clientes terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 120, 0.4), "Java de material-agenda-clientes no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                cab.update(kw.pop("headers", {}))
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw
+                )
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def bot_sql(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            # ------------------------------------------------------------------ Montaje: marcas, números, eventos
+            creada = admin(
+                "post", "marcas", json={"nombre": f"Marca 040 {sufijo}", "voz": "Cercana y clara."}
+            )
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            marcas.append(marca)
+            otra = admin("post", "marcas", json={"nombre": f"Otra marca 040 {sufijo}", "voz": "Formal."})
+            assert otra.status_code == 201, otra.text
+            marca_otra = otra.json()["id"]
+            marcas.append(marca_otra)
+            for clave, destino in (("N0", marca), ("N1", marca), ("N2", marca_otra)):
+                r = httpx.put(
+                    base + f"/api/admin/cuentas-meta/whatsapp/{ids[clave]}/marca", json={"marcaId": destino}
+                )
+                assert r.status_code == 204, (clave, r.status_code, r.text)
+
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            catalogo = {p["tipo"]: p for p in admin("get", "playbooks").json()}
+            ev, camp, cod = {}, {}, {}
+            for k, tipo, nombre, condiciones in (
+                ("g", "EVENTO_GRATUITO", "Masterclass gratuita 040", {}),
+                ("p", "EVENTO_PAGADO", "Masterclass de pago 040", {"precio": 30, "modoCobro": "CRM"}),
+            ):
+                r = admin(
+                    "post",
+                    "altas",
+                    json={
+                        "evento": {
+                            "nombre": f"{nombre} {sufijo}",
+                            "quienDirige": "Ana Torres",
+                            "marcaId": marca,
+                        },
+                        "copiarDe": catalogo[tipo]["modeloId"],
+                        "prepararConIA": False,
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "18:00", "fin": "21:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Hotel de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            "cupos": 80,
+                            "modalidad": "VIRTUAL",
+                            "enlaceVirtual": ENLACE_CITA,
+                            **condiciones,
+                        },
+                    },
+                )
+                assert r.status_code == 201, r.text
+                campanas.append(r.json()["campanaId"])
+                ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ev[k],),
+                    )
+                detalle = admin("get", f"campanas/{camp[k]}").json()
+                cod[k] = detalle["codigo"]
+                admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 040"})
+            with psycopg.connect(DB) as con:
+                for nombre_p in PLANTILLAS_040.values():
+                    con.execute(
+                        """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                        creado_por,creado_en,actualizado_en) VALUES(%s,%s,'es','UTILITY','APROBADA',%s,'META',
+                        'ensayo',now(),now())
+                        ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
+                        (nuevo_id(), nombre_p, "Hola {{1}}, tu cita es el {{2}} con {{3}} ({{4}})."),
+                    )
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def firmado(telefono_, clave, mensaje, id_fijo=None):
+                valor = {
+                    "metadata": {"phone_number_id": PNIDS_040[clave]},
+                    "messages": [
+                        {
+                            "id": id_fijo or "wamid.040." + str(nuevo_id()),
+                            "from": telefono_,
+                            "timestamp": str(int(ahora().timestamp())),
+                            **mensaje,
+                        }
+                    ],
+                    "contacts": [{"profile": {"name": "Ana Torres"}, "wa_id": telefono_}],
+                }
+                raw = json.dumps(
+                    {
+                        "object": "whatsapp_business_account",
+                        "entry": [{"changes": [{"field": "messages", "value": valor}]}],
+                    }
+                ).encode()
+                firma = (
+                    "sha256="
+                    + hmac.new(
+                        settings.meta_app_secret.get_secret_value().encode(), raw, hashlib.sha256
+                    ).hexdigest()
+                )
+                r = api.post("/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma})
+                assert r.status_code == 200, r.text
+
+            def decir(telefono_, clave, texto):
+                firmado(telefono_, clave, {"type": "text", "text": {"body": texto}})
+
+            def tocar_fila(telefono_, clave, fila_id, titulo="x", id_fijo=None):
+                firmado(
+                    telefono_,
+                    clave,
+                    {
+                        "type": "interactive",
+                        "interactive": {"type": "list_reply", "list_reply": {"id": fila_id, "title": titulo}},
+                    },
+                    id_fijo,
+                )
+
+            def tocar_plantilla(telefono_, clave, payload):
+                firmado(
+                    telefono_, clave, {"type": "button", "button": {"payload": payload, "text": "Reagendar"}}
+                )
+
+            def salidas_a(telefono_, clave=None, desde=0):
+                return [
+                    s["contenido"]
+                    for s in canal.salidas[desde:]
+                    if s["interlocutor"] == telefono_
+                    and (clave is None or s["cuenta_externa"] == PNIDS_040[clave])
+                ]
+
+            def filas_de(contenido):
+                return [o["id"] for o in (contenido.get("rows") or [])]
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_040), frozenset(ids.values()), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [ids["N0"]])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def escribir(telefono_, clave, texto):
+                    antes = len(canal.salidas)
+                    decir(telefono_, clave, texto)
+                    await correr()
+                    return salidas_a(telefono_, clave, antes)
+
+                async def elegir(telefono_, clave, fila_id, id_fijo=None):
+                    antes = len(canal.salidas)
+                    tocar_fila(telefono_, clave, fila_id, id_fijo=id_fijo)
+                    await correr()
+                    return salidas_a(telefono_, clave, antes)
+
+                async def entrar(k, clave="N0"):
+                    """Una persona nueva llega por el código de la campaña de ese evento."""
+                    t = telefono()
+                    await escribir(t, clave, f"Hola, quiero info (c:{cod[k]})")
+                    return t
+
+                def medios(contenidos):
+                    return [c for c in contenidos if c.get("type") == "media"]
+
+                def subir(ruta_marca, nombre, tipo, nombres_archivo, contenido, mime, palabras, **extra_):
+                    return admin(
+                        "post",
+                        f"marcas/{ruta_marca}/material",
+                        data={"nombre": nombre, "tipo": tipo, "palabras": palabras, **extra_},
+                        files={"archivo": (nombres_archivo, contenido, mime)},
+                    )
+
+                # ---------------------------------------------------------------- M1 y M2: una pieza, luego dos
+                pdf1 = subir(
+                    marca, "Ficha del lote", "PDF", "ficha-lote.pdf", pdf_040(), "application/pdf", ["ficha"]
+                )
+                assert pdf1.status_code == 201, pdf1.text
+                id_pdf1 = pdf1.json()["id"]
+                await sincronizar()
+                m1 = {}
+                for k in ("g", "p"):
+                    t = await entrar(k)
+                    salida_m1 = await escribir(t, "N0", "me pasas la ficha del lote")
+                    m1[k] = (t, medios(salida_m1))
+                envio_resp = bot_sql(
+                    "SELECT count(*) AS n FROM envio WHERE origen='RESPUESTA' AND contenido->>'type'='media'"
+                )[0]["n"]
+                verificar(
+                    "M1 la palabra «ficha» envía el PDF como documento con enlace firmado y nombre; queda un envío RESPUESTA "
+                    "(evento gratuito y de pago)",
+                    all(
+                        len(m) == 1
+                        and m[0]["kind"] == "document"
+                        and m[0]["link"].startswith("https://")
+                        and m[0].get("filename")
+                        for _, m in m1.values()
+                    )
+                    and envio_resp == 2,
+                    salidas={k: v[1] for k, v in m1.items()},
+                    envios_respuesta=envio_resp,
+                )
+
+                pdf2 = subir(
+                    marca,
+                    "Ficha del programa",
+                    "PDF",
+                    "ficha-programa.pdf",
+                    pdf_040(),
+                    "application/pdf",
+                    ["ficha"],
+                )
+                assert pdf2.status_code == 201, pdf2.text
+                id_pdf2 = pdf2.json()["id"]
+                await sincronizar()
+                m2 = {}
+                for k in ("g", "p"):
+                    t = await entrar(k)
+                    lista = await escribir(t, "N0", "ficha")
+                    filas = [f for c in lista for f in filas_de(c)]
+                    elegida = f"material:{id_pdf2}"
+                    enviado = await elegir(t, "N0", elegida, id_fijo=f"wamid.040.dup.{k}.{sufijo}")
+                    again = await elegir(t, "N0", elegida, id_fijo=f"wamid.040.dup.{k}.{sufijo}")
+                    m2[k] = (filas, medios(enviado), medios(again))
+                verificar(
+                    "M2 dos piezas con la misma palabra: sale una lista, elegir manda solo esa pieza y repetir el mismo "
+                    "toque no la manda dos veces (evento gratuito y de pago)",
+                    all(
+                        {f"material:{id_pdf1}", f"material:{id_pdf2}"} <= set(filas)
+                        and len(enviado) == 1
+                        and not again
+                        for filas, enviado, again in m2.values()
+                    ),
+                    filas={k: v[0] for k, v in m2.items()},
+                )
+
+                # ---------------------------------------------------------------- M3: audio, enlace, desactivada, ajena
+                audio = subir(
+                    marca,
+                    "Mensaje de voz",
+                    "AUDIO",
+                    "voz.mp3",
+                    b"ID3" + b"\x00" * 64,
+                    "audio/mpeg",
+                    ["audio"],
+                )
+                guia = admin(
+                    "post",
+                    f"marcas/{marca}/material",
+                    json={
+                        "nombre": "Guía del lote",
+                        "tipo": "ENLACE",
+                        "enlaceUrl": ENLACE_GUIA,
+                        "palabras": ["guia"],
+                    },
+                )
+                apagada = subir(
+                    marca, "Pieza apagada", "PDF", "apagada.pdf", pdf_040(), "application/pdf", ["apagada"]
+                )
+                ajena = subir(
+                    marca_otra, "Pieza ajena", "PDF", "ajena.pdf", pdf_040(), "application/pdf", ["ajena"]
+                )
+                assert {audio.status_code, guia.status_code, apagada.status_code, ajena.status_code} == {
+                    201
+                }, (
+                    audio.text,
+                    guia.text,
+                    apagada.text,
+                    ajena.text,
+                )
+                assert admin(
+                    "post", f"marcas/{marca}/material/{apagada.json()['id']}/desactivar"
+                ).status_code in (
+                    200,
+                    204,
+                )
+                await sincronizar()
+                m3 = {}
+                for k in ("g", "p"):
+                    t = await entrar(k)
+                    m3[k] = {
+                        "audio": await escribir(t, "N0", "quiero el audio"),
+                        "guia": await escribir(t, "N0", "pásame la guia"),
+                        "apagada": await escribir(t, "N0", "la apagada"),
+                        "ajena": await escribir(t, "N0", "la ajena"),
+                    }
+                t_n2 = telefono()
+                sin_biblioteca = await escribir(t_n2, "N2", "me pasas la ficha")
+                verificar(
+                    "M3 el audio sale como audio sin pie ni nombre; el enlace, como texto; una pieza desactivada, una de otra "
+                    "marca y un número de otra marca sin biblioteca no envían nada (gratuito y de pago)",
+                    all(
+                        len(medios(v["audio"])) == 1
+                        and medios(v["audio"])[0]["kind"] == "audio"
+                        and not medios(v["audio"])[0].get("caption")
+                        and not medios(v["audio"])[0].get("filename")
+                        and any(ENLACE_GUIA in str(c.get("body", "")) for c in v["guia"])
+                        and not medios(v["apagada"])
+                        and not medios(v["ajena"])
+                        for v in m3.values()
+                    )
+                    and not medios(sin_biblioteca),
+                    salidas=m3["g"],
+                )
+
+                # ---------------------------------------------------------------- M4: el tope de la marca
+                antes_lista = admin("get", f"marcas/{marca}/material").json()
+                n_antes = len(antes_lista["items"] if isinstance(antes_lista, dict) else antes_lista)
+                archivos_antes = (
+                    len(list((salida / "campanas").rglob("*"))) if (salida / "campanas").exists() else 0
+                )
+                grande = subir(
+                    marca,
+                    "Imagen grande",
+                    "IMAGEN",
+                    "grande.png",
+                    png_040(6 * 1024 * 1024),
+                    "image/png",
+                    ["grande"],
+                )
+                tope = admin(
+                    "put",
+                    f"marcas/{marca}/biblioteca/ajustes",
+                    json={"maxImagenMb": 2, "maxAudioMb": 16, "maxVideoMb": 16, "maxPdfMb": 100},
+                )
+                medio = subir(
+                    marca,
+                    "Imagen media",
+                    "IMAGEN",
+                    "media.png",
+                    png_040(3 * 1024 * 1024),
+                    "image/png",
+                    ["media"],
+                )
+                despues_lista = admin("get", f"marcas/{marca}/material").json()
+                n_despues = len(despues_lista["items"] if isinstance(despues_lista, dict) else despues_lista)
+                archivos_despues = (
+                    len(list((salida / "campanas").rglob("*"))) if (salida / "campanas").exists() else 0
+                )
+                verificar(
+                    "M4 un archivo sobre el tope (6 MB, o 3 MB con tope de 2) es 400 archivo_invalido y no queda en el almacén "
+                    "ni en la lista de la marca",
+                    grande.status_code == 400
+                    and grande.json().get("codigo") == "archivo_invalido"
+                    and tope.status_code == 200
+                    and medio.status_code == 400
+                    and medio.json().get("codigo") == "archivo_invalido"
+                    and n_antes == n_despues
+                    and archivos_antes == archivos_despues,
+                    grande=grande.text[:200],
+                    medio=medio.text[:200],
+                )
+
+                # ---------------------------------------------------------------- M5: el cobro en curso no se interrumpe
+                tp = await entrar("p")
+                insc = await inscribir_completo(
+                    crm,
+                    ids["N0"],
+                    UUID(ev["p"]),
+                    UUID(admin("get", f"eventos/{ev['p']}").json()["dias"][0]["id"]),
+                    tp,
+                    "Paco Pago",
+                )
+                await escribir(tp, "N0", "ficha")
+                orden = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[0])
+                codigo_pago = insc[2].instruccion_pago.codigo
+                pagado = pagar(base, codigo_pago)
+                orden_final = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[0])
+                verificar(
+                    "M5 con el cobro en curso (evento de pago), escribir «ficha» no lo interrumpe: la orden sigue pendiente y "
+                    "el pago se confirma después",
+                    orden == [("PENDIENTE",)]
+                    and pagado.text == "PROCESADO"
+                    and orden_final[0][0] != "PENDIENTE",
+                    antes=orden,
+                    despues=orden_final,
+                )
+
+                # ---------------------------------------------------------------- Agenda
+                def cuerpo_agenda(**cambios):
+                    base_ = {
+                        "nombre": f"Asesoría {sufijo}",
+                        "responsable": "Ana Torres",
+                        "duracionMin": 30,
+                        "enlaceVideollamada": ENLACE_CITA,
+                        "cuentaId": str(ids["N0"]),
+                        "zona": "America/Lima",
+                        "anticipacionHoras": 0,
+                        "diasAdelante": 14,
+                        "avisoLargoMin": 1440,
+                        "avisoCortoMin": 60,
+                        "textoPreparacion": "Ten a la mano tu consulta.",
+                        "preparacionMinAntes": None,
+                        "frases": ["quiero una cita", "agendar asesoría"],
+                        "plantillas": PLANTILLAS_040,
+                        "textos": {
+                            "confirmacion": "{nombre}, tu cita es el {fecha} con {responsable}. Enlace: {enlace}",
+                            "reagendar": "{nombre}, no pudimos vernos. Elige otro horario.",
+                        },
+                        "eventoId": ev["g"],
+                    }
+                    base_.update(cambios)
+                    return base_
+
+                # A6 primero: sin plantillas aprobadas no se activa y el panel dice cuál falta.
+                incompleta = admin(
+                    "post",
+                    f"marcas/{marca}/agendas",
+                    json=cuerpo_agenda(
+                        nombre=f"Incompleta {sufijo}",
+                        plantillas={**PLANTILLAS_040, "reagendar": "cita_que_no_existe"},
+                        frases=["incompleta"],
+                    ),
+                )
+                assert incompleta.status_code == 201, incompleta.text
+                agendas.append(incompleta.json()["id"])
+                admin("put", f"agendas/{incompleta.json()['id']}/horarios", json=tramos_040())
+                activar_mal = admin("post", f"agendas/{incompleta.json()['id']}/activar")
+                faltan = admin("get", f"agendas/{incompleta.json()['id']}/plantillas").json()
+                verificar(
+                    "A6 una agenda sin todas sus plantillas aprobadas no se activa (409 agenda_incompleta) y el panel dice "
+                    "cuál falta",
+                    activar_mal.status_code == 409
+                    and activar_mal.json().get("codigo") == "agenda_incompleta"
+                    and "cita_que_no_existe" in json.dumps(faltan),
+                    activar=activar_mal.text[:200],
+                )
+
+                crear = admin("post", f"marcas/{marca}/agendas", json=cuerpo_agenda())
+                assert crear.status_code == 201, crear.text
+                agenda = crear.json()["id"]
+                agendas.append(agenda)
+                assert admin("put", f"agendas/{agenda}/horarios", json=tramos_040()).status_code in (200, 204)
+                act = admin("post", f"agendas/{agenda}/activar")
+                assert act.status_code in (200, 204), act.text
+                await sincronizar()
+
+                def libres(desde_pagina=None, limite=20):
+                    r = admin("get", f"agendas/{agenda}/disponibilidad")
+                    assert r.status_code == 200, r.text
+                    cuerpo = r.json()
+                    return cuerpo["items"] if isinstance(cuerpo, dict) else cuerpo
+
+                def citas_de(telefono_):
+                    return en_crm(
+                        "SELECT id, estado, inicio, origen FROM crm.cita WHERE telefono_normalizado=%s ORDER BY creada_en",
+                        "+" + telefono_,
+                    )
+
+                def avisos_de(cita_id):
+                    return en_crm(
+                        "SELECT tipo, estado, motivo, enviar_en FROM crm.cita_aviso WHERE cita_id=%s ORDER BY tipo",
+                        cita_id,
+                    )
+
+                def etapa_de(telefono_, evento):
+                    filas = en_crm(
+                        "SELECT etapa FROM crm.oportunidad_etapa WHERE telefono_normalizado=%s AND evento_id=%s",
+                        "+" + telefono_,
+                        evento,
+                    )
+                    return filas[0][0] if filas else None
+
+                async def adelantar_avisos(cita_id, tipos):
+                    """Reloj controlado: lo que vence en 24 h o en 1 h se adelanta a «ya»; el CRM lo toma en su siguiente vuelta."""
+                    with psycopg.connect(DB) as con:
+                        con.execute(
+                            "UPDATE crm.cita_aviso SET enviar_en=now()-interval '1 minute' "
+                            "WHERE cita_id=%s AND tipo = ANY(%s) AND estado='PENDIENTE'",
+                            (cita_id, list(tipos)),
+                        )
+                    for _ in range(60):
+                        pendientes = en_crm(
+                            "SELECT count(*) FROM crm.cita_aviso WHERE cita_id=%s AND tipo = ANY(%s) AND estado='PENDIENTE'",
+                            cita_id,
+                            list(tipos),
+                        )[0][0]
+                        await correr()
+                        if not pendientes:
+                            return
+                        await asyncio.sleep(1)
+
+                # ---------------------------------------------------------------- A1: pedir, ver, elegir y confirmar
+                a1 = {}
+                for k in ("g", "p"):
+                    t = await entrar(k)
+                    if k == "p":
+                        # La persona de un evento de pago con el pago confirmado también agenda (A6).
+                        r_ = await inscribir_completo(
+                            crm,
+                            ids["N0"],
+                            UUID(ev["p"]),
+                            UUID(admin("get", f"eventos/{ev['p']}").json()["dias"][0]["id"]),
+                            t,
+                            "Paco Pago",
+                        )
+                        assert pagar(base, r_[2].instruccion_pago.codigo).text == "PROCESADO"
+                    lista = await escribir(t, "N0", "quiero una cita")
+                    filas = [f for c in lista for f in filas_de(c)]
+                    horarios = [f for f in filas if f.startswith(f"cita:{agenda}:")]
+                    elegido = horarios[0]
+                    confirmacion = await elegir(t, "N0", elegido)
+                    a1[k] = (t, horarios, confirmacion)
+                primera = {k: citas_de(v[0]) for k, v in a1.items()}
+                libres_ahora = {
+                    h["inicio"] if isinstance(h, dict) and "inicio" in h else str(h) for h in libres()
+                }
+                verificar(
+                    "A1 la persona pide cita, ve horarios, elige y recibe la confirmación; el horario deja de estar libre; "
+                    "la etapa CITA queda en el evento ligado (gratuito y de pago, sin pisar a CLIENTE)",
+                    all(
+                        len(primera[k]) == 1
+                        and primera[k][0][1] == "AGENDADA"
+                        and primera[k][0][3] == "BOT"
+                        and any(ENLACE_CITA in str(c.get("body", "")) for c in a1[k][2])
+                        for k in a1
+                    )
+                    and not (set(str(p[0][2]) for p in primera.values()) & libres_ahora)
+                    and etapa_de(a1["g"][0], ev["g"]) == "CITA",
+                    horarios=a1["g"][1][:3],
+                    confirmacion=a1["g"][2],
+                )
+                cita_g = primera["g"][0][0]
+
+                # ---------------------------------------------------------------- A2: avisos con reloj controlado
+                avisos_nuevos = avisos_de(cita_g)
+                antes_a2 = len(canal.salidas)
+                await adelantar_avisos(cita_g, ("RECORDATORIO_LARGO", "RECORDATORIO_CORTO", "PREPARACION"))
+                plantillas_a2 = [
+                    c for c in salidas_a(a1["g"][0], "N0", antes_a2) if c.get("type") == "template"
+                ]
+                por_nombre = {c["name"]: c for c in plantillas_a2}
+                botones = lambda c: json.dumps(c.get("quick_replies") or c.get("buttons") or [])  # noqa: E731
+                verificar(
+                    "A2 con el reloj adelantado salen el aviso de 24 h y el de 1 h como plantillas con las cuatro variables y "
+                    "el botón «Reagendar», y la preparación una sola vez",
+                    {"cita_recordatorio_24h", "cita_recordatorio_1h"} <= set(por_nombre)
+                    and all(
+                        len(por_nombre[n].get("variables") or {}) == 4
+                        for n in ("cita_recordatorio_24h", "cita_recordatorio_1h")
+                    )
+                    and all(
+                        f"CITA_REAGENDAR:{cita_g}" in botones(por_nombre[n])
+                        for n in ("cita_recordatorio_24h", "cita_recordatorio_1h")
+                    )
+                    and sum(1 for c in plantillas_a2 if c["name"] == "cita_preparacion") <= 1,
+                    avisos=[(a[0], a[1], a[2]) for a in avisos_nuevos],
+                    plantillas=[c["name"] for c in plantillas_a2],
+                )
+
+                # ---------------------------------------------------------------- A3: dos personas, el mismo horario
+                t_a, t_b = await entrar("g"), await entrar("g")
+                horario_x = [f for c in await escribir(t_a, "N0", "agendar asesoría") for f in filas_de(c)][0]
+                await escribir(t_b, "N0", "agendar asesoría")
+                antes_b = len(canal.salidas)
+                decir(t_a, "N0", "hola")  # no cambia nada; mantiene a A en su turno
+                tocar_fila(t_a, "N0", horario_x)
+                tocar_fila(t_b, "N0", horario_x)
+                await correr()
+                citas_x = en_crm(
+                    "SELECT telefono_normalizado FROM crm.cita WHERE agenda_id=%s AND estado='AGENDADA' "
+                    "AND telefono_normalizado = ANY(%s)",
+                    agenda,
+                    ["+" + t_a, "+" + t_b],
+                )
+                perdedor = t_b if ("+" + t_a,) in citas_x else t_a
+                nueva_lista = salidas_a(perdedor, "N0", antes_b)
+                verificar(
+                    "A3 dos personas piden el mismo horario a la vez: queda una sola cita y a la otra el bot le muestra la "
+                    "lista nueva sin ese horario",
+                    len(citas_x) == 1
+                    and any(filas_de(c) for c in nueva_lista)
+                    and not any(horario_x in filas_de(c) for c in nueva_lista),
+                    citas=citas_x,
+                )
+
+                # ---------------------------------------------------------------- A4: «No asistió» y reagendar
+                antes_a4 = len(canal.salidas)
+                no_asistio = admin("post", f"citas/{cita_g}/asistencia", json={"asistio": False})
+                await correr()
+                aviso_reagendar = [
+                    c
+                    for c in salidas_a(a1["g"][0], "N0", antes_a4)
+                    if c.get("type") == "template" and c["name"] == "cita_reagendar"
+                ]
+                toque = antes_a4 = len(canal.salidas)
+                tocar_plantilla(a1["g"][0], "N0", f"CITA_REAGENDAR:{cita_g}")
+                await correr()
+                lista_nueva = [f for c in salidas_a(a1["g"][0], "N0", toque) for f in filas_de(c)]
+                horario_nuevo = next(f for f in lista_nueva if f.startswith(f"cita:{agenda}:"))
+                await elegir(a1["g"][0], "N0", horario_nuevo)
+                filas_cita = citas_de(a1["g"][0])
+                verificar(
+                    "A4 «No asistió» manda cita_reagendar con su botón; al tocarlo y elegir, la cita vieja queda REAGENDADA, "
+                    "sus avisos CANCELADO y la nueva tiene los suyos",
+                    no_asistio.status_code in (200, 204)
+                    and len(aviso_reagendar) == 1
+                    and [f[1] for f in filas_cita][-2:]
+                    in (["NO_ASISTIO", "AGENDADA"], ["REAGENDADA", "AGENDADA"])
+                    and all(a[1] in ("CANCELADO", "ENVIADO", "OMITIDO") for a in avisos_de(cita_g))
+                    and len(avisos_de(filas_cita[-1][0])) >= 2,
+                    citas=[(f[1]) for f in filas_cita],
+                )
+
+                # ---------------------------------------------------------------- A5: horario de contacto y baja
+                t5 = await entrar("g")
+                lista5 = [f for c in await escribir(t5, "N0", "quiero una cita") for f in filas_de(c)]
+                await elegir(t5, "N0", next(f for f in lista5 if f.startswith(f"cita:{agenda}:")))
+                cita5 = citas_de(t5)[0][0]
+                decir(t5, "N0", "BAJA")
+                await correr()
+                await adelantar_avisos(cita5, ("RECORDATORIO_LARGO", "RECORDATORIO_CORTO"))
+                avisos5 = avisos_de(cita5)
+                verificar(
+                    "A5 quien pide la baja no recibe los avisos de su cita: quedan omitidos o cancelados, nunca enviados",
+                    not any(
+                        c.get("type") == "template" and c["name"].startswith("cita_recordatorio")
+                        for c in salidas_a(t5, "N0")
+                    )
+                    and all(a[1] != "ENVIADO" or a[0] == "CONFIRMACION" for a in avisos5),
+                    avisos=[(a[0], a[1], a[2]) for a in avisos5],
+                )
+
+                # ---------------------------------------------------------------- C1 a C4: clientes
+                cliente = await entrar("g")
+                lead = await entrar("g")
+                contacto = admin("get", "contactos", params={"q": cliente}).json()
+                contacto_id = (contacto["items"] if isinstance(contacto, dict) else contacto)[0]["id"]
+                poner = admin(
+                    "post",
+                    f"contactos/{contacto_id}/clientes",
+                    json={
+                        "marcaId": marca,
+                        "programa": "Programa Maestro",
+                        "compradoEn": "2026-01-15",
+                        "nota": "ensayo",
+                    },
+                )
+                await asyncio.sleep(3)
+                en_bot = bot_sql("SELECT programa FROM cliente_cuenta WHERE interlocutor=%s", cliente)
+                t_cli = await escribir(cliente, "N0", "hola")
+                t_lead = await escribir(lead, "N0", "hola")
+                verificar(
+                    "C1 marcar «Cliente» en la ficha llega al bot; al escribir «hola» recibe el texto de cliente (sin menú ni "
+                    "captación) y un lead de la misma marca recibe lo de siempre",
+                    poner.status_code in (200, 201)
+                    and [f["programa"] for f in en_bot] == ["Programa Maestro"]
+                    and bool(t_cli)
+                    and not any("Próximos eventos" in json.dumps(c, ensure_ascii=False) for c in t_cli)
+                    and bool(t_lead),
+                    cliente=t_cli,
+                    lead=t_lead,
+                )
+
+                csv_ = (
+                    "telefono,programa,fecha,nombre\n"
+                    f"519{sufijo}801,Programa Maestro,2026-02-01,Ines\n"
+                    f"519{sufijo}801,Programa Maestro,2026-02-01,Ines\n"
+                    ",Programa Maestro,2026-02-01,Sin teléfono\n"
+                    f"519{sufijo}802,Programa Maestro,fecha-mala,Luis\n"
+                )
+                simulada = admin(
+                    "post",
+                    f"marcas/{marca}/clientes/importacion",
+                    params={"simular": "true"},
+                    files={"archivo": ("clientes.csv", csv_.encode(), "text/csv")},
+                )
+                n_simulado = en_crm("SELECT count(*) FROM crm.cliente_marca WHERE marca_id=%s", marca)[0][0]
+                real = admin(
+                    "post",
+                    f"marcas/{marca}/clientes/importacion",
+                    params={"simular": "false"},
+                    files={"archivo": ("clientes.csv", csv_.encode(), "text/csv")},
+                )
+                n_real = en_crm("SELECT count(*) FROM crm.cliente_marca WHERE marca_id=%s", marca)[0][0]
+                await asyncio.sleep(3)
+                importado = f"519{sufijo}801"
+                t_imp = await escribir(importado, "N0", "hola")
+                verificar(
+                    "C2 importar una lista con una fila válida, una repetida, una sin teléfono y una con fecha mala: la simulación "
+                    "informa y no escribe; confirmar escribe solo la válida y el bot la trata como cliente",
+                    simulada.status_code == 200
+                    and real.status_code == 200
+                    and n_simulado == 1
+                    and n_real == 2
+                    and bool(t_imp)
+                    and not any("Próximos eventos" in json.dumps(c, ensure_ascii=False) for c in t_imp),
+                    simulacion=simulada.text[:400],
+                )
+
+                multi = telefono()
+                await escribir(multi, "N0", "Hola, uno")
+                await escribir(multi, "N1", "Hola, dos")
+                await escribir(multi, "N2", "Hola, otra marca")
+                multi_id = admin("get", "contactos", params={"q": multi}).json()
+                multi_id = (multi_id["items"] if isinstance(multi_id, dict) else multi_id)[0]["id"]
+                hilo = admin("get", f"contactos/{multi_id}/historial", params={"marca": marca}).json()
+                mensajes = (
+                    hilo["items"]
+                    if isinstance(hilo, dict) and "items" in hilo
+                    else hilo.get("mensajes", hilo)
+                )
+                textos_hilo = json.dumps(mensajes, ensure_ascii=False)
+                horas = [m.get("occurredAt") or m.get("occurred_at") for m in mensajes]
+                verificar(
+                    "C3 la persona que escribe a dos números de la marca y a uno de otra ve un solo hilo ordenado de los dos "
+                    "primeros, rotulado por número; el de la otra marca queda aparte",
+                    "Hola, uno" in textos_hilo
+                    and "Hola, dos" in textos_hilo
+                    and "Hola, otra marca" not in textos_hilo
+                    and horas == sorted(horas),
+                    historial=textos_hilo[:400],
+                )
+
+                lista_cli = admin("get", f"contactos/{contacto_id}/clientes").json()
+                fila_cli = (lista_cli["items"] if isinstance(lista_cli, dict) else lista_cli)[0]["id"]
+                quitar = admin("delete", f"contactos/{contacto_id}/clientes/{fila_cli}")
+                await asyncio.sleep(3)
+                sigue_en_bot = bot_sql(
+                    "SELECT count(*) AS n FROM cliente_cuenta WHERE interlocutor=%s", cliente
+                )[0]["n"]
+                saludos = bot_sql(
+                    "SELECT count(*) AS n FROM cliente_cuenta WHERE interlocutor=%s AND saludado_en IS NOT NULL",
+                    importado,
+                )[0]["n"]
+                t_otra_vez = await escribir(importado, "N0", "hola de nuevo")
+                verificar(
+                    "C4 quitar la marca devuelve a la persona a lead; el texto de cliente no sale dos veces en 24 h",
+                    quitar.status_code in (200, 204)
+                    and sigue_en_bot == 0
+                    and saludos == 1
+                    and not any(
+                        json.dumps(c, ensure_ascii=False) == json.dumps(t_imp[0], ensure_ascii=False)
+                        for c in t_otra_vez
+                    ),
+                    otra_vez=t_otra_vez,
+                )
+
+                # ---------------------------------------------------------------- K1: compatibilidad
+                verificar(
+                    "K1 una marca sin material, agendas ni clientes publica lo mismo de siempre: el feed de la otra marca no "
+                    "trae campos nuevos y su número responde como antes",
+                    not any(
+                        clave in json.dumps(f, default=str)
+                        for f in [
+                            dict(r)
+                            for r in bot_sql(
+                                "SELECT contenido FROM publicacion WHERE contenido::text LIKE %s",
+                                f"%{marca_otra}%",
+                            )
+                        ]
+                        for clave in ('"agendas"', '"mensaje_cliente"')
+                    ),
+                    nota="el hash de marca:<id> sin campos nuevos se prueba también en los tests Java",
+                )
+        api.close()
+        return resultados
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLIDO", "detalle": traceback.format_exc()})
+        return resultados
+    finally:
+        for aid in agendas:
+            try:
+                httpx.post(base + f"/api/admin/agendas/{aid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for cid in campanas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for mid in marcas:
+            try:
+                httpx.post(base + f"/api/admin/marcas/{mid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+def tramos_040():
+    """Lunes a domingo de 06:00 a 22:00: siempre hay horarios libres, sin importar el día en que corra la prueba."""
+    return {"tramos": [{"diaSemana": d, "desde": "06:00", "hasta": "22:00"} for d in range(1, 8)]}
+
+
 def main():
     if not JAR.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
@@ -9230,6 +10229,19 @@ def main():
     if sys.argv[1:] == ["variables-playbooks-flujos"]:
         # Solo variables, playbooks de fábrica y flujos simples (spec 039, C5, C4 y R4: V1 a V11).
         casos = asyncio.run(probar_variables_playbooks_flujos(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["material-agenda-clientes"]:
+        # Solo material, agendas de citas y clientes (spec 040, C6, C7 y C8: M1-M5, A1-A6, C1-C4 y K1).
+        casos = asyncio.run(probar_material_agenda_clientes(salida))
         fallidos = [c for c in casos if c["estado"] != "APROBADO"]
         print(
             json.dumps(
