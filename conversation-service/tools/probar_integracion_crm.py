@@ -9424,14 +9424,22 @@ async def probar_material_agenda_clientes(salida):
             canal = CanalQueAnota()
             envios = Despachador(store, canal)
 
+            marcas_de_tiempo = {}
+
             def firmado(telefono_, clave, mensaje, id_fijo=None):
+                # Un reenvío con el mismo id lleva el mismo cuerpo (si no, el webhook lo toma por un conflicto).
+                sello = (
+                    marcas_de_tiempo.setdefault(id_fijo, str(int(ahora().timestamp())))
+                    if id_fijo
+                    else str(int(ahora().timestamp()))
+                )
                 valor = {
                     "metadata": {"phone_number_id": PNIDS_040[clave]},
                     "messages": [
                         {
                             "id": id_fijo or "wamid.040." + str(nuevo_id()),
                             "from": telefono_,
-                            "timestamp": str(int(ahora().timestamp())),
+                            "timestamp": sello,
                             **mensaje,
                         }
                     ],
@@ -9704,10 +9712,10 @@ async def probar_material_agenda_clientes(salida):
                     "M4 un archivo sobre el tope (6 MB, o 3 MB con tope de 2) es 400 archivo_invalido y no queda en el almacén "
                     "ni en la lista de la marca",
                     grande.status_code == 400
-                    and grande.json().get("codigo") == "archivo_invalido"
+                    and grande.json().get("code") == "archivo_invalido"
                     and tope.status_code == 200
                     and medio.status_code == 400
-                    and medio.json().get("codigo") == "archivo_invalido"
+                    and medio.json().get("code") == "archivo_invalido"
                     and n_antes == n_despues
                     and archivos_antes == archivos_despues,
                     grande=grande.text[:200],
@@ -9725,10 +9733,10 @@ async def probar_material_agenda_clientes(salida):
                     "Paco Pago",
                 )
                 await escribir(tp, "N0", "ficha")
-                orden = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[0])
+                orden = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[1])
                 codigo_pago = insc[2].instruccion_pago.codigo
                 pagado = pagar(base, codigo_pago)
-                orden_final = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[0])
+                orden_final = en_crm("SELECT estado FROM crm.orden_pago WHERE asistente_id=%s", insc[1])
                 verificar(
                     "M5 con el cobro en curso (evento de pago), escribir «ficha» no lo interrumpe: la orden sigue pendiente y "
                     "el pago se confirma después",
@@ -9784,7 +9792,7 @@ async def probar_material_agenda_clientes(salida):
                     "A6 una agenda sin todas sus plantillas aprobadas no se activa (409 agenda_incompleta) y el panel dice "
                     "cuál falta",
                     activar_mal.status_code == 409
-                    and activar_mal.json().get("codigo") == "agenda_incompleta"
+                    and activar_mal.json().get("code") == "agenda_incompleta"
                     and "cita_que_no_existe" in json.dumps(faltan),
                     activar=activar_mal.text[:200],
                 )
