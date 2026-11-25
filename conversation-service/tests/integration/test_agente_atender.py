@@ -276,3 +276,15 @@ async def test_las_burbujas_largas_se_parten_y_no_pasan_de_cinco(almacen, cuenta
     agente, _, turno = montar(almacen, lambda p: salida(largo))
     p = await agente.atender(turno)
     assert 1 <= len(p.burbujas) <= 5 and all(len(b) <= 300 and len(b.split("\n")) <= 3 for b in p.burbujas)
+
+
+async def test_si_la_medicion_falla_al_cerrar_no_sube_la_excepcion(almacen, cuenta):
+    agente, _, turno = montar(almacen)
+    p = await agente.atender(turno)
+
+    def falla(*a, **k):
+        raise RuntimeError("base caída")
+
+    agente.registro.medir = falla
+    await agente.cerrar(turno, p, True)  # no lanza: la medición es solo observación
+    await agente.cerrar(turno, p, False)

@@ -308,15 +308,22 @@ class Agente:
         )
 
     # ---- cerrar: lo que se anota al confirmar (o descartar) el turno ----
+    async def _medir(self, turno: dict, resultado: str, **medicion) -> None:
+        """La medición es solo observación: el turno ya se completó, así que si falla se registra y no sube."""
+        try:
+            await asyncio.to_thread(self.registro.medir, turno, resultado, **medicion)
+        except Exception:
+            logger.exception("No se pudo registrar la medición del agente (turno %s)", turno.get("id"))
+
     async def cerrar(self, turno: dict, propuesta: PropuestaAgente, completado: bool) -> None:
         if not completado:
-            await asyncio.to_thread(self.registro.medir, turno, "DESCARTADO")
+            await self._medir(turno, "DESCARTADO")
             return
         medicion = dict(propuesta.medicion)
         resultado = medicion.pop("resultado", "MODELO")
         medicion["burbujas"] = medicion.get("burbujas", len(propuesta.burbujas))
         medicion["acciones"] = medicion.get("acciones", len(propuesta.acciones))
-        await asyncio.to_thread(self.registro.medir, turno, resultado, **medicion)
+        await self._medir(turno, resultado, **medicion)
         for orden, r in enumerate(propuesta.acciones, 1):
             clave = f"{turno['id']}:{turno['ultima_entrada_secuencia']}:{orden}"
             await asyncio.to_thread(
