@@ -44,6 +44,10 @@ class Numero(BaseModel):
     asistente_tono: str | None = None
     asistente_foto: ArchivoDelAsistente | None = None
     asistente_notas_voz: list[NotaDeVoz] = Field(default_factory=list, max_length=5)
+    agente_ia: bool = False
+    agente_espera_s: int = 8
+    agente_tope_dia: int = 20
+    agente_instrucciones: str | None = None
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -79,6 +83,12 @@ class CambioNumero(BaseModel):
     asistente_tono: str | None = Field(default=None, min_length=1, max_length=60)
     asistente_foto: ArchivoDelAsistente | None = None
     asistente_notas_voz: list[NotaDeVoz] | None = Field(default=None, max_length=5)
+    agente_ia: bool | None = Field(
+        default=None, description="Enciende o apaga el agente con IA de este número."
+    )
+    agente_espera_s: int | None = Field(default=None, ge=3, le=15)
+    agente_tope_dia: int | None = Field(default=None, ge=1, le=100)
+    agente_instrucciones: str | None = Field(default=None, max_length=3000)
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."
     )
@@ -144,7 +154,19 @@ async def editar_numero(
     cambios = body.model_dump(exclude_unset=True)
     if "asistente_notas_voz" in cambios and cambios["asistente_notas_voz"] is None:
         cambios["asistente_notas_voz"] = []
-    if any(cambios[c] is None for c in ("nombre", "numero_visible", "proposito", "estado") if c in cambios):
+    if any(
+        cambios[c] is None
+        for c in (
+            "nombre",
+            "numero_visible",
+            "proposito",
+            "estado",
+            "agente_ia",
+            "agente_espera_s",
+            "agente_tope_dia",
+        )
+        if c in cambios
+    ):
         raise ErrorDominio("peticion_invalida", "Ese campo no admite null", 422)
     return await run_in_threadpool(_numeros(request).editar, actor, numero_id, cambios, if_match)
 
