@@ -36,6 +36,8 @@ public class ClientesConversacion implements ApplicationRunner {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final Clock reloj;
+    /** Números cuya reconciliación el bot no aceptó (caído o rechazo): se reintentan en cada pasada de la tarea programada. */
+    private final java.util.Set<UUID> sinReconciliar = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public ClientesConversacion(BandejaConversacion bot, JdbcClient jdbc, ObjectMapper json, Clock reloj) {
         this.bot = bot;
@@ -57,10 +59,24 @@ public class ClientesConversacion implements ApplicationRunner {
 
     @Scheduled(fixedDelayString = "${renaser.clientes.empuje-intervalo-ms:60000}", initialDelayString = "${renaser.clientes.empuje-intervalo-ms:60000}")
     void programado() {
+        reintentarReconciliaciones();
         drenar();
     }
 
-    /** Al arrancar: cada número de cada marca queda igual que el CRM. Un bot que no responde no impide el arranque. */
+    /** Reintenta los números que no quedaron reconciliados (por ejemplo, el bot aún no había arrancado al iniciar el CRM). */
+    public int reintentarReconciliaciones() {
+        int logradas = 0;
+        for (UUID cuenta : new ArrayList<>(sinReconciliar)) {
+            if (reconciliarNumero(cuenta)) logradas++;
+        }
+        return logradas;
+    }
+
+    public int pendientesDeReconciliar() {
+        return sinReconciliar.size();
+    }
+
+    /** Al arrancar: cada número de cada marca queda igual que el CRM. Un bot que no responde no impide el arranque: lo que falló se reintenta en la siguiente pasada. */
     @Override
     public void run(ApplicationArguments args) {
         try {
@@ -116,7 +132,9 @@ public class ClientesConversacion implements ApplicationRunner {
                     }).list();
         }
         // Sin marca (se la quitaron al número) la lista va vacía: el bot trata a todos como lead otra vez.
-        return aceptado(() -> bot.reconciliarClientes(cuerpo));
+        boolean ok = aceptado(() -> bot.reconciliarClientes(cuerpo));
+        if (ok) sinReconciliar.remove(cuenta); else sinReconciliar.add(cuenta);
+        return ok;
     }
 
     private boolean aceptado(java.util.function.Supplier<Respuesta> llamada) {
