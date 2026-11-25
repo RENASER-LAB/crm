@@ -9987,8 +9987,7 @@ async def probar_material_agenda_clientes(salida):
                 # ---------------------------------------------------------------- C1 a C4: clientes
                 cliente = await entrar("g")
                 lead = await entrar("g")
-                contacto = admin("get", "contactos", params={"q": cliente}).json()
-                contacto_id = (contacto["items"] if isinstance(contacto, dict) else contacto)[0]["id"]
+                contacto_id = contacto_id_040(cliente)
                 poner = admin(
                     "post",
                     f"contactos/{contacto_id}/clientes",
@@ -10055,8 +10054,7 @@ async def probar_material_agenda_clientes(salida):
                 await escribir(multi, "N0", "Hola, uno")
                 await escribir(multi, "N1", "Hola, dos")
                 await escribir(multi, "N2", "Hola, otra marca")
-                multi_id = admin("get", "contactos", params={"q": multi}).json()
-                multi_id = (multi_id["items"] if isinstance(multi_id, dict) else multi_id)[0]["id"]
+                multi_id = contacto_id_040(multi)
                 hilo = admin("get", f"contactos/{multi_id}/historial", params={"marca": marca}).json()
                 mensajes = (
                     hilo["items"]
@@ -10151,6 +10149,14 @@ async def probar_material_agenda_clientes(salida):
         store.cerrar()
         with psycopg.connect(BOT_DB, autocommit=True) as con:
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+def contacto_id_040(telefono):
+    """El id público de la persona: UUID v3 de «renaser-contacto:+<teléfono>» (como `IndiceContactos.idDe`)."""
+    b = bytearray(hashlib.md5(f"renaser-contacto:+{telefono}".encode()).digest())
+    b[6] = (b[6] & 0x0F) | 0x30
+    b[8] = (b[8] & 0x3F) | 0x80
+    return str(UUID(bytes=bytes(b)))
 
 
 def tramos_040():
