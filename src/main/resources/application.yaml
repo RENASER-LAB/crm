@@ -164,6 +164,11 @@ renaser:
     lote-envio: 50
     lote-inbox: 50
 
+  # Citas uno a uno (spec 040): los avisos vencidos salen por la ruta del bot cada tanto.
+  citas:
+    avisos-programados: ${RENASER_CITAS_AVISOS:true}
+    avisos-intervalo-ms: ${RENASER_CITAS_AVISOS_INTERVALO_MS:30000}
+
   scheduling:
     # Minutos que se difiere un envio cuando el tier no alcanza o falta un dato de P2.
     diferir-min: 30

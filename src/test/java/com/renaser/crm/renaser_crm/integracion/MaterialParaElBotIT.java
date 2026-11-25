@@ -61,7 +61,7 @@ class MaterialParaElBotIT extends BaseConversacionUS4 {
     void feedDeMaterial() throws Exception {
         JsonNode antes = ultimaMarca();
         assertThat(antes.path("content").path("facts").has("material")).isFalse();
-        assertThat(antes.path("content").path("facts").has("texto_envio_material")).isFalse();
+        assertThat(antes.path("content").path("facts").has("material_linea")).isFalse();
         assertThat(antes.path("revision").asLong()).isEqualTo(1);
 
         UUID ficha = pieza(TipoDeMaterial.PDF, "Ficha del lote", "ficha");
@@ -81,7 +81,7 @@ class MaterialParaElBotIT extends BaseConversacionUS4 {
         assertThat(pdf.path("mime").asString()).isEqualTo("application/pdf");
         assertThat(pdf.path("bytes").asLong()).isEqualTo(PDF.length);
         assertThat(con.toString()).doesNotContain("marcas/").doesNotContain("ejemplo.pe").doesNotContain("archivo_clave");
-        assertThat(con.path("content").path("facts").path("texto_envio_material").asString()).isEqualTo("Te lo envío ahora");
+        assertThat(con.path("content").path("facts").path("material_linea").asString()).isEqualTo("Te lo envío ahora");
 
         // Desactivar una pieza la retira en la siguiente revisión; sin ninguna, vuelve el contenido de antes (mismo hash).
         gestion.desactivar(MARCA, ficha, "PRUEBA");

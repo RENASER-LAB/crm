@@ -21,6 +21,11 @@ spring:
     clean-disabled: false
 
 renaser:
+  # Citas (spec 040): los avisos los dispara cada prueba con su reloj; Google de mentira.
+  citas:
+    avisos-programados: false
+  google:
+    modo: fake
   # Los playbooks de fábrica no se siembran al arrancar en las pruebas: cada prueba que los necesita llama al sembrador.
   playbooks:
     sembrar: false

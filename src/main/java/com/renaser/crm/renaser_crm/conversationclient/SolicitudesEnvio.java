@@ -126,7 +126,10 @@ public class SolicitudesEnvio {
         n.putObject("authorization_ref").put("id", v7(Instant.EPOCH, "autorizacion:" + origen(p.origen()) + ":" + p.telefono()).toString())
                 .put("revision", 1);
         Duration vigencia = p.origen() == OrigenEnvio.AGENDA || p.origen() == OrigenEnvio.ENTREGA_PAGADA ? vigenciaAgenda : vigenciaRespuesta;
-        n.put("valid_until", momento.plus(vigencia).toString());
+        Instant valido = momento.plus(vigencia);
+        // Un envío con límite propio (el recordatorio de una cita) no sirve después de él (spec 040, FR-22).
+        if (p.venceEn() != null && p.venceEn().isBefore(valido)) valido = p.venceEn().truncatedTo(ChronoUnit.MILLIS);
+        n.put("valid_until", valido.toString());
         n.put("correlation_id", v7(Instant.EPOCH, "correlacion:" + clave).toString());
         n.put("conversation_id", conversacion.toString());
         n.put("expected_revision", 0);

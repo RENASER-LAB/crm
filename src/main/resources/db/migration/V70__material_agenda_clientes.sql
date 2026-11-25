@@ -33,7 +33,8 @@ CREATE TABLE cliente_marca (
   telefono_normalizado text NOT NULL,
   programa text NOT NULL CHECK (char_length(programa) BETWEEN 1 AND 120),
   comprado_en date, nota text CHECK (nota IS NULL OR char_length(nota) <= 200),
-  origen text NOT NULL CHECK (origen IN ('MANUAL','IMPORTACION')),
+  origen text NOT NULL CHECK (origen IN ('MANUAL','IMPORTACION','PAGO')),
+  campana_id uuid,                           -- sin FK: la campaña cuyo pago lo marcó (origen PAGO)
   creado_por text NOT NULL,
   creada_en timestamp with time zone NOT NULL, actualizada_en timestamp with time zone NOT NULL,
   CONSTRAINT uq_cliente_marca UNIQUE (marca_id, telefono_normalizado, programa));
@@ -57,6 +58,12 @@ CREATE TABLE agenda (
   preparacion_min_antes integer,             -- NULL = justo después de confirmar
   frases text ARRAY NOT NULL CHECK (cardinality(frases) <= 20),
   plantillas text NOT NULL, textos text NOT NULL,   -- JSON con las cinco claves de FR-29 (lo valida Java)
+  cobro_modo text NOT NULL DEFAULT 'SIN_COBRO' CHECK (cobro_modo IN ('SIN_COBRO','PAGAR_ANTES_DE_ELEGIR','RESERVAR_Y_PAGAR')),
+  precio numeric(12, 2) CHECK (precio IS NULL OR precio > 0),   -- en soles; obligatorio si hay cobro (lo valida Java)
+  cobro_campana_id uuid,                     -- la campaña de pago cuyo precio y medios se reutilizan; sin FK (otro módulo)
+  google_calendario_id text,                 -- nulo = sin Google Calendar; el token del responsable va cifrado aparte
+  google_refresco_cifrado text,
+  google_conectado_en timestamp with time zone,
   activa boolean NOT NULL DEFAULT false, archivada_en timestamp with time zone,
   creada_en timestamp with time zone NOT NULL, actualizada_en timestamp with time zone NOT NULL);
 CREATE TABLE agenda_tramo (id uuid PRIMARY KEY, agenda_id uuid NOT NULL REFERENCES agenda (id),
@@ -72,9 +79,12 @@ CREATE TABLE cita (
   estado text NOT NULL CHECK (estado IN ('AGENDADA','ASISTIO','NO_ASISTIO','CANCELADA','REAGENDADA')),
   origen text NOT NULL CHECK (origen IN ('BOT','PANEL')),
   reagendada_de uuid REFERENCES cita (id),
+  clave_idempotencia text,                   -- Idempotency-Key de quien agendó; repetirla devuelve la misma cita
+  google_evento_id text,
   horario_clave text,                        -- «<agenda>|<inicio epoch>» solo mientras está AGENDADA; NULL no choca
   creada_por text, creada_en timestamp with time zone NOT NULL, actualizada_en timestamp with time zone NOT NULL,
-  CONSTRAINT uq_cita_horario UNIQUE (horario_clave));      -- dos pedidos a la vez: uno gana (FR-18)
+  CONSTRAINT uq_cita_horario UNIQUE (horario_clave),
+  CONSTRAINT uq_cita_clave UNIQUE (clave_idempotencia));      -- dos pedidos a la vez: uno gana (FR-18)
 CREATE INDEX cita_agenda_inicio_idx ON cita (agenda_id, inicio);
 CREATE INDEX cita_persona_idx ON cita (telefono_normalizado);
 CREATE TABLE cita_aviso (
@@ -85,3 +95,7 @@ CREATE TABLE cita_aviso (
   motivo text, intentos integer NOT NULL DEFAULT 0, enviado_en timestamp with time zone,
   CONSTRAINT uq_cita_aviso UNIQUE (cita_id, tipo));
 CREATE INDEX cita_aviso_pendiente_idx ON cita_aviso (estado, enviar_en);
+
+-- «Al confirmarse el pago, marcar como cliente de la marca» (C8): nulo = el valor por defecto (activo en campañas de pago, apagado en
+-- las gratuitas); solo actúa en pagos nuevos, nunca de forma retroactiva.
+ALTER TABLE campana ADD COLUMN marcar_cliente_al_pagar boolean;
