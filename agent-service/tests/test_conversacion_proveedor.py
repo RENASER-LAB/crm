@@ -183,7 +183,7 @@ def test_sin_clave_configurada_no_hay_respaldo_y_el_exceso_termina_en_el_bot(tmp
     sesion(tmp_path / "chat")
     s = ajustes(tmp_path)
     proveedor = crear_proveedor_chat(s)
-    assert proveedor.respaldo.hay_clave is False
+    assert proveedor.respaldo is None
     d = armar_despacho_chat(s)
     assert isinstance(d, Despacho) and s.agente_chat_respaldo_saturacion == "botones"
 
@@ -198,3 +198,45 @@ async def test_codex_que_pasa_el_tope_es_timeout_y_no_reintenta(tmp_path):
     with pytest.raises(ErrorIA) as e:
         await p.generar("s", "u", timeout_s=0.5)
     assert e.value.motivo is Motivo.TIMEOUT and time.perf_counter() - inicio < 3
+
+
+# ---- AGENTE_CHAT_RESPALDO_CLAVE: la clave no se usa en el chat salvo que Ricardo la active -----------------------------
+
+def test_por_defecto_el_chat_no_usa_la_clave_aunque_exista(tmp_path):
+    sesion(tmp_path / "chat")
+    s = ajustes(tmp_path, DEEPSEEK_API_KEY="sk-en-el-env")
+    assert s.agente_chat_respaldo_clave is False
+    assert crear_proveedor_chat(s).respaldo is None
+    assert armar_despacho_chat(s)._clave is None
+    assert estado_proveedor_chat(s)["respaldo_clave"] == "no"
+
+
+def test_con_true_el_chat_usa_la_clave_si_hay_una(tmp_path):
+    sesion(tmp_path / "chat")
+    p = crear_proveedor_chat(ajustes(tmp_path, DEEPSEEK_API_KEY="sk-x", AGENTE_CHAT_RESPALDO_CLAVE="true"))
+    assert p.respaldo is not None and p.respaldo.hay_clave is True
+    assert estado_proveedor_chat(ajustes(tmp_path, DEEPSEEK_API_KEY="sk-x", AGENTE_CHAT_RESPALDO_CLAVE="true"))["respaldo_clave"] == "sí"
+
+
+async def test_con_false_un_limite_del_plan_sube_sin_gastar_la_clave(tmp_path):
+    sesion(tmp_path / "chat")
+    cuerpo = "print(json.dumps({'type': 'turn.failed', 'error': {'message': 'You hit your usage limit'}}))\nsys.exit(1)\n"
+    s = ajustes(tmp_path, DEEPSEEK_API_KEY="sk-x", AGENTES_CODEX_BIN=codex_falso(tmp_path, cuerpo))
+    with pytest.raises(ErrorIA) as e:
+        await crear_proveedor_chat(s).generar("s", "u", timeout_s=5)
+    assert e.value.motivo is Motivo.LIMITE_PLAN
+
+
+async def test_con_false_y_sin_sesion_no_cae_a_la_clave_y_dice_sin_sesion(tmp_path):
+    s = ajustes(tmp_path, DEEPSEEK_API_KEY="sk-x")  # vacío + sin sesión del chat = antes iba a apikey
+    p = crear_proveedor_chat(s)
+    with pytest.raises(ErrorIA) as e:
+        await p.generar("s", "u", timeout_s=5)
+    assert e.value.motivo is Motivo.SIN_SESION
+    assert estado_proveedor_chat(s)["listo"].startswith("no")
+
+
+async def test_con_false_el_exceso_por_saturacion_no_va_a_la_clave_aunque_se_pida(tmp_path):
+    sesion(tmp_path / "chat")
+    s = ajustes(tmp_path, DEEPSEEK_API_KEY="sk-x", AGENTE_CHAT_RESPALDO_SATURACION="clave")
+    assert armar_despacho_chat(s)._clave is None

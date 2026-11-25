@@ -91,15 +91,23 @@ def modelo_chat(settings: Settings) -> str:
     return settings.agentes_chat_modelo.strip() or settings.agentes_modelo
 
 
+class ProveedorSinSesion:
+    """El chat sin sesión de ChatGPT y sin permiso para la clave: no hay con qué pensar, y lo dice (el bot cae a sus botones)."""
+
+    async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
+        raise ErrorIA(Motivo.SIN_SESION, "no hay sesión de ChatGPT del chat y AGENTE_CHAT_RESPALDO_CLAVE=false")
+
+
 def crear_proveedor_chat(settings: Settings) -> ProveedorIA:
-    """El proveedor del chat. En `chatgpt` va con la sesión PROPIA del chat y esfuerzo `low` (por defecto); la clave de API
-    solo entra de respaldo si está configurada. A Codex nunca le llega una clave (`entorno_codex`)."""
+    """El proveedor del chat. En `chatgpt` va con la sesión PROPIA del chat y esfuerzo `low` (por defecto). La clave de API
+    SOLO entra si `AGENTE_CHAT_RESPALDO_CLAVE=true` (decisión de Ricardo) y hay una configurada: con false no se usa aunque
+    exista en el entorno, y lo que falle o sobre termina en el respaldo del bot. A Codex nunca le llega una clave."""
     modo = modo_auth(settings, settings.agentes_chat_codex_home)
     if modo == "falso":
         return ProveedorFalsoChat(settings.agentes_falso_escala)
-    clave = ProveedorClaveApi(settings)
+    clave = ProveedorClaveApi(settings) if settings.agente_chat_respaldo_clave else None
     if modo == "apikey":
-        return clave
+        return clave or ProveedorSinSesion()
     suscripcion = ProveedorSuscripcionChatGPT(
         settings.agentes_chat_codex_home, modelo_chat(settings), settings.agentes_chat_esfuerzo,
         codex_bin=settings.agentes_codex_bin)
@@ -109,4 +117,8 @@ def crear_proveedor_chat(settings: Settings) -> ProveedorIA:
 def estado_proveedor_chat(settings: Settings) -> dict[str, str]:
     """Para /health.agente_chat: el estado de siempre, mirando la sesión del chat, más su esfuerzo."""
     estado = estado_proveedor(settings, settings.agentes_chat_codex_home)
+    if not settings.agente_chat_respaldo_clave:
+        estado = {**estado, "respaldo_clave": "no"}
+        if estado["modo"] != "falso" and estado.get("sesion_chatgpt", "no") == "no":
+            estado["listo"] = "no: falta iniciar sesión con ChatGPT"
     return {**estado, "esfuerzo": settings.agentes_chat_esfuerzo} if estado["modo"] == "chatgpt" else estado

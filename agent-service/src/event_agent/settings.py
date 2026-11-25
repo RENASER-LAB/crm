@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # Qué hace el exceso (saturado): botones = responde `saturado` y el bot cae a sus botones; clave = usa la clave de API
     # (solo si hay una configurada).
     agente_chat_respaldo_saturacion: str = Field(default="botones", alias="AGENTE_CHAT_RESPALDO_SATURACION")
+    # La clave de API NO se usa en el chat salvo que Ricardo lo active: con false, ni el reintento ante sin sesion / sesion vencida /
+    # limite del plan ni el exceso (saturado) la tocan, aunque haya una en el entorno; el bot cae a botones + pase a humano.
+    agente_chat_respaldo_clave: bool = Field(default=False, alias="AGENTE_CHAT_RESPALDO_CLAVE")
     # Solo para pruebas con AGENTES_AUTH=falso: multiplica las esperas simuladas ([[tarda:N]]).
     agentes_falso_escala: float = Field(default=1.0, gt=0, alias="AGENTES_FALSO_ESCALA")
 
