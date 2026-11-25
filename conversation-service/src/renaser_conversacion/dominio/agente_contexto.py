@@ -330,6 +330,22 @@ def montos_de_entradas(turno: dict, entrada: dict | None) -> frozenset[Decimal]:
     return frozenset(resultado)
 
 
+def agendas_con_ref(turno: dict) -> list[dict]:
+    """Las agendas de la marca con la referencia corta que ve el modelo (`a1`, `a2`…) y su id real."""
+    return [
+        {
+            "ref": f"a{i}",
+            "nombre": str(a["nombre"]),
+            "id": str(a["id"]),
+            "agente_solo_tras_evento": a.get("agente_solo_tras_evento", True),
+        }
+        for i, a in enumerate(
+            (a for a in (turno.get("marca") or {}).get("agendas") or () if isinstance(a, dict)), 1
+        )
+        if a.get("id") and a.get("activa") is not False and a.get("nombre")
+    ]
+
+
 def hechos_de(turno: dict, entrada: dict | None, codigo: str | None, material: list[dict] | None) -> dict:
     """Solo lo publicado por el CRM para este número, con nombres y ejemplos: nada de ids internos."""
     hechos: dict = {}
@@ -358,11 +374,7 @@ def hechos_de(turno: dict, entrada: dict | None, codigo: str | None, material: l
         ]
         if otros:
             hechos["eventos"] = [{k: v for k, v in o.items() if v} for o in otros[:6]]
-    agendas = [
-        {"ref": f"a{i}", "nombre": str(a.get("nombre") or "")}
-        for i, a in enumerate((turno.get("marca") or {}).get("agendas") or (), 1)
-        if isinstance(a, dict) and a.get("id") and a.get("activa") is not False and a.get("nombre")
-    ]
+    agendas = [{"ref": a["ref"], "nombre": a["nombre"]} for a in agendas_con_ref(turno)]
     if agendas:
         hechos["agendas"] = agendas
     if material:
