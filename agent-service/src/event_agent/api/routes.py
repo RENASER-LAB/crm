@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import time
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from event_agent.agents.conversacion.schemas import ConversacionRequest, ConversacionResult
 from event_agent.schemas import (
     AnalisisProyectoRequest,
     AnalisisProyectoResult,
@@ -42,7 +44,11 @@ router = APIRouter()
 
 @router.get("/health")
 async def health(request: Request) -> dict:
-    return {"status": "ok", **request.app.state.info}
+    info = dict(request.app.state.info)
+    chat = info.pop("agente_chat_base", {})
+    despacho = request.app.state.despacho_chat
+    # Sin secretos: modo, si está listo, la cola y el promedio de servicio (spec 041, FR-48).
+    return {"status": "ok", **info, "agente_chat": {**chat, **(despacho.estado() if despacho else {})}}
 
 
 @router.post("/agent/redactar-mensaje", response_model=RedactarMensajeResult)
@@ -201,6 +207,39 @@ async def seguimiento(req: SeguimientoRequest, request: Request) -> SeguimientoR
         resultado = SeguimientoResult.no_disponible("error")
     log.info("seguimiento → disponible=%s etiquetas=%d proveedor=%s motivo=%s en %.0f ms", resultado.disponible,
              len(resultado.etiquetas), resultado.proveedor, resultado.motivo, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+def exigir_token_agente(request: Request, x_agente_token: str | None = Header(default=None, alias="X-Agente-Token")) -> None:
+    """El chat de ventas solo lo llama el bot, con el secreto compartido AGENTE_TOKEN. Sin AGENTE_TOKEN en el servicio la ruta
+    queda cerrada (401 siempre). Corre antes de validar el cuerpo: sin token, ni siquiera se mira la entrada."""
+    esperado = request.app.state.settings.agente_token
+    if not esperado or not x_agente_token or not hmac.compare_digest(x_agente_token.encode(), esperado.encode()):
+        raise HTTPException(status_code=401, detail="X-Agente-Token inválido")
+
+
+@router.post("/agent/conversacion/responder", response_model=ConversacionResult, dependencies=[Depends(exigir_token_agente)],
+             responses={401: {"description": "Falta X-Agente-Token o no vale"}, 422: {"description": "Entrada inválida"}})
+async def conversacion_responder(req: ConversacionRequest, request: Request) -> ConversacionResult:
+    """Burbujas y acciones PROPUESTAS para el turno de una persona (spec 041). El bot arma el contexto y ejecuta; aquí solo se
+    piensa. Pase lo que pase con el modelo, 200: disponible=false con un motivo cerrado (saturado, timeout, sin_sesion,
+    sesion_vencida, limite_plan, modelo_no_disponible, salida_invalida, error o guarda:<cual>). Sin texto de mensajes en logs."""
+    settings, grafo = request.app.state.settings, request.app.state.conversacion
+    inicio = time.perf_counter()
+    # Un colchón de 2 s sobre el tope del servicio: el despacho responde `timeout` antes; esto es la red de seguridad.
+    limite = min(settings.agente_chat_timeout_s, max(req.limites.timeout_s - 1.0, 1.0)) + min(2.0, settings.agente_chat_timeout_s)
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config={"run_name": "conversacion", "tags": ["conversacion"]}),
+            timeout=limite)
+        resultado = ConversacionResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("conversacion: tope de %.0fs agotado", limite)
+        resultado = ConversacionResult.no_disponible("timeout")
+    except Exception:
+        log.exception("conversacion: el grafo falló")
+        resultado = ConversacionResult.no_disponible("error")
+    log.info("conversacion total %.0f ms", (time.perf_counter() - inicio) * 1000)
     return resultado
 
 
