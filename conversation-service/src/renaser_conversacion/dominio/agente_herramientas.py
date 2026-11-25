@@ -10,9 +10,11 @@ de datos delicados.
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from renaser_conversacion.dominio.agente_contexto import agendas_con_ref
 from renaser_conversacion.dominio.agente_guardas import es_delicado
 from renaser_conversacion.dominio.agente_salida import HERRAMIENTAS, MOTIVOS_DE_PASE, AccionPropuesta
-from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta
+from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
+from renaser_conversacion.dominio.operaciones import _dias_abiertos, _inscribible
 
 FUERTES = frozenset({"inscribir", "ofrecer_vip", "enviar_datos_pago"})
 TEMPERATURAS = ("FRIO", "TIBIO", "CALIENTE")
@@ -57,6 +59,35 @@ class Hechos:
     agendas: list[dict] = field(default_factory=list)  # {ref, nombre, id, agente_solo_tras_evento}
     tiene_grupo: bool = False
     medio_adjunto: bool = False
+
+
+def eventos_del_turno(turno: dict) -> list[dict]:
+    """Los eventos que este número puede inscribir hoy: `{slug, nombre, id, inscribible}`."""
+    momento, salida = ahora(), []
+    for p in turno.get("publicaciones") or ():
+        datos = _inscribible(p.get("contenido") or {})
+        if not datos or not _dias_abiertos(datos["facts"], momento):
+            continue
+        salida.append(
+            {
+                "slug": str(datos["facts"].get("slug") or datos["evento_id"]),
+                "nombre": datos["nombre"],
+                "id": str(p["id"]),
+                "inscribible": True,
+            }
+        )
+    return salida
+
+
+def hechos_del_turno(turno: dict, perfil: dict | None, entrada: dict | None) -> Hechos:
+    marca = turno.get("marca") or {}
+    return Hechos(
+        eventos=eventos_del_turno(turno),
+        entrada=entrada,
+        perfil=perfil,
+        agendas=agendas_con_ref(turno),
+        tiene_grupo=bool(turno.get("tiene_grupo") or marca.get("grupo")),
+    )
 
 
 def _plano(t: str) -> str:

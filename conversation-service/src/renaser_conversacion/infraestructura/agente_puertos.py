@@ -8,41 +8,9 @@ No hay un segundo pipeline de envío ni de cobro: la inscripción con consentimi
 
 import asyncio
 
-from renaser_conversacion.dominio.agente_contexto import agendas_con_ref
-from renaser_conversacion.dominio.agente_herramientas import Hechos
 from renaser_conversacion.dominio.citas import ELEGIR
 from renaser_conversacion.dominio.grupos import propuesta_de
-from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
-from renaser_conversacion.dominio.operaciones import _dias_abiertos, _inscribible
-
-
-def eventos_del_turno(turno: dict) -> list[dict]:
-    """Los eventos que este número puede inscribir hoy: `{slug, nombre, id, inscribible}`."""
-    momento, salida = ahora(), []
-    for p in turno.get("publicaciones") or ():
-        datos = _inscribible(p.get("contenido") or {})
-        if not datos or not _dias_abiertos(datos["facts"], momento):
-            continue
-        salida.append(
-            {
-                "slug": str(datos["facts"].get("slug") or datos["evento_id"]),
-                "nombre": datos["nombre"],
-                "id": str(p["id"]),
-                "inscribible": True,
-            }
-        )
-    return salida
-
-
-def hechos_del_turno(turno: dict, perfil: dict | None, entrada: dict | None) -> Hechos:
-    marca = turno.get("marca") or {}
-    return Hechos(
-        eventos=eventos_del_turno(turno),
-        entrada=entrada,
-        perfil=perfil,
-        agendas=agendas_con_ref(turno),
-        tiene_grupo=bool(turno.get("tiene_grupo") or marca.get("grupo")),
-    )
+from renaser_conversacion.dominio.modelos import ErrorDominio
 
 
 class PuertosReales:
