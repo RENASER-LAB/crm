@@ -9,6 +9,7 @@ from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import Presupuestos
 from renaser_conversacion.dominio.seguimiento_recorrido import SeguimientoNoResponde
+from renaser_conversacion.infraestructura.agente_modelo import modelo_configurado
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.ex import cliente_ex
@@ -78,6 +79,8 @@ async def main():
         coordinador,
         herramientas,
         PasoPostulantes(almacen, ex) if ex else None,
+        # Spec 041: solo para el respaldo si el trabajador del agente no atiende; con el modo apagado, None.
+        agente_modelo=modelo_configurado(settings),
     )
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
     privado = almacen_privado_configurado(settings)

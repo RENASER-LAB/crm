@@ -80,6 +80,8 @@ def _pase(texto: str, motivo: str, medicion: dict, **extra) -> PropuestaAgente:
 
 
 class Agente:
+    MODELO = MODELO
+
     def __init__(self, settings, modelo, registro, crm_agente, puertos, azar: random.Random | None = None):
         self.settings, self.modelo, self.registro = settings, modelo, registro
         self.crm, self.puertos = crm_agente, puertos
@@ -127,6 +129,16 @@ class Agente:
             motivo=f"agente_respaldo:{motivo}",
             medicion=medicion | {"resultado": "RESPALDO", "motivo": motivo},
         )
+
+    def por_ausencia(self, turno: dict) -> PropuestaAgente | None:
+        """El worker general tomó un turno del agente que su trabajador no atendió a tiempo (FR-51): menú
+        de botones con pase, nunca silencio. `None` si el agente no aplicaba a este turno."""
+        if not self.aplica(turno) or self._con_medio_sin_texto(turno):
+            return None
+        config = dict(turno["marca"]["agente"])
+        p = self.respaldo("trabajador_ausente", turno, config, {})
+        p.contexto_version = f"agente-v{config.get('version', 0)}"
+        return p
 
     async def atender(self, turno: dict) -> PropuestaAgente | None:
         if not self.aplica(turno) or self._con_medio_sin_texto(turno):
