@@ -45,6 +45,8 @@ public abstract class PruebaDeIntegracion {
             // Material, agendas, citas y clientes (V70, spec 040): cuelgan de la marca.
             "cita_aviso", "cita", "agenda_bloqueo", "agenda_tramo", "agenda", "cliente_sync", "cliente_marca",
             "material", "biblioteca_ajuste",
+            // Agente con IA (V72, spec 041): versiones, documentos y calificaciones cuelgan de la marca.
+            "lead_calificacion", "conocimiento_doc", "marca_agente_version",
             "cuenta_anuncios", "cuenta_marca",
             "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
