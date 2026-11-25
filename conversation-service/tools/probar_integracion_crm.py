@@ -8165,7 +8165,6 @@ async def probar_variables_playbooks_flujos(salida):
     las plantillas se aprueban en la base del bot y en la del CRM porque no hay Meta real.
     """
     from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
-
     from renaser_conversacion.dominio.seguimiento_recorrido import SeguimientoNoResponde
     from renaser_conversacion.workers.recorridos import Hechos
 
@@ -8301,13 +8300,14 @@ async def probar_variables_playbooks_flujos(salida):
             )
             assert activar.status_code in (201, 409), activar.text
             with psycopg.connect(DB) as con:
-                con.execute(
-                    """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
-                    creado_por,creado_en,actualizado_en) VALUES(%s,'invitacion_evento','es','MARKETING','APROBADA',
-                    %s,'META','ensayo',now(),now())
-                    ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
-                    (nuevo_id(), "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
-                )
+                for nombre_p in ("invitacion_evento", "ultimo_aviso_evento"):
+                    con.execute(
+                        """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                        creado_por,creado_en,actualizado_en) VALUES(%s,%s,'es','MARKETING','APROBADA',%s,'META',
+                        'ensayo',now(),now())
+                        ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
+                        (nuevo_id(), nombre_p, "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
+                    )
 
             def admin(metodo, ruta, **kw):
                 cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
@@ -8655,6 +8655,18 @@ async def probar_variables_playbooks_flujos(salida):
                     FlujosRecorrido(store).una_vez()
                     drenar()
 
+                def diagnostico(telefono_):
+                    """Lo que sabe el bot de ese recorrido, para entender un fallo del disparo por hecho."""
+                    return [
+                        dict(f)
+                        for f in bot_sql(
+                            """SELECT r.abierto,r.estado_canonico,r.ultima_accion,r.paso,cc.proveedor FROM recorrido r
+                            JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                            JOIN cuenta_canal cc ON cc.id=c.cuenta_id WHERE i.interlocutor=%s""",
+                            telefono_,
+                        )
+                    ]
+
                 g8 = telefono()
                 await saludar("g", g8, "Gina Gratis")
                 await inscribir_y_confirmar(
@@ -8689,6 +8701,7 @@ async def probar_variables_playbooks_flujos(salida):
                     and len([e for e in salidas_flujo(g8)]) == 1,
                     filas=filas_g,
                     texto=texto_g,
+                    recorrido=diagnostico(g8),
                 )
                 verificar(
                     "V8 pago confirmado (evento de pago): inscribirse sin pagar no dispara nada; al confirmarse el pago sale "
@@ -8700,6 +8713,7 @@ async def probar_variables_playbooks_flujos(salida):
                     and len(salidas_flujo(p8)) == 1,
                     antes=antes_pago,
                     despues=filas_p,
+                    recorrido=diagnostico(p8),
                 )
 
                 # ---------------------------------------------------------------- V9: baja, atención humana y bot pausado
@@ -8911,7 +8925,11 @@ async def probar_variables_playbooks_flujos(salida):
                     cambio = admin(
                         "put",
                         f"campanas/{camp[k]}",
-                        json={**c, "dias": [{**d, "enlaceVirtual": ENLACE_B} for d in c["dias"]]},
+                        json={
+                            **c,
+                            "expectedVersion": c["version"],
+                            "dias": [{**d, "enlaceVirtual": ENLACE_B} for d in c["dias"]],
+                        },
                     )
                     agenda_despues = agenda_filas(reg2)
                     await sincronizar()
@@ -8926,7 +8944,7 @@ async def probar_variables_playbooks_flujos(salida):
                         "queda idéntica (mismas filas y horas, sin reprogramar) y el recordatorio y el bot dicen B y no A "
                         f"({'gratuito' if k == 'g' else 'de pago'})",
                         cambio.status_code == 200
-                        and any(a_["plantilla"] == "recordatorio_evento" for a_ in agenda1)
+                        and any(a_[1] == "recordatorio_evento" for a_ in agenda1)
                         and antes_enlace is not None
                         and ENLACE_A in antes_enlace
                         and agenda_antes
@@ -8987,7 +9005,8 @@ async def probar_variables_playbooks_flujos(salida):
                         json={"definicion": borrador, "borradorRevision": rev},
                     )
                     assert r.status_code == 200, r.text
-                    assert admin("get", f"campanas/{simple}/recorrido/validacion").json()["lista"]
+                    validacion = admin("get", f"campanas/{simple}/recorrido/validacion").json()
+                    assert validacion["lista"], validacion
                     r = admin(
                         "post", f"campanas/{simple}/recorrido/publicaciones", json={"motivo": "sin flujos"}
                     )
@@ -9005,11 +9024,17 @@ async def probar_variables_playbooks_flujos(salida):
                     repetida = admin(
                         "post", f"campanas/{simple}/recorrido/publicaciones", json={"motivo": "igual"}
                     )
-                    await sincronizar()
+                    for _ in range(45):
+                        # El CRM guarda 30 s la lista de eventos que ve la credencial: un evento nuevo llega al bot después.
+                        await sincronizar()
+                        if bot_sql("SELECT 1 FROM recorrido_version WHERE codigo=%s", det["codigo"]):
+                            break
+                        await asyncio.sleep(1)
                     persona = telefono()
                     await saludar(k, persona, "Sara Simple", det["codigo"])
-                    t10 = ahora() + 20 * MIN_
-                    SeguimientoNoResponde(store, reloj=lambda t=t10: t).una_vez()
+                    for minutos in (1, 20):  # primero se programa, luego vence el de los 15 minutos
+                        t10 = ahora() + minutos * MIN_
+                        SeguimientoNoResponde(store, reloj=lambda t=t10: t).una_vez()
                     drenar()
                     reg = await inscribir_k(
                         k,
@@ -9034,14 +9059,26 @@ async def probar_variables_playbooks_flujos(salida):
                         f"036 sigue enviando ({'gratuito' if k == 'g' else 'de pago'})",
                         vacia.status_code == 200
                         and repetida.status_code == 409
-                        and repetida.json().get("codigo", repetida.json().get("code")) == "sin_cambios"
+                        and "sin_cambios" in repetida.text
                         and not estados_de(persona)
                         and con_sede is not None
                         and "en línea" not in con_sede
                         and len(salidas_flujo(persona, "SEGUIMIENTO")) == 1
                         and salidas_flujo(persona, "SEGUIMIENTO")[0]["contenido"]["type"] == "text",
                         huella=vigente.get("huella"),
-                        repetida=repetida.text[:200],
+                        vacia=vacia.status_code,
+                        repetida=repetida.text[:400],
+                        filas_flujo=estados_de(persona),
+                        filas_seguimiento=[
+                            (f["paso"], f["estado"], f["motivo"])
+                            for f in bot_sql(
+                                """SELECT s.paso,s.estado,s.motivo FROM seguimiento_envio s JOIN recorrido r
+                                ON r.id=s.recorrido_id JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i
+                                ON i.id=c.identidad_id WHERE i.interlocutor=%s AND s.flujo='seguimiento' ORDER BY s.paso""",
+                                persona,
+                            )
+                        ],
+                        seguimiento=[e["contenido"] for e in salidas_flujo(persona, "SEGUIMIENTO")],
                         recordatorio=con_sede,
                     )
 
@@ -9063,7 +9100,7 @@ async def probar_variables_playbooks_flujos(salida):
                     await saludar(k, e7[k], "Elena Noche")
                 with store.conexion() as con:
                     con.execute(
-                        """UPDATE seguimiento_envio SET programado_en=%s WHERE estado='PENDIENTE' AND flujo=%s""",
+                        """UPDATE seguimiento_envio SET programado_en=%s,revision=revision+1 WHERE estado='PENDIENTE' AND flujo=%s""",
                         (t1am, FLUJO_FRASE),
                     )
                 vuelta(t1am)
