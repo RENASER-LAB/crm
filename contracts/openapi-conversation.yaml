@@ -3880,6 +3880,251 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/agente/acciones:
+    get:
+      summary: Lo Que Hizo El Agente
+      operationId: lo_que_hizo_el_agente_v1_agente_acciones_get
+      parameters:
+      - name: interlocutor
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+      - name: cuentas
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          description: Los números de la marca; repetir el parámetro.
+          title: Cuentas
+        description: Los números de la marca; repetir el parámetro.
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Hasta
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAcciones'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/agente/estado:
+    get:
+      summary: Estado Del Agente
+      operationId: estado_del_agente_v1_agente_estado_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoDelAgente'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/agente/mediciones:
+    get:
+      summary: Mediciones Del Agente
+      operationId: mediciones_del_agente_v1_agente_mediciones_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Hasta
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicionesDelAgente'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/envios/{id}:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
   /v1/politicas:
@@ -3888,6 +4133,56 @@ paths:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
 components:
   schemas:
+    AccionDelAgente:
+      properties:
+        action_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Action Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        tool:
+          type: string
+          title: Tool
+        status:
+          type: string
+          enum:
+          - EJECUTADA
+          - RECHAZADA
+          - PENDIENTE
+          title: Status
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        params:
+          additionalProperties: true
+          type: object
+          title: Params
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - action_id
+      - account_id
+      - conversation_id
+      - tool
+      - status
+      - params
+      - occurred_at
+      title: AccionDelAgente
     AcuseRemoto:
       properties:
         envio_id:
@@ -4344,6 +4639,32 @@ components:
             maxItems: 5
           - type: 'null'
           title: Asistente Notas Voz
+        agente_ia:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Agente Ia
+          description: Enciende o apaga el agente con IA de este número.
+        agente_espera_s:
+          anyOf:
+          - type: integer
+            maximum: 15.0
+            minimum: 3.0
+          - type: 'null'
+          title: Agente Espera S
+        agente_tope_dia:
+          anyOf:
+          - type: integer
+            maximum: 100.0
+            minimum: 1.0
+          - type: 'null'
+          title: Agente Tope Dia
+        agente_instrucciones:
+          anyOf:
+          - type: string
+            maxLength: 3000
+          - type: 'null'
+          title: Agente Instrucciones
         estado:
           anyOf:
           - type: string
@@ -5137,6 +5458,25 @@ components:
       - state
       - revision
       title: EstadoAtencion
+    EstadoDelAgente:
+      properties:
+        mode:
+          type: string
+          enum:
+          - apagado
+          - real
+          - falso
+          title: Mode
+        accounts:
+          items:
+            $ref: '#/components/schemas/NumeroConAgente'
+          type: array
+          title: Accounts
+      type: object
+      required:
+      - mode
+      - accounts
+      title: EstadoDelAgente
     EventoAceptado:
       properties:
         eventoId:
@@ -5379,6 +5719,67 @@ components:
       - login
       - password
       title: Login
+    MedicionesDelAgente:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        since:
+          type: string
+          format: date-time
+          title: Since
+        until:
+          type: string
+          format: date-time
+          title: Until
+        turns:
+          type: integer
+          title: Turns
+        model:
+          type: integer
+          title: Model
+        fallback:
+          type: integer
+          title: Fallback
+        discarded:
+          type: integer
+          title: Discarded
+        fallback_pct:
+          type: number
+          title: Fallback Pct
+        saturated_pct:
+          type: number
+          title: Saturated Pct
+        p50_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: P50 Ms
+        p95_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: P95 Ms
+        reasons:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Reasons
+      type: object
+      required:
+      - account_id
+      - since
+      - until
+      - turns
+      - model
+      - fallback
+      - discarded
+      - fallback_pct
+      - saturated_pct
+      - reasons
+      title: MedicionesDelAgente
     MedioEnlace:
       properties:
         kind:
@@ -5848,6 +6249,23 @@ components:
           type: array
           maxItems: 5
           title: Asistente Notas Voz
+        agente_ia:
+          type: boolean
+          title: Agente Ia
+          default: false
+        agente_espera_s:
+          type: integer
+          title: Agente Espera S
+          default: 8
+        agente_tope_dia:
+          type: integer
+          title: Agente Tope Dia
+          default: 20
+        agente_instrucciones:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Agente Instrucciones
         estado:
           type: string
           enum:
@@ -5882,6 +6300,49 @@ components:
       - coexistencia
       - revision
       title: Numero
+    NumeroConAgente:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        agent_enabled:
+          type: boolean
+          title: Agent Enabled
+        wait_seconds:
+          type: integer
+          title: Wait Seconds
+        daily_limit:
+          type: integer
+          title: Daily Limit
+        last:
+          anyOf:
+          - $ref: '#/components/schemas/UltimaMedicion'
+          - type: 'null'
+      type: object
+      required:
+      - account_id
+      - agent_enabled
+      - wait_seconds
+      - daily_limit
+      title: NumeroConAgente
+    PaginaAcciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AccionDelAgente'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: PaginaAcciones
     PaginaContactos:
       properties:
         items:
@@ -7363,6 +7824,29 @@ components:
 
         Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
         numérico.'
+    UltimaMedicion:
+      properties:
+        result:
+          type: string
+          enum:
+          - MODELO
+          - RESPALDO
+          - DESCARTADO
+          title: Result
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - result
+      - occurred_at
+      title: UltimaMedicion
     VinculacionAceptada:
       properties:
         postulaciones:
