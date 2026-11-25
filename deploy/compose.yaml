@@ -107,6 +107,8 @@ services:
       # texto libre recibe el mensaje fijo de "te respondemos pronto".
       # `localhost` dentro de `app` es el propio `app`: va el nombre del servicio.
       RENASER_AGENTE_MODO: ${RENASER_AGENTE_MODO:-fake}
+      # Agente con IA del bot (spec 041): solo con `true` el panel deja ENCENDERLO o cambiar sus ajustes (apagarlo siempre se puede).
+      RENASER_AGENTE_ENCENDER_PERMITIDO: ${RENASER_AGENTE_ENCENDER_PERMITIDO:-false}
       AGENT_BASE_URL: http://agent:8000
 
       # Gestion de eventos (/eventos, /api/admin/eventos). `true` SOLO despues de que el
