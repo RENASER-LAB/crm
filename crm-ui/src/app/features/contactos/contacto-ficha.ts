@@ -21,6 +21,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
 import { ConversacionesPersona, MensajesNoEnviados } from './conversaciones-persona';
 import { CitasPersona } from './citas-persona';
 import { ClientesPersona } from './clientes-persona';
+import { CalificacionPersona } from './calificacion-persona';
 import { HistorialPersona } from './historial-persona';
 import { SeguimientosPersona } from './seguimientos-persona';
 
@@ -57,7 +58,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  */
 @Component({
   selector: 'app-contacto-ficha',
-  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados, ClientesPersona, CitasPersona, HistorialPersona],
+  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados, ClientesPersona, CitasPersona, HistorialPersona, CalificacionPersona],
   template: `
     <a routerLink="/contactos" class="volver">← Contactos</a>
 
@@ -133,6 +134,12 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
               <p class="muted">Todavía no está en ningún evento.</p>
             }
           </section>
+
+          @if (f.calificaciones?.length) {
+            <section class="card bloque" aria-labelledby="t-calificacion">
+              <app-calificacion-persona [calificaciones]="f.calificaciones!" />
+            </section>
+          }
 
           <section class="card bloque" aria-labelledby="t-conv-persona">
             <app-conversaciones-persona [contactoId]="f.id" />
