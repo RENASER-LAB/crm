@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
 import { AtribucionMarca, CuentaMeta, MarcasApi, etiquetaEstado, etiquetaTipo, mensajeDeError } from '../../core/marcas/marcas';
 import { formatoDia } from '../../shared/fechas';
+import { AgenteMarca } from './agente-marca';
 import { CerebroMarca } from './cerebro-marca';
 import { ExtrasMarca } from './extras-marca';
 import { IdentidadMarca } from './identidad-marca';
@@ -15,7 +16,7 @@ import { LogoMarca } from './logo-marca';
  */
 @Component({
   selector: 'app-marca-detalle',
-  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, ExtrasMarca],
+  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, ExtrasMarca],
   template: `
     <p class="atras"><a routerLink="/marcas">← Marcas</a></p>
 
@@ -45,6 +46,8 @@ import { LogoMarca } from './logo-marca';
       <app-identidad-marca [marca]="m" (cambiada)="alCambiar()" />
 
       <app-cerebro-marca [marca]="m" />
+
+      <app-agente-marca [marca]="m" />
 
       <app-extras-marca [marca]="m" />
 

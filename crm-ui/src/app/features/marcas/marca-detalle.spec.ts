@@ -61,6 +61,7 @@ describe('MarcaDetalle', () => {
       f.detectChanges();
       TestBed.tick();
       http.match({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m1' }).forEach((r) => r.flush(cerebro));
+      http.match('/api/admin/marcas/m1/agente').forEach((r) => r.flush({ version: null, instrucciones: '', textos: {}, versiones: [] }));
       http.match('/api/admin/marcas/m1/material?estado=ACTIVA').forEach((r) => r.flush({ items: [], total: 0 }));
       http.match('/api/admin/marcas/m1/biblioteca/ajustes').forEach((r) => r.flush(AJUSTES));
     }
