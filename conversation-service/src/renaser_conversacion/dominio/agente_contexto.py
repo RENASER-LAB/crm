@@ -469,6 +469,8 @@ def armar(
         *(c.texto for c in peticion.cerebro),
         *(str(v) for v in peticion.perfil.model_dump().values() if v),
         *(h.texto for h in peticion.historial),
+        # Las horas de «ayer 10:00» las puso el bot y el modelo las ve: citarlas no es inventar una cifra.
+        *(h.cuando for h in peticion.historial),
         *textos_nuevos,
     ]
     guardas = ContextoGuardas(

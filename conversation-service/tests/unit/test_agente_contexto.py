@@ -265,3 +265,15 @@ def test_la_peticion_al_servicio_cumple_el_contrato_openapi_agent():
     assert all(k == k.lower() and "-" not in k for k in peticion)
     # Cada propiedad de la respuesta del contrato es un campo del cliente (nada se pierde por el camino).
     assert set(esquemas["ConversacionResult"]["properties"]) <= set(RespuestaModelo.model_fields)
+
+
+def test_citar_la_hora_de_un_mensaje_anterior_no_es_una_cifra_inventada():
+    """Bug del E2E (R11): «lo que me contaste ayer 10:00» caía en `cifra_fuera_del_contexto`."""
+    from renaser_conversacion.dominio.agente_guardas import evaluar
+    from renaser_conversacion.dominio.agente_salida import SalidaAgente
+
+    a = armado(filas_historial=[fila("tengo una tienda", timedelta(days=1))])
+    salida = SalidaAgente(
+        tipo="conversacional", burbujas=["Retomando lo que me contaste ayer 10:00: tu tienda."]
+    )
+    assert evaluar(salida, a.guardas).ok
