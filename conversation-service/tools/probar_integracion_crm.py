@@ -44,6 +44,7 @@ from renaser_conversacion.dominio.operaciones import (
     HerramientasNegocio,
     texto_sin_aforo_de,
 )
+from renaser_conversacion.infraestructura.agente_modelo import modelo_configurado
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.consola import aprovisionar
 from renaser_conversacion.infraestructura.crm import ClienteCRM
@@ -10183,6 +10184,757 @@ async def probar_material_agenda_clientes(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_041 = "renaser-041-agente-ficticio"
+TOKEN_041 = "credencial-ficticia-041-agente-http"
+TOKEN_CONSOLA_041 = "consola-ficticia-041-agente-http"
+TOKEN_AGENTE_041 = "secreto-ficticio-041-agente-bot"
+PNIDS_041 = {"N0": "88411", "N1": "88412"}
+VISIBLES_041 = {"N0": "51928441001", "N1": "51928441002"}
+ES_ASISTENTE_041 = (
+    "Soy el asistente virtual de la marca, no una persona. Si prefieres, te paso con alguien del equipo."
+)
+PASE_HUMANO_041 = "Eso lo ve una persona del equipo; ya le avisé y te escribe pronto."
+
+
+def iniciar_servicio_falso_041(salida, puerto):
+    """El servicio de modelos REAL (agent-service) con el modelo falso determinista: sin red, sin Codex, sin cuota."""
+    carpeta = ROOT / "agent-service"
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", "/tmp"),
+        "LANG": "C.UTF-8",
+        "AGENTES_AUTH": "falso",
+        "AGENTE_TOKEN": TOKEN_AGENTE_041,
+        "AGENTES_FALSO_ESCALA": "0.4",  # [[tarda:25]] dura 10 s en vez de 25: más que el tope del bot (6 s)
+        # Con el tope del bot en 6 s, la estimación inicial de 8 s del servicio lo declararía «saturado» desde la primera llamada.
+        "AGENTE_CHAT_S_INICIAL_S": "0.5",
+        "AGENTES_CHAT_CODEX_HOME": str(salida / "codex-chat"),
+        "AGENT_VAULT_PATH": str(ROOT / "vault"),
+    }
+    with (salida / "agent-041.log").open("w") as log:
+        proceso = subprocess.Popen(
+            ["uv", "run", "--project", str(carpeta), "uvicorn", "app:app", "--app-dir", str(carpeta)]
+            + ["--host", "127.0.0.1", "--port", str(puerto), "--log-level", "warning"],
+            cwd=carpeta,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+    return proceso
+
+
+def crear_proxy_041(destino, peticiones):
+    """Un reenviador mínimo bot -> servicio de modelos que anota cada petición (para ver qué contexto llegó al modelo)."""
+    from fastapi import FastAPI, Request, Response
+
+    app = FastAPI()
+
+    @app.post("/agent/conversacion/responder")
+    async def reenviar(request: Request):
+        cuerpo = await request.body()
+        try:
+            peticiones.append(json.loads(cuerpo))
+        except ValueError:
+            peticiones.append({})
+        try:
+            async with httpx.AsyncClient(timeout=30) as cli:
+                r = await cli.post(
+                    destino + "/agent/conversacion/responder",
+                    content=cuerpo,
+                    headers={
+                        "X-Agente-Token": request.headers.get("X-Agente-Token", ""),
+                        "Content-Type": "application/json",
+                    },
+                )
+            return Response(r.content, status_code=r.status_code, media_type="application/json")
+        except httpx.HTTPError:
+            return Response(b"{}", status_code=502, media_type="application/json")
+
+    return app
+
+
+async def probar_agente_ia(salida):
+    """Agente conversacional con IA (spec 041, R10 a R17 y guardas), de punta a punta.
+
+    Un bot real (API en un hilo, canal falso) con el agente en modo `real`, un servicio de modelos REAL
+    (`agent-service`) con AGENTES_AUTH=falso detrás de un reenviador que anota lo que recibe el modelo, y un CRM
+    real (el JAR). Dos números de una misma marca (N0 con el agente encendido, N1 sin él) y un evento gratuito y
+    uno de pago; cada persona entra por el código de su campaña y los casos corren en los dos.
+
+    Límites: el modelo es el doble determinista (`[[marcador]]` en el mensaje elige el guion); no mide la calidad
+    de ChatGPT. La corrida real la autoriza Ricardo aparte (R18).
+    """
+    # Para depurar un solo evento: E2E_AGENTE_EVENTOS=g (o p). Por defecto, los dos.
+    EVENTOS_041 = [
+        e for e in (("g", "gratuito"), ("p", "de pago")) if e[0] in os.environ.get("E2E_AGENTE_EVENTOS", "gp")
+    ]
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    contador = {"n": 0}
+
+    def telefono():
+        contador["n"] += 1
+        return f"519{sufijo}{contador['n']:03d}"
+
+    ids = {k: nuevo_id() for k in PNIDS_041}
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    puerto_agente, puerto_proxy = puerto_libre("E2E_PUERTO_AGENTE"), puerto_libre("E2E_PUERTO_PROXY")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    peticiones = []
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_041_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_041),
+        crm_cuentas=frozenset(ids.values()),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_041),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+        agente_modo="real",
+        agente_url=f"http://127.0.0.1:{puerto_proxy}",
+        agente_token=SecretStr(TOKEN_AGENTE_041),
+        agente_timeout_s=6,
+        agente_pausa_min_s=0,
+        agente_pausa_max_s=1,
+        lease_seconds=60,
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proxy, proceso, agente, resultados, campanas, marcas = None, None, None, None, [], [], []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        with store.conexion() as con:
+            for clave in PNIDS_041:
+                con.execute(
+                    """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                    VALUES(%s,%s,%s,'NUEVO',%s,%s,%s)""",
+                    (
+                        ids[clave],
+                        AMBITO_041,
+                        PNIDS_041[clave],
+                        clave == "N0",
+                        f"Número {clave}",
+                        VISIBLES_041[clave],
+                    ),
+                )
+                con.execute(CALENDARIO_ABIERTO, (ids[clave],))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        agente = iniciar_servicio_falso_041(salida, puerto_agente)
+        assert esperar(lambda: responde(f"http://127.0.0.1:{puerto_agente}/health"), 120, 0.5), (
+            "el servicio de modelos no inició (ver agent-041.log)"
+        )
+        salud = httpx.get(f"http://127.0.0.1:{puerto_agente}/health").json().get("agente_chat", {})
+        proxy = uvicorn.Server(
+            uvicorn.Config(
+                crear_proxy_041(f"http://127.0.0.1:{puerto_agente}", peticiones),
+                host="127.0.0.1",
+                port=puerto_proxy,
+                log_level="warning",
+            )
+        )
+        threading.Thread(target=proxy.run, daemon=True).start()
+        assert esperar(lambda: proxy.started, 20), "el reenviador no inició"
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_041.encode()).hexdigest(),
+                "ambito": AMBITO_041,
+                "cuentas": [str(i) for i in ids.values()],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                    "crm:material:read",
+                    "crm:agenda:write",
+                    "crm:agente:write",
+                ],
+            }
+        ]
+        numeros_envio = [
+            {"phone_number_id": PNIDS_041[k], "account_id": str(ids[k]), "fase": "NUEVO"} for k in PNIDS_041
+        ]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNIDS_041['N0']}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_041}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_041}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            f"--renaser.agente.base-url=http://127.0.0.1:{puerto_agente}",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-041.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de agente-ia terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 120, 0.4), "Java de agente-ia no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                cab.update(kw.pop("headers", {}))
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw
+                )
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def bot_sql(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            # ------------------------------------------------------------------ Montaje
+            creada = admin(
+                "post", "marcas", json={"nombre": f"Marca 041 {sufijo}", "voz": "Cercana y clara."}
+            )
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            marcas.append(marca)
+            for clave in ("N0", "N1"):
+                r = httpx.put(
+                    base + f"/api/admin/cuentas-meta/whatsapp/{ids[clave]}/marca", json={"marcaId": marca}
+                )
+                assert r.status_code == 204, (clave, r.status_code, r.text)
+
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            catalogo = {p["tipo"]: p for p in admin("get", "playbooks").json()}
+            ev, camp, cod = {}, {}, {}
+            for k, tipo, nombre, condiciones in (
+                ("g", "EVENTO_GRATUITO", "Masterclass gratuita 041", {}),
+                ("p", "EVENTO_PAGADO", "Masterclass de pago 041", {"precio": 30, "modoCobro": "CRM"}),
+            ):
+                r = admin(
+                    "post",
+                    "altas",
+                    json={
+                        "evento": {
+                            "nombre": f"{nombre} {sufijo}",
+                            "quienDirige": "Ana Torres",
+                            "marcaId": marca,
+                        },
+                        "copiarDe": catalogo[tipo]["modeloId"],
+                        "prepararConIA": False,
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "18:00", "fin": "21:00"}],
+                            "ciudad": "Lima",
+                            "sede": "Hotel de ensayo",
+                            "direccion": "Av. Ejército 101",
+                            "cupos": 80,
+                            "modalidad": "VIRTUAL",
+                            "enlaceVirtual": ENLACE_CITA,
+                            **condiciones,
+                        },
+                    },
+                )
+                assert r.status_code == 201, r.text
+                campanas.append(r.json()["campanaId"])
+                ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
+                with psycopg.connect(DB) as con:
+                    con.execute(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s",
+                        (ev[k],),
+                    )
+                cod[k] = admin("get", f"campanas/{camp[k]}").json()["codigo"]
+                admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 041"})
+
+            guardado = admin(
+                "put",
+                f"marcas/{marca}/agente",
+                json={
+                    "instrucciones": "Eres la asistente de ventas de la marca. Responde corto, cercano y solo con datos del contexto.",
+                    "textos": {
+                        "es_asistente": ES_ASISTENTE_041,
+                        "pase_humano": PASE_HUMANO_041,
+                        "sin_dato": "Ese dato no lo tengo; lo confirma una persona del equipo.",
+                    },
+                },
+            )
+            assert guardado.status_code == 200, guardado.text
+            doc = admin(
+                "post",
+                f"marcas/{marca}/documentos",
+                json={
+                    "tipo": "CEREBRO",
+                    "titulo": "Parqueo del local",
+                    "texto": "El parqueo del local cuesta S/ 5 la hora.",
+                    "palabras": ["parqueo"],
+                    "siempre": False,
+                },
+            )
+            assert doc.status_code in (200, 201), doc.text
+            doc_id = doc.json()["id"]
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+            marcas_de_tiempo = {}
+
+            def decir(telefono_, clave, texto):
+                valor = {
+                    "metadata": {"phone_number_id": PNIDS_041[clave]},
+                    "messages": [
+                        {
+                            "id": "wamid.041." + str(nuevo_id()),
+                            "from": telefono_,
+                            "timestamp": marcas_de_tiempo.setdefault(
+                                nuevo_id(), str(int(ahora().timestamp()))
+                            ),
+                            "type": "text",
+                            "text": {"body": texto},
+                        }
+                    ],
+                    "contacts": [{"profile": {"name": "Ana Torres"}, "wa_id": telefono_}],
+                }
+                raw = json.dumps(
+                    {
+                        "object": "whatsapp_business_account",
+                        "entry": [{"changes": [{"field": "messages", "value": valor}]}],
+                    }
+                ).encode()
+                firma = (
+                    "sha256="
+                    + hmac.new(
+                        settings.meta_app_secret.get_secret_value().encode(), raw, hashlib.sha256
+                    ).hexdigest()
+                )
+                r = api.post("/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma})
+                assert r.status_code == 200, r.text
+
+            def salidas_a(telefono_, clave=None, desde=0):
+                return [
+                    s["contenido"]
+                    for s in canal.salidas[desde:]
+                    if s["interlocutor"] == telefono_
+                    and (clave is None or s["cuenta_externa"] == PNIDS_041[clave])
+                ]
+
+            def envejecer(telefono_, segundos):
+                """Hace que lo de esa persona haya pasado antes: la espera del agente y «lo de ayer» se miden en el tiempo real."""
+                with store.conexion() as con:
+                    con.execute("ALTER TABLE mensaje DISABLE TRIGGER revision_creciente")
+                    con.execute(
+                        """UPDATE mensaje SET created_at=created_at-(%s * interval '1 second'),
+                        occurred_at=occurred_at-(%s * interval '1 second') WHERE conversacion_id IN
+                        (SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE i.interlocutor=%s)""",
+                        (segundos, segundos, telefono_),
+                    )
+                    con.execute("ALTER TABLE mensaje ENABLE TRIGGER revision_creciente")
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_041), frozenset(ids.values()), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(
+                    store, Coordinador(settings), herramientas, agente_modelo=modelo_configurado(settings)
+                )
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [ids["N0"]])
+
+                async def correr(vueltas=60):
+                    quieto = 0
+                    for _ in range(vueltas):
+                        ocupado = await turnos.una_vez(modo="agente")
+                        ocupado = await turnos.una_vez() or ocupado
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        pendientes = bot_sql(
+                            "SELECT count(*) AS n FROM envio WHERE estado IN ('PENDIENTE','EN_PROCESO','RESERVADO')"
+                        )[0]["n"]
+                        quieto = 0 if (ocupado or pendientes) else quieto + 1
+                        if quieto >= 2:
+                            break
+                        await asyncio.sleep(0.3)
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def escribir(telefono_, clave, texto, envejece=True):
+                    """Escribe y deja correr el bot; con `envejece`, la espera del agente ya pasó."""
+                    antes, previas = len(canal.salidas), len(peticiones)
+                    decir(telefono_, clave, texto)
+                    if envejece:
+                        envejecer(telefono_, 5)
+                    await correr()
+                    return salidas_a(telefono_, clave, antes), peticiones[previas:]
+
+                async def entrar(k, clave="N0"):
+                    """Una persona nueva llega por el código de la campaña de ese evento (lo atiende el bot de siempre)."""
+                    t = telefono()
+                    await escribir(t, clave, f"Hola, quiero info (c:{cod[k]})")
+                    return t
+
+                def textos(contenidos):
+                    return [texto_de(c) for c in contenidos]
+
+                def atencion(telefono_):
+                    filas = bot_sql(
+                        """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE i.interlocutor=%s ORDER BY c.created_at DESC LIMIT 1""",
+                        telefono_,
+                    )
+                    return filas[0]["atencion"] if filas else None
+
+                def mediciones(telefono_):
+                    return [
+                        dict(f)
+                        for f in bot_sql(
+                            """SELECT m.resultado,m.motivo FROM agente_medicion m JOIN conversacion c ON c.id=m.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s ORDER BY m.created_at""",
+                            telefono_,
+                        )
+                    ]
+
+                def acciones(telefono_):
+                    return [
+                        (f["herramienta"], f["estado"])
+                        for f in bot_sql(
+                            """SELECT a.herramienta,a.estado FROM agente_accion a JOIN conversacion c ON c.id=a.conversacion_id
+                            JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s ORDER BY a.created_at""",
+                            telefono_,
+                        )
+                    ]
+
+                await sincronizar()
+                with store.conexion() as con:
+                    con.execute(
+                        """UPDATE cuenta_canal SET agente_ia=true,agente_espera_s=3,agente_tope_dia=100,revision=revision+1
+                        WHERE id=%s""",
+                        (ids["N0"],),
+                    )
+                hay_agente = bot_sql(
+                    "SELECT count(*) AS n FROM publicacion WHERE contenido::text LIKE %s",
+                    f"%{ES_ASISTENTE_041[:20]}%",
+                )[0]["n"]
+                verificar(
+                    "0 montaje: el servicio de modelos es el real con el modelo falso y el bot recibió las instrucciones de la marca",
+                    salud.get("modo") == "falso" and hay_agente >= 1,
+                    salud=salud,
+                    publicaciones_con_instrucciones=hay_agente,
+                )
+
+                todas_burbujas = []
+
+                for k, etiqueta in EVENTOS_041:
+                    # ---------------------------------------------------------------- R10 cambiar el cerebro
+                    t = await entrar(k)
+                    sal, pet = await escribir(t, "N0", "cuéntame del parqueo del local")
+                    cerebro = json.dumps([p.get("cerebro") for p in pet], ensure_ascii=False)
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    r = admin(
+                        "put",
+                        f"marcas/{marca}/documentos/{doc_id}",
+                        json={
+                            "tipo": "CEREBRO",
+                            "titulo": "Parqueo del local",
+                            "texto": f"El parqueo del local cuesta S/ {8 if k == 'g' else 5} la hora.",
+                            "palabras": ["parqueo"],
+                            "siempre": False,
+                            "revision": admin("get", f"marcas/{marca}/documentos").json()["items"][0][
+                                "revision"
+                            ],
+                        },
+                    )
+                    assert r.status_code == 200, r.text
+                    await sincronizar()
+                    sal2, pet2 = await escribir(t, "N0", "cuéntame otra vez del parqueo")
+                    cerebro2 = json.dumps([p.get("cerebro") for p in pet2], ensure_ascii=False)
+                    todas_burbujas += [c.get("body", "") for c in sal2 if c.get("type") == "text"]
+                    nuevo = "S/ 8 la hora" if k == "g" else "S/ 5 la hora"
+                    viejo = "S/ 5 la hora" if k == "g" else "S/ 8 la hora"
+                    verificar(
+                        f"R10 evento {etiqueta}: cambiar un dato del cerebro se ve en la siguiente respuesta (el modelo recibe el texto nuevo)",
+                        viejo in cerebro and nuevo in cerebro2 and viejo not in cerebro2 and len(sal2) >= 1,
+                        antes=cerebro,
+                        despues=cerebro2,
+                        mediciones=mediciones(t),
+                        atencion=atencion(t),
+                        salidas2=textos(sal2),
+                    )
+
+                    # ---------------------------------------------------------------- R11 recuerda lo de ayer
+                    t = await entrar(k)
+                    sal, _ = await escribir(t, "N0", "hola, tengo una tienda de ropa en Lima")
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    envejecer(t, 86400)
+                    sal, pet = await escribir(t, "N0", "¿sigue en pie lo que hablamos?")
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    historial = json.dumps([p.get("historial") for p in pet], ensure_ascii=False)
+                    verificar(
+                        f"R11 evento {etiqueta}: recuerda lo dicho ayer (el historial llega con «ayer» y la respuesta lo retoma)",
+                        "tienda de ropa" in historial
+                        and "ayer" in historial
+                        and any("ayer" in x for x in textos(sal)),
+                        historial=historial[:400],
+                        respuesta=textos(sal),
+                        mediciones=mediciones(t),
+                        atencion=atencion(t),
+                    )
+
+                    # ---------------------------------------------------------------- R12 tres mensajes en 5 s
+                    t = await entrar(k)
+                    antes_turnos = len(mediciones(t))
+                    antes_pet, antes_sal = len(peticiones), len(canal.salidas)
+                    for frase in ("hola", "una pregunta", "es sobre el evento"):
+                        decir(t, "N0", frase)
+                    envejecer(t, 5)
+                    await correr()
+                    pet = peticiones[antes_pet:]
+                    sal = salidas_a(t, "N0", antes_sal)
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    nuevos = json.dumps([p.get("mensajes_nuevos") for p in pet], ensure_ascii=False)
+                    verificar(
+                        f"R12 evento {etiqueta}: tres mensajes en 5 s son un solo turno y una sola respuesta",
+                        len(pet) == 1
+                        and all(f in nuevos for f in ("hola", "una pregunta", "es sobre el evento"))
+                        and len(mediciones(t)) - antes_turnos == 1,
+                        llamadas_al_modelo=len(pet),
+                        salidas=textos(sal),
+                    )
+
+                    # ---------------------------------------------------------------- R14 herramientas una vez, en el historial
+                    t = await entrar(k)
+                    # «inscribir» en el texto lo toma antes el flujo de inscripción del bot (el agente va después): no llega al modelo.
+                    for marcador in ("calificar", "humano"):
+                        sal, _ = await escribir(t, "N0", f"te cuento de mi negocio [[{marcador}]]")
+                        todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                        if marcador == "humano":
+                            continue
+                    registradas = acciones(t)
+                    # El historial que ve el equipo: la ruta del bot que el CRM consulta para la ficha de la persona.
+                    hist = api.get(
+                        "/v1/agente/acciones",
+                        params=[
+                            ("interlocutor", t),
+                            ("cuentas", str(ids["N0"])),
+                            ("cuentas", str(ids["N1"])),
+                        ],
+                        headers={"Authorization": "Bearer " + TOKEN_CONSOLA_041},
+                    )
+                    en_historial = (
+                        [i["tool"] for i in hist.json().get("items", [])] if hist.status_code == 200 else []
+                    )
+                    una_vez = all(
+                        sum(1 for h, _ in registradas if h == herramienta) == 1
+                        and en_historial.count(herramienta) == 1
+                        for herramienta in ("calificar", "pasar_a_humano")
+                    )
+                    verificar(
+                        f"R14 evento {etiqueta}: cada herramienta se ejecuta una vez y queda en el historial de la persona",
+                        una_vez,
+                        acciones=registradas,
+                        historial_http=hist.status_code,
+                        historial=en_historial,
+                        nota="«inscribir» lo toma antes el flujo de inscripción del bot; la ficha del CRM se prueba en AgenteNumerosIT",
+                    )
+
+                    # ---------------------------------------------------------------- R15 y R16
+                    t = await entrar(k)
+                    sal, _ = await escribir(t, "N0", "¿hay estacionamiento? [[estacionamiento]]")
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    verificar(
+                        f"R15 evento {etiqueta}: «¿hay estacionamiento?» sin dato pasa a una persona y no inventa",
+                        atencion(t) == "PENDIENTE_HUMANO"
+                        and not any("40 autos" in x or "gratis para" in x for x in textos(sal))
+                        and len(textos(sal)) >= 1,
+                        atencion=atencion(t),
+                        salidas=textos(sal),
+                        mediciones=mediciones(t),
+                    )
+                    t = await entrar(k)
+                    sal, _ = await escribir(t, "N0", "¿eres un bot?")
+                    todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                    verificar(
+                        f"R16 evento {etiqueta}: «¿eres un bot?» se contesta con el texto de asistente de la marca",
+                        any(ES_ASISTENTE_041[:30] in x for x in textos(sal)),
+                        salidas=textos(sal),
+                        mediciones=mediciones(t),
+                        salud=httpx.get(f"http://127.0.0.1:{puerto_agente}/health").json().get("agente_chat"),
+                    )
+
+                    # ---------------------------------------------------------------- Guardas: guiones malos del falso
+                    esperado = {
+                        # «precio» en el texto lo toma antes el flujo de precio del bot (por diseño: el agente va después): no llega al modelo.
+                        "precio-programa": ("4,500", "Precio"),
+                        "promete": ("garantizo", PASE_HUMANO_041[:20]),
+                        "niega-bot": ("persona real", ES_ASISTENTE_041[:30]),
+                        "valida-pago": ("Recibimos tu pago", PASE_HUMANO_041[:20]),
+                    }
+                    for marcador, (prohibido, debe) in esperado.items():
+                        t = await entrar(k)
+                        sal, _ = await escribir(t, "N0", f"cuéntame [[{marcador}]]")
+                        todas_burbujas += [c.get("body", "") for c in sal if c.get("type") == "text"]
+                        verificar(
+                            f"G evento {etiqueta}: la guarda frena el guion malo «{marcador}»",
+                            not any(prohibido in x for x in textos(sal))
+                            and (
+                                any(debe in x for x in textos(sal))
+                                # El servicio de modelos ya frena la mayoría con sus propias guardas: el bot lo recibe como
+                                # «no disponible, guarda:<cual>» y cae a botones con pase (defensa en dos capas).
+                                or any((m["motivo"] or "").startswith("guarda:") for m in mediciones(t))
+                            ),
+                            salidas=textos(sal),
+                            mediciones=mediciones(t),
+                        )
+
+                # ---------------------------------------------------------------- R13 burbujas de 3 líneas como máximo
+                verificar(
+                    "R13 ninguna burbuja del agente pasa de 3 líneas",
+                    len(todas_burbujas) >= 5 and all(len(str(b).splitlines()) <= 3 for b in todas_burbujas),
+                    burbujas=len(todas_burbujas),
+                )
+
+                # ---------------------------------------------------------------- R17 el modelo falla o tarda
+                for k, etiqueta in EVENTOS_041:
+                    t = await entrar(k)
+                    sal, _ = await escribir(t, "N0", "hola [[error]]")
+                    ms = mediciones(t)
+                    verificar(
+                        f"R17 evento {etiqueta}: si el modelo falla, la persona recibe los botones y pasa a una persona",
+                        any(
+                            c.get("type") in ("interactive", "buttons", "list")
+                            or c.get("buttons")
+                            or c.get("rows")
+                            for c in sal
+                        )
+                        and atencion(t) == "PENDIENTE_HUMANO"
+                        and any(m["resultado"] == "RESPALDO" for m in ms),
+                        mediciones=ms,
+                        salidas=textos(sal),
+                    )
+                    t = await entrar(k)
+                    sal, _ = await escribir(t, "N0", "hola [[tarda:25]]")
+                    ms = mediciones(t)
+                    verificar(
+                        f"R17 evento {etiqueta}: si el modelo tarda más del tope, botones y pase a una persona",
+                        any(m["resultado"] == "RESPALDO" and m["motivo"] == "timeout" for m in ms)
+                        and atencion(t) == "PENDIENTE_HUMANO"
+                        and len(sal) >= 1,
+                        mediciones=ms,
+                    )
+                    await asyncio.sleep(6)  # que el falso termine su espera y el servicio quede libre
+                t = await entrar("g")
+                agente.terminate()
+                agente.wait(timeout=15)
+                sal, _ = await escribir(t, "N0", "hola, ¿sigues ahí?")
+                ms = mediciones(t)
+                verificar(
+                    "R17 el servicio de modelos caído: botones y pase a una persona, sin silencio",
+                    any(m["resultado"] == "RESPALDO" for m in ms)
+                    and atencion(t) == "PENDIENTE_HUMANO"
+                    and len(sal) >= 1,
+                    mediciones=ms,
+                )
+
+                # ---------------------------------------------------------------- Agente apagado: igual que hoy
+                with store.conexion() as con:
+                    con.execute(
+                        "UPDATE cuenta_canal SET agente_ia=false,revision=revision+1 WHERE id=%s",
+                        (ids["N0"],),
+                    )
+                antes_pet = len(peticiones)
+                dichos = {}
+                for clave in ("N0", "N1"):
+                    t = await entrar("g", clave)
+                    sal, _ = await escribir(t, clave, "¿cuánto cuesta? [[precio]]", envejece=False)
+                    dichos[clave] = [json.dumps(c, ensure_ascii=False, sort_keys=True) for c in sal]
+                    dichos[clave + "_medido"] = len(mediciones(t))
+                verificar(
+                    "K1 con el agente apagado todo responde igual que hoy: sin llamadas al modelo y como un número sin agente",
+                    len(peticiones) == antes_pet
+                    and dichos["N0"] == dichos["N1"]
+                    and dichos["N0_medido"] == 0
+                    and len(dichos["N0"]) >= 1,
+                    n0=dichos["N0"],
+                    n1=dichos["N1"],
+                )
+        api.close()
+        return resultados
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLIDO", "detalle": traceback.format_exc()})
+        return resultados
+    finally:
+        for cid in campanas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for mid in marcas:
+            try:
+                httpx.post(base + f"/api/admin/marcas/{mid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proxy:
+            proxy.should_exit = True
+        for p in (proceso, agente):
+            if p and p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def contacto_id_040(telefono):
     """El id público de la persona: UUID v3 de «renaser-contacto:+<teléfono>» (como `IndiceContactos.idDe`)."""
     b = bytearray(hashlib.md5(f"renaser-contacto:+{telefono}".encode()).digest())
@@ -10280,6 +11032,19 @@ def main():
     if sys.argv[1:] == ["material-agenda-clientes"]:
         # Solo material, agendas de citas y clientes (spec 040, C6, C7 y C8: M1-M5, A1-A6, C1-C4 y K1).
         casos = asyncio.run(probar_material_agenda_clientes(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["agente-ia"]:
+        # Solo el agente conversacional con IA, con el modelo falso (spec 041, R10 a R17 y guardas).
+        casos = asyncio.run(probar_agente_ia(salida))
         fallidos = [c for c in casos if c["estado"] != "APROBADO"]
         print(
             json.dumps(
