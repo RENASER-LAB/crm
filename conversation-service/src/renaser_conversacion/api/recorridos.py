@@ -129,9 +129,9 @@ def _flujos(request: Request) -> FlujosRecorrido:
 
 
 def _autorizar(request: Request, actor: dict, campana_id: UUID, scope: str) -> FlujosRecorrido:
-    """Quien atiende desde la consola: `followup:read` para ver y simular, `followup:write` para ejecutar de verdad,
-    en el ámbito de la campaña. Es lo que tiene la credencial de la consola; `knowledge:publish` es de quien publica
-    el contenido (el CRM por su feed) y la consola no lo tiene."""
+    """Quien atiende desde la consola: `followup:read` para ver y simular, `followup:write` para ejecutar de
+    verdad, en el ámbito de la campaña. Es lo que tiene la credencial de la consola; `knowledge:publish` es de
+    quien publica el contenido (el CRM por su feed) y la consola no lo tiene."""
     flujos = _flujos(request)
     ambito = flujos.ambito_de(campana_id)
     with request.app.state.almacen.conexion() as conn:
