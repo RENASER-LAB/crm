@@ -1,4 +1,4 @@
-"""R18 (spec 041): la evaluación de 50 conversaciones del agente con IA corre con el modelo falso y cumple las dos metas."""
+"""R18 (spec 041): las 50 conversaciones del agente con IA, con el modelo falso, cumplen las dos metas."""
 
 import asyncio
 import importlib.util

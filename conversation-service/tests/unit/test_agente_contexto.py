@@ -240,7 +240,7 @@ def test_las_instrucciones_suman_el_complemento_del_numero_y_el_asistente():
 
 
 def test_la_peticion_al_servicio_cumple_el_contrato_openapi_agent():
-    """D-04: lo que el bot manda a POST /agent/conversacion/responder es exactamente ConversacionRequest (snake_case,
+    """D-04: lo que el bot manda a /agent/conversacion/responder es ConversacionRequest (snake_case,
     sin claves de más: el esquema es additionalProperties=false) y la respuesta cabe en RespuestaModelo."""
     from pathlib import Path
 

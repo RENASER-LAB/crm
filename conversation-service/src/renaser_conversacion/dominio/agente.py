@@ -309,7 +309,7 @@ class Agente:
 
     # ---- cerrar: lo que se anota al confirmar (o descartar) el turno ----
     async def _medir(self, turno: dict, resultado: str, **medicion) -> None:
-        """La medición es solo observación: el turno ya se completó, así que si falla se registra y no sube."""
+        """La medición solo observa: el turno ya se completó; si falla se registra y no sube."""
         try:
             await asyncio.to_thread(self.registro.medir, turno, resultado, **medicion)
         except Exception:

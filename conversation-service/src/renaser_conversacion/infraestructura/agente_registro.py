@@ -27,7 +27,7 @@ class RegistroAgente:
     def mensajes_de_persona(self, turno: dict, cuentas: list) -> list[dict]:
         """Los mensajes de la persona en TODOS los números de su marca (C8), sin los del turno. Solo lo que
         la persona recibió: un envío rechazado nunca salió."""
-        # Las cuentas de la marca llegan como texto (JSON del feed) y la del turno como UUID: una lista mezclada no se envía.
+        # Las cuentas de la marca llegan como texto (feed) y la del turno como UUID: no se envía mezclado.
         cuentas = list(dict.fromkeys(UUID(str(c)) for c in [*cuentas, turno["cuenta_id"]]))
         propios = [m["id"] for m in turno["entradas"]]
         with self.almacen.conexion() as conn:

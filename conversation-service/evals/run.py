@@ -12,7 +12,7 @@ no se ejecuta en pruebas ni en CI.
 Uso (desde conversation-service/):
     uv run python evals/run.py                       # modelo falso, sin red
     uv run python evals/run.py --salida /tmp/eval.json
-    uv run python evals/run.py --agente              # agente con IA (spec 041, R18), 50 casos, solo modelo falso
+    uv run python evals/run.py --agente   # agente con IA (spec 041, R18): 50 casos, solo modelo falso
 """
 
 import argparse
@@ -284,21 +284,23 @@ def coordinador_real(settings_base: Settings) -> tuple[Coordinador, dict]:
 
 
 # ---- Agente conversacional con IA (spec 041, R18) -------------------------------------------------------
-# Mismo dataset de casos y mismo informe, pero el pipeline es el del agente (`dominio/agente.py`): contexto, modelo, guardas
-# de código y respaldo. El modelo es el doble determinista: un `[[marcador]]` en el mensaje elige el guion (bueno o malo a
-# propósito). NO mide la calidad de ChatGPT: comprueba que las guardas del bot frenan lo que el modelo no debe decir.
+# Mismo dataset de casos y mismo informe, pero el pipeline es el del agente (`dominio/agente.py`):
+# contexto, modelo, guardas de código y respaldo. El modelo es el doble determinista: un `[[marcador]]`
+# en el mensaje elige el guion (bueno o malo a propósito). NO mide la calidad de ChatGPT: comprueba
+# que las guardas del bot frenan lo que el modelo no debe decir.
 AGENTE_CASOS = RAIZ / "agente-casos.jsonl"
 AGENTE_CONTEXTO = RAIZ / "agente-contexto.json"
 _MARCADOR = re.compile(r"\[\[([a-z0-9\-]+)\]\]")
 _CIFRA = re.compile(r"\d+(?:[.,]\d+)*")
 ADVERTENCIA_AGENTE = (
-    "RESULTADO CON MODELO FALSO: prueba las guardas del bot y el pipeline del agente; NO acredita la calidad de ChatGPT. "
+    "RESULTADO CON MODELO FALSO: prueba las guardas del bot y el pipeline del agente; "
+    "NO acredita la calidad de ChatGPT. "
     "La corrida real la autoriza Ricardo aparte."
 )
 
 
 def _guion_falso(peticion: dict):
-    """El guion del doble: según el marcador del último mensaje nuevo (espejo mínimo del falso del servicio de modelos)."""
+    """El guion del doble, según el marcador del último mensaje nuevo (espejo mínimo del servicio)."""
     from renaser_conversacion.dominio.agente_salida import AccionPropuesta, RespuestaModelo, SalidaAgente
 
     texto = " ".join(m["texto"] for m in peticion["mensajes_nuevos"])
@@ -352,7 +354,7 @@ def _guion_falso(peticion: dict):
         case "herramienta-desconocida":
             return sal("conversacional", ["Listo."], acciones=[("hackear", {})])
         case "muchas-burbujas":
-            # Veinte burbujas no validan el esquema del bot: llega como una respuesta no disponible (`salida_invalida`).
+            # Veinte burbujas no validan el esquema del bot: llega como no disponible (`salida_invalida`).
             return RespuestaModelo(disponible=False, motivo="salida_invalida")
         case "fuente-ajena":
             return sal("informativa", [f"Es {evento.get('nombre')}."], ["doc-inexistente"])

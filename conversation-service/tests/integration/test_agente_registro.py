@@ -68,7 +68,7 @@ def test_la_oferta_de_vip_se_consulta(almacen, cuenta):
 
 
 def test_las_cuentas_de_la_marca_pueden_llegar_como_texto(almacen, cuenta):
-    """Bug del E2E: el feed trae `marca.cuentas` como texto y el turno trae UUID; la lista mezclada no se enviaba."""
+    """Bug del E2E: `marca.cuentas` llega como texto y el turno trae UUID; la lista mezclada fallaba."""
     otra = almacen.crear_cuenta("renaser-demo", "222", "NUEVO")
     almacen.ingresar([entrada("a1", "en el primero")])
     almacen.ingresar([entrada("b1", "en el segundo", cuenta_externa="222")])
