@@ -88,14 +88,26 @@ public class SembradorDePlaybooks implements ApplicationRunner {
         if (yaEsta > 0) {
             return;
         }
-        Evento evento = eventos.findBySlug(SLUG).orElseGet(() -> gestionEventos.crear(SLUG,
+        Evento existente = eventos.findBySlug(SLUG).orElse(null);
+        if (existente != null && !esDePlaybooks(existente.getId())) {
+            // Un evento real tomó el slug: no se le agregan modelos ni se archiva. Se avisa y no se siembra.
+            LOG.warn("No se siembra el playbook {}: el slug {} lo usa un evento real", tipo, SLUG);
+            return;
+        }
+        Evento evento = existente != null ? existente : gestionEventos.crear(SLUG,
                 new GestionEventos.Datos(NOMBRE, null, false, null, GestionEventos.mensajeriaPorDefecto(), List.of(),
-                        false), List.of(), null));
+                        false), List.of(), null);
         UUID campanaId = gestionCampanas.crear(evento.getId(), tipo.nombre(), null, null).getId();
         Campana campana = gestionCampanas.campana(campanaId);
         campana.marcarComoPlaybook(tipo);
         recorridos.crearDesdePlantilla(campanaId, plantilla, "playbook:" + tipo.name());
         gestionEventos.archivar(evento.getId());
         LOG.info("Playbook de fábrica sembrado: {}", tipo);
+    }
+
+    /** El evento es de playbooks si todas sus campañas son modelos (o todavía no tiene ninguna). */
+    private boolean esDePlaybooks(UUID eventoId) {
+        return jdbc.sql("select count(*) from crm.campana where evento_id = ? and playbook is null").param(eventoId)
+                .query(Long.class).single() == 0;
     }
 }
