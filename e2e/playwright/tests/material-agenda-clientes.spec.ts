@@ -51,10 +51,12 @@ test('material, agendas y clientes: subir material, armar una agenda, agendar de
 
       await page.getByRole('tab', { name: 'Material' }).click();
       await expect(page.getByText('Todavía no hay material')).toBeVisible();
-      await page.getByLabel('Nombre de la pieza').fill('Ficha del lote');
-      await page.getByLabel(/^Palabras clave/).fill('ficha, lote');
-      await page.locator('input[type="file"]').setInputFiles({ name: 'ficha.pdf', mimeType: 'application/pdf', buffer: PDF });
-      await page.getByRole('button', { name: 'Subir', exact: true }).click();
+      // Primero se elige el archivo: eso abre el formulario de la pieza, con «Nombre» y «Palabras clave».
+      await page.locator('#zona-subida input[type="file"]').setInputFiles({ name: 'ficha.pdf', mimeType: 'application/pdf', buffer: PDF });
+      const formulario = page.getByRole('form', { name: 'Pieza nueva' });
+      await formulario.getByLabel('Nombre', { exact: true }).fill('Ficha del lote');
+      await formulario.getByLabel(/^Palabras clave/).fill('ficha, lote');
+      await formulario.getByRole('button', { name: 'Guardar', exact: true }).click();
       await expect(page.locator('[data-material]', { hasText: 'Ficha del lote' })).toBeVisible();
       await page.screenshot({ path: `${CAPTURAS}/material-040-lista.png`, fullPage: true });
 
@@ -90,11 +92,11 @@ test('material, agendas y clientes: subir material, armar una agenda, agendar de
 
       await page.goto(`/agendas/${agendaId}`);
       await expect(page.getByRole('heading', { name: new RegExp(`Asesoría ${sufijo}`) })).toBeVisible();
-      await expect(page.getByText(/Faltan plantillas/)).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: /^Falta (elegir el número|la plantilla)/ })).toBeVisible();
       await page.screenshot({ path: `${CAPTURAS}/agenda-040-plantillas.png`, fullPage: true });
       const activar = await crm.post(`/api/admin/agendas/${agendaId}/activar`, { headers: { 'Idempotency-Key': randomUUID() } });
       expect(activar.status()).toBe(409);
-      expect(((await activar.json()) as { codigo: string }).codigo).toBe('agenda_incompleta');
+      expect(((await activar.json()) as { code?: string; codigo?: string }).code).toBe('agenda_incompleta');
     });
 
     await test.step('C7: desde la ficha de la persona se agenda una cita y aparece en «Citas»', async () => {
@@ -103,6 +105,16 @@ test('material, agendas y clientes: subir material, armar una agenda, agendar de
       const guardada = await crm.put(`/api/admin/agendas/${agendaId}`, {
         headers: { 'Idempotency-Key': randomUUID() },
         data: {
+          nombre: `Asesoría ${sufijo}`,
+          responsable: 'Ana Torres',
+          duracionMin: 30,
+          zona: 'America/Lima',
+          anticipacionHoras: 0,
+          diasAdelante: 14,
+          avisoLargoMin: 1440,
+          avisoCortoMin: 60,
+          frases: ['quiero una cita'],
+          textos: {},
           plantillas: {
             confirmacion: plantillas[0],
             recordatorioLargo: plantillas[1],
@@ -119,9 +131,14 @@ test('material, agendas y clientes: subir material, armar una agenda, agendar de
         headers: { 'Idempotency-Key': randomUUID() },
         data: { telefono: `+${telefono}`, nombre: 'Persona de ensayo', inicio: disponibles[0].inicio },
       });
-      expect([200, 201, 409], await cita.text()).toContain(cita.status());
+      // En ensayo no hay número ni plantillas aprobadas de Meta, así que la agenda no se puede activar y el CRM no deja agendar.
+      // Con la agenda inactiva se comprueba lo que sí se puede ver: la cita se rechaza con su código y el panel «Citas» carga
+      // (sin «No se pudieron cargar las citas») y dice que no hay citas en esas fechas.
+      expect(cita.status(), await cita.text()).toBe(409);
+      expect(((await cita.json()) as { code?: string }).code).toBe('agenda_inactiva');
       await page.goto(`/agendas/${agendaId}`);
-      await expect(page.getByText('Persona de ensayo')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Citas' }).getByText('No hay citas en estas fechas')).toBeVisible();
+      await expect(page.getByText('No se pudieron cargar las citas')).toHaveCount(0);
       await page.screenshot({ path: `${CAPTURAS}/agenda-040-citas.png`, fullPage: true });
     });
 
@@ -129,12 +146,13 @@ test('material, agendas y clientes: subir material, armar una agenda, agendar de
       await page.goto(`/marcas/${marcaId}`);
       await page.getByRole('tab', { name: 'Clientes' }).click();
       const csv = `telefono,programa,fecha,nombre\n519${randomInt(10_000_000, 99_999_999)},Programa Maestro,2026-02-01,Ines\n,Programa Maestro,2026-02-01,Sin teléfono\n`;
-      await page.locator('input[type="file"]').setInputFiles({ name: 'clientes.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-      await page.getByRole('button', { name: 'Simular', exact: true }).click();
-      await expect(page.getByRole('region', { name: /Informe de la simulación/ })).toBeVisible();
+      await page.locator('input[name="lista"]').setInputFiles({ name: 'clientes.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+      // Al elegir el archivo, la consola ya pide la simulación: el informe dice que todavía no se escribió nada.
+      await expect(page.getByRole('status').filter({ hasText: 'Simulación: todavía no se escribió nada' })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Informe por fila' })).toContainText('telefono_invalido');
       expect(filas((await (await crm.get(`/api/admin/marcas/${marcaId}/clientes`)).json()) as Lista<unknown>)).toHaveLength(0);
       await page.screenshot({ path: `${CAPTURAS}/clientes-040-simulacion.png`, fullPage: true });
-      await page.getByRole('button', { name: 'Confirmar importación' }).click();
+      await page.getByRole('button', { name: 'Confirmar e importar' }).click();
       await expect
         .poll(async () => filas((await (await crm.get(`/api/admin/marcas/${marcaId}/clientes`)).json()) as Lista<unknown>).length, {
           timeout: 20_000,
