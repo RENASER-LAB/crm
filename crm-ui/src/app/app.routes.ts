@@ -154,6 +154,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/marcas/marca-detalle').then((m) => m.MarcaDetalle),
   },
   {
+    // Una agenda por dentro (spec 040, C7): datos, plantillas de aviso, horarios, bloqueos y citas.
+    path: 'agendas/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/agendas/agenda-detalle').then((m) => m.AgendaDetalle),
+  },
+  {
     // Cuentas de Meta (specs/029): paginas, Instagram, numeros de WhatsApp y cuentas de anuncios con su marca.
     path: 'cuentas-meta',
     canActivate: [conSesion],
