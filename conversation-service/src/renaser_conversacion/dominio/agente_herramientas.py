@@ -73,6 +73,7 @@ def eventos_del_turno(turno: dict) -> list[dict]:
                 "slug": str(datos["facts"].get("slug") or datos["evento_id"]),
                 "nombre": datos["nombre"],
                 "id": str(p["id"]),
+                "evento_id": datos["evento_id"],
                 "inscribible": True,
             }
         )
@@ -233,7 +234,7 @@ class Herramientas:
         evento = _evento(hechos, p.get("evento"))
         if evento is None:
             return Resultado("cambiar_etapa", "RECHAZADA", "evento_no_permitido", {"etapa": etapa})
-        ok, motivo = await self.puertos.etapa(turno, evento["slug"], etapa, clave)
+        ok, motivo = await self.puertos.etapa(turno, evento.get("evento_id") or evento["slug"], etapa, clave)
         if not ok:
             return Resultado("cambiar_etapa", "RECHAZADA", motivo or "crm_rechazo", {"etapa": etapa})
         return Resultado("cambiar_etapa", "EJECUTADA", None, {"etapa": etapa})

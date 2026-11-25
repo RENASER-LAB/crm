@@ -11,7 +11,12 @@ from renaser_conversacion.dominio.campanas import codigo_en, sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero, separar_marca
+from renaser_conversacion.dominio.numero_catalogo import (
+    documentos_de,
+    mapa_redireccion,
+    recortar_a_numero,
+    separar_marca,
+)
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
@@ -152,6 +157,7 @@ class Cola:
                 )
             turno["publicaciones"] = recortar_a_numero(turno["publicaciones"], cuenta)
             # Spec 038: la marca de este número (voz) y su cerebro (preguntas propias), fuera del catálogo.
+            turno["publicaciones"], turno["documentos"] = documentos_de(turno["publicaciones"])
             turno["publicaciones"], turno["marca"], turno["cerebro"] = separar_marca(turno["publicaciones"])
             return turno
 

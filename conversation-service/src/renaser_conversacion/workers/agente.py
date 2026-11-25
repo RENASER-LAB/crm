@@ -1,9 +1,9 @@
 """El trabajador del agente con IA (spec 041, FR-47): un proceso propio con varias tareas.
 
-Cada tarea toma turnos de los números con agente encendido (`Turnos.una_vez(modo="agente")`) y los atiende con
-el mismo orden de siempre; la llamada al modelo (hasta 20 s) no frena `envios`, `medios`, `pagos` ni a los
-números sin agente, que siguen en el worker general. Si este proceso está caído, a los `espera + 40 s` el worker
-general toma el turno en modo respaldo (FR-51): nadie queda sin respuesta.
+Cada tarea toma turnos de los números con agente encendido (`Turnos.una_vez(modo="agente")`) y los
+atiende con el mismo orden de siempre; la llamada al modelo (hasta 20 s) no frena `envios`, `medios`,
+`pagos` ni a los números sin agente, que siguen en el worker general. Si este proceso está caído, a los
+`espera + 40 s` el worker general toma el turno en modo respaldo (FR-51): nadie queda sin respuesta.
 """
 
 import asyncio

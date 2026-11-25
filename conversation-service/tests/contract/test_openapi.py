@@ -105,6 +105,11 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
         "/api/integraciones/conversacion/v1/citas/{id}/horarios",
         "/api/integraciones/conversacion/v1/agendas/{id}/citas",
         "/api/integraciones/conversacion/v1/citas/{id}/reagendar",
+        # Spec 041: lo que el agente con IA lee y escribe en el CRM.
+        "/api/integraciones/conversacion/v1/personas/perfil",
+        "/api/integraciones/conversacion/v1/personas/calificacion",
+        "/api/integraciones/conversacion/v1/personas/etapa",
+        "/api/integraciones/conversacion/v1/personas/entrada",
     }
     for path, item in design["paths"].items():
         for method, operation in item.items():
