@@ -166,7 +166,7 @@ type Panel = { flujo: string; modo: 'simular' | 'ejecutar' | 'ejecuciones' };
                             @for (e of filas(); track $index) {
                               <tr>
                                 <td class="num">{{ mascara(e.persona) }}</td>
-                                <td>{{ e.descripcion || (e.paso != null ? 'Paso ' + e.paso : '—') }}</td>
+                                <td>{{ e.descripcion || (e.paso != null ? 'Paso ' + (e.paso + 1) : '—') }}</td>
                                 <td>{{ estadoLlano(e.estado) }}</td>
                                 <td>{{ motivo(e.motivo) ?? '—' }}</td>
                                 <td class="num">{{ hora(e.hora) }}</td>
