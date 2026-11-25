@@ -73,10 +73,10 @@ test('variables, playbooks y flujos: alta desde un playbook, enlace de la sesió
 
     await test.step('C4 y C5: se piden solo las variables; con modalidad Virtual aparece el enlace de la sesión', async () => {
       await page.getByLabel('Nombre del evento').fill(nombreEvento);
-      await page.getByLabel('Quién lo dirige', { exact: true }).fill('Ana Torres');
+      await page.getByLabel(/^Quién lo dirige/).fill('Ana Torres');
       await page.getByLabel('Fecha', { exact: true }).fill(fecha);
-      await page.getByLabel('Ciudad', { exact: true }).fill('Lima');
-      await page.getByLabel('Lugar', { exact: true }).fill('Hotel de ensayo');
+      await page.getByLabel(/^Ciudad/).fill('Lima');
+      await page.getByLabel(/^Lugar/).fill('Hotel de ensayo');
       await page.locator('li.fila-valor', { hasText: 'Modalidad' }).getByRole('button', { name: 'Cambiar' }).click();
       await page.getByLabel('Modalidad', { exact: true }).selectOption('VIRTUAL');
       await page.getByLabel('Enlace de la sesión en línea').fill(ENLACE_A);
