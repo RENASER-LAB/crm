@@ -36,7 +36,7 @@ public class CitasJdbc implements RepositorioDeCitas {
     private static final String AGENDA = """
             select id, marca_id, evento_id, nombre, responsable, duracion_min, enlace_videollamada, cuenta_id, zona,
             anticipacion_horas, dias_adelante, aviso_largo_min, aviso_corto_min, texto_preparacion, preparacion_min_antes, frases,
-            plantillas, textos, cobro_modo, precio, cobro_campana_id, google_calendario_id, activa, archivada_en, creada_en, actualizada_en
+            plantillas, textos, cobro_modo, precio, cobro_campana_id, google_calendario_id, activa, archivada_en, creada_en, actualizada_en, agente_solo_tras_evento
             from crm.agenda""";
     private static final String CITA = """
             select id, agenda_id, telefono_normalizado, nombre, inicio, fin, estado, origen, reagendada_de, clave_idempotencia,
@@ -81,7 +81,7 @@ public class CitasJdbc implements RepositorioDeCitas {
                 rs.getInt("aviso_largo_min"), rs.getInt("aviso_corto_min"), rs.getString("texto_preparacion"), preparacion, frases,
                 mapa(rs.getString("plantillas")), mapa(rs.getString("textos")), ModoDeCobro.valueOf(rs.getString("cobro_modo")), rs.getBigDecimal("precio"),
                 rs.getObject("cobro_campana_id", UUID.class), rs.getString("google_calendario_id"), rs.getBoolean("activa"),
-                instante(rs, "archivada_en"), instante(rs, "creada_en"), instante(rs, "actualizada_en"));
+                instante(rs, "archivada_en"), instante(rs, "creada_en"), instante(rs, "actualizada_en"), rs.getBoolean("agente_solo_tras_evento"));
     }
 
     private static Cita cita(ResultSet rs, int n) throws SQLException {
@@ -105,13 +105,13 @@ public class CitasJdbc implements RepositorioDeCitas {
         jdbc.sql("""
                 insert into crm.agenda (id, marca_id, evento_id, nombre, responsable, duracion_min, enlace_videollamada, cuenta_id, zona,
                 anticipacion_horas, dias_adelante, aviso_largo_min, aviso_corto_min, texto_preparacion, preparacion_min_antes, frases,
-                plantillas, textos, cobro_modo, precio, cobro_campana_id, google_calendario_id, activa, archivada_en, creada_en, actualizada_en)
-                values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
+                plantillas, textos, cobro_modo, precio, cobro_campana_id, google_calendario_id, activa, archivada_en, creada_en, actualizada_en, agente_solo_tras_evento)
+                values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
                 .params(a.id(), a.marcaId(), a.eventoId(), a.nombre(), a.responsable(), a.duracionMin(), a.enlaceVideollamada(),
                         a.cuentaId(), a.zona(), a.anticipacionHoras(), a.diasAdelante(), a.avisoLargoMin(), a.avisoCortoMin(),
                         a.textoPreparacion(), a.preparacionMinAntes(), a.frases().toArray(String[]::new), texto(a.plantillas()),
                         texto(a.textos()), a.cobroModo().name(), a.precio(), a.cobroCampanaId(), a.googleCalendarioId(), a.activa(),
-                        ts(a.archivadaEn()), ts(a.creadaEn()), ts(a.actualizadaEn()))
+                        ts(a.archivadaEn()), ts(a.creadaEn()), ts(a.actualizadaEn()), a.agenteSoloTrasEvento())
                 .update();
     }
 
@@ -121,11 +121,12 @@ public class CitasJdbc implements RepositorioDeCitas {
                 update crm.agenda set evento_id = ?, nombre = ?, responsable = ?, duracion_min = ?, enlace_videollamada = ?, cuenta_id = ?,
                 zona = ?, anticipacion_horas = ?, dias_adelante = ?, aviso_largo_min = ?, aviso_corto_min = ?, texto_preparacion = ?,
                 preparacion_min_antes = ?, frases = ?, plantillas = ?, textos = ?, cobro_modo = ?, precio = ?, cobro_campana_id = ?,
-                activa = ?, archivada_en = ?, actualizada_en = ? where id = ?""")
+                activa = ?, archivada_en = ?, actualizada_en = ?, agente_solo_tras_evento = ? where id = ?""")
                 .params(a.eventoId(), a.nombre(), a.responsable(), a.duracionMin(), a.enlaceVideollamada(), a.cuentaId(), a.zona(),
                         a.anticipacionHoras(), a.diasAdelante(), a.avisoLargoMin(), a.avisoCortoMin(), a.textoPreparacion(),
                         a.preparacionMinAntes(), a.frases().toArray(String[]::new), texto(a.plantillas()), texto(a.textos()),
-                        a.cobroModo().name(), a.precio(), a.cobroCampanaId(), a.activa(), ts(a.archivadaEn()), ts(a.actualizadaEn()), a.id())
+                        a.cobroModo().name(), a.precio(), a.cobroCampanaId(), a.activa(), ts(a.archivadaEn()), ts(a.actualizadaEn()),
+                        a.agenteSoloTrasEvento(), a.id())
                 .update();
     }
 

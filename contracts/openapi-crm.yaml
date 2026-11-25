@@ -1861,11 +1861,16 @@ paths:
                 asistenteNombre: { type: string, nullable: true, minLength: 1, maxLength: 40, description: 'Spec 038: reemplaza {asistente} al enviar' }
                 asistenteTono: { type: string, nullable: true, minLength: 1, maxLength: 60 }
                 estado: { type: string, enum: [ACTIVO, PAUSADO] }
+                agenteIa: { type: boolean, description: 'Spec 041: enciende o apaga el agente del número. Apagado por defecto. Encender pide el permiso agente:encender (403 sin_permiso)' }
+                agenteEsperaS: { type: integer, minimum: 3, maximum: 15, description: 'Segundos sin mensajes nuevos antes de responder' }
+                agenteTopeDia: { type: integer, minimum: 1, maximum: 100, description: 'Respuestas del agente por persona y por día' }
+                agenteInstrucciones: { type: string, nullable: true, maxLength: 3000, description: 'Complemento a las instrucciones de la marca, solo para este número' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
         '400': { description: if_match_invalido }
+        '403': { description: 'sin_permiso: encender el agente o cambiar sus ajustes pide el permiso agente:encender' }
         '409': { description: revision_desactualizada }
-        '422': { description: 'proposito_sin_guia (VENTAS, SEGUIMIENTO y SOPORTE piden guía) | asistente_invalido (nombre >40 o tono >60) | no_se_puede_activar | sin_cambios' }
+        '422': { description: 'proposito_sin_guia (VENTAS, SEGUIMIENTO y SOPORTE piden guía) | asistente_invalido (nombre >40 o tono >60) | agente_invalido (espera de 3 a 15, tope de 1 a 100, complemento de hasta 3000) | no_se_puede_activar | sin_cambios' }
         '502': { description: bandeja_credencial }
         '503': { description: bot_no_disponible }
   /api/admin/numeros-whatsapp/{id}/asistente/foto:
@@ -3015,6 +3020,75 @@ paths:
         '404': { description: Esa marca no existe }
         '409': { description: "La marca está archivada (code marca_archivada)" }
         '422': { description: "Pasa de 600 caracteres (code mensaje_invalido)" }
+  /api/admin/marcas/{marcaId}/agente:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Las instrucciones vigentes del agente de la marca, sus textos y la lista de versiones (spec 041, C-02). Una marca sin versiones devuelve version null y todo vacío (el agente no tiene qué decir de la marca hasta que se escriba)
+      responses:
+        '200': { description: Lo vigente, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Guardar una versión nueva (1, 2, 3...). Nada se pisa 'versionBase' es la versión que se estaba viendo (null si aún no hay ninguna). Auditado AGENTE_VERSION_CREADA
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarcaRequest' } } }
+      responses:
+        '200': { description: Lo vigente tras guardar, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "version_desactualizada (otra persona guardó antes: versionBase no es la vigente) o marca_archivada" }
+        '422': { description: "agente_invalido: instrucciones de más de 12000 caracteres, un texto de más de 600, una clave de texto desconocida o una variable que no existe en {nombre}, {marca} y {asistente}" }
+  /api/admin/marcas/{marcaId}/agente/versiones/{n}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    post:
+      summary: Volver a la versión n. No borra nada. Crea una versión nueva copia de la n (restauradaDe = n). Auditado AGENTE_VERSION_RESTAURADA
+      responses:
+        '200': { description: Lo vigente tras restaurar, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: La marca o esa versión no existen }
+        '409': { description: marca_archivada }
+  /api/admin/marcas/{marcaId}/documentos:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Los documentos del segundo cerebro de la marca (spec 041, C-03). Filtra por tipo, estado y texto (título, texto, palabras)
+      parameters:
+        - { name: tipo, in: query, required: false, schema: { type: string, enum: [CEREBRO, OBJECION] } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [ACTIVO, INACTIVO] } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: Los documentos, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentosDeMarca' } } } }
+        '404': { description: Esa marca no existe }
+    post:
+      summary: Crear un documento (hasta 200 activos por marca). Auditado AGENTE_DOCUMENTO_CREADO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoRequest' } } }
+      responses:
+        '201': { description: El documento creado, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: marca_archivada }
+        '422': { description: "documento_invalido (título, texto de más de 4000, más de 20 palabras o tipo desconocido) o documentos_tope (ya hay 200 activos)" }
+  /api/admin/marcas/{marcaId}/documentos/{doc}:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Editar el documento. Cada cambio sube revision, que es lo que el bot reconoce. Auditado AGENTE_DOCUMENTO_ACTUALIZADO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoRequest' } } }
+      responses:
+        '200': { description: El documento, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: El documento no existe en esa marca }
+        '409': { description: marca_archivada }
+        '422': { description: documento_invalido o documentos_tope }
+    delete:
+      summary: Desactivar el documento. No hay borrado físico, vuelve a activarse con PUT y activo true. Auditado AGENTE_DOCUMENTO_DESACTIVADO
+      responses:
+        '200': { description: El documento ya inactivo, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: El documento no existe en esa marca }
+        '409': { description: marca_archivada }
+  /api/admin/agente/estado:
+    get:
+      summary: "Estado del servicio de modelos y del agente en el bot, de solo lectura (spec 041, C-09). Nunca devuelve 5xx: con el servicio caído, listo es false y servicio es null. Sin secretos, sin sesiones, sin claves"
+      responses:
+        '200': { description: El estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoAgente' } } } }
   /api/admin/contactos/{contactoId}/clientes:
     parameters: [{ $ref: '#/components/parameters/ContactoId' }]
     get:
@@ -3150,6 +3224,7 @@ components:
       type: object
       required: [nombre, responsable, duracionMin]
       properties:
+        agenteSoloTrasEvento: { type: boolean, default: true, description: 'Spec 041: el agente solo ofrece cita a quien ya asistió a un evento de la marca. El chat de la spec 040 no cambia. Ausente al editar = no cambia' }
         nombre: { type: string, minLength: 1, maxLength: 80 }
         responsable: { type: string, minLength: 1, maxLength: 80 }
         duracionMin: { type: integer, minimum: 5, maximum: 480 }
@@ -3298,16 +3373,87 @@ components:
       properties:
         id: { type: string }
         numero: { type: string, description: 'Nombre del número y últimos 3 dígitos, por ejemplo «Principal ···222»' }
-        direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
-        tipo: { type: string }
+        direccion: { type: string, enum: [ENTRANTE, SALIENTE, INTERNA], description: 'INTERNA solo en las acciones del agente (spec 041)' }
+        tipo: { type: string, description: 'ACCION_AGENTE para una acción del agente (spec 041)' }
         texto: { type: string, nullable: true }
         plantilla: { type: string, nullable: true }
+        herramienta: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: la herramienta que se usó' }
+        estado: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: EJECUTADA, RECHAZADA...' }
+        motivo: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: por qué se rechazó' }
+        resumen: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: resumen sin datos delicados' }
         occurredAt: { type: string, format: date-time }
     HistorialPagina:
       type: object
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/HistorialMensaje' } }
         siguiente: { type: string, nullable: true, description: 'El cursor de la página siguiente; ausente si no hay más' }
+    AgenteTextos:
+      type: object
+      description: 'Textos del agente con sus variables {nombre}, {marca} y {asistente}. Vacío = el texto neutro del bot (no hay texto de marca en el código)'
+      additionalProperties: false
+      properties:
+        es_asistente: { type: string, maxLength: 600, description: 'Qué contesta cuando le preguntan si es una persona' }
+        pase_humano: { type: string, maxLength: 600, description: 'Lo que ve la persona al pasar con alguien del equipo' }
+        sin_dato: { type: string, maxLength: 600, description: 'Cuando no hay el dato en lo que sabe' }
+        captura_recibida: { type: string, maxLength: 600, description: 'Al recibir una captura' }
+        respaldo: { type: string, maxLength: 600, description: 'Si el modelo no contesta a tiempo' }
+    AgenteVersion:
+      type: object
+      required: [version, creadaPor, creadaEn]
+      properties:
+        version: { type: integer, minimum: 1 }
+        creadaPor: { type: string }
+        creadaEn: { type: string, format: date-time }
+        restauradaDe: { type: integer, nullable: true, description: 'Si nació al volver a la versión N' }
+    AgenteMarca:
+      type: object
+      required: [version, instrucciones, textos, versiones]
+      properties:
+        version: { type: integer, nullable: true, description: 'La vigente; null = la marca no tiene agente' }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos: { $ref: '#/components/schemas/AgenteTextos' }
+        versiones: { type: array, items: { $ref: '#/components/schemas/AgenteVersion' }, description: 'De la más nueva a la más vieja' }
+    AgenteMarcaRequest:
+      type: object
+      required: [instrucciones]
+      properties:
+        versionBase: { type: integer, nullable: true, description: 'La versión que se estaba viendo; null o ausente si todavía no hay ninguna' }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos: { $ref: '#/components/schemas/AgenteTextos' }
+    DocumentoRequest:
+      type: object
+      required: [tipo, titulo, texto]
+      properties:
+        tipo: { type: string, enum: [CEREBRO, OBJECION] }
+        titulo: { type: string, minLength: 1, maxLength: 120 }
+        texto: { type: string, minLength: 1, maxLength: 4000 }
+        palabras: { type: array, items: { type: string, minLength: 2, maxLength: 40 }, maxItems: 20 }
+        siempre: { type: boolean, default: false, description: 'true = entra siempre al contexto del agente, sin esperar a que coincida una palabra' }
+        activo: { type: boolean, default: true }
+    DocumentoDeMarca:
+      allOf:
+        - { $ref: '#/components/schemas/DocumentoRequest' }
+        - type: object
+          required: [id, marcaId, revision, siempre, activo, palabras]
+          properties:
+            id: { type: string, format: uuid }
+            marcaId: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+            creadaEn: { type: string, format: date-time }
+            actualizadaEn: { type: string, format: date-time }
+    DocumentosDeMarca:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DocumentoDeMarca' } }
+        total: { type: integer }
+    EstadoAgente:
+      type: object
+      required: [listo]
+      properties:
+        listo: { type: boolean, description: 'El servicio de modelos contestó y dice estar listo' }
+        servicio: { type: object, nullable: true, additionalProperties: true, description: 'Lo del servicio de modelos (sesión, respaldo, cola, tiempos), sin ningún campo secreto' }
+        bot: { type: object, nullable: true, additionalProperties: true, description: 'Las mediciones del agente en el bot (p50 y p95, descartes); null si el bot no contesta' }
     Marca:
       type: object
       required: [id, nombre, slug, iniciales, color, archivada, cuentas]

@@ -189,6 +189,19 @@ public interface BandejaConversacion {
     }
 
     /**
+     * {@code GET /v1/agente/acciones} (spec 041, C-08): las acciones que el agente hizo con una persona en esas cuentas entre dos horas, para
+     * mezclarlas en su historial. Un bot sin agente (o un cliente que no lo maneja) responde que no está disponible y el historial sigue igual.
+     */
+    default Respuesta accionesDelAgente(String interlocutor, java.util.List<UUID> cuentas, String desde, String hasta, int limite) {
+        throw new NoDisponible("este cliente del bot no maneja las acciones del agente");
+    }
+
+    /** {@code GET /v1/agente/mediciones} (spec 041, C-09): tiempos y descartes del agente, solo lectura. */
+    default Respuesta medicionesDelAgente() {
+        throw new NoDisponible("este cliente del bot no maneja las mediciones del agente");
+    }
+
+    /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
      * (la consola) repite la misma {@code Idempotency-Key} con el mismo cuerpo.
@@ -384,6 +397,21 @@ public interface BandejaConversacion {
             cuentas.forEach(c -> ruta.append("&cuentas=").append(c));
             if (cursor != null) ruta.append("&cursor=").append(URLEncoder.encode(cursor, StandardCharsets.UTF_8));
             return llamar("GET", ruta.toString(), Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta accionesDelAgente(String interlocutor, java.util.List<UUID> cuentas, String desde, String hasta, int limite) {
+            StringBuilder ruta = new StringBuilder("/v1/agente/acciones?interlocutor=").append(URLEncoder.encode(interlocutor, StandardCharsets.UTF_8))
+                    .append("&limit=").append(limite);
+            cuentas.forEach(c -> ruta.append("&cuentas=").append(c));
+            if (desde != null) ruta.append("&desde=").append(URLEncoder.encode(desde, StandardCharsets.UTF_8));
+            if (hasta != null) ruta.append("&hasta=").append(URLEncoder.encode(hasta, StandardCharsets.UTF_8));
+            return llamar("GET", ruta.toString(), Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta medicionesDelAgente() {
+            return llamar("GET", "/v1/agente/mediciones", Map.of(), null, null);
         }
 
         @Override

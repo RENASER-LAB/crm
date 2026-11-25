@@ -25,7 +25,12 @@ public class HistorialDePersona {
 
     public static final int LIMITE = 50;
 
-    public record Mensaje(String id, String numero, String direccion, String tipo, String texto, String plantilla, Instant occurredAt) {
+    /** {@code herramienta}, {@code estado}, {@code motivo} y {@code resumen} solo van en una acción del agente ({@code tipo} ACCION_AGENTE, spec 041). */
+    public record Mensaje(String id, String numero, String direccion, String tipo, String texto, String plantilla, Instant occurredAt,
+                          String herramienta, String estado, String motivo, String resumen) {
+        public Mensaje(String id, String numero, String direccion, String tipo, String texto, String plantilla, Instant occurredAt) {
+            this(id, numero, direccion, tipo, texto, plantilla, occurredAt, null, null, null, null);
+        }
     }
 
     public record Pagina(List<Mensaje> items, String siguiente) {
@@ -61,8 +66,42 @@ public class HistorialDePersona {
             items.add(new Mensaje(m.path("message_id").asString(), rotulo(porCuenta.get(cuenta), cuenta), m.path("direction").asString(),
                     m.path("type").asString(), texto(m.path("text")), texto(m.path("template")), Instant.parse(m.path("occurred_at").asString())));
         }
+        items = conAcciones(items, telefono, cuentas, porCuenta);
         JsonNode siguiente = r.cuerpo().path("next_cursor");
         return new Pagina(items, siguiente.isString() ? siguiente.asString() : null);
+    }
+
+    /**
+     * Spec 041, C-08: las acciones del agente en el rango de horas de esta página, mezcladas por hora y rotuladas con su número. Si el bot no las da
+     * (sin agente, caído o una ruta que aún no tiene) el historial queda tal cual: las acciones son un adorno y nunca lo rompen.
+     */
+    private List<Mensaje> conAcciones(List<Mensaje> items, String telefono, List<UUID> cuentas, Map<UUID, NumerosWhatsApp.Numero> porCuenta) {
+        if (items.isEmpty()) return items;
+        Instant desde = items.stream().map(Mensaje::occurredAt).min(Instant::compareTo).orElseThrow();
+        Instant hasta = items.stream().map(Mensaje::occurredAt).max(Instant::compareTo).orElseThrow();
+        Respuesta r;
+        try {
+            r = bot.accionesDelAgente(telefono.replaceAll("\\D", ""), cuentas, desde.toString(), hasta.toString(), LIMITE);
+        } catch (RuntimeException e) {
+            return items;
+        }
+        if (r == null || !r.ok() || !r.cuerpo().path("items").isArray() || r.cuerpo().path("items").isEmpty()) return items;
+        List<Mensaje> mezcla = new ArrayList<>(items);
+        for (JsonNode a : r.cuerpo().path("items")) {
+            try {
+                UUID cuenta = UUID.fromString(a.path("account_id").asString());
+                mezcla.add(new Mensaje(a.path("accion_id").asString(a.path("id").asString()), rotulo(porCuenta.get(cuenta), cuenta), "INTERNA",
+                        "ACCION_AGENTE", null, null, Instant.parse(a.path("occurred_at").asString()), texto(a.path("herramienta")),
+                        texto(a.path("estado")), texto(a.path("motivo")), texto(a.path("resumen"))));
+            } catch (RuntimeException e) {
+                // Una acción mal formada no tumba el historial.
+            }
+        }
+        if (mezcla.size() == items.size()) return items;
+        // Mismo orden en que el bot entregó los mensajes (de la más nueva a la más vieja, o al revés): se respeta el de la página.
+        boolean descendente = items.size() < 2 || !items.get(0).occurredAt().isBefore(items.get(items.size() - 1).occurredAt());
+        mezcla.sort(descendente ? java.util.Comparator.comparing(Mensaje::occurredAt).reversed() : java.util.Comparator.comparing(Mensaje::occurredAt));
+        return mezcla;
     }
 
     /** «Nombre ···123»: el nombre del número y los últimos 3 dígitos; sin número visible, solo el nombre. */

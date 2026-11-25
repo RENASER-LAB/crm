@@ -267,6 +267,15 @@ public final class Acciones {
     public static final String CLIENTE_QUITADO = "CLIENTE_QUITADO";
     public static final String CLIENTES_IMPORTADOS = "CLIENTES_IMPORTADOS";
     public static final String MARCA_MENSAJE_CLIENTE_ACTUALIZADO = "MARCA_MENSAJE_CLIENTE_ACTUALIZADO";
+    /** Agente con IA por marca (spec 041). El detalle nunca lleva el texto de las instrucciones, ni teléfonos, ni lo que la persona dijo. */
+    public static final String AGENTE_VERSION_CREADA = "AGENTE_VERSION_CREADA";
+    public static final String AGENTE_VERSION_RESTAURADA = "AGENTE_VERSION_RESTAURADA";
+    public static final String AGENTE_DOCUMENTO_CREADO = "AGENTE_DOCUMENTO_CREADO";
+    public static final String AGENTE_DOCUMENTO_ACTUALIZADO = "AGENTE_DOCUMENTO_ACTUALIZADO";
+    public static final String AGENTE_DOCUMENTO_DESACTIVADO = "AGENTE_DOCUMENTO_DESACTIVADO";
+    public static final String AGENTE_NUMERO_ENCENDIDO = "AGENTE_NUMERO_ENCENDIDO";
+    public static final String AGENTE_NUMERO_APAGADO = "AGENTE_NUMERO_APAGADO";
+    public static final String AGENTE_NUMERO_AJUSTADO = "AGENTE_NUMERO_AJUSTADO";
 
     private Acciones() {
     }

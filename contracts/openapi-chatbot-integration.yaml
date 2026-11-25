@@ -2504,8 +2504,177 @@ paths:
         '404': { description: 'cita_no_encontrada: no existe, es de otra persona o de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '409': { description: 'codigo horario_ocupado, cita_no_agendada o ya_tiene_cita', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '422': { description: horario_invalido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/perfil:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_perfil
+      summary: 'Spec 041, C-05: lo que el CRM sabe de la persona en la marca de la cuenta (lo que calificar guardó, si asistió a un evento de la marca, si tiene una cita agendada y si hay un pago validado). Siempre de la persona del subject_ref, nunca de un texto del mensaje'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersonaRequest' } } }
+      responses:
+        '200': { description: El perfil, content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersona' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'marca_no_encontrada: la cuenta no es de ninguna marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/calificacion:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_calificacion
+      summary: 'Spec 041, C-05: guarda lo que el agente aprendió de la persona (upsert por marca y persona; lo que no se manda no se toca). Rechaza largos y datos delicados'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CalificacionRequest' } } }
+      responses:
+        '200': { description: Lo guardado, content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersona' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'marca_no_encontrada: la cuenta no es de ninguna marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/etapa:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_etapa
+      summary: 'Spec 041, C-05: marca la etapa Cita de la persona en un evento. Solo CITA, y solo con una cita AGENDADA suya en una agenda ligada a ese evento. Nunca CLIENTE ni PERDIDO. Repetirla es inocuo'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EtapaRequest' } } }
+      responses:
+        '204': { description: Etapa marcada (o ya estaba) }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'evento_no_encontrado: el evento no es de la marca de la cuenta', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo y motivo sin_cita (la persona no tiene cita agendada en el evento) o etapa_no_permitida (otra etapa, o la persona ya es CLIENTE o el equipo la dio por PERDIDA después de su cita)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/entrada:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_entrada
+      summary: 'Spec 041, C-05: los hechos de la entrada de un evento para ofrecer la entrada de pago o enviar los datos de pago. Solo lectura'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EntradaRequest' } } }
+      responses:
+        '200': { description: La entrada, content: { application/json: { schema: { $ref: '#/components/schemas/EntradaDeEvento' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'evento_no_encontrado: el evento no es de la marca de la cuenta o no tiene campaña activa', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
 components:
   schemas:
+    PerfilDePersonaRequest:
+      additionalProperties: false
+      description: 'Spec 041, C-05. La identidad es la de /operaciones: account_id y subject_ref de la misma cuenta. La marca es la de la cuenta; marca es opcional y, si llega, debe ser esa'
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        marca: { type: string, format: uuid }
+        evento: { type: string, format: uuid, description: 'El evento de la campaña, para inscrita. Debe ser de la marca de la cuenta (404 evento_no_encontrado); sin él, inscrita vale para cualquier evento de la marca' }
+      required: [account_id, subject_ref]
+      type: object
+    PerfilDePersona:
+      additionalProperties: false
+      description: 'Spec 041, C-05. nombre, negocio, temperatura, dolor y notas son lo que calificar guardó (null si nada). asistio: asistió a un evento de la marca. tieneCita: tiene una cita AGENDADA en una agenda de la marca. pagoValidado: tiene una orden PAGADA en un evento de la marca. Sin teléfonos, sin documentos'
+      properties:
+        nombre: { type: string, nullable: true }
+        negocio: { type: string, nullable: true }
+        temperatura: { type: string, nullable: true, enum: [FRIO, TIBIO, CALIENTE] }
+        dolor: { type: string, nullable: true }
+        notas: { type: string, nullable: true }
+        asistio: { type: boolean }
+        tieneCita: { type: boolean }
+        pagoValidado: { type: boolean }
+        pago_validado: { type: boolean, description: 'Igual que pagoValidado, con el nombre que lee el bot' }
+        inscrita: { type: boolean, description: 'Tiene una inscripción vigente (no cancelada ni de baja) en el evento pedido, o en cualquiera de la marca si no se pide' }
+      required: [asistio, tieneCita, pagoValidado, pago_validado, inscrita]
+      type: object
+    CalificacionRequest:
+      additionalProperties: false
+      description: 'Spec 041, C-05. Al menos un campo. Largos: nombre 60, negocio 120, dolor 200, notas 500. Texto con un dato delicado (salud, religión, política, vida sexual, menores, documentos o tarjetas) se rechaza con 422 dato_delicado y no se guarda nada'
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        marca: { type: string, format: uuid }
+        temperatura: { type: string, enum: [FRIO, TIBIO, CALIENTE] }
+        dolor: { type: string, maxLength: 200 }
+        negocio: { type: string, maxLength: 120 }
+        nombre: { type: string, maxLength: 60 }
+        notas: { type: string, maxLength: 500 }
+      required: [account_id, subject_ref]
+      type: object
+    EtapaRequest:
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        evento: { type: string, format: uuid }
+        etapa: { type: string, enum: [CITA], description: 'Solo CITA; cualquier otro valor da 409 etapa_no_permitida' }
+      required: [account_id, subject_ref, evento, etapa]
+      type: object
+    EntradaRequest:
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        evento: { type: string, format: uuid }
+      required: [account_id, subject_ref, evento]
+      type: object
+    EntradaDeEvento:
+      additionalProperties: false
+      description: 'Spec 041, C-05. gratis: ninguna campaña activa del evento cobra. monto: el menor precio de la entrada de pago, en soles (null si es gratis). cupos: los que quedan en la campaña de la persona (la de su reserva u orden o, si no tiene, la primera de pago o la primera), null si no tiene límite. yaOfrecida: la persona ya tiene una reserva o una orden de esa entrada'
+      properties:
+        gratis: { type: boolean }
+        monto: { type: number, nullable: true }
+        cupos: { type: integer, nullable: true, minimum: 0 }
+        yaOfrecida: { type: boolean }
+      required: [gratis, monto, cupos, yaOfrecida]
+      type: object
+    AgenteDeMarca:
+      additionalProperties: false
+      description: 'Spec 041, FR-07. facts.agente de la publicación marca:<id>: solo si la marca tiene una versión de instrucciones; sin ella la publicación es idéntica a la de antes. textos trae las cinco claves (vacío = el texto neutro del bot)'
+      properties:
+        version: { type: integer, minimum: 1 }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos:
+          type: object
+          additionalProperties: false
+          properties:
+            es_asistente: { type: string }
+            pase_humano: { type: string }
+            sin_dato: { type: string }
+            captura_recibida: { type: string }
+            respaldo: { type: string }
+      required: [version, instrucciones, textos]
+      type: object
+    FactsDocumento:
+      additionalProperties: false
+      description: 'Spec 041, FR-10. facts del tipo DOCUMENTO (entidad doc:<id>, sin caducidad, para cualquier credencial; el texto del documento va en respuesta y las palabras en palabras). Solo se publican los documentos activos de marcas con agente. Un cambio sube doc_revision y cambia solo el hash de ese documento. Un documento desactivado se retira con la publicación retired'
+      properties:
+        doc_id: { type: string, format: uuid }
+        marca_id: { type: string, format: uuid }
+        tipo: { type: string, enum: [CEREBRO, OBJECION] }
+        titulo: { type: string }
+        siempre: { type: boolean }
+        doc_revision: { type: integer, minimum: 1 }
+      required: [doc_id, marca_id, tipo, titulo, siempre, doc_revision]
+      type: object
     EnlaceDeMaterial:
       additionalProperties: false
       description: 'Spec 040, C6. kind es image, video, audio o document para un archivo firmado, y link para un ENLACE (la URL va tal cual, sin firmar y sin vencimiento propio).'
@@ -4423,9 +4592,10 @@ components:
           - RECORRIDO
           - GRUPOS
           - MARCA
+          - DOCUMENTO
           title: Type
           type: string
-          description: 'Spec 038: MARCA es la marca de un número (facts: marca_id, marca_revision, nombre, slug, voz, cuentas y, solo si la marca los tiene, material, agendas y mensaje_cliente de la spec 040), entidad marca:<id>, sin caducidad y para cualquier credencial. Una FAQ con facts.marca_id solo llega a los números de esa marca (las generales no llevan marca_id).'
+          description: 'Spec 041: DOCUMENTO es un documento del segundo cerebro de una marca con agente (ver FactsDocumento); un lector que no lo conoce lo ignora. En MARCA, facts.agente (ver AgenteDeMarca) y facts.agendas[].agente_solo_tras_evento solo aparecen si la marca tiene agente o la agenda lo cambió de su valor por defecto true. Spec 038: MARCA es la marca de un número (facts: marca_id, marca_revision, nombre, slug, voz, cuentas y, solo si la marca los tiene, material, agendas y mensaje_cliente de la spec 040), entidad marca:<id>, sin caducidad y para cualquier credencial. Una FAQ con facts.marca_id solo llega a los números de esa marca (las generales no llevan marca_id).'
         palabras:
           items:
             type: string
