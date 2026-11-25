@@ -65,3 +65,18 @@ def test_la_oferta_de_vip_se_consulta(almacen, cuenta):
             (turno["ambito"], turno["interlocutor"]),
         )
     assert registro.vip_ofrecido(turno, "taller")
+
+
+def test_las_cuentas_de_la_marca_pueden_llegar_como_texto(almacen, cuenta):
+    """Bug del E2E: el feed trae `marca.cuentas` como texto y el turno trae UUID; la lista mezclada no se enviaba."""
+    otra = almacen.crear_cuenta("renaser-demo", "222", "NUEVO")
+    almacen.ingresar([entrada("b1", "en el segundo", cuenta_externa="222")])
+    almacen.ingresar([entrada("a1", "en el primero")])
+    turno = Cola(almacen).tomar()
+    textos = {
+        f["texto"]
+        for f in RegistroAgente(almacen).mensajes_de_persona(
+            turno, [str(otra["id"]), str(turno["cuenta_id"])]
+        )
+    }
+    assert "en el segundo" in textos
