@@ -167,6 +167,19 @@ describe('Ficha: cliente, citas e historial (spec 040, U-05)', () => {
       expect(el(f).querySelector('#mas-historial')).toBeNull();
     });
 
+    it('mezcla por hora lo que hizo el agente, con estado y motivo en llano (spec 041)', async () => {
+      const accion = (id: string, herramienta: string, estado: string, motivo: string | null) =>
+        ({ id, numero: 'Ventas ···222', direccion: 'SALIENTE', tipo: 'ACCION_AGENTE', herramienta, estado, motivo, resumen: null, occurredAt: '2026-11-03T20:31:00Z' });
+      persona.historial.mockResolvedValue({
+        items: [MSG('a', 'Ventas ···222'), accion('x1', 'pasar_a_humano', 'EJECUTADA', null), accion('x2', 'enviar_grupo', 'RECHAZADA', 'sin pago validado')],
+        siguiente: null,
+      });
+      const f = await pintar();
+      expect(el(f).querySelector('[data-accion="x1"]')?.textContent).toContain('El agente hizo: pasó la conversación al equipo (Hecho)');
+      expect(el(f).querySelector('[data-accion="x2"]')?.textContent).toContain('No se hizo: sin pago validado');
+      expect(el(f).querySelectorAll('[data-mensaje]')).toHaveLength(1);
+    });
+
     it('carga más por cursor sin perder lo ya mostrado', async () => {
       persona.historial
         .mockResolvedValueOnce({ items: [MSG('a', 'Ventas ···222')], siguiente: 'c2' })

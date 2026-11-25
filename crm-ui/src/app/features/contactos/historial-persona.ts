@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, effect, inject, input, resource, signal, untracked } from '@angular/core';
 import { MensajeDeHistorial, PersonaApi } from '../../core/clientes/persona-api';
+import { ACCIONES_EN_LLANO, ESTADOS_ACCION } from '../../core/agente/agente-modelos';
 import { MarcasApi } from '../../core/marcas/marcas';
 
 /**
@@ -31,10 +32,17 @@ import { MarcasApi } from '../../core/marcas/marcas';
     } @else {
       <ol class="hilo" aria-label="Historial de mensajes">
         @for (m of mensajes(); track m.id) {
+          @if (m.tipo === 'ACCION_AGENTE') {
+            <li class="accion" [attr.data-accion]="m.id">
+              <span class="texto">{{ lineaAccion(m) }}</span>
+              <span class="muted peque">{{ m.numero }} · {{ m.occurredAt | date: 'short' }}</span>
+            </li>
+          } @else {
           <li [class.saliente]="m.direccion === 'SALIENTE'" [attr.data-mensaje]="m.id">
             <span class="texto">{{ m.texto || (m.plantilla ? 'Plantilla ' + m.plantilla : m.tipo || '—') }}</span>
             <span class="muted peque">{{ m.numero }} · {{ m.occurredAt | date: 'short' }}</span>
           </li>
+          }
         } @empty {
           <li class="muted">Todavía no hay mensajes con esta persona en esta marca.</li>
         }
@@ -53,6 +61,7 @@ import { MarcasApi } from '../../core/marcas/marcas';
     .hilo li { display: grid; gap: 0.1rem; justify-items: start; }
     .hilo li.saliente { justify-items: end; text-align: right; }
     .texto { overflow-wrap: anywhere; white-space: pre-line; }
+    .hilo li.accion { justify-items: center; text-align: center; font-style: italic; }
     .peque { font-size: var(--fs-sm); }
   `,
 })
@@ -79,6 +88,14 @@ export class HistorialPersona {
       if (this.marcaId() === null) return;
       untracked(() => void this.cargar(true));
     });
+  }
+
+  /** «El agente hizo: pasó la conversación al equipo (Hecho)». El motivo solo si no se hizo. */
+  protected lineaAccion(m: MensajeDeHistorial): string {
+    const que = ACCIONES_EN_LLANO[m.herramienta ?? ''] ?? 'intentó una acción';
+    const est = ESTADOS_ACCION[m.estado ?? ''] ?? m.estado ?? '';
+    const motivo = m.estado === 'RECHAZADA' && m.motivo ? `: ${m.motivo}` : '';
+    return `El agente hizo: ${que} (${est}${motivo})${m.resumen ? ` · ${m.resumen}` : ''}`;
   }
 
   protected elegir(id: string): void {
