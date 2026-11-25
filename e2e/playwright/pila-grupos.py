@@ -47,6 +47,7 @@ OPERADOR, CLAVE_OPERADOR = "operador-e2e", "solo-desarrollo-e2e"
 SCOPES_CRM = [
     "crm:knowledge:read", "crm:capture", "crm:capture:read", "crm:identity", "crm:operations",
     "crm:operations:read", "crm:records:read", "crm:attendance:read", "crm:tickets:read", "crm:projection",
+    "crm:agente:write",
 ]  # fmt: skip
 
 
@@ -211,6 +212,8 @@ def main() -> None:
             f"E2E_CLAVE={CLAVE_OPERADOR}",
             f"E2E_CUENTA_EXTERNA={PNID}",
             f"E2E_SECRETO_META={SECRETO}",
+            f"E2E_TOKEN_CRM={token_crm}",
+            f"E2E_CUENTA_ID={cuenta}",
         ]) + "\n"
     )
     print("pila lista", flush=True)
