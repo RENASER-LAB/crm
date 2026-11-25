@@ -25,13 +25,25 @@ class Cola:
     def __init__(self, almacen: Almacen):
         self.almacen = almacen
 
-    def tomar(self) -> dict | None:
+    # Un turno del agente sin atender pasado este margen lo toma el worker general, en respaldo.
+    MARGEN_RESPALDO_S = 40
+
+    def tomar(self, modo: str = "general") -> dict | None:
+        """El siguiente turno. `modo="general"` es el de siempre; con el agente con IA encendido (spec 041)
+        los números con agente son del trabajador `modo="agente"` y el general solo toma los que llevan más
+        de `espera + 40 s` sin atender (FR-47, FR-51). Con el agente apagado, el SQL es el de hoy."""
+        con_agente = self.almacen.settings.agente_modo != "apagado"
+        if modo == "agente" and not con_agente:
+            return None
         with self.almacen.conexion() as conn:
             turno = conn.execute(
                 """SELECT c.*, i.interlocutor, a.proveedor, a.principal AS cuenta_principal,
                 a.nombre AS cuenta_nombre, a.proposito AS cuenta_proposito,
                 a.bienvenida AS cuenta_bienvenida, a.guia AS cuenta_guia,
                 a.asistente_nombre AS cuenta_asistente_nombre, a.asistente_tono AS cuenta_asistente_tono,
+                a.agente_ia AS cuenta_agente_ia, a.agente_espera_s AS cuenta_agente_espera_s,
+                a.agente_tope_dia AS cuenta_agente_tope_dia,
+                a.agente_instrucciones AS cuenta_agente_instrucciones,
                 (SELECT count(*) FROM cuenta_canal x
                  WHERE x.ambito=c.ambito AND x.proveedor='whatsapp') AS cuentas_whatsapp,
                 (SELECT jsonb_build_object('numero',p.numero_visible,'nombre',p.nombre)
@@ -53,14 +65,27 @@ class Cola:
                                AND v.evidencia#>>'{vinculo,telefono}'=i.interlocutor
                                AND coalesce(v.evidencia#>>'{vinculo,revocado}','false')='false')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                     AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')<=now()-(%s * interval '1 second')
+                     AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                     <=now()-(CASE WHEN %(con_agente)s AND a.agente_ia THEN a.agente_espera_s
+                                   ELSE %(burst)s END * interval '1 second')
+                AND (NOT %(con_agente)s OR (%(modo)s='agente') = a.agente_ia
+                     OR (%(modo)s='general' AND (SELECT max(m.created_at) FROM mensaje m
+                         WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                         <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')))
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
-                (self.almacen.settings.burst_seconds,),
+                {
+                    "burst": self.almacen.settings.burst_seconds,
+                    "con_agente": con_agente,
+                    "modo": modo,
+                    "margen": self.MARGEN_RESPALDO_S,
+                },
             ).fetchone()
             if not turno:
                 return None
+            # El worker general tomó un turno del agente porque su trabajador no atendió a tiempo (FR-51).
+            turno["modo_respaldo"] = bool(con_agente and modo == "general" and turno["cuenta_agente_ia"])
             token = uuid4()
             conn.execute(
                 "UPDATE conversacion SET worker_token=%s,lease_until=now()+(%s * interval '1 second') "
