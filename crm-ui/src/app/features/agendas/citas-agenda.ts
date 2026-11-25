@@ -79,6 +79,7 @@ type Accion = { tipo: 'reagendar' | 'cancelar'; cita: Cita };
                     <span>{{ c.nombre || 'Sin nombre' }} <span class="muted">· {{ c.telefono }}</span></span>
                     <app-etiqueta [texto]="estados[c.estado]" [tono]="tono[c.estado]" />
                     <span class="muted peque">{{ c.origen === 'BOT' ? 'Pedida por chat' : 'Agendada en el panel' }}</span>
+                    @if (c.pagoPendiente) { <app-etiqueta texto="Pago pendiente" tono="aviso" /> }
                   </div>
                   @if (c.avisos.length) {
                     <ul class="avisos" aria-label="Avisos de la cita">

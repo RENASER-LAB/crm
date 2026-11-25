@@ -64,11 +64,11 @@ public class CitasController {
     }
 
     public record CitaResponse(UUID id, UUID agendaId, String telefono, UUID contactoId, String nombre, Instant inicio, Instant fin, String estado,
-                               String origen, UUID reagendadaDe, String etapa, List<AvisoJson> avisos) {
+                               String origen, UUID reagendadaDe, String etapa, boolean pagoPendiente, List<AvisoJson> avisos) {
         static CitaResponse de(CitaConAvisos c, ResolvedorDeContactos contactos) {
             var x = c.cita();
             return new CitaResponse(x.id(), x.agendaId(), Telefonos.enmascarar(x.telefono()), contactos.idDe(x.telefono()), x.nombre(),
-                    x.inicio(), x.fin(), x.estado().name(), x.origen().name(), x.reagendadaDe(), c.marcaEtapa() ? "CITA" : null,
+                    x.inicio(), x.fin(), x.estado().name(), x.origen().name(), x.reagendadaDe(), c.marcaEtapa() ? "CITA" : null, x.pagoPendiente(),
                     c.avisos().stream().map(a -> new AvisoJson(a.tipo().name(), a.estado().name(), a.enviarEn(), a.motivo())).toList());
         }
     }

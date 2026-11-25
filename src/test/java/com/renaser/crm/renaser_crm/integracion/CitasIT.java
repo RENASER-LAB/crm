@@ -75,9 +75,13 @@ class CitasIT extends BaseConversacionUS4 {
     /** Las plantillas del número: las cinco aprobadas salvo lo que la prueba cambie. */
     static class PlantillasFalsas implements PlantillasDeCuenta {
         volatile List<Remota> remotas = List.of();
+        volatile String rechazo;
 
         @Override public Creada crear(UUID cuentaId, Solicitud solicitud) { throw new UnsupportedOperationException(); }
-        @Override public List<Remota> listar(UUID cuentaId) { return remotas; }
+        @Override public List<Remota> listar(UUID cuentaId) {
+            if (rechazo != null) throw new Rechazada(rechazo);
+            return remotas;
+        }
     }
 
     @TestConfiguration
@@ -102,6 +106,7 @@ class CitasIT extends BaseConversacionUS4 {
         ruta.entregadas.clear();
         ruta.respuesta = new RutaDeSalida.Delegado(ResultadoEnvio.Estado.ENVIADO, "wamid.falso", null);
         plantillas.remotas = aprobadas();
+        plantillas.rechazo = null;
         jdbc.sql("delete from crm.conversacion_publicacion").update();
         jdbc.sql("delete from crm.cuenta_marca where cuenta_id = ?").param(CUENTA).update();
         jdbc.sql("insert into crm.cuenta_marca (cuenta_id, marca_id, asignada_en) values (?, ?, current_timestamp)").params(CUENTA, MARCA).update();
@@ -222,6 +227,29 @@ class CitasIT extends BaseConversacionUS4 {
         assertThat(rechazo.get("message").asText()).contains("REAGENDAR").contains("PENDIENTE").contains("RECORDATORIO_LARGO");
         plantillas.remotas = aprobadas();
         assertThat(leer(mvc.perform(post("/api/admin/agendas/" + id + "/activar")), 200).get("activa").asBoolean()).isTrue();
+    }
+
+    @Test
+    @DisplayName("un número sin cuenta de WhatsApp propia no rompe la activación: 409 agenda_incompleta con el motivo, no 500")
+    void activarSinCuentaPropia() throws Exception {
+        String id = leer(mvc.perform(post("/api/admin/marcas/" + MARCA + "/agendas").contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpoAgenda(""))), 201).get("id").asText();
+        plantillas.rechazo = "Este número no tiene cuenta de WhatsApp propia: usa la cuenta por defecto del CRM";
+        JsonNode rechazo = leer(mvc.perform(post("/api/admin/agendas/" + id + "/activar")), 409);
+        assertThat(rechazo.get("code").asText()).isEqualTo("agenda_incompleta");
+        assertThat(rechazo.get("message").asText()).contains("cuenta de WhatsApp propia");
+    }
+
+    @Test
+    @DisplayName("la cita de una agenda con cobro queda anotada como pendiente de pago sin bloquearla; sin cobro no")
+    void citaConCobroQuedaPendiente() throws Exception {
+        UUID conCobro = agendaActiva(",\"cobro\":\"RESERVAR_Y_PAGAR\",\"precio\":50.00");
+        JsonNode c = agendarPanel(conCobro, "999999011", MARTES_9, 201);
+        assertThat(c.get("estado").asText()).isEqualTo("AGENDADA");
+        assertThat(c.get("pagoPendiente").asBoolean()).isTrue();
+        assertThat(leer(mvc.perform(get("/api/admin/agendas/" + conCobro + "/citas")), 200).get(0).get("pagoPendiente").asBoolean()).isTrue();
+        UUID gratis = agendaActiva("");
+        assertThat(agendarPanel(gratis, "999999012", MARTES_9, 201).get("pagoPendiente").asBoolean()).isFalse();
     }
 
     @Test

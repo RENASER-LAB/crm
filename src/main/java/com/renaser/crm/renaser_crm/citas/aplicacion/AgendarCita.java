@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.citas.aplicacion;
 import com.renaser.crm.renaser_crm.citas.dominio.Agenda;
 import com.renaser.crm.renaser_crm.citas.dominio.Cita;
 import com.renaser.crm.renaser_crm.citas.dominio.EstadoDeCita;
+import com.renaser.crm.renaser_crm.citas.dominio.ModoDeCobro;
 import com.renaser.crm.renaser_crm.citas.dominio.OrigenDeCita;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
@@ -82,7 +83,7 @@ public class AgendarCita {
         }
         reserva.exigirLibre(agenda, p.inicio());
         Cita cita = new Cita(Uuid7.nuevo(), agenda.id(), telefono, nombre, p.inicio(), p.inicio().plus(Duration.ofMinutes(agenda.duracionMin())),
-                EstadoDeCita.AGENDADA, p.origen(), null, p.clave(), null, p.actor(), ahora, ahora);
+                EstadoDeCita.AGENDADA, p.origen(), null, p.clave(), null, p.actor(), ahora, ahora, agenda.cobroModo() != ModoDeCobro.SIN_COBRO);
         reserva.guardar(cita);
         reserva.programarAvisos(agenda, cita);
         google.crear(agenda, cita);

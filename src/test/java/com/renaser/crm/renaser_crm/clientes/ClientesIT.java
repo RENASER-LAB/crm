@@ -299,6 +299,36 @@ class ClientesIT extends PruebaDeIntegracion {
     // ------------------------------------------------------------------ C-12
 
     @Test
+    @DisplayName("un pago nuevo de quien ya era cliente no pisa su fecha de compra original ni su nota")
+    void pagoNoPisaLaFecha() throws Exception {
+        Evento e = crearEvento("ev-pago-fecha", 15, 6);
+        UUID deDePago = campana(e, "PAGO", null);
+        UUID luz = asistente(e, "+51999444002");
+        UUID persona = contactos.idDe("+51999444002");
+        mvc.perform(post("/api/admin/contactos/" + persona + "/clientes").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"marcaId\":\"" + e.getMarcaId() + "\",\"programa\":\"Programa PAGO\",\"compradoEn\":\"2025-03-04\",\"nota\":\"VIP\"}"))
+                .andExpect(status().isCreated());
+        eventos.publishEvent(new PagoConfirmado(UUID.randomUUID(), luz, e.getId(), deDePago, false));
+        var fila = jdbc.sql("select comprado_en, nota, origen from crm.cliente_marca where programa = 'Programa PAGO'")
+                .query((rs, n) -> new Object[] {rs.getDate(1).toLocalDate().toString(), rs.getString(2), rs.getString(3)}).single();
+        assertThat(fila[0]).isEqualTo("2025-03-04");
+        assertThat(fila[1]).isEqualTo("VIP");
+        assertThat(fila[2]).isEqualTo("MANUAL");
+    }
+
+    @Test
+    @DisplayName("si el bot no responde al arrancar, la reconciliación queda pendiente y la siguiente pasada la reintenta hasta lograrla")
+    void reconciliacionSeReintenta() throws Exception {
+        org.mockito.Mockito.doThrow(new BandejaConversacion.NoDisponible("sin respuesta")).when(bot).reconciliarClientes(any());
+        assertThat(empuje.reconciliarNumero(NUMERO_A)).isFalse();
+        assertThat(empuje.pendientesDeReconciliar()).isEqualTo(1);
+        assertThat(empuje.reintentarReconciliaciones()).isZero();
+        org.mockito.Mockito.doReturn(new Respuesta(200, json.readTree("{}"))).when(bot).reconciliarClientes(any());
+        assertThat(empuje.reintentarReconciliaciones()).isEqualTo(1);
+        assertThat(empuje.pendientesDeReconciliar()).isZero();
+    }
+
+    @Test
     @DisplayName("el empuje al bot: cada alta y baja sale idempotente a cada número de la marca; si el bot cae queda pendiente y reintenta; reconciliar manda la lista del número")
     void empujeAlBot() throws Exception {
         UUID rosa = persona(ROSA);

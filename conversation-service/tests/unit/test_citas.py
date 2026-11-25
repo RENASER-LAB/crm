@@ -316,3 +316,15 @@ async def test_con_pago_antes_no_se_ofrecen_horarios_y_pasa_a_una_persona():
     assert p.derivar and crm.llamadas == []
     sin = await c.atender(turno("agendar cita", agendas=[agenda(cobro="PAGO_DESPUES")]))
     assert sin.contenido.rows and crm.llamadas
+
+
+@pytest.mark.asyncio
+async def test_con_pago_despues_agenda_y_pasa_a_una_persona_para_el_pago():
+    crm = AgendaFalsa(horarios(3), Resultado(cita=cita(1)))
+    c = Citas(crm)
+    inicio = int(BASE.timestamp())
+    p = await c.atender(turno(elegida=f"cita:{AGENDA}:{inicio}", agendas=[agenda(cobro="PAGO_DESPUES")]))
+    assert p.derivar and "reservada" in p.respuesta and "pago" in p.respuesta
+    assert p.motivo.startswith("cita:agendada_con_pago:") and crm.llamadas
+    libre = await c.atender(turno(elegida=f"cita:{AGENDA}:{inicio}", agendas=[agenda()]))
+    assert not libre.derivar and libre.motivo.startswith("cita:agendada:")

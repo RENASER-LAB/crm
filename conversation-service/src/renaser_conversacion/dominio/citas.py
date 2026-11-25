@@ -60,6 +60,14 @@ def fecha_en_texto(momento: datetime) -> str:
     return f"{DIAS[momento.weekday()]} {momento:%d/%m} a las {momento:%H:%M}"
 
 
+def reserva_con_pago(momento: datetime) -> str:
+    """La cita con cobro «después»: queda reservada y una persona coordina el pago (el bot no cobra)."""
+    return (
+        f"Tu cita quedó reservada para el {fecha_en_texto(momento)}. "
+        "Una persona del equipo te escribirá para coordinar el pago."
+    )
+
+
 def confirmacion(momento: datetime) -> str:
     return (
         f"Listo, quedó agendada tu cita para el {fecha_en_texto(momento)}. "
@@ -241,6 +249,12 @@ class Citas:
                 resultado = await self.crm.reagendar(sujeto, destino, inicio, clave)
         except (ErrorDominio, ValueError):
             return no_se_pudo(f"cita:sin_respuesta:{destino}")
+        if resultado.cita is not None and tipo == "cita" and cobro_de(turno, destino) == "PAGO_DESPUES":
+            return Propuesta(
+                respuesta=reserva_con_pago(resultado.cita.inicio_local),
+                derivar=True,
+                motivo=f"cita:agendada_con_pago:{resultado.cita.id}",
+            )
         if resultado.cita is not None:
             return Propuesta(
                 respuesta=confirmacion(resultado.cita.inicio_local),

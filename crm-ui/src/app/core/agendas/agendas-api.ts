@@ -130,6 +130,8 @@ export interface Cita {
   fin: string;
   estado: EstadoCita;
   origen: 'BOT' | 'PANEL';
+  /** La agenda tiene cobro y una persona del equipo coordina el pago; no bloquea la cita. */
+  pagoPendiente?: boolean;
   avisos: AvisoDeCita[];
 }
 

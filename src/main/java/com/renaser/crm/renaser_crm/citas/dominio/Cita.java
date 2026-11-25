@@ -9,7 +9,7 @@ import java.util.UUID;
  */
 public record Cita(UUID id, UUID agendaId, String telefono, String nombre, Instant inicio, Instant fin, EstadoDeCita estado,
                    OrigenDeCita origen, UUID reagendadaDe, String claveIdempotencia, String googleEventoId, String creadaPor,
-                   Instant creadaEn, Instant actualizadaEn) {
+                   Instant creadaEn, Instant actualizadaEn, boolean pagoPendiente) {
 
     public static String horarioClave(UUID agendaId, Instant inicio) {
         return agendaId + "|" + inicio.getEpochSecond();

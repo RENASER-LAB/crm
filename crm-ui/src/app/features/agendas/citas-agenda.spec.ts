@@ -14,7 +14,7 @@ const CITA = {
     { tipo: 'RECORDATORIO_CORTO', estado: 'OMITIDO', enviarEn: '2026-12-03T19:30:00Z', motivo: 'fuera del horario de contacto' },
   ],
 };
-const OTRA = { ...CITA, id: 'c2', nombre: 'Luis', inicio: '2026-12-04T15:00:00Z', origen: 'PANEL', estado: 'CANCELADA', avisos: [] };
+const OTRA = { ...CITA, id: 'c2', nombre: 'Luis', inicio: '2026-12-04T15:00:00Z', origen: 'PANEL', estado: 'CANCELADA', pagoPendiente: true, avisos: [] };
 const HORARIOS = { items: [{ inicio: '2026-12-05T14:00:00Z' }, { inicio: '2026-12-05T14:30:00Z' }], total: 2 };
 const esCitas = (r: { url: string }) => r.url === '/api/admin/agendas/a1/citas';
 
@@ -61,6 +61,8 @@ describe('CitasAgenda (spec 040, U-03)', () => {
     expect(dia.textContent).toContain('Recordatorio corto: omitido (fuera del horario de contacto)');
     expect(el(f).querySelector('[data-dia="2026-12-04"]')?.textContent).toContain('Agendada en el panel');
     expect(el(f).querySelector('[data-cita="c2"] .acciones')).toBeNull();
+    expect(el(f).querySelector('[data-cita="c2"]')?.textContent).toContain('Pago pendiente');
+    expect(el(f).querySelector('[data-cita="c1"]')?.textContent).not.toContain('Pago pendiente');
   });
 
   it('sin citas lo dice', async () => {

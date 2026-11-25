@@ -40,7 +40,7 @@ public class CitasJdbc implements RepositorioDeCitas {
             from crm.agenda""";
     private static final String CITA = """
             select id, agenda_id, telefono_normalizado, nombre, inicio, fin, estado, origen, reagendada_de, clave_idempotencia,
-            google_evento_id, creada_por, creada_en, actualizada_en from crm.cita""";
+            google_evento_id, creada_por, creada_en, actualizada_en, pago_pendiente from crm.cita""";
     private static final String AVISO = "select id, cita_id, tipo, enviar_en, estado, motivo, intentos, enviado_en from crm.cita_aviso";
 
     private final JdbcClient jdbc;
@@ -89,7 +89,7 @@ public class CitasJdbc implements RepositorioDeCitas {
                 rs.getString("nombre"), instante(rs, "inicio"), instante(rs, "fin"), EstadoDeCita.valueOf(rs.getString("estado")),
                 OrigenDeCita.valueOf(rs.getString("origen")), rs.getObject("reagendada_de", UUID.class),
                 rs.getString("clave_idempotencia"), rs.getString("google_evento_id"), rs.getString("creada_por"),
-                instante(rs, "creada_en"), instante(rs, "actualizada_en"));
+                instante(rs, "creada_en"), instante(rs, "actualizada_en"), rs.getBoolean("pago_pendiente"));
     }
 
     private static AvisoDeCita aviso(ResultSet rs, int n) throws SQLException {
@@ -193,12 +193,12 @@ public class CitasJdbc implements RepositorioDeCitas {
     public void insertarCita(Cita c) {
         jdbc.sql("""
                 insert into crm.cita (id, agenda_id, telefono_normalizado, nombre, inicio, fin, estado, origen, reagendada_de,
-                clave_idempotencia, google_evento_id, horario_clave, creada_por, creada_en, actualizada_en)
-                values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
+                clave_idempotencia, google_evento_id, horario_clave, creada_por, creada_en, actualizada_en, pago_pendiente)
+                values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""")
                 .params(c.id(), c.agendaId(), c.telefono(), c.nombre(), ts(c.inicio()), ts(c.fin()), c.estado().name(),
                         c.origen().name(), c.reagendadaDe(), c.claveIdempotencia(), c.googleEventoId(),
                         c.estado() == EstadoDeCita.AGENDADA ? Cita.horarioClave(c.agendaId(), c.inicio()) : null, c.creadaPor(),
-                        ts(c.creadaEn()), ts(c.actualizadaEn()))
+                        ts(c.creadaEn()), ts(c.actualizadaEn()), c.pagoPendiente())
                 .update();
     }
 

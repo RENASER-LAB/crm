@@ -89,6 +89,7 @@ const ESTADOS_PLANTILLA: Record<string, { texto: string; tono: TonoEtiqueta }> =
                 @for (o of opcionesCobro; track o.valor) { <option [value]="o.valor" [selected]="(d().cobro ?? 'SIN_COBRO') === o.valor">{{ o.etiqueta }}</option> }
               </select></label>
             @if ((d().cobro ?? 'SIN_COBRO') !== 'SIN_COBRO') {
+              <p class="muted peque ancho" data-nota-cobro>Por ahora el pago lo coordina una persona del equipo.</p>
               <label class="campo"><span>Precio de la cita (S/)</span>
                 <input type="number" name="precio" min="0" step="0.01" [value]="d().precio ?? ''"
                        (input)="poner('precio', $any($event.target).value === '' ? null : $any($event.target).valueAsNumber)" /></label>

@@ -61,7 +61,7 @@ public class ReagendarCita {
         google.borrar(agenda, vieja);
         Cita nueva = new Cita(Uuid7.nuevo(), agenda.id(), vieja.telefono(), vieja.nombre(), nuevoInicio,
                 nuevoInicio.plus(Duration.ofMinutes(agenda.duracionMin())), EstadoDeCita.AGENDADA, origen, vieja.id(), clave, null, actor,
-                ahora, ahora);
+                ahora, ahora, vieja.pagoPendiente());
         reserva.guardar(nueva);
         reserva.programarAvisos(agenda, nueva);
         google.crear(agenda, nueva);

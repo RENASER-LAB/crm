@@ -158,10 +158,12 @@ describe('AgendaDetalle (spec 040, C7)', () => {
     const f = await pintar();
     expect(el(f).querySelector<HTMLSelectElement>('[name="cobro"]')!.value).toBe('SIN_COBRO');
     expect(el(f).querySelector('[name="precio"]')).toBeNull();
+    expect(el(f).querySelector('[data-nota-cobro]')).toBeNull();
     const c = el(f).querySelector<HTMLSelectElement>('[name="cobro"]')!;
     c.value = 'RESERVAR_Y_PAGAR';
     c.dispatchEvent(new Event('change'));
     f.detectChanges();
+    expect(el(f).querySelector('[data-nota-cobro]')?.textContent).toContain('el pago lo coordina una persona del equipo');
     el(f).querySelector<HTMLButtonElement>('section[aria-labelledby="t-datos"] button[type="submit"]')!.click();
     f.detectChanges();
     expect(el(f).querySelector('[role="alert"]')?.textContent).toContain('cuánto cuesta');
