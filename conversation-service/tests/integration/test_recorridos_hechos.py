@@ -33,6 +33,7 @@ class CRMFalso:
         self.regs, self.asis = [], []
         self.caido, self.vinculada = False, True
         self.llamadas = 0
+        self.propositos = {}  # vínculo -> propósito: el CRM real liga cada vínculo al suyo
 
     async def resolver_identidad(self, solicitud):
         self.llamadas += 1
@@ -40,18 +41,26 @@ class CRMFalso:
             raise ErrorDominio("crm_temporal", "CRM temporalmente no disponible", 503, True)
         if not self.vinculada:
             return IdentidadResuelta(estado="NO_VINCULADA", subject_ref=solicitud.subject_ref)
+        vinculo = nuevo_id()
+        self.propositos[vinculo] = solicitud.proposito
         return IdentidadResuelta(
             estado="VINCULADA",
             subject_ref=solicitud.subject_ref,
             crm_contact_id=uuid4(),
-            vinculo_id=nuevo_id(),
+            vinculo_id=vinculo,
             revision=1,
         )
 
+    def _exigir(self, identidad, proposito):
+        if self.propositos.get(identidad.vinculo_id) != proposito:
+            raise ErrorDominio("crm_rechazo", "CRM rechazó la autorización o la petición", 403)
+
     async def registros(self, identidad, evento_id=None, limit=50, cursor=None):
+        self._exigir(identidad, "CONSULTAR_REGISTRO")
         return {"items": self.regs, "next_cursor": None}
 
     async def asistencias(self, identidad, evento_id=None, limit=50, cursor=None):
+        self._exigir(identidad, "CONSULTAR_ASISTENCIA")
         return {"items": self.asis, "next_cursor": None}
 
 
@@ -225,7 +234,7 @@ async def test_un_recorrido_no_se_consulta_mas_seguido_de_lo_debido(mundo):
     await worker.una_vez()
     worker.proxima = 0
     await worker.una_vez()
-    assert crm.llamadas == 1
+    assert crm.llamadas == 2  # una sola consulta: la identidad de los registros y la de las asistencias
 
 
 async def test_q9_la_baja_cierra_el_recorrido_sin_preguntar_al_crm(mundo):

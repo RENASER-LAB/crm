@@ -137,7 +137,13 @@ class Hechos:
             return [], []
         evento = UUID(str(ctx["evento_id"]))
         registros = (await self.crm.registros(identidad, evento_id=evento, limit=100))["items"]
-        asistencias = (await self.crm.asistencias(identidad, evento_id=evento, limit=100))["items"]
+        # El CRM liga cada vínculo a su propósito: las asistencias piden el suyo, no el de los registros.
+        para_asistencias = await self.crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_ASISTENCIA")
+        )
+        if para_asistencias.estado != "VINCULADA":
+            return registros, []
+        asistencias = (await self.crm.asistencias(para_asistencias, evento_id=evento, limit=100))["items"]
         propios = {r.registro_id for r in registros}
         return registros, [a for a in asistencias if a.registro_id in propios]
 
