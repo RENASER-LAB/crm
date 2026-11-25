@@ -42,6 +42,9 @@ public abstract class PruebaDeIntegracion {
     private static final List<String> TABLAS = List.of(
             // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
             // Marcas (V58): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
+            // Material, agendas, citas y clientes (V70, spec 040): cuelgan de la marca.
+            "cita_aviso", "cita", "agenda_bloqueo", "agenda_tramo", "agenda", "cliente_sync", "cliente_marca",
+            "material", "biblioteca_ajuste",
             "cuenta_anuncios", "cuenta_marca",
             "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
