@@ -78,6 +78,7 @@ describe('TableroPage (spec 043, U-06)', () => {
     const d = el.querySelector('[data-definiciones]')!;
     expect(d.textContent).toContain('Lead');
     expect(d.textContent).toContain('Venta');
+    expect(d.textContent).toMatch(/pagada.*etapa Cliente|etapa Cliente.*pagada/);   // A-06: órdenes pagadas y etapa Cliente
     expect(d.textContent).toContain('Costo por venta');
   });
 

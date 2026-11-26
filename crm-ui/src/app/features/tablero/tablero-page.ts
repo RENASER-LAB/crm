@@ -15,7 +15,7 @@ export const DEFINICIONES: readonly { clave: string; texto: string }[] = [
   { clave: 'Calientes', texto: 'leads con temperatura caliente.' },
   { clave: 'VIP', texto: 'quienes pagaron la entrada de pago.' },
   { clave: 'Confirmados / Asistentes / Citas', texto: 'confirmados en el evento, con escaneo en la puerta, y con cita agendada o realizada.' },
-  { clave: 'Venta', texto: 'persona en etapa Cliente; los ingresos de las órdenes pagadas van aparte.' },
+  { clave: 'Venta', texto: 'persona con una orden pagada o en etapa Cliente, contada una sola vez; los ingresos son los de las órdenes pagadas.' },
   { clave: 'Costo por venta', texto: 'gasto cargado entre ventas. Sin gasto o sin ventas, no se calcula.' },
 ];
 
