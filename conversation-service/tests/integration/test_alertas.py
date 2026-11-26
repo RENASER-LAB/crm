@@ -205,6 +205,16 @@ def test_apagado_no_hace_nada_y_falso_registra_sin_enviar(almacen, cuenta, mundo
         assert conn.execute("SELECT count(*) AS n FROM envio WHERE origen='EQUIPO'").fetchone()["n"] == 0
 
 
+def test_al_apagar_el_modo_se_cancelan_las_pendientes_y_el_pase_puede_volver_al_bot(almacen, cuenta, mundo):
+    base = mundo["abierto_en"]
+    correr(almacen, base, 0)  # sale la 1; la 2 y la 3 quedan PROGRAMADAS
+    assert [a["estado"] for a in alertas_de(almacen)][1:] == ["PROGRAMADA", "PROGRAMADA"]
+    almacen.settings.alertas_modo = "apagado"
+    assert correr(almacen, base, 1) is True
+    assert [(a["estado"], a["motivo"]) for a in alertas_de(almacen)][1:] == [("OMITIDA", "apagado")] * 2
+    assert correr(almacen, base, 20) is False  # ya no queda nada por hacer
+
+
 def test_la_marca_con_las_alertas_apagadas_no_envia(almacen, cuenta):
     almacen.settings.alertas_modo = "real"
     publicar_marca(almacen, cuenta, {"activo": False})

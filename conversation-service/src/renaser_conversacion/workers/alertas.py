@@ -36,7 +36,8 @@ class Alertas:
         """Una vuelta: cancela las de pases atendidos, programa y envía las vencidas. Si hizo algo."""
         modo = self.almacen.settings.alertas_modo
         if modo == "apagado":
-            return False
+            with self.almacen.conexion() as conn:
+                return self.alertas.cancelar_las_programadas(conn, "apagado") > 0
         t = self.reloj()
         with self.almacen.conexion() as conn:
             hubo = self.alertas.cancelar_las_de_pases_resueltos(conn) > 0

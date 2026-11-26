@@ -123,6 +123,16 @@ class AlertasPostgres:
         )
 
     @staticmethod
+    def cancelar_las_programadas(conn, motivo: str) -> int:
+        """Alertas apagadas: las que faltan se omiten y el pase puede volver al bot."""
+        return len(
+            conn.execute(
+                "UPDATE alerta_pase SET estado='OMITIDA',motivo=%s WHERE estado='PROGRAMADA' RETURNING id",
+                (motivo,),
+            ).fetchall()
+        )
+
+    @staticmethod
     def marcar_fallidas(conn) -> int:
         """Un envío que el canal rechazó deja la alerta FALLIDA; la cadena sigue."""
         return len(
