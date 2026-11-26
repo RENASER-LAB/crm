@@ -71,17 +71,21 @@ def _de_la_lista(crudos: list, cuenta_id: str) -> list[Responsable]:
 
 class ResponsablesPublicados:
     @staticmethod
-    def marca_de(conn, cuenta: dict) -> dict | None:
-        """La marca publicada que ve este número (la misma que ve el bot al contestar)."""
+    def visibles(conn, cuenta: dict) -> list[dict]:
+        """Lo publicado que ve este número (lo mismo que ve el bot al contestar)."""
         cuentas = conn.execute(
             "SELECT count(*) AS n FROM cuenta_canal WHERE ambito=%s AND proveedor='whatsapp'",
             (cuenta["ambito"],),
         ).fetchone()["n"]
-        visibles = recortar_a_numero(
+        return recortar_a_numero(
             publicaciones(conn, cuenta["ambito"]),
             {"id": cuenta["id"], "principal": cuenta["principal"], "cuentas_whatsapp": cuentas},
         )
-        return separar_marca(visibles)[1]
+
+    @staticmethod
+    def marca_de(conn, cuenta: dict) -> dict | None:
+        """La marca publicada que ve este número."""
+        return separar_marca(ResponsablesPublicados.visibles(conn, cuenta))[1]
 
     @staticmethod
     def de(marca: dict | None, cuenta_id) -> Escalamiento | None:
