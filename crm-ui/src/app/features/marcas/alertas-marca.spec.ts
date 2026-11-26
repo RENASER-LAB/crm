@@ -59,6 +59,16 @@ describe('AlertasMarca (spec 042, U-03)', () => {
     expect(el(f).querySelector<HTMLInputElement>('[name="silencio-1"]')!.checked).toBe(true);
   });
 
+  it('el servidor omite los campos nulos: quien no tiene silencio no aparece silenciado', async () => {
+    const sinNulos = {
+      ...GUARDADO,
+      responsables: GUARDADO.responsables.map((r) => (r.silencioDesde === null ? { id: r.id, nombre: r.nombre, telefonoEnmascarado: r.telefonoEnmascarado, rol: r.rol, activo: r.activo } : r)),
+    };
+    const f = await pintar(sinNulos);
+    expect(el(f).querySelector<HTMLInputElement>('[name="silencio-0"]')!.checked).toBe(false);
+    expect(el(f).querySelector<HTMLInputElement>('[name="silencio-1"]')!.checked).toBe(true);
+  });
+
   it('avisa que falta aprobar la plantilla y que las alertas no saldrán por eso', async () => {
     const f = await pintar();
     expect(el(f).querySelector('#aviso-plantillas')?.textContent).toContain('Falta aprobar en Meta');

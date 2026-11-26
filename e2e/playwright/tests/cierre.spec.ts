@@ -116,7 +116,7 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       expect(guardada.minutosJefe).toBe(2);
       expect(guardada.responsables.map((r) => `${r.nombre}:${r.rol}`)).toEqual(['Ana Equipo:RESPONSABLE', 'Beto Equipo:RESPONSABLE', 'Kelin Merma:JEFE']);
       expect(guardada.responsables[0].silencioDesde).not.toBeNull();
-      expect(guardada.responsables[2].silencioDesde).toBeNull();
+      expect(guardada.responsables[2].silencioDesde ?? null).toBeNull();
 
       await region.getByRole('button', { name: 'Encender' }).click();
       await region.getByRole('button', { name: 'Sí, encender' }).click();

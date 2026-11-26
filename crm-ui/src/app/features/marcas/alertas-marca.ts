@@ -194,7 +194,7 @@ export class AlertasMarca {
   private deGuardado(r: ResponsableGuardado): Fila {
     return {
       clave: this.siguienteClave++, id: r.id, nombre: r.nombre, telefono: '', enmascarado: r.telefonoEnmascarado, cambiaTelefono: false,
-      rol: r.rol, activo: r.activo, silencio: r.silencioDesde !== null, cuentaId: r.cuentaId,
+      rol: r.rol, activo: r.activo, silencio: !!r.silencioDesde, cuentaId: r.cuentaId,
     };
   }
 
