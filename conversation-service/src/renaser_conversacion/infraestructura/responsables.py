@@ -8,7 +8,9 @@ import re
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.dominio.escalamiento import ReglaDeEscalamiento, Responsable
+from renaser_conversacion.dominio.numero_catalogo import recortar_a_numero, separar_marca
 
 ZONA_POR_DEFECTO = "America/Lima"
 _TELEFONO = re.compile(r"^\d{8,15}$")
@@ -68,6 +70,19 @@ def _de_la_lista(crudos: list, cuenta_id: str) -> list[Responsable]:
 
 
 class ResponsablesPublicados:
+    @staticmethod
+    def marca_de(conn, cuenta: dict) -> dict | None:
+        """La marca publicada que ve este número (la misma que ve el bot al contestar)."""
+        cuentas = conn.execute(
+            "SELECT count(*) AS n FROM cuenta_canal WHERE ambito=%s AND proveedor='whatsapp'",
+            (cuenta["ambito"],),
+        ).fetchone()["n"]
+        visibles = recortar_a_numero(
+            publicaciones(conn, cuenta["ambito"]),
+            {"id": cuenta["id"], "principal": cuenta["principal"], "cuentas_whatsapp": cuentas},
+        )
+        return separar_marca(visibles)[1]
+
     @staticmethod
     def de(marca: dict | None, cuenta_id) -> Escalamiento | None:
         """Las alertas de este número según la marca publicada; `None` si no hay regla válida."""

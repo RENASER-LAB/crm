@@ -18,7 +18,9 @@ paso) y el hecho de marcar ENVIADO en la misma transacción que encola el envío
 
 import hashlib
 import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
@@ -84,6 +86,15 @@ def seguimiento_de(definicion: dict | None) -> SeguimientoRecorrido | None:
     except ValidationError:
         return None
     return seguimiento if seguimiento.activo and seguimiento.pasos else None
+
+
+@dataclass(frozen=True)
+class Salida:
+    """Qué pasó al pedir un envío a la política: el envío encolado, o la razón por la que no salió."""
+
+    envio_id: UUID | None
+    razon: str | None = None
+    decision: object | None = None
 
 
 class Omitir(Exception):
@@ -401,16 +412,37 @@ class SeguimientoNoResponde:
         clave,
         accion,
     ):
-        """Pasa el contenido ya armado por la política común y, si sale, lo encola y marca el paso ENVIADO.
+        """Encola el contenido ya armado por la política común y marca el paso ENVIADO; si la política lo
+        rechaza, el paso sigue su regla (R8). Es lo que comparten el seguimiento y los flujos (spec 039):
+        mismas reglas por envío, mismo calendario, misma garantía de «una vez por paso»."""
+        salida = self.encolar(
+            conn, c, cuenta, armado, t, origen=origen, clave=clave, campana_id=r["campana_id"]
+        )
+        if salida.razon:
+            return self._rechazado(conn, s, c, cuenta, salida.razon, salida.decision, t, origen)
+        self._cerrar(conn, s, "ENVIADO", None, t, envio_id=salida.envio_id)
+        auditar(
+            conn,
+            c,
+            "seguimiento",
+            accion,
+            {"envio_id": str(salida.envio_id), "recorrido_id": str(s["recorrido_id"]), "paso": s["paso"]},
+        )
+        return True
 
-        Es lo que comparten el seguimiento y los flujos (spec 039): mismas reglas por envío, mismo calendario,
-        misma garantía de «una vez por paso». `armado` es (contenido, plantilla local, permiso nuevo)."""
+    def encolar(
+        self, conn, c: dict, cuenta: dict, armado: tuple, t: datetime, *, origen, clave, campana_id=None
+    ) -> "Salida":
+        """Pasa el contenido ya armado por la política común y, si sale, escribe el mensaje y lo encola.
+
+        No sabe de pasos: quien lo llama (el seguimiento, los flujos o las alertas del equipo, spec 042)
+        decide qué hace con el resultado. `armado` es (contenido, plantilla local, permiso nuevo)."""
         contenido, plantilla, permiso = armado
         permiso_id = nuevo_id()
         aut = {
             "id": permiso_id,
             "revision": 1,
-            "ambito": s["ambito"],
+            "ambito": c["ambito"],
             "cuenta_id": cuenta["id"],
             "interlocutor": c["interlocutor"],
             "estado": "VIGENTE",
@@ -429,7 +461,7 @@ class SeguimientoNoResponde:
             "fase": cuenta["fase"],
             "estado_cuenta": cuenta["estado"],
             "bot_pausado": cuenta["bot_pausado"],
-            "suprimido": suprimida(conn, s["ambito"], c["interlocutor"]),
+            "suprimido": suprimida(conn, c["ambito"], c["interlocutor"]),
             "origen": origen,
             "operador_envio": None,
             "valid_until": t + VIGENCIA_ENVIO,
@@ -453,14 +485,14 @@ class SeguimientoNoResponde:
         razon = rechazar(contexto, t)
         decision = decision_calendario(contexto, t)
         if razon:
-            return self._rechazado(conn, s, c, cuenta, razon, decision, t, origen)
+            return Salida(None, razon, decision)
         envio_id, mensaje_id = nuevo_id(), nuevo_id()
         conn.execute(
             """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,
             valid_until,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 permiso_id,
-                s["ambito"],
+                c["ambito"],
                 cuenta["id"],
                 c["interlocutor"],
                 aut["finalidad"],
@@ -474,7 +506,7 @@ class SeguimientoNoResponde:
             contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
             (
                 mensaje_id,
-                s["ambito"],
+                c["ambito"],
                 cuenta["id"],
                 c["id"],
                 c["secuencia"] + 1,
@@ -505,7 +537,7 @@ class SeguimientoNoResponde:
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 envio_id,
-                s["ambito"],
+                c["ambito"],
                 cuenta["id"],
                 c["id"],
                 mensaje_id,
@@ -519,16 +551,8 @@ class SeguimientoNoResponde:
                 t,
             ),
         )
-        self._decision(conn, cuenta, c, envio_id, r["campana_id"], decision, t, origen)
-        self._cerrar(conn, s, "ENVIADO", None, t, envio_id=envio_id)
-        auditar(
-            conn,
-            c,
-            "seguimiento",
-            accion,
-            {"envio_id": str(envio_id), "recorrido_id": str(s["recorrido_id"]), "paso": s["paso"]},
-        )
-        return True
+        self._decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen)
+        return Salida(envio_id)
 
     @staticmethod
     def _decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen=ORIGEN) -> None:

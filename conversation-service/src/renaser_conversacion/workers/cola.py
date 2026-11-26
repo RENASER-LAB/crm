@@ -174,6 +174,8 @@ class Cola:
                 """UPDATE conversacion c SET atencion='AUTOMATICA', revision=c.revision+1
                 WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL AND NOT c.equipo
                 AND c.ultima_entrada_secuencia > c.procesada_hasta
+                AND NOT EXISTS (SELECT 1 FROM pase_humano p JOIN alerta_pase a ON a.pase_id=p.id
+                                WHERE p.conversacion_id=c.id AND p.estado='ABIERTO' AND a.estado='PROGRAMADA')
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
                      AND m.direccion='SALIENTE' AND m.procedencia='VIVO') < now() - make_interval(mins => %s)

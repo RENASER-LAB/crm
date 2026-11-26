@@ -59,6 +59,81 @@ class PasesPostgres:
         )
 
 
+class AlertasPostgres:
+    """El SQL de las alertas de un pase (spec 042): una fila por nivel, que se reclama una sola vez."""
+
+    @staticmethod
+    def abiertos(conn, limite: int) -> list[dict]:
+        return conn.execute(
+            "SELECT * FROM pase_humano WHERE estado='ABIERTO' ORDER BY abierto_en LIMIT %s", (limite,)
+        ).fetchall()
+
+    @staticmethod
+    def programar(conn, pase_id, programadas: dict) -> None:
+        for nivel, cuando in programadas.items():
+            conn.execute(
+                """INSERT INTO alerta_pase(id,pase_id,nivel,responsable_nombre,estado,programada_para)
+                VALUES(%s,%s,%s,'','PROGRAMADA',%s) ON CONFLICT(pase_id,nivel) DO NOTHING""",
+                (nuevo_id(), pase_id, nivel, cuando),
+            )
+
+    @staticmethod
+    def de_pase(conn, pase_id) -> list[dict]:
+        return conn.execute(
+            "SELECT * FROM alerta_pase WHERE pase_id=%s ORDER BY nivel", (pase_id,)
+        ).fetchall()
+
+    @staticmethod
+    def reclamar(conn, pase_id, nivel: int, estado: str, motivo: str | None, responsable, t) -> bool:
+        """Pasa la alerta de PROGRAMADA a `estado`; solo uno lo logra, así que nunca sale dos veces."""
+        return (
+            conn.execute(
+                """UPDATE alerta_pase SET estado=%s,motivo=%s,responsable_nombre=%s,destino=%s,
+                enviada_en=CASE WHEN %s='ENVIADA' THEN %s END
+                WHERE pase_id=%s AND nivel=%s AND estado='PROGRAMADA' RETURNING id""",
+                (
+                    estado,
+                    motivo,
+                    responsable.nombre if responsable else "",
+                    responsable.telefono if responsable else None,
+                    estado,
+                    t,
+                    pase_id,
+                    nivel,
+                ),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def anotar_envio(conn, pase_id, nivel: int, envio_id) -> None:
+        conn.execute(
+            "UPDATE alerta_pase SET envio_id=%s WHERE pase_id=%s AND nivel=%s", (envio_id, pase_id, nivel)
+        )
+
+    @staticmethod
+    def cancelar_las_de_pases_resueltos(conn) -> int:
+        """Tomar, cerrar o devolver cancela las alertas que faltan; las ya enviadas quedan en el historial."""
+        return len(
+            conn.execute(
+                """UPDATE alerta_pase a SET estado='OMITIDA',motivo='atendido'
+                FROM pase_humano p WHERE a.pase_id=p.id AND a.estado='PROGRAMADA' AND p.estado<>'ABIERTO'
+                RETURNING a.id"""
+            ).fetchall()
+        )
+
+    @staticmethod
+    def marcar_fallidas(conn) -> int:
+        """Un envío que el canal rechazó deja la alerta FALLIDA; la cadena sigue."""
+        return len(
+            conn.execute(
+                """UPDATE alerta_pase a SET estado='FALLIDA',motivo=coalesce(e.motivo,'rechazado')
+                FROM envio e WHERE a.envio_id=e.id AND a.estado='ENVIADA' AND e.estado='RECHAZADO'
+                RETURNING a.id"""
+            ).fetchall()
+        )
+
+
 def pases():
     """Los pases con su SQL en Postgres: lo que usan el cierre del turno, el portero y la atención humana."""
     from renaser_conversacion.dominio.pase import Pases

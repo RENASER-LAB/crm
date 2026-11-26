@@ -113,6 +113,16 @@ class Settings(BaseSettings):
     agente_pausa_min_s: float = Field(default=2, ge=0, le=10)
     agente_pausa_max_s: float = Field(default=6, ge=1, le=20)
 
+    # Alertas del pase a una persona (spec 042, R20). Apagadas por defecto: `falso` solo registra (no encola
+    # ningún envío) y `real` envía las plantillas aprobadas por la cola de siempre.
+    alertas_modo: Literal["apagado", "falso", "real"] = "apagado"
+
+    @model_validator(mode="after")
+    def validar_alertas(self):
+        if self.environment == "production" and self.alertas_modo == "falso":
+            raise ValueError("Producción no admite el modo falso de las alertas")
+        return self
+
     @model_validator(mode="after")
     def validar_agente(self):
         if self.agente_modo == "apagado":

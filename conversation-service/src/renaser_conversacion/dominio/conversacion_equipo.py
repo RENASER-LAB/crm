@@ -22,8 +22,13 @@ class CuartoDelEquipo:
             ON CONFLICT(ambito,cuenta_id,identidad_id) DO NOTHING""",
             (nuevo_id(), cuenta["ambito"], cuenta["id"], identidad["id"]),
         )
+        conn.execute(
+            """UPDATE conversacion SET equipo=true,revision=revision+1
+            WHERE identidad_id=%s AND NOT equipo""",
+            (identidad["id"],),
+        )
         return conn.execute(
-            """UPDATE conversacion SET equipo=true,revision=CASE WHEN equipo THEN revision ELSE revision+1 END
-            WHERE identidad_id=%s RETURNING *""",
+            """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.identidad_id=%s FOR UPDATE OF c""",
             (identidad["id"],),
         ).fetchone()
