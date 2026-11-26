@@ -62,6 +62,7 @@ class Cola:
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
+                AND NOT c.equipo
                 AND NOT a.bot_pausado AND a.estado='ACTIVO' AND (c.lease_until IS NULL OR c.lease_until<now())
                 AND (c.celular_hasta IS NULL OR c.celular_hasta<=now())
                 AND NOT EXISTS(SELECT 1 FROM supresion s
@@ -171,7 +172,7 @@ class Cola:
         with self.almacen.conexion() as conn:
             filas = conn.execute(
                 """UPDATE conversacion c SET atencion='AUTOMATICA', revision=c.revision+1
-                WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL
+                WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL AND NOT c.equipo
                 AND c.ultima_entrada_secuencia > c.procesada_hasta
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id

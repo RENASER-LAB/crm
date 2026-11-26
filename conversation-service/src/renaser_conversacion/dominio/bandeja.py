@@ -156,7 +156,7 @@ class Bandeja:
                        AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)) AS vista,
                     count(*) AS todas
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                WHERE c.cuenta_id=ANY(%s::uuid[])
+                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
                 AND CASE WHEN %s::text='solo' THEN c.postulante
@@ -169,7 +169,7 @@ class Bandeja:
                 (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
-                WHERE c.cuenta_id=ANY(%s::uuid[]) AND (%s::uuid IS NULL OR c.id<%s)
+                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo AND (%s::uuid IS NULL OR c.id<%s)
                 AND {FILTRO_ESTADO}
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)

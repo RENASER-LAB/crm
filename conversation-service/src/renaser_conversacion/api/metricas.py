@@ -44,7 +44,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             conn,
             """SELECT count(DISTINCT m.conversacion_id) AS n FROM mensaje m
             JOIN conversacion c ON c.id=m.conversacion_id WHERE m.cuenta_id=%(cuenta)s
-            AND NOT c.postulante AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
+            AND NOT c.postulante AND NOT c.equipo AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
             AND m.created_at>=%(desde)s AND m.created_at<%(hasta)s""",
             p,
         )["n"]
@@ -70,7 +70,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             conn,
             """SELECT
               (SELECT count(*) FROM conversacion WHERE cuenta_id=%(cuenta)s
-                AND atencion='PENDIENTE_HUMANO' AND NOT postulante) AS human,
+                AND atencion='PENDIENTE_HUMANO' AND NOT postulante AND NOT equipo) AS human,
               (SELECT count(*) FROM solicitud_negocio s JOIN conversacion c ON c.id=s.conversacion_id
                 WHERE c.cuenta_id=%(cuenta)s AND s.estado='PENDIENTE') AS business_operations,
               (SELECT count(*) FROM trabajo_integracion t JOIN observacion o ON o.id=t.entidad_id
@@ -87,7 +87,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
               count(*) FILTER (WHERE e.estado='RECHAZADO' OR e.delivery='failed') AS fallidos,
               count(*) FILTER (WHERE e.estado='INCIERTO') AS inciertos
             FROM envio e JOIN conversacion c ON c.id=e.conversacion_id WHERE e.cuenta_id=%(cuenta)s
-            AND NOT c.postulante AND e.created_at>=%(desde)s AND e.created_at<%(hasta)s""",
+            AND NOT c.postulante AND NOT c.equipo AND e.created_at>=%(desde)s AND e.created_at<%(hasta)s""",
             p,
         )
         latencia = _uno(
@@ -96,7 +96,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
               percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95 FROM (
               SELECT extract(epoch FROM e.created_at-ent.created_at)*1000 AS ms
               FROM envio e JOIN mensaje s ON s.id=e.mensaje_id
-              JOIN conversacion cv ON cv.id=e.conversacion_id AND NOT cv.postulante
+              JOIN conversacion cv ON cv.id=e.conversacion_id AND NOT cv.postulante AND NOT cv.equipo
               CROSS JOIN LATERAL (SELECT m.created_at FROM mensaje m
                 WHERE m.conversacion_id=e.conversacion_id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
                 AND m.secuencia<s.secuencia ORDER BY m.secuencia DESC LIMIT 1) ent
@@ -108,7 +108,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             """SELECT modelo,count(*) AS n,coalesce(sum(costo),0) AS conocido,
               count(*) FILTER (WHERE costo IS NULL) AS desconocidas
             FROM ejecucion_ia ei JOIN conversacion c ON c.id=ei.conversacion_id
-            WHERE c.cuenta_id=%(cuenta)s AND NOT c.postulante
+            WHERE c.cuenta_id=%(cuenta)s AND NOT c.postulante AND NOT c.equipo
             AND ei.created_at>=%(desde)s AND ei.created_at<%(hasta)s
             GROUP BY modelo""",
             p,
