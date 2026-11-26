@@ -31,7 +31,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio import grupos
-from renaser_conversacion.dominio.captura_pago import CapturasDePago
+from renaser_conversacion.dominio.captura_pago import CapturasDePago, texto_editable
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
 from renaser_conversacion.dominio.dia_nombrado import sin_tildes
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
@@ -88,10 +88,7 @@ TIPOS_DE_CAPTURA = ("image", "document")
 
 def texto_de_captura(turno: dict) -> str:
     """Con qué texto se contesta una captura: el editable de la marca (`captura_recibida`) o el de siempre."""
-    textos = (((turno.get("marca") or {}).get("agente") or {}).get("textos")) or {}
-    propio = str(textos.get("captura_recibida") or "").strip()
-    nombre = (turno.get("marca") or {}).get("nombre") or "la marca"
-    return propio.replace("{marca}", nombre) if propio else CAPTURA
+    return texto_editable(turno.get("marca"), "captura_recibida", CAPTURA)
 
 
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden

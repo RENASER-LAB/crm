@@ -834,6 +834,38 @@ class ResumenConversacion(Contrato):
     pase: PaseDeConversacion | None = None
 
 
+class CapturaPendiente(Contrato):
+    """Una captura de pago que espera a quien la valide (spec 042); sin teléfono, se liga por el registro."""
+
+    capture_id: IdNuevo
+    conversation_id: IdNuevo
+    account_id: IdNuevo
+    estado: Literal["PENDIENTE", "VALIDADA", "RECHAZADA"]
+    creada_en: FechaUTC
+    registro_id: UUID | None = None
+    campana_id: UUID | None = None
+    nombre: Annotated[str, Field(max_length=80)] | None = None
+    tiene_imagen: bool
+    mime: Annotated[str, Field(max_length=100)] | None = None
+
+
+class PaginaCapturas(Contrato):
+    items: list[CapturaPendiente]
+
+
+class ResolverCaptura(Contrato):
+    estado: Literal["VALIDADA", "RECHAZADA"]
+    por: Annotated[str, Field(min_length=1, max_length=120)]
+    nota: Annotated[str, Field(max_length=200)] | None = None
+
+
+class ResultadoCaptura(Contrato):
+    capture_id: IdNuevo
+    estado: Literal["VALIDADA", "RECHAZADA"]
+    resuelta_en: FechaUTC
+    resuelta_por: Annotated[str, Field(max_length=120)]
+
+
 class MensajeListado(Contrato):
     message_id: IdNuevo
     sequence: Revision

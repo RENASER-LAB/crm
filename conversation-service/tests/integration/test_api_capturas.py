@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.dominio.captura_pago import CAPTURA_RECHAZADA
-from renaser_conversacion.dominio.modelos import Propuesta, nuevo_id
+from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta, nuevo_id
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.medios import AlmacenMediosPrivado
 from renaser_conversacion.workers.cola import Cola
@@ -45,8 +45,22 @@ def captura(almacen, cuenta, privado):
     """Una persona con un pago pendiente mandó su captura: pase abierto, conversación con una persona."""
     almacen.ingresar([entrada(remitente="51999999001", texto="Me llamo Rosa Pérez")])
     cola = Cola(almacen)
-    cola.completar(cola.tomar(), Propuesta(respuesta="Hola", motivo="x"), "fake")
-    almacen.ingresar([entrada("m2", remitente="51999999001", texto="")])
+    cola.completar(
+        cola.tomar(),
+        Propuesta(
+            respuesta="Hola",
+            motivo="x",
+            datos=[DatoCaptado(campo="nombre", valor="Rosa Pérez", evidencia="Me llamo Rosa Pérez")],
+        ),
+        "fake",
+    )
+    foto = entrada("m2", remitente="51999999001", texto="").model_copy(
+        update={
+            "tipo": "image",
+            "contenido": {"type": "image", "image": {"id": "1001", "mime_type": "image/jpeg"}},
+        }
+    )
+    almacen.ingresar([foto])
     with almacen.conexion() as conn:
         c = conn.execute("SELECT * FROM conversacion").fetchone()
         mensaje = conn.execute(

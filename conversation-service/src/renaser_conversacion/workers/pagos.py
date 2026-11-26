@@ -211,7 +211,7 @@ class Pagos:
 
     # ---- salida común ----
     @staticmethod
-    def _encolar(conn, f, contenido: dict, clave: str, proposito: str) -> None:
+    def _encolar(conn, f, contenido: dict, clave: str, proposito: str, derivacion: bool = False) -> None:
         autorizacion, mensaje, envio = nuevo_id(), nuevo_id(), nuevo_id()
         revision, secuencia = f["revision"] + 1, f["secuencia"] + 1
         conn.execute(
@@ -247,7 +247,7 @@ class Pagos:
         conn.execute(
             """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
             origen,contenido,autorizacion,expected_revision,valid_until,derivacion)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,false)""",
+            VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s)""",
             (
                 envio,
                 f["ambito"],
@@ -260,6 +260,7 @@ class Pagos:
                 Jsonb({"id": str(autorizacion), "revision": 1}),
                 revision,
                 ahora() + timedelta(minutes=5),
+                derivacion,
             ),
         )
         conn.execute(

@@ -17,6 +17,10 @@ from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_pro
 logger = logging.getLogger("renaser.capturas")
 
 MAX_CAPTURA = 5 * 1024 * 1024
+CAPTURA_RECHAZADA = (
+    "No pudimos validar tu captura. ¿Puedes enviarnos otra o los datos de tu pago? "
+    "Una persona del equipo te ayudará."
+)
 DESCARGA_TIMEOUT_S = 10
 
 
@@ -30,6 +34,13 @@ _FIRMAS = {
     "image/webp": _riff_webp,
     "application/pdf": lambda d: d[:5] == b"%PDF-",
 }
+
+
+def texto_editable(marca: dict | None, clave: str, por_defecto: str) -> str:
+    """El texto que la marca editó en el panel (`facts.agente.textos`), con `{marca}`; si no, el neutro."""
+    textos = ((marca or {}).get("agente") or {}).get("textos") or {}
+    propio = str(textos.get(clave) or "").strip()
+    return propio.replace("{marca}", (marca or {}).get("nombre") or "la marca") if propio else por_defecto
 
 
 def archivo_de_captura(mime: str | None, datos: bytes) -> str | None:
