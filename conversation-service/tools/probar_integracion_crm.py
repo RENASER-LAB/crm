@@ -11523,7 +11523,7 @@ async def probar_cierre(salida):
                     and ficha.json().get("vip") is True
                     and captura_de(rv)["estado"] == "VALIDADA"
                     and ENLACE_VIP_042 + sufijo in textos(salidas_a(tv, antes)),
-                    validar=ok.text[:200], estado=en_crm("SELECT estado FROM crm.asistente WHERE id=%s", rv)[0][0], salida=textos(salidas_a(tv, antes)),
+                    validar=ok.text[:200], etapa_asistente=en_crm("SELECT estado FROM crm.asistente WHERE id=%s", rv)[0][0], salida=textos(salidas_a(tv, antes)),
                 )  # fmt: skip
 
                 # b) la pasarela no tiene el pago: la orden se anula, el cupo se libera y se le pide otra captura
