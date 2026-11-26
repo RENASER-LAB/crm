@@ -13,7 +13,8 @@ import tools.jackson.databind.node.ObjectNode;
  * publicación: {@code material}, {@code citas} y {@code clientes} no se importan desde aquí.
  *
  * <p><b>Cada campo solo se escribe si hay algo</b>: una marca sin biblioteca, agendas ni mensaje publica exactamente lo de antes y su
- * hash no cambia (FR-49). Nunca lleva claves del almacén, enlaces ni teléfonos.
+ * hash no cambia (FR-49). Nunca lleva claves del almacén ni enlaces. Teléfonos solo los del equipo en {@code facts.escalamiento} (red privada,
+ * el bot manda las alertas); nunca los de clientes.
  *
  * <p>Spec 041: {@code facts.agente} (las instrucciones y los textos vigentes) solo si la marca tiene una versión de instrucciones, y los documentos
  * del segundo cerebro de esas marcas como {@code doc:<id>} ({@link #documentos()}). Una marca sin agente publica exactamente lo de antes.
@@ -136,8 +137,9 @@ public class FactsDeMarca {
                     .put("telefono", r.getString("telefono")).put("rol", r.getString("rol")).put("activo", r.getBoolean("activo"));
             UUID cuenta = r.getObject("cuenta_id", UUID.class);
             if (cuenta == null) p.putNull("cuenta_id"); else p.put("cuenta_id", cuenta.toString());
-            if (r.getString("silencio_desde") == null) p.putNull("silencio");
-            else p.putObject("silencio").put("desde", r.getString("silencio_desde")).put("hasta", r.getString("silencio_hasta"));
+            // Plano (silencio_desde/silencio_hasta): es la forma que lee el bot (responsables.py).
+            if (r.getString("silencio_desde") == null) p.putNull("silencio_desde").putNull("silencio_hasta");
+            else p.put("silencio_desde", r.getString("silencio_desde")).put("silencio_hasta", r.getString("silencio_hasta"));
             return Boolean.TRUE;
         }).list();
     }

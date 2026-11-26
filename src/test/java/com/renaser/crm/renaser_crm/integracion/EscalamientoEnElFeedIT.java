@@ -57,7 +57,10 @@ class EscalamientoEnElFeedIT extends BaseConversacionUS4 {
         assertThat(primero.path("nombre").asString()).isEqualTo("Ana");
         assertThat(primero.path("telefono").asString()).isEqualTo("+51999888777");
         assertThat(primero.path("rol").asString()).isEqualTo("RESPONSABLE");
-        assertThat(primero.path("silencio").path("desde").asString()).isEqualTo("22:00");
+        assertThat(primero.path("silencio_desde").asString()).isEqualTo("22:00");
+        assertThat(primero.path("silencio_hasta").asString()).isEqualTo("07:00");
+        assertThat(primero.has("silencio")).isFalse();
+        assertThat(e.path("responsables").get(1).path("silencio_desde").isNull()).isTrue();
         assertThat(primero.path("cuenta_id").isNull()).isTrue();
         assertThat(e.path("responsables").get(2).path("cuenta_id").asString()).isEqualTo(CUENTA.toString());
         assertThat(e.path("responsables").get(2).path("activo").asBoolean()).isFalse();
