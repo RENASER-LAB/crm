@@ -278,3 +278,18 @@ Cada duda es de negocio y **no está en el Encargo**. Va primero la opción reco
   1. **(Recomendada)** Se crean por API desde `meta/plantillas/` (nombres de `plan.md` §6) en el número que atiende a la marca; Ricardo las envía a revisión.
   2. Que Kelin las cree a mano en el Administrador de WhatsApp (riesgo de idioma/variante regional, ver README de plantillas).
   3. Usar una sola plantilla para las tres alertas (menos para aprobar, pero un texto menos preciso).
+
+## Aclaraciones de Ricardo (26/11/2026, nodo aclarar)
+
+- **A-01 (Q-A1):** al validar el pago VIP, el lead queda en **Confirmado**, con la insignia «VIP» en la ficha. No se tocan la entrada ni los recordatorios.
+- **A-02 (Q-A2):** las alertas usan una **lista ordenada de responsables** por marca (y por número si hace falta), con un rol **JEFE** (Kelin). La alerta 1 va al primero, la 2 al segundo y la 3 al JEFE. Se configura en el panel.
+- **A-03 (Q-A3):** la imagen de la captura se guarda **privada 30 días**, solo si hay un pago pendiente, y se borra al resolver.
+- **A-04 (Q-A6):** las alertas salen **a toda hora**. Cada responsable puede silenciarlas de 22:00 a 07:00.
+- **A-05 (Q-A4):** quien paga la VIP recibe el **grupo de la campaña VIP**, junto con su entrada, en el mismo aviso de pago.
+- **A-06 (Q-A5):** mientras un pase tenga alertas pendientes, **no vuelve al bot**. Después se aplica el valor de hoy.
+- **A-07 (Q-A7, en palabras de Ricardo):** primero se **confirma el pago con la pasarela**, usando el identificador único de la orden de esa persona (cada persona tiene un código distinto). Si la pasarela no lo confirma, **la orden se anula y el cupo se libera**. Hay que reutilizar lo que ya existe en pagos y cupos (OrdenesPago, RecibirAvisoPago, vencimiento de reserva y liberación de cupo); nada se reescribe.
+- **A-08 (Q-A8, en palabras de Ricardo):** hasta que la pasarela esté activa, **cualquier usuario de la consola** puede validar a mano, con su nombre en la auditoría. «Reutilizar es una regla»: si ya hay una ruta de validación o confirmación de pago, se usa esa, y no se crea un permiso nuevo.
+- **A-09 a A-11 (Q-A9, Q-A10 y Q-A11, opción recomendada por indicación de Ricardo):**
+  - La agenda se carga con los datos que pase Kelin y no se activa sin ellos.
+  - Su Google Calendar va como segunda fase, con una prueba única que Ricardo autoriza.
+  - Las plantillas se crean por API desde `meta/plantillas/` y Ricardo las envía a revisión.
