@@ -330,3 +330,11 @@ Cada duda es de negocio y **no está en el Encargo**. Va primero la opción reco
 - **A-07 (Q-C1):** el informe propone cambios exactos (antes y después) a las **instrucciones** del agente, a un **documento del cerebro** o la **adopción de la ganadora de un A/B**. Aprobarlo los aplica y crea una versión nueva.
 - **A-08 (Q-C3):** el informe se avisa **solo en la consola**.
 - **Resto (Q-A3 a Q-A6, Q-B2, Q-B3, Q-C4, Q-D1, Q-D2, Q-D4 y Q-D6):** la opción recomendada de cada una.
+
+## Decisiones de integración (26/11/2026, nodo E2E)
+
+- **Idempotencia de aprobar, descartar y revertir:** es **por estado**, no por `Idempotency-Key`. Aprobar un cambio ya aplicado, descartar uno ya descartado y revertir uno ya revertido devuelven el cambio sin repetir el efecto; una decisión contraria da 409. Es la misma garantía y no obliga a la consola a generar claves.
+- **Revertir no pisa ediciones:** solo se revierte si la versión vigente sigue siendo la que creó el cambio; si alguien editó después, 409 `version_desactualizada`.
+- **Medición a las 48 h (A-05):** la hace un trabajo cada hora sobre la etapa derivada del estado real, que no guarda historial por instante. Con el CRM al día el desfase es de una hora como máximo; si el CRM estuvo caído, la medición se toma al volver. Dejar de medir «la etapa más alta dentro de las 48 h» exigiría guardar la historia de etapas (fuera de esta spec).
+- **Ventas del tablero (A-06):** órdenes pagadas más etapa Cliente, una vez por persona.
+- **Coach y clave de pago:** el coach nunca hereda `AGENTE_CHAT_RESPALDO_CLAVE`; usar la clave en el coach sería una decisión aparte.
