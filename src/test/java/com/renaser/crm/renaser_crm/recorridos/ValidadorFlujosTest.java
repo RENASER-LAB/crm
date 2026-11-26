@@ -162,4 +162,13 @@ class ValidadorFlujosTest {
         assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + una + "]"))).anyMatch(x -> x.mensaje().contains("exactamente 2"));
         assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + raro + "]"))).anyMatch(x -> x.mensaje().contains("medir A/B"));
     }
+
+    @Test
+    @DisplayName("spec 043: «ab» solo en un paso de primer nivel (el experimento se ubica por su lugar en el flujo); dentro de una rama no se publica")
+    void abSoloEnPrimerNivel() {
+        String dos = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":[\"Hola\",\"Qué tal\"]}";
+        String enRama = "{\"tipo\":\"CONDICION\",\"condicion\":\"RESPONDIO\",\"si\":[" + dos + "],\"no\":[" + TEXTO + "]}";
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + enRama + "]"))).anyMatch(x -> x.mensaje().contains("primer nivel"));
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + dos + "]"))).isEmpty();
+    }
 }

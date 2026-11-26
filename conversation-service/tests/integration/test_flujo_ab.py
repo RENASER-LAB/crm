@@ -79,7 +79,8 @@ async def test_un_paso_de_flujo_con_ab_guarda_la_variante_junto_al_envio(mundo, 
     [fila] = registrados(almacen)
     assert envio["contenido"]["body"] == DOS[fila["variante"]]
     assert fila["envio_id"] == envio["id"] and fila["entregado_en"] is None
-    assert fila["experimento"] == clave_experimento(campana_de(almacen), "gracias", "0", DOS)
+    # el paso es el índice de primer nivel: la espera cuenta
+    assert fila["experimento"] == clave_experimento(campana_de(almacen), "gracias", "1", DOS)
     assert fila["interlocutor"] == "51999999001"
     flujos_en(w, t0 + 25 * H)  # repetir no duplica ni el envío ni la fila
     assert len(salidas(almacen)) == 1 and len(registrados(almacen)) == 1
