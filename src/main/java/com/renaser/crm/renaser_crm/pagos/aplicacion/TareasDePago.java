@@ -2,7 +2,6 @@ package com.renaser.crm.renaser_crm.pagos.aplicacion;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,8 +11,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.renaser.crm.renaser_crm.cupos.Cupos;
-import com.renaser.crm.renaser_crm.pagos.dominio.AvisoPago;
-import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 /**
@@ -35,24 +32,17 @@ public class TareasDePago {
     private static final Logger log = LoggerFactory.getLogger(TareasDePago.class);
 
     private final OrdenesPago ordenes;
-    private final CuentasCobro cuentas;
-    private final RegistroProveedores proveedores;
-    private final AvisosPago avisos;
-    private final RecibirAvisoPago recibir;
+    private final ConfirmarConPasarela confirmar;
     private final PagosProperties propiedades;
     private final TransactionTemplate transaccion;
     private final Clock reloj;
     private final Cupos cupos;
 
-    public TareasDePago(OrdenesPago ordenes, CuentasCobro cuentas, RegistroProveedores proveedores, AvisosPago avisos,
-                        RecibirAvisoPago recibir, PagosProperties propiedades, PlatformTransactionManager transacciones,
-                        Clock reloj, Cupos cupos) {
+    public TareasDePago(OrdenesPago ordenes, ConfirmarConPasarela confirmar, PagosProperties propiedades,
+                        PlatformTransactionManager transacciones, Clock reloj, Cupos cupos) {
         this.cupos = cupos;
         this.ordenes = ordenes;
-        this.cuentas = cuentas;
-        this.proveedores = proveedores;
-        this.avisos = avisos;
-        this.recibir = recibir;
+        this.confirmar = confirmar;
         this.propiedades = propiedades;
         // Cada orden en su propia transacción: una que falle no deshace las demás.
         this.transaccion = new TransactionTemplate(transacciones);
@@ -67,7 +57,7 @@ public class TareasDePago {
         for (OrdenPago orden : ordenes.pendientesCreadasEntre(ahora.minus(propiedades.reconciliarHasta()),
                 ahora.minus(propiedades.reconciliarTras()), propiedades.lote())) {
             try {
-                if (Boolean.TRUE.equals(transaccion.execute(estado -> reconciliar(orden, ahora)))) {
+                if (Boolean.TRUE.equals(transaccion.execute(estado -> reconciliar(orden)))) {
                     aplicadas++;
                 }
             } catch (RuntimeException e) {
@@ -100,21 +90,7 @@ public class TareasDePago {
         return vencidas;
     }
 
-    private boolean reconciliar(OrdenPago orden, Instant ahora) {
-        if (orden.referenciaProveedor() == null) {
-            return false;
-        }
-        Optional<ProveedorPago> proveedor = proveedores.buscar(orden.proveedor());
-        Optional<CuentaCobro> cuenta = cuentas.porId(orden.cuentaCobroId());
-        if (proveedor.isEmpty() || cuenta.isEmpty()) {
-            return false;
-        }
-        Optional<AvisoPago> visto = proveedor.get().consultar(orden.referenciaProveedor(), cuenta.get());
-        if (visto.isEmpty()
-                || !avisos.registrar(orden.proveedor(), cuenta.get().id(), visto.get().idAviso(), "{\"origen\":\"consulta\"}", ahora)) {
-            return false;
-        }
-        log.info("pagos.reconciliado orden={} aviso={}", orden.id(), visto.get().idAviso());
-        return recibir.aplicar(orden.proveedor(), visto.get()).isPresent();
+    private boolean reconciliar(OrdenPago orden) {
+        return confirmar.confirmar(orden).isPresent();
     }
 }

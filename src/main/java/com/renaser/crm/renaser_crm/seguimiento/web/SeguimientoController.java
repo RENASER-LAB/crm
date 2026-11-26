@@ -149,10 +149,6 @@ public class SeguimientoController {
     }
 
     static String actor(String operador) {
-        if (operador == null || operador.isBlank()) {
-            return ACTOR_POR_DEFECTO;
-        }
-        String limpio = operador.strip().replaceAll("[\\p{Cntrl}]", "");
-        return limpio.length() > 60 ? limpio.substring(0, 60) : limpio;
+        return com.renaser.crm.renaser_crm.shared.NombreDeOperador.limpio(operador, ACTOR_POR_DEFECTO);
     }
 }

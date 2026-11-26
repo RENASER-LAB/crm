@@ -3172,7 +3172,7 @@ paths:
       responses:
         '200': { description: Lo que pasó con la orden, content: { application/json: { schema: { $ref: '#/components/schemas/ValidacionDeCaptura' } } } }
         '404': { description: La captura no existe }
-        '409': { description: "captura_resuelta (otra persona la resolvió antes) o sin_orden (la persona no tiene orden de pago: no hay qué validar)" }
+        '409': { description: "sin_cupo (pagó pero el cupo ya no era suyo: se devuelve) | pasarela_sin_pago (la pasarela no lo confirmó: la orden se anuló y el cupo se liberó) | captura_resuelta | sin_orden | pago_no_aplicado. En los tres primeros el bot ya cerró la captura" }
         '503': { description: bandeja_no_disponible }
   /api/admin/pagos/capturas/{capturaId}/rechazar:
     parameters:
@@ -6510,15 +6510,17 @@ components:
         publicadoEn: { type: string, format: date-time, nullable: true }
     Responsable:
       type: object
-      required: [orden, nombre, telefono, rol, activo]
+      required: [nombre, rol, activo]
       properties:
-        orden: { type: integer, minimum: 1, maximum: 20 }
+        id: { type: string, format: uuid, description: 'Estable entre guardados. Al guardar, con id y sin telefono se conserva el teléfono que ya tenía' }
+        orden: { type: integer, minimum: 1, maximum: 20, description: 'Si falta al guardar, vale su posición en la lista de su número' }
         cuentaId: { type: string, format: uuid, nullable: true, description: 'Número de WhatsApp al que aplica; null = toda la marca' }
         nombre: { type: string, maxLength: 60 }
-        telefono: { type: string, description: 'E.164. En el GET sale enmascarado (+51 9** *** 123); en el PUT va completo' }
+        telefono: { type: string, description: 'Solo al guardar y solo si se escribió (se normaliza a E.164). Nunca sale en el GET' }
+        telefonoEnmascarado: { type: string, description: 'Solo en el GET: +51 9** *** 123' }
         rol: { type: string, enum: [RESPONSABLE, JEFE] }
-        silencioDesde: { type: string, nullable: true, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
-        silencioHasta: { type: string, nullable: true, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        silencioDesde: { type: string, nullable: true, description: 'HH:MM[:SS] en la zona de la marca' }
+        silencioHasta: { type: string, nullable: true }
         activo: { type: boolean }
     Escalamiento:
       type: object
@@ -6538,17 +6540,19 @@ components:
         responsables: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
     CapturaPorValidar:
       type: object
-      required: [id, asistenteId, creadaEn, conImagen]
+      required: [id, asistenteId, recibidaEn, conImagen]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid, nullable: true }
         asistenteId: { type: string, format: uuid }
-        nombre: { type: string, nullable: true, description: 'Primer nombre' }
-        eventoNombre: { type: string, nullable: true }
+        persona: { type: string, nullable: true, description: 'Primer nombre' }
+        evento: { type: string, nullable: true }
         campanaId: { type: string, format: uuid, nullable: true }
+        ordenId: { type: string, format: uuid, nullable: true }
         ordenCodigo: { type: string, nullable: true, description: 'RN-XXXXXX de la orden pendiente' }
         monto: { type: string, nullable: true }
         moneda: { type: string, nullable: true }
-        creadaEn: { type: string, format: date-time }
+        recibidaEn: { type: string, format: date-time }
         conImagen: { type: boolean, description: 'false: se guardó sin imagen (sin almacén privado); se ve en la app de WhatsApp' }
     CapturasPorValidar:
       type: object
@@ -6559,7 +6563,7 @@ components:
       type: object
       required: [resultado]
       properties:
-        resultado: { type: string, enum: [VALIDADA, RECHAZADA, ORDEN_ANULADA, DEVUELTA_SIN_CUPO, YA_RESUELTA], description: 'ORDEN_ANULADA: la pasarela no confirmó el pago, la orden se anuló y el cupo se liberó. DEVUELTA_SIN_CUPO: pagó pero el cupo ya no era suyo' }
+        resultado: { type: string, enum: [VALIDADA, RECHAZADA], description: 'Los demás desenlaces son 409 con su code (sin_cupo, pasarela_sin_pago, captura_resuelta)' }
         ordenCodigo: { type: string, nullable: true }
   responses:
     BandejaNoDisponible:

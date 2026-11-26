@@ -201,6 +201,30 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja las mediciones del agente");
     }
 
+    /** {@code GET /v1/capturas?estado=PENDIENTE} (spec 042, R22): las capturas de pago que esperan a una persona del equipo. */
+    default Respuesta capturasPendientes() {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}}. */
+    default Respuesta captura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}/archivo}: los bytes y su tipo; {@code null} si no hay archivo. */
+    default Archivo archivoDeCaptura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code POST /v1/capturas/{id}/resolver} con {@code Idempotency-Key}: {@code {estado, por, nota}}. */
+    default Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** Un archivo tal como lo sirve el bot. */
+    record Archivo(byte[] bytes, String tipo) {
+    }
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -413,6 +437,42 @@ public interface BandejaConversacion {
         public Respuesta medicionesDelAgente(UUID cuentaId) {
             // El bot mide por número: account_id es obligatorio (si no, 422).
             return llamar("GET", "/v1/agente/mediciones", Map.of("account_id", cuentaId.toString()), null, null);
+        }
+
+        @Override
+        public Respuesta capturasPendientes() {
+            return llamar("GET", "/v1/capturas", Map.of("estado", "PENDIENTE"), null, null);
+        }
+
+        @Override
+        public Respuesta captura(UUID id) {
+            return llamar("GET", "/v1/capturas/" + id, Map.of(), null, null);
+        }
+
+        @Override
+        public Archivo archivoDeCaptura(UUID id) {
+            var peticion = HttpRequest.newBuilder(base.resolve("/v1/capturas/" + id + "/archivo")).timeout(timeout)
+                    .header("Authorization", "Bearer " + token).GET().build();
+            try {
+                HttpResponse<byte[]> r = http.send(peticion, HttpResponse.BodyHandlers.ofByteArray());
+                if (r.statusCode() == 404) return null;
+                // El mismo criterio que el resto: credencial rechazada y caídas se distinguen de un archivo que no está.
+                clasificar(new Respuesta(r.statusCode(), json.createObjectNode()));
+                if (r.statusCode() / 100 != 2 || r.body() == null || r.body().length > MAX_BYTES) {
+                    throw new NoDisponible("el bot no dio el archivo de la captura");
+                }
+                return new Archivo(r.body(), r.headers().firstValue("Content-Type").orElse("application/octet-stream"));
+            } catch (IOException e) {
+                throw new NoDisponible("sin respuesta del bot (" + e.getClass().getSimpleName() + ")");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoDisponible("interrumpido");
+            }
+        }
+
+        @Override
+        public Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+            return llamar("POST", "/v1/capturas/" + id + "/resolver", Map.of(), cuerpo, clave);
         }
 
         @Override
