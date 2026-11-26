@@ -492,7 +492,8 @@ async def test_una_captura_con_pago_pendiente_dice_que_se_verifica_y_nunca_confi
     assert respuesta["texto"] == pagos_metodos.CAPTURA
     assert modelo.llamadas == llamadas_ia and crm.pagos == []
     with almacen.conexion() as con:
-        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        # Spec 042 (R22): la captura ahora pasa a una persona; el bot nunca la valida ni confirma el pago.
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
         assert con.execute("SELECT estado FROM pago_eleccion").fetchone()["estado"] != "PAGADO"
 
 
@@ -500,6 +501,9 @@ async def test_una_captura_con_pago_pendiente_dice_que_se_verifica_y_nunca_confi
 async def test_las_capturas_repetidas_no_generan_mas_mensajes_hasta_pasados_unos_minutos(almacen, cuenta):
     crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
     await turno(almacen, turnos, herramientas, canal, imagen("i1"))
+    with almacen.conexion() as con:
+        # Spec 042: la primera captura pasó a una persona; aquí ya la devolvió al bot.
+        con.execute("UPDATE conversacion SET atencion='AUTOMATICA',revision=revision+1")
     antes = len(salientes_texto(almacen))
 
     await turno(almacen, turnos, herramientas, canal, imagen("i2"), imagen("i3"))

@@ -4,6 +4,7 @@ import logging
 import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
+from renaser_conversacion.dominio.captura_pago import CapturasDePago
 from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
@@ -95,6 +96,8 @@ async def main():
         )
     else:
         canal_medios = CanalMediosFake()
+    # Spec 042: la captura de un pago pendiente se descarga y se guarda privada (solo esas imágenes).
+    turnos.pagos.capturas = CapturasDePago(almacen, canal_medios, privado)
     medios = ProcesadorMedios(
         almacen,
         canal_medios,

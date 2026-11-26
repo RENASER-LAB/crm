@@ -31,6 +31,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio import grupos
+from renaser_conversacion.dominio.captura_pago import CapturasDePago
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
 from renaser_conversacion.dominio.dia_nombrado import sin_tildes
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
@@ -82,6 +83,17 @@ CAPTURA = (
     "te aviso por aquí."
 )
 ENTRE_CAPTURAS = timedelta(minutes=5)
+TIPOS_DE_CAPTURA = ("image", "document")
+
+
+def texto_de_captura(turno: dict) -> str:
+    """Con qué texto se contesta una captura: el editable de la marca (`captura_recibida`) o el de siempre."""
+    textos = (((turno.get("marca") or {}).get("agente") or {}).get("textos")) or {}
+    propio = str(textos.get("captura_recibida") or "").strip()
+    nombre = (turno.get("marca") or {}).get("nombre") or "la marca"
+    return propio.replace("{marca}", nombre) if propio else CAPTURA
+
+
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
 # PAGADA).
 _SOBRE_EL_PAGO = re.compile(r"(?i)\b(pago|pagos|abono|dep[oó]sito|transferencia|yape|dinero|plata)\b")
@@ -381,9 +393,11 @@ class MetodosDePago:
 
     MODELO = "pago-metodos-v1"
 
-    def __init__(self, almacen, herramientas):
+    def __init__(self, almacen, herramientas, capturas=None):
         self.almacen = almacen
         self.herramientas = herramientas
+        # Spec 042: las capturas de pago se registran aquí; sin canal ni almacén privado, sin imagen.
+        self.capturas = capturas or CapturasDePago(almacen)
 
     async def atender(self, turno) -> Propuesta | None:
         if (
@@ -714,10 +728,9 @@ class MetodosDePago:
 
     # ---- capturas de pantalla ----
     async def captura(self, turno) -> Propuesta | None:
-        """Una imagen o un documento con un pago pendiente: «estamos verificando». NUNCA confirma el
-        pago, ni amplía la
-        reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin pago pendiente:
-        flujo normal."""
+        """Una imagen o un documento con un pago pendiente: se registra y pasa a una persona. NUNCA confirma
+        el pago, ni amplía la reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin
+        pago pendiente: flujo normal."""
         if (
             getattr(self.herramientas, "crm", None) is None
             or not turno["entradas"]
@@ -744,8 +757,11 @@ class MetodosDePago:
             return None
         if not any(r.pago_pendiente for r in registros):
             return None
+        for adjunto in (e for e in turno["entradas"] if e.get("tipo") in TIPOS_DE_CAPTURA):
+            await self.capturas.registrar(turno, adjunto)
         if await asyncio.to_thread(self._tocar_captura, turno):
-            return Propuesta(respuesta=CAPTURA, motivo="pago_captura")
+            # Spec 042 (R22): la captura siempre pasa a una persona; el bot nunca la valida.
+            return Propuesta(respuesta=texto_de_captura(turno), derivar=True, motivo="captura_pago")
         return PropuestaSilenciosa(respuesta="-", motivo="pago_captura_repetida")
 
     def _tocar_captura(self, turno) -> bool:

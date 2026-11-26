@@ -116,6 +116,8 @@ class Settings(BaseSettings):
     # Alertas del pase a una persona (spec 042, R20). Apagadas por defecto: `falso` solo registra (no encola
     # ningún envío) y `real` envía las plantillas aprobadas por la cola de siempre.
     alertas_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Cuántos días se guarda la imagen de una captura de pago (spec 042, A-03); se borra antes al resolverla.
+    captura_retencion_dias: int = Field(default=30, ge=1, le=365)
 
     @model_validator(mode="after")
     def validar_alertas(self):
