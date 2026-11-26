@@ -26,11 +26,15 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from renaser_conversacion.dominio import pagos_metodos
+from renaser_conversacion.dominio import acceso_vip, pagos_metodos
 from renaser_conversacion.dominio.contratos import ResolverIdentidad, SujetoCanal
+from renaser_conversacion.dominio.grupos import Grupos
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.numero_catalogo import separar_marca
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+from renaser_conversacion.infraestructura.responsables import ResponsablesPublicados
+from renaser_conversacion.workers.cola import Cola
 
 logger = logging.getLogger("renaser.worker.pagos")
 LIMA = ZoneInfo("America/Lima")
@@ -209,9 +213,57 @@ class Pagos:
                 break  # el CRM no responde: se vuelve a intentar en la próxima vuelta
         return enviados
 
+    # ---- acceso al grupo de quien pagó (spec 042, R21) ----
+    def entregar_accesos(self) -> int:
+        """A quien el CRM confirmó el pago (por cualquier camino) se le manda, una vez, el grupo de su
+        campaña. Sale con la conversación libre (ventana de 24 h, sin baja ni atención); si no, espera."""
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                """SELECT e.conversacion_id,e.campana_id,i.interlocutor FROM pago_eleccion e
+                JOIN conversacion c ON c.id=e.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE e.estado='PAGADO' AND e.campana_id IS NOT NULL AND a.proveedor='whatsapp'
+                AND e.creada_en > now() - interval '7 days' ORDER BY e.creada_en LIMIT 50"""
+            ).fetchall()
+        return sum(self._entregar_acceso(f) for f in filas)
+
+    def _entregar_acceso(self, f) -> int:
+        with self.almacen.conexion() as conn:
+            conversacion = conn.execute(
+                "SELECT ambito,cuenta_id FROM conversacion WHERE id=%s", (f["conversacion_id"],)
+            ).fetchone()
+            bloquear_sujeto(conn, conversacion["ambito"], f["interlocutor"])
+            actual = self._fila(conn, f["conversacion_id"])
+            if not self._libre(actual) or suprimida(conn, actual["ambito"], f["interlocutor"]):
+                return 0
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (actual["cuenta_id"],)).fetchone()
+            publicaciones = ResponsablesPublicados.visibles(conn, cuenta)
+            turno = {
+                "ambito": actual["ambito"],
+                "interlocutor": f["interlocutor"],
+                "id": f["conversacion_id"],
+                "publicaciones": publicaciones,
+            }
+            propuesta = acceso_vip.propuesta(
+                Grupos(self.almacen).selector(turno, campana_id=f["campana_id"]),
+                de_pago=True,
+                marca=separar_marca(publicaciones)[1],
+            )
+            if propuesta is None:
+                return 0
+            self._encolar(
+                conn,
+                actual | {"interlocutor": f["interlocutor"]},
+                {"type": "text", "body": propuesta.respuesta},
+                f"acceso-vip-{f['campana_id']}",
+                "acceso_vip",
+            )
+            Cola._anotar_grupo(conn, turno, propuesta.efecto_grupo)
+            return 1
+
     # ---- salida común ----
     @staticmethod
-    def _encolar(conn, f, contenido: dict, clave: str, proposito: str) -> None:
+    def _encolar(conn, f, contenido: dict, clave: str, proposito: str, derivacion: bool = False) -> None:
         autorizacion, mensaje, envio = nuevo_id(), nuevo_id(), nuevo_id()
         revision, secuencia = f["revision"] + 1, f["secuencia"] + 1
         conn.execute(
@@ -247,7 +299,7 @@ class Pagos:
         conn.execute(
             """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
             origen,contenido,autorizacion,expected_revision,valid_until,derivacion)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,false)""",
+            VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s)""",
             (
                 envio,
                 f["ambito"],
@@ -260,6 +312,7 @@ class Pagos:
                 Jsonb({"id": str(autorizacion), "revision": 1}),
                 revision,
                 ahora() + timedelta(minutes=5),
+                derivacion,
             ),
         )
         conn.execute(
@@ -273,4 +326,5 @@ class Pagos:
         self.proxima = time.monotonic() + self.INTERVALO_S
         await asyncio.to_thread(self.vaciar_secretos)
         hubo = bool(await asyncio.to_thread(self.recordar))
-        return bool(await self.avisar_pagados()) or hubo
+        hubo = bool(await self.avisar_pagados()) or hubo
+        return bool(await asyncio.to_thread(self.entregar_accesos)) or hubo

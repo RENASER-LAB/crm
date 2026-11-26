@@ -790,6 +790,25 @@ class AsistenciaCRM(Contrato):
     as_of: FechaUTC
 
 
+class AlertaDelPase(Contrato):
+    nivel: Annotated[int, Field(ge=1, le=3)]
+    responsable: Annotated[str, Field(max_length=120)]
+    estado: Literal["PROGRAMADA", "ENVIADA", "OMITIDA", "FALLIDA"]
+    motivo: Annotated[str, Field(max_length=120)] | None = None
+    enviada_en: FechaUTC | None = None
+
+
+class PaseDeConversacion(Contrato):
+    """Por qué la conversación espera a una persona (spec 042): motivo, 3 líneas y las alertas del pase."""
+
+    motivo: Annotated[str, Field(max_length=60)]
+    motivo_texto: Annotated[str, Field(max_length=120)]
+    resumen: Annotated[list[Annotated[str, Field(max_length=140)]], Field(min_length=1, max_length=3)]
+    estado: Literal["ABIERTO", "ATENDIDO"]
+    abierto_en: FechaUTC
+    alertas: list[AlertaDelPase] = []
+
+
 class ResumenConversacion(Contrato):
     conversation_id: IdNuevo
     account_id: IdNuevo
@@ -811,6 +830,37 @@ class ResumenConversacion(Contrato):
     importada: bool = False
     # Coexistencia (spec 025): el dueño escribió desde su celular y el bot calla en este chat hasta esta hora.
     celular_hasta: FechaUTC | None = None
+    # El pase a una persona que sigue vigente (spec 042); None si la conversación no espera a nadie.
+    pase: PaseDeConversacion | None = None
+
+
+class CapturaPendiente(Contrato):
+    """Una captura de pago que espera a quien la valide (spec 042). `registro_id` es el id del asistente."""
+
+    id: IdNuevo
+    registro_id: UUID | None = None
+    campana_id: UUID | None = None
+    estado: Literal["PENDIENTE", "VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    creada_en: FechaUTC
+    con_imagen: bool
+
+
+class PaginaCapturas(Contrato):
+    items: list[CapturaPendiente]
+
+
+class ResolverCaptura(Contrato):
+    # SIN_CUPO: el pago se validó pero ya no hay cupo; el pase sigue con una persona (devolución).
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    por: Annotated[str, Field(min_length=1, max_length=120)]
+    nota: Annotated[str, Field(max_length=200)] | None = None
+
+
+class ResultadoCaptura(Contrato):
+    id: IdNuevo
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    resuelta_en: FechaUTC
+    resuelta_por: Annotated[str, Field(max_length=120)]
 
 
 class MensajeListado(Contrato):

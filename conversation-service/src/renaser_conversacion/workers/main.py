@@ -4,6 +4,7 @@ import logging
 import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
+from renaser_conversacion.dominio.captura_pago import CapturasDePago
 from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
@@ -24,6 +25,7 @@ from renaser_conversacion.infraestructura.meta_registro import registro_configur
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
+from renaser_conversacion.workers.alertas import Alertas
 from renaser_conversacion.workers.atribuciones import (
     Atribuciones,
     Flujos,
@@ -39,6 +41,8 @@ from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 from renaser_conversacion.workers.turnos import Turnos
+
+INTERVALO_ALERTAS_S = 15
 
 logger = logging.getLogger("renaser.worker")
 
@@ -92,6 +96,8 @@ async def main():
         )
     else:
         canal_medios = CanalMediosFake()
+    # Spec 042: la captura de un pago pendiente se descarga y se guarda privada (solo esas imágenes).
+    turnos.pagos.capturas = CapturasDePago(almacen, canal_medios, privado)
     medios = ProcesadorMedios(
         almacen,
         canal_medios,
@@ -104,7 +110,10 @@ async def main():
     seguimiento = SeguimientoNoResponde(almacen)
     # Flujos del recorrido (spec 039): nacen apagados; encendidos, cancelan y envían lo vencido cada minuto.
     flujos = FlujosRecorrido(almacen)
+    # Alertas del pase sin atender (spec 042): apagadas por defecto; cada 15 s para llegar a los 5 y 15 min.
+    alertas = Alertas(almacen)
     mantenimiento = 0.0
+    ultima_alerta = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
     # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
     # recordatorio del CRM).
@@ -130,6 +139,9 @@ async def main():
                 if herramientas:
                     ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
                 reloj = asyncio.get_running_loop().time()
+                if reloj - ultima_alerta > INTERVALO_ALERTAS_S:
+                    ultima_alerta = reloj
+                    ocupado = await asyncio.to_thread(alertas.una_vez) or ocupado
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).

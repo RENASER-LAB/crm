@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from renaser_conversacion.dominio.contratos import AutorizacionRef, EstadoAtencion, sujeto_de
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 
@@ -180,6 +181,10 @@ class Atencion:
                     WHERE id=%s RETURNING *""",
                     (estado, responsable, body.action == "DEVOLVER", c["id"]),
                 ).fetchone()
+            if estado == "TOMADA":
+                pases().atender(conn, c, operador_id)
+            elif estado != "PENDIENTE_HUMANO":
+                pases().cerrar(conn, c, str(operador_id))
             ventana = ventana_humana(c)
             result = EstadoAtencion(
                 conversation_id=c["id"],
