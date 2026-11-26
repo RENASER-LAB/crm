@@ -36,6 +36,7 @@ from renaser_conversacion.workers.atribuciones import (
 from renaser_conversacion.workers.coach import Coach
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.experimentos import Experimentos
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
@@ -75,6 +76,8 @@ async def main():
     ex = cliente_ex(settings, almacen)
     if ex:
         entregas.append(BajasEX(almacen, ex))
+    # Cada envío de un paso A/B (spec 043) llega al CRM una vez; sin filas no hace nada.
+    experimentos = Experimentos(almacen, crm)
     # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
     hechos = Hechos(almacen, crm)
     pagos = Pagos(almacen, crm)
@@ -138,6 +141,7 @@ async def main():
                     ocupado = await conocimiento.una_vez() or ocupado
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
+                ocupado = await experimentos.una_vez() or ocupado
                 ocupado = await hechos.una_vez() or ocupado
                 ocupado = await pagos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
