@@ -26,6 +26,12 @@ class DocumentosParaElCoach implements DocumentosDelAgente {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Doc> activos(UUID marcaId) {
+        return repositorio.deLaMarca(marcaId, null, true).stream().limit(20).map(DocumentosParaElCoach::de).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Doc> ver(UUID marcaId, UUID docId) {
         return repositorio.documento(docId).filter(d -> d.marcaId().equals(marcaId)).map(DocumentosParaElCoach::de);
     }

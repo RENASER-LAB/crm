@@ -22,13 +22,15 @@ public interface RedactorDelInforme {
 
     record Peticion(UUID informeId, UUID marcaId, String marcaNombre, LocalDate desde, LocalDate hasta, Map<String, BigDecimal> cifras,
                     List<String> objeciones, List<String> motivosDePase, String instrucciones, Integer instruccionesVersion,
-                    List<ExperimentoDelContexto> experimentos, List<String> resultadosPrevios, int maxCambios) {
+                    List<ExperimentoDelContexto> experimentos, List<String> resultadosPrevios, int maxCambios,
+                    List<DocumentosDelAgente.Doc> documentos) {
         public Peticion {
             cifras = Map.copyOf(cifras);
             objeciones = List.copyOf(objeciones);
             motivosDePase = List.copyOf(motivosDePase);
             experimentos = List.copyOf(experimentos);
             resultadosPrevios = List.copyOf(resultadosPrevios);
+            documentos = List.copyOf(documentos);
         }
     }
 

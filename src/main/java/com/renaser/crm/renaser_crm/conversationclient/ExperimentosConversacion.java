@@ -32,13 +32,13 @@ public class ExperimentosConversacion {
     }
 
     public JsonNode registrar(IntegracionCredenciales.Permiso p, JsonNode n) {
-        c.campos(n, Set.of("account_id", "experimento", "telefono", "variante", "enviado_en"), Set.of("campana_id"));
+        c.campos(n, Set.of("account_id", "experimento", "telefono", "variante", "enviado_en", "flujo", "paso", "textos"), Set.of("campana_id"));
         UUID cuenta = c.id(n, "account_id", true);
         p.cuenta(cuenta);
-        JsonNode e = n.path("experimento");
-        c.campos(e, Set.of("clave", "flujo", "paso", "variante_a", "variante_b"), Set.of());
         JsonNode v = n.path("variante");
         if (!v.isIntegralNumber() || v.asInt() < 0 || v.asInt() > 1) throw new ErrorIntegracion(422, "variante_invalida");
+        JsonNode textos = n.path("textos");
+        if (!textos.isArray() || textos.size() != 2 || !textos.get(0).isString() || !textos.get(1).isString()) throw new ErrorIntegracion(422, "textos_invalidos");
         UUID campana = n.has("campana_id") ? c.id(n, "campana_id", false) : null;
         UUID marca = campana != null ? marcaDeCampana(p, campana) : marcaDeCuenta(cuenta);
         String telefono;
@@ -47,10 +47,15 @@ public class ExperimentosConversacion {
         } catch (TelefonoInvalidoException invalido) {
             throw new ErrorIntegracion(422, "telefono_invalido");
         }
-        var resultado = registro.registrar(new RegistroDeExperimentos.Envio(marca, campana, c.texto(e, "clave", 200), c.texto(e, "flujo", 64),
-                c.texto(e, "paso", 64), c.texto(e, "variante_a", 4000), c.texto(e, "variante_b", 4000), telefono, v.asInt(),
+        var resultado = registro.registrar(new RegistroDeExperimentos.Envio(marca, campana, c.texto(n, "experimento", 200), c.texto(n, "flujo", 64),
+                c.texto(n, "paso", 64), variante(textos.get(0).asString()), variante(textos.get(1).asString()), telefono, v.asInt(),
                 c.fecha(n, "enviado_en")));
         return c.json.createObjectNode().put("estado", resultado == RegistroDeExperimentos.Resultado.REGISTRADO ? "APLICADO" : "YA_REGISTRADO");
+    }
+
+    private static String variante(String texto) {
+        if (texto.isBlank() || texto.codePointCount(0, texto.length()) > 4000) throw new ErrorIntegracion(422, "textos_invalidos");
+        return texto;
     }
 
     private UUID marcaDeCampana(IntegracionCredenciales.Permiso p, UUID campana) {

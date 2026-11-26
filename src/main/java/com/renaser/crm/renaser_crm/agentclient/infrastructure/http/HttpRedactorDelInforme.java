@@ -30,14 +30,24 @@ public class HttpRedactorDelInforme implements RedactorDelInforme {
         this.propiedades = propiedades;
     }
 
-    record DatoRespuesta(String cifra, BigDecimal valor) {
-    }
-
-    record CambioRespuesta(String tipo, String objetivo, String titulo, String antes, String despues, DatoRespuesta dato, String resultadoEsperado) {
+    /** Espejo de {@code CoachInformeResult.cambios[]} del agent-service: la cifra viaja plana ({@code datoCifra}, {@code datoValor}). */
+    record CambioRespuesta(String tipo, String objetivo, String titulo, String antes, String despues, String datoCifra, BigDecimal datoValor,
+                           String resultadoEsperado) {
     }
 
     record Respuesta(boolean disponible, String resumen, List<CambioRespuesta> cambios, String proveedor, String modelo, Integer tokensEntrada,
                      Integer tokensSalida, BigDecimal costoUsd, String motivo) {
+    }
+
+    /** Los tipos del agente ({@code INSTRUCCIONES}, {@code DOCUMENTO}, {@code ADOPTAR_GANADORA}) son los del CRM; cualquier otro pasa tal cual y se bloquea. */
+    static String tipoDelCrm(String tipo) {
+        if (tipo == null) return null;
+        return switch (tipo.strip()) {
+            case "INSTRUCCIONES" -> "INSTRUCCIONES_DEL_AGENTE";
+            case "DOCUMENTO" -> "DOCUMENTO_DEL_CEREBRO";
+            case "ADOPTAR_GANADORA" -> "VARIANTE_GANADORA";
+            default -> tipo;
+        };
     }
 
     @Override
@@ -49,8 +59,8 @@ public class HttpRedactorDelInforme implements RedactorDelInforme {
             String motivo = r.motivo() == null || r.motivo().isBlank() ? null : r.motivo();
             if (!r.disponible()) return Resultado.noDisponible(motivo != null ? motivo : "error");
             List<CambioIA> cambios = r.cambios() == null ? List.of() : r.cambios().stream().filter(Objects::nonNull)
-                    .map(c -> new CambioIA(c.tipo(), c.objetivo(), c.titulo(), c.antes(), c.despues(), c.dato() == null ? null : c.dato().cifra(),
-                            c.dato() == null ? null : c.dato().valor(), c.resultadoEsperado())).toList();
+                    .map(c -> new CambioIA(tipoDelCrm(c.tipo()), c.objetivo(), c.titulo(), c.antes(), c.despues(), c.datoCifra(), c.datoValor(),
+                            c.resultadoEsperado())).toList();
             return new Resultado(true, r.resumen(), cambios, r.proveedor(), r.modelo(), r.tokensEntrada(), r.tokensSalida(), r.costoUsd(), motivo);
         } catch (RestClientException e) {
             log.warn("agent.coach_informe.error tipo={} timeout={}", e.getClass().getSimpleName(), esTimeout(e));
@@ -61,30 +71,34 @@ public class HttpRedactorDelInforme implements RedactorDelInforme {
         }
     }
 
+    /** Espejo de {@code CoachInformeRequest} (sin campos de más: el agente los rechaza). Solo lleva cifras, no teléfonos ni mensajes. */
     private static Map<String, Object> cuerpo(Peticion p) {
         Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("informeId", p.informeId());
+        cuerpo.put("tareaId", p.informeId());
         cuerpo.put("marca", Map.of("id", p.marcaId(), "nombre", p.marcaNombre()));
         cuerpo.put("periodo", Map.of("desde", p.desde().toString(), "hasta", p.hasta().toString()));
         cuerpo.put("cifras", p.cifras());
-        cuerpo.put("objeciones", p.objeciones());
-        cuerpo.put("motivosDePase", p.motivosDePase());
         Map<String, Object> instrucciones = new LinkedHashMap<>();
         instrucciones.put("texto", p.instrucciones());
-        instrucciones.put("version", p.instruccionesVersion());
+        instrucciones.put("version", Math.max(1, p.instruccionesVersion() == null ? 1 : p.instruccionesVersion()));
         cuerpo.put("instrucciones", instrucciones);
-        cuerpo.put("experimentos", p.experimentos().stream().map(e -> {
+        cuerpo.put("documentos", p.documentos().stream().map(d -> {
             Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", e.id());
-            m.put("flujo", e.flujo());
-            m.put("paso", e.paso());
-            m.put("varianteA", e.varianteA());
-            m.put("varianteB", e.varianteB());
-            m.put("veredicto", e.veredicto());
+            m.put("id", d.id());
+            m.put("titulo", d.titulo());
+            m.put("texto", d.texto());
             return m;
         }).toList());
-        cuerpo.put("resultadosPrevios", p.resultadosPrevios());
-        cuerpo.put("maxCambios", p.maxCambios());
+        // Solo los experimentos con ganadora ya decidida por el CRM: el informe nada más propone adoptarla.
+        cuerpo.put("experimentos", p.experimentos().stream().filter(e -> e.veredicto() != null && e.veredicto().startsWith("GANADORA_")).map(e -> {
+            boolean gana0 = "GANADORA_A".equals(e.veredicto());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", e.id());
+            m.put("ganadora", gana0 ? 0 : 1);
+            m.put("textoGanador", gana0 ? e.varianteA() : e.varianteB());
+            m.put("textoPerdedor", gana0 ? e.varianteB() : e.varianteA());
+            return m;
+        }).toList());
         return cuerpo;
     }
 

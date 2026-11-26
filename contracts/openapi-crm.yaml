@@ -3189,6 +3189,118 @@ paths:
         '404': { description: La captura no existe }
         '409': { description: captura_resuelta }
         '503': { description: bandeja_no_disponible }
+  /api/admin/experimentos:
+    get:
+      summary: "Panel A/B de la marca (spec 043, R25): por experimento, envíos, medidos (ya pasaron 48 h), avanzaron y tasa por variante, y el veredicto. Solo lee"
+      parameters: [{ name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Los experimentos, content: { application/json: { schema: { $ref: '#/components/schemas/ExperimentosDeMarca' } } } }
+  /api/admin/experimentos/{id}:
+    get:
+      summary: Un experimento A/B
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El experimento, content: { application/json: { schema: { $ref: '#/components/schemas/Experimento' } } } }
+        '404': { description: No existe }
+  /api/admin/coach/informes:
+    get:
+      summary: "Informes semanales del coach con sus cambios (spec 043, R26). Los más nuevos primero; 'nuevo' es verdadero hasta que alguien abre el detalle"
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: Los informes, content: { application/json: { schema: { $ref: '#/components/schemas/InformesDelCoach' } } } }
+  /api/admin/coach/informes/{id}:
+    get:
+      summary: Detalle de un informe; lo marca como visto
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El informe, content: { application/json: { schema: { $ref: '#/components/schemas/InformeDelCoach' } } } }
+        '404': { description: No existe }
+  /api/admin/coach/informes/{id}/regenerar:
+    post:
+      summary: Pide otro informe de la misma semana. Requiere el coach encendido
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El informe nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/InformeDelCoach' } } } }
+        '409': { description: "coach_apagado o informe_en_curso" }
+  /api/admin/coach/cambios/{id}/aprobar:
+    post:
+      summary: "Aplica el cambio y crea una versión nueva (spec 043, A-04). Queda quien aprobó (cabecera X-Usuario, o CONSOLA). Repetir el clic no aplica dos veces"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio aplicado, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: "version_desactualizada, revision_obsoleta, sin_ganadora o cambio_no_pendiente: no se aplicó nada" }
+        '422': { description: "cambio_bloqueado: solo se puede descartar" }
+  /api/admin/coach/cambios/{id}/descartar:
+    post:
+      summary: Descarta un cambio pendiente; no cambia nada. Repetir no hace nada
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio descartado, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: Ya se aplicó }
+  /api/admin/coach/cambios/{id}/revertir:
+    post:
+      summary: "Vuelve a la versión previa con un clic (spec 043, R27): crea una versión nueva copia de la anterior. Repetir no hace nada. No usa el modelo"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio revertido, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: cambio_no_aplicado }
+  /api/admin/marcas/{marcaId}/coach:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Los interruptores del coach de la marca (nacen apagados)
+      responses:
+        '200': { description: Interruptores, content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Enciende o apaga calificar e informe. Auditado COACH_INTERRUPTORES
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } }
+      responses:
+        '200': { description: Interruptores, content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } } }
+  /api/admin/marcas/{marcaId}/documentos/{doc}/versiones:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Historial del documento, de la versión más nueva a la más vieja (spec 043, FR-24)
+      responses:
+        '200': { description: Las versiones, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object } } } } } } }
+  /api/admin/marcas/{marcaId}/documentos/{doc}/versiones/{n}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    post:
+      summary: Vuelve a la versión n del documento (crea una revisión nueva copia; no borra nada)
+      responses:
+        '200': { description: El documento }
+        '404': { description: La versión no existe }
+  /api/admin/tablero:
+    get:
+      summary: "Tablero por campaña y por anuncio (spec 043, R28): leads, respuesta, calientes, VIP, confirmados, asistentes, citas, ventas y costo por venta. Cuenta personas por teléfono. Solo lee. Sin rango, los últimos 30 días"
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: desde, in: query, required: false, schema: { type: string, format: date } }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200': { description: El tablero, content: { application/json: { schema: { $ref: '#/components/schemas/Tablero' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/tablero/gasto:
+    get:
+      summary: El gasto cargado de una campaña en un rango
+      parameters:
+        - { name: campanaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: desde, in: query, required: true, schema: { type: string, format: date } }
+        - { name: hasta, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: El gasto }
+    put:
+      summary: "Carga manual de gasto por campaña o anuncio y día, en soles. Idempotente por campaña, anuncio y día: reemplaza, no suma"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GastoRequest' } } }
+      responses:
+        '204': { description: Guardado }
+        '404': { description: La campaña o el anuncio no existen }
+        '422': { description: "gasto_invalido: monto negativo o con más de dos decimales" }
 components:
   parameters:
     MarcaId: { name: marcaId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3218,6 +3330,109 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    ExperimentosDeMarca:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Experimento' } }
+        total: { type: integer }
+    Experimento:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid, nullable: true }
+        nombre: { type: string }
+        paso: { type: string }
+        variantes:
+          type: array
+          items:
+            type: object
+            properties:
+              clave: { type: string, enum: [A, B] }
+              texto: { type: string }
+              envios: { type: integer }
+              medidos: { type: integer }
+              avanzaron: { type: integer }
+              tasa: { type: number, nullable: true }
+        veredicto:
+          type: object
+          properties:
+            estado: { type: string, enum: [EN_CURSO, GANADORA, SIN_DIFERENCIA] }
+            ganadora: { type: string, enum: [A, B], nullable: true }
+            faltan: { type: integer }
+    CambioDelCoach:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, description: 'INSTRUCCIONES_DEL_AGENTE, DOCUMENTO_DEL_CEREBRO o VARIANTE_GANADORA; otro valor queda BLOQUEADO' }
+        titulo: { type: string }
+        antes: { type: string, nullable: true }
+        despues: { type: string }
+        cifra: { type: string, nullable: true }
+        resultadoEsperado: { type: string }
+        estado: { type: string, enum: [PROPUESTO, APLICADO, DESCARTADO, REVERTIDO, BLOQUEADO] }
+        regla: { type: string }
+        detalle: { type: string, nullable: true }
+        aprobadoPor: { type: string, nullable: true }
+        versionCreada: { type: integer, nullable: true }
+        revertidoPor: { type: string, nullable: true }
+    InformeDelCoach:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        marcaNombre: { type: string }
+        semana: { type: string, format: date }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTO, SIN_MODELO, FALLIDO, PAUSADO_POR_TOPE] }
+        motivo: { type: string, nullable: true }
+        resumen: { type: string, nullable: true }
+        nuevo: { type: boolean }
+        cambios: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/CambioDelCoach' } }
+    InformesDelCoach:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/InformeDelCoach' } }
+        total: { type: integer }
+    CoachInterruptores:
+      type: object
+      required: [califica, informe]
+      properties:
+        califica: { type: boolean }
+        informe: { type: boolean }
+    FilaDelTablero:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        codigo: { type: string }
+        leads: { type: integer }
+        respuesta: { type: integer }
+        respuestaPct: { type: number }
+        calientes: { type: integer }
+        vip: { type: integer }
+        confirmados: { type: integer }
+        asistentes: { type: integer }
+        citas: { type: integer }
+        ventas: { type: integer }
+        ingresos: { type: number }
+        gasto: { type: number, nullable: true, description: 'Nulo si no hay gasto cargado (la consola dice "sin gasto", no 0)' }
+        costoPorVenta: { type: number, nullable: true }
+        costoMotivo: { type: string, enum: [SIN_GASTO, SIN_VENTAS], nullable: true }
+        anuncios: { type: array, items: { type: object } }
+    Tablero:
+      type: object
+      properties:
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        campanas: { type: array, items: { $ref: '#/components/schemas/FilaDelTablero' } }
+    GastoRequest:
+      type: object
+      required: [campanaId, dia, monto]
+      properties:
+        campanaId: { type: string, format: uuid }
+        varianteId: { type: string, format: uuid, nullable: true }
+        dia: { type: string, format: date }
+        monto: { type: number, minimum: 0 }
     MaterialEnlaceRequest:
       type: object
       required: [nombre]

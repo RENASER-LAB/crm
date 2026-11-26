@@ -32,11 +32,14 @@ class ArmarContextoDelCoach {
     private final ExperimentosDeLaMarca experimentos;
     private final ResumenDelCoach resumenDelBot;
     private final InstruccionesDelAgente instrucciones;
+    private final com.renaser.crm.renaser_crm.shared.ports.DocumentosDelAgente documentos;
     private final RepositorioDelCoach repositorio;
     private final ObjectMapper json;
 
     ArmarContextoDelCoach(CifrasDeLaMarca cifrasDeMarca, TableroDeLaMarca tablero, ExperimentosDeLaMarca experimentos, ResumenDelCoach resumenDelBot,
-                          InstruccionesDelAgente instrucciones, RepositorioDelCoach repositorio, ObjectMapper json) {
+                          InstruccionesDelAgente instrucciones, com.renaser.crm.renaser_crm.shared.ports.DocumentosDelAgente documentos,
+                          RepositorioDelCoach repositorio, ObjectMapper json) {
+        this.documentos = documentos;
         this.cifrasDeMarca = cifrasDeMarca;
         this.tablero = tablero;
         this.experimentos = experimentos;
@@ -81,7 +84,7 @@ class ArmarContextoDelCoach {
             raiz.put("experimentos", lista.stream().map(e -> e.id() + "|" + e.veredicto()).toList());
             raiz.put("instruccionesVersion", version == null ? "" : version.toString());
             raiz.put("resultadosPrevios", previos);
-            return new ContextoDelCoach(base.nombre(), cifras, objeciones, motivos, lista, texto, version, previos, json.writeValueAsString(raiz));
+            return new ContextoDelCoach(base.nombre(), cifras, objeciones, motivos, lista, texto, version, previos, documentos.activos(marcaId), json.writeValueAsString(raiz));
         });
     }
 

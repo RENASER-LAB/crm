@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
  * El resumen de la semana que el bot da al coach (spec 043, FR-18). Solo toma números y etiquetas cortas: aunque el bot mandara algo más, ni un
  * teléfono ni un texto de mensaje pasan de aquí. Si el bot no responde o no lo maneja, vacío: el informe sale con las cifras del CRM.
  *
- * <p>Forma que se espera: {@code {"cifras": {"nombre": número}, "objeciones": [{"etiqueta": "...", "veces": n}], "motivos_pase": [...]}}.
+ * <p>Forma del bot ({@code ResumenSemana}): calificadas, promedio_total, con_veto, por_criterio, vetos y mejoras_frecuentes [{texto, veces}]. Las ganadoras no se piden.
  */
 @Service
 class ResumenDelCoachBot implements ResumenDelCoach {
@@ -40,27 +40,33 @@ class ResumenDelCoachBot implements ResumenDelCoach {
         try {
             var r = b.coachResumenSemana(marcaId, desde, hasta);
             if (!r.ok() || r.cuerpo() == null) return Optional.empty();
+            JsonNode c = r.cuerpo();
             Map<String, BigDecimal> cifras = new LinkedHashMap<>();
-            r.cuerpo().path("cifras").properties().forEach(e -> {
-                if (e.getValue().isNumber() && e.getKey().matches("[A-Za-z0-9_]{1,60}")) cifras.put("scorecard_" + e.getKey(), e.getValue().decimalValue());
+            numero(cifras, "scorecard_calificadas", c.path("calificadas"));
+            numero(cifras, "scorecard_promedio_total", c.path("promedio_total"));
+            numero(cifras, "scorecard_con_veto", c.path("con_veto"));
+            c.path("por_criterio").properties().forEach(e -> {
+                if (e.getKey().matches("[A-Za-z0-9_]{1,40}")) numero(cifras, "scorecard_criterio_" + e.getKey(), e.getValue());
             });
-            return Optional.of(new Resumen(cifras, etiquetas(r.cuerpo().path("objeciones")), etiquetas(r.cuerpo().path("motivos_pase"))));
+            c.path("vetos").properties().forEach(e -> {
+                if (e.getKey().matches("[A-Za-z0-9_]{1,40}")) numero(cifras, "scorecard_veto_" + e.getKey(), e.getValue());
+            });
+            // Las mejoras más repetidas ({texto, veces}) son lo que el modelo sabe de «objeciones»; los motivos de pase no los da el bot todavía.
+            List<String> mejoras = new ArrayList<>();
+            for (JsonNode m : c.path("mejoras_frecuentes")) {
+                String texto = m.path("texto").asString("").replaceAll("[^\\p{L}\\p{N} ._,/-]", "").strip();
+                if (texto.isEmpty() || com.renaser.crm.renaser_crm.shared.DatosPersonales.contieneOdocumento(texto)) continue;
+                mejoras.add((texto.length() > ETIQUETA_MAXIMA ? texto.substring(0, ETIQUETA_MAXIMA) : texto) + " (" + m.path("veces").asInt(0) + ")");
+                if (mejoras.size() >= 10) break;
+            }
+            return Optional.of(new Resumen(cifras, mejoras, List.of()));
         } catch (RuntimeException e) {
             log.warn("coach.resumen_semana no disponible ({})", e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
 
-    /** «etiqueta (n veces)»: solo letras, números y signos comunes; nada que parezca un teléfono. */
-    private static List<String> etiquetas(JsonNode lista) {
-        List<String> salida = new ArrayList<>();
-        for (JsonNode e : lista) {
-            String etiqueta = e.path("etiqueta").asString("").replaceAll("[^\\p{L}\\p{N} ._,/-]", "").strip();
-            if (etiqueta.isEmpty() || com.renaser.crm.renaser_crm.shared.DatosPersonales.contieneOdocumento(etiqueta)) continue;
-            if (etiqueta.length() > ETIQUETA_MAXIMA) etiqueta = etiqueta.substring(0, ETIQUETA_MAXIMA);
-            salida.add(e.path("veces").isNumber() ? etiqueta + " (" + e.path("veces").asInt() + ")" : etiqueta);
-            if (salida.size() >= 10) break;
-        }
-        return salida;
+    private static void numero(Map<String, BigDecimal> cifras, String nombre, JsonNode valor) {
+        if (valor.isNumber()) cifras.put(nombre, valor.decimalValue());
     }
 }

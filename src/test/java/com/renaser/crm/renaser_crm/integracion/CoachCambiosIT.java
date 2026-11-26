@@ -159,4 +159,24 @@ class CoachCambiosIT extends BaseConversacionUS4 {
         accion(cambio("INSTRUCCIONES_DEL_AGENTE", null, "Uno", "Uno ter", 1, "AUTOMATICO"), "revertir", 409);   // nunca se aplicó
         assertThat(versiones()).isEqualTo(2);
     }
+
+    JsonNode factsDeLaMarca() throws Exception {
+        JsonNode pagina = json.readTree(mvc.perform(get(BASE + "/publicaciones").header("Authorization", "Bearer " + TOKEN)
+                .param("account_id", CUENTA.toString()).param("limit", "100")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode ultimo = null;
+        for (JsonNode item : pagina.path("items")) if (item.path("external_entity").asString().equals("marca:" + MARCA)) ultimo = item;
+        return ultimo.path("content").path("facts");
+    }
+
+    @Test
+    @DisplayName("facts.coach.califica se publica en marca:<id> solo cuando la marca tiene interruptores guardados; sin fila la publicación es la de antes")
+    void publicaCalifica() throws Exception {
+        assertThat(factsDeLaMarca().has("coach")).isFalse();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/marcas/" + MARCA + "/coach")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"califica\":true,\"informe\":false}")).andExpect(status().isOk());
+        assertThat(factsDeLaMarca().path("coach").path("califica").asBoolean()).isTrue();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/marcas/" + MARCA + "/coach")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"califica\":false,\"informe\":false}")).andExpect(status().isOk());
+        assertThat(factsDeLaMarca().path("coach").path("califica").asBoolean(true)).isFalse();
+    }
 }

@@ -361,7 +361,7 @@ public interface BandejaConversacion {
 
         @Override
         public Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
-            return llamar("GET", "/v1/coach/resumen-semana", Map.of("marca_id", marca.toString(), "desde", desde.toString(), "hasta", hasta.toString()),
+            return llamar("GET", "/v1/coach/resumen-semana", Map.of("marca_id", marca.toString(), "desde", desde.toString(), "hasta", hasta.toString(), "incluir_ganadoras", "false"),
                     null, null);
         }
 

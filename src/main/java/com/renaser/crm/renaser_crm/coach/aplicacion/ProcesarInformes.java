@@ -99,7 +99,7 @@ public class ProcesarInformes {
         }
         var peticion = new RedactorDelInforme.Peticion(informe.id(), informe.marcaId(), contexto.marcaNombre(), informe.desde(), informe.hasta(), contexto.cifras(),
                 contexto.objeciones(), contexto.motivosDePase(), contexto.instrucciones() == null ? "" : contexto.instrucciones(),
-                contexto.instruccionesVersion(), contexto.experimentos(), contexto.resultadosPrevios(), propiedades.maxCambios());
+                contexto.instruccionesVersion(), contexto.experimentos(), contexto.resultadosPrevios(), propiedades.maxCambios(), contexto.documentos());
         var resultado = redactor.redactar(peticion);
         if (!resultado.disponible()) {
             terminar(informe.id(), Informe.Estado.SIN_MODELO, motivoLegible(resultado.motivo()), null);

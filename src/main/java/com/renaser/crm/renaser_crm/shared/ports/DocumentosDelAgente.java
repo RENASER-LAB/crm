@@ -9,6 +9,9 @@ public interface DocumentosDelAgente {
     record Doc(UUID id, String tipo, String titulo, String texto, int revision, boolean activo) {
     }
 
+    /** Los documentos activos de la marca (hasta 20, los de título más corto primero no importa: orden alfabético), para dárselos al redactor. */
+    java.util.List<Doc> activos(UUID marcaId);
+
     Optional<Doc> ver(UUID marcaId, UUID docId);
 
     /** Un documento nuevo de tipo {@code CEREBRO}, activo, en la revisión 1. */

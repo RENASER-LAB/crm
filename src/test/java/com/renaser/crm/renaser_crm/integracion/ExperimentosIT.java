@@ -39,8 +39,8 @@ class ExperimentosIT extends BaseConversacionUS4 {
         n.put("telefono", telefono);
         n.put("variante", variante);
         n.put("enviado_en", Instant.now().toString());
-        n.putObject("experimento").put("clave", clave).put("flujo", "seguimiento").put("paso", "1")
-                .put("variante_a", "Hola, ¿sigues interesado?").put("variante_b", "¿Te guardo tu cupo?");
+        n.put("experimento", clave).put("flujo", "seguimiento").put("paso", "1");
+        n.putArray("textos").add("Hola, ¿sigues interesado?").add("¿Te guardo tu cupo?");
         return n;
     }
 
