@@ -105,7 +105,7 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       await formulario.getByLabel('Silenciar 22:00–07:00').nth(0).check();
       await expect(region.getByText('Marca a un jefe en la lista: la tercera alerta va a él.')).toHaveCount(0);
       await formulario.getByRole('button', { name: 'Guardar' }).click();
-      await expect(formulario.getByText('Guardado')).toBeVisible({ timeout: 20_000 });
+      await expect(formulario.getByText('Guardado.')).toBeVisible({ timeout: 20_000 });
 
       const guardada = (await (await crm.get(`/api/admin/marcas/${marcaId}/escalamiento`)).json()) as {
         minutosSiguiente: number;
@@ -121,6 +121,10 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       await region.getByRole('button', { name: 'Encender' }).click();
       await region.getByRole('button', { name: 'Sí, encender' }).click();
       await expect(region.getByText('Las alertas están encendidas.')).toBeVisible({ timeout: 20_000 });
+      // «Encender» solo cambia el borrador: queda vigente al guardar.
+      await formulario.getByRole('button', { name: 'Guardar' }).click();
+      await expect(formulario.getByText('Guardado.')).toBeVisible({ timeout: 20_000 });
+      expect(((await (await crm.get(`/api/admin/marcas/${marcaId}/escalamiento`)).json()) as { activo: boolean }).activo).toBe(true);
       await page.reload();
       const lista = page.getByRole('list', { name: 'Responsables, en orden' });
       await expect(lista.getByRole('listitem')).toHaveCount(3);
