@@ -198,6 +198,7 @@ public class ProcesarInformes {
             case "limite_plan" -> "El plan de ChatGPT llegó a su límite: el informe sale solo con las cifras (no se usa clave de pago).";
             case "timeout" -> "El agente tardó demasiado en responder: el informe sale solo con las cifras.";
             case "salida_invalida" -> "El agente devolvió un texto que no cumple el formato: el informe sale solo con las cifras.";
+            case "datos_personales" -> "El agente detectó un celular, un correo o un documento en las instrucciones o los documentos: no se envió nada al modelo y el informe sale solo con las cifras.";
             default -> "El agente no está disponible: el informe sale solo con las cifras.";
         };
     }

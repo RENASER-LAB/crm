@@ -45,6 +45,7 @@ class CoachInformeIT extends BaseConversacionUS4 {
     @Autowired ProgramarInformes programar;
     @Autowired ProcesarInformes procesar;
     @Autowired GestionAgente agente;
+    @Autowired com.renaser.crm.renaser_crm.agente.aplicacion.GestionDocumentos documentos;
 
     @BeforeEach
     void delegarEnElFalso() {
@@ -110,6 +111,33 @@ class CoachInformeIT extends BaseConversacionUS4 {
         JsonNode detalle = json.readTree(mvc.perform(get("/api/admin/coach/informes/" + i.path("id").asString())).andReturn().getResponse().getContentAsString());
         assertThat(detalle.path("nuevo").asBoolean()).isFalse();
         assertThat(informes().path("items").get(0).path("nuevo").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("privacidad: las instrucciones y los documentos con un celular, un correo o un DNI no llegan al redactor; los limpios sí")
+    void sinDatosPersonalesHaciaElRedactor() throws Exception {
+        agente.guardar(MARCA, null, "Si preguntan, llama al 987 654 321.", Map.of(), "PRUEBA");
+        documentos.crear(MARCA, new com.renaser.crm.renaser_crm.agente.aplicacion.GestionDocumentos.Datos(
+                com.renaser.crm.renaser_crm.agente.dominio.DocumentoDelCerebro.Tipo.CEREBRO, "Contacto", "Escribe a ana@renaser.pe o al 987654321", java.util.List.of("contacto"), null, null), "ana");
+        documentos.crear(MARCA, new com.renaser.crm.renaser_crm.agente.aplicacion.GestionDocumentos.Datos(
+                com.renaser.crm.renaser_crm.agente.dominio.DocumentoDelCerebro.Tipo.CEREBRO, "Taller", "El taller dura 2 horas.", java.util.List.of("taller"), null, null), "ana");
+        encender(true);
+        programar.programar();
+        procesar.procesarSiguiente();
+        var captor = org.mockito.ArgumentCaptor.forClass(RedactorDelInforme.Peticion.class);
+        verify(redactor).redactar(captor.capture());
+        RedactorDelInforme.Peticion p = captor.getValue();
+        assertThat(p.instrucciones()).isEmpty();
+        assertThat(p.documentos()).extracting(d -> d.titulo()).containsExactly("Taller");
+        assertThat(jdbc.sql("select contexto from crm.coach_informe").query(String.class).single()).doesNotContain("987").doesNotContain("ana@");
+    }
+
+    @Test
+    @DisplayName("coach apagado (ni calificar ni informe): no se programa nada y el redactor no recibe ninguna llamada")
+    void apagadoNoLlamaAlRedactor() throws Exception {
+        assertThat(programar.programar()).isZero();
+        assertThat(procesar.procesarSiguiente()).isFalse();
+        verify(redactor, never()).redactar(any());
     }
 
     @Test

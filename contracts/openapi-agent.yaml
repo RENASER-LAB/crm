@@ -986,4 +986,4 @@ components:
         tokensEntrada: { type: integer, nullable: true }
         tokensSalida: { type: integer, nullable: true }
         costoUsd: { type: number, nullable: true }
-        motivo: { type: string, nullable: true, description: 'Por qué disponible=false: sin_sesion, sesion_vencida, limite_plan, timeout, salida_invalida o error' }
+        motivo: { type: string, nullable: true, description: 'Por qué disponible=false: datos_personales, sin_sesion, sesion_vencida, limite_plan, timeout, salida_invalida o error' }

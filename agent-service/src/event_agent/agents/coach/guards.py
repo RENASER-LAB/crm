@@ -32,6 +32,25 @@ def tiene_datos_personales(texto: str) -> bool:
     return bool(_CIFRAS.search(texto) or _CORREO.search(texto))
 
 
+# Para el informe: celular (9 dígitos o más, con separadores), DNI de 8 dígitos sueltos y correos. Una fecha ISO o un precio no llegan.
+_CELULAR = re.compile(r"\+?\d(?:[ .-]?\d){8,}")
+_DNI = re.compile(r"(?<!\d)\d{8}(?!\d)")
+
+
+def _con_celular_o_documento(texto: str) -> bool:
+    return bool(_CELULAR.search(texto) or _DNI.search(texto) or _CORREO.search(texto))
+
+
+def informe_con_datos_personales(req: CoachInformeRequest) -> bool:
+    """Instrucciones, documentos y textos de A/B: el CRM ya los filtra, y esto lo repite aquí (defensa en profundidad)."""
+    textos = [req.instrucciones.texto]
+    for d in req.documentos:
+        textos += [d.titulo, d.texto]
+    for e in req.experimentos:
+        textos += [e.textoGanador, e.textoPerdedor]
+    return any(_con_celular_o_documento(t) for t in textos)
+
+
 def entrada_con_datos_personales(req: CoachCalificarRequest) -> bool:
     return any(tiene_datos_personales(t.texto) for t in req.turnos)
 

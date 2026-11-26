@@ -131,6 +131,27 @@ async def test_sin_texto_de_las_instrucciones_en_los_registros(caplog):
     assert "Tono cálido y breve." not in caplog.text and "S/ 30.00" not in caplog.text
 
 
+# ---- privacidad: lo que tenga un celular, un correo o un DNI no se le manda al modelo ---------------------------------
+@pytest.mark.parametrize("cambio", [
+    {"instrucciones": {"texto": "Si preguntan, llama al 987 654 321.", "version": 4}},
+    {"documentos": [{"id": DOC, "titulo": "Contacto", "texto": "Escribe a ana@renaser.pe"}]},
+    {"documentos": [{"id": DOC, "titulo": "Contacto", "texto": "Celular 987654321"}]},
+    {"documentos": [{"id": DOC, "titulo": "DNI 45678912", "texto": "x"}]},
+])
+async def test_con_datos_personales_en_la_entrada_no_se_llama_al_modelo(cambio):
+    proveedor = Guion(buena())
+    r = await build_informe_graph(CoachDeps(proveedor, timeout_s=5)).ainvoke({"peticion": {**PETICION, **cambio}})
+    assert r["resultado"]["disponible"] is False and r["resultado"]["motivo"] == "datos_personales"
+    assert proveedor.llamadas == []
+
+
+async def test_una_fecha_o_un_precio_no_son_datos_personales():
+    proveedor = Guion(buena())
+    pet = {**PETICION, "instrucciones": {"texto": "Desde 2026-11-16 el taller cuesta S/ 1500.00.", "version": 4}}
+    r = await build_informe_graph(CoachDeps(proveedor, timeout_s=5)).ainvoke({"peticion": pet})
+    assert r["resultado"]["disponible"] is True
+
+
 # ---- la clave de pago nunca se llama con AGENTE_CHAT_RESPALDO_CLAVE=false (propiedad) ----------------------------------
 @pytest.mark.parametrize("motivo", sorted(Motivo, key=lambda m: m.value))
 async def test_con_el_respaldo_apagado_el_proveedor_de_clave_nunca_se_llama(motivo, monkeypatch):

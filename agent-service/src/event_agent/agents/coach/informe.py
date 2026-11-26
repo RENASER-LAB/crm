@@ -39,6 +39,9 @@ def build_informe_graph(deps: CoachDeps) -> CompiledStateGraph:
             log.warning("coach.informe: entrada inválida (%s)", type(exc).__name__)
             return {"bloqueo": "entrada_invalida",
                     "resultado": CoachInformeResult.no_disponible("error").model_dump(mode="json")}
+        if guards.informe_con_datos_personales(req):
+            return {"bloqueo": "datos_personales",
+                    "resultado": CoachInformeResult.no_disponible("datos_personales").model_dump(mode="json")}
         return {"bloqueo": None, "usuario": informe_usuario(req)}
 
     async def proponer(state: EstadoInforme) -> dict:

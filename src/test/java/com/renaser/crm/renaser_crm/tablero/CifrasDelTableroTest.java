@@ -28,9 +28,17 @@ class CifrasDelTableroTest {
         assertThat(c.confirmados()).isEqualTo(2);
         assertThat(c.asistentes()).isEqualTo(1);
         assertThat(c.citas()).isEqualTo(1);
-        assertThat(c.ventas()).isEqualTo(1);
+        assertThat(c.ventas()).isEqualTo(2);          // 2 es Cliente y 3 pagó su entrada
         assertThat(c.ingresos()).isEqualByComparingTo("30.00");
         assertThat(c.respuestaPct()).isEqualTo(75.0);
+    }
+
+    @Test
+    @DisplayName("ventas = órdenes pagadas y etapa Cliente (A-06): quien está en las dos cuenta una sola vez")
+    void ventasSinContarDosVeces() {
+        var hechos = new Cifras.Hechos(Set.of("1", "2", "3"), Set.of(), Set.of("1", "2"), Set.of(), Set.of(), Set.of(), Set.of("2", "3", "9"), Map.of());
+        assertThat(Cifras.de(List.of("1", "2", "3"), hechos).ventas()).isEqualTo(3);   // 1 pagó, 2 pagó y es Cliente, 3 es Cliente; el 9 no es lead
+        assertThat(Cifras.de(List.of("2"), hechos).ventas()).isEqualTo(1);
     }
 
     @Test
