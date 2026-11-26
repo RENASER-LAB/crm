@@ -33,12 +33,12 @@ class AgenteIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("una marca nueva no tiene agente: versión nula, instrucciones vacías, cinco textos vacíos y ninguna versión")
+    @DisplayName("una marca nueva no tiene agente: versión nula, instrucciones vacías, siete textos vacíos (spec 042 suma captura_rechazada y acceso_vip) y ninguna versión")
     void nace_sin_agente() throws Exception {
         JsonNode v = ver();
         assertThat(v.get("version").isNull()).isTrue();
         assertThat(v.get("instrucciones").asText()).isEmpty();
-        assertThat(v.get("textos")).hasSize(5);
+        assertThat(v.get("textos")).hasSize(7);
         v.get("textos").forEach(t -> assertThat(t.asText()).isEmpty());
         assertThat(v.get("versiones")).isEmpty();
     }
