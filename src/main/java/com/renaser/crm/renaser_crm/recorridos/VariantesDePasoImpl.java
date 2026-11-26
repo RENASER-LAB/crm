@@ -24,6 +24,8 @@ class VariantesDePasoImpl implements VariantesDePaso {
         this.recorridos = recorridos;
     }
 
+    private static final String SEGUIMIENTO = "seguimiento";
+
     private static String clave() {
         return ACTOR_PREFIJO + UUID.randomUUID();
     }
@@ -76,6 +78,8 @@ class VariantesDePasoImpl implements VariantesDePaso {
                 if (p instanceof ObjectNode o) return o;
             }
         }
+        // El seguimiento si no responde (spec 036) no es un flujo: el bot lo reporta como «seguimiento» con el lugar en sus pasos.
+        if (SEGUIMIENTO.equals(flujo) && definicion.path("seguimiento").path("pasos").get(indice) instanceof ObjectNode o) return o;
         throw new RechazoConCodigoException(404, "paso_no_encontrado", "El paso del experimento no existe en la conversación.");
     }
 }

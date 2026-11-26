@@ -42,6 +42,11 @@ class CoachGanadoraIT extends PruebaDeIntegracion {
     }
 
     UUID campanaPublicada() {
+        return campanaPublicada(false);
+    }
+
+    /** {@code legado}: el A/B está en el seguimiento si no responde (spec 036) y no en un flujo; el bot lo reporta como flujo «seguimiento». */
+    UUID campanaPublicada(boolean legado) {
         Evento evento = crearEvento("coach-ab", 0, 3);
         crearDia(evento, LocalDate.now(zona).plusDays(10), LocalTime.of(9, 0), LocalTime.of(18, 0));
         UUID campana = Uuid7.nuevo();
@@ -50,8 +55,13 @@ class CoachGanadoraIT extends PruebaDeIntegracion {
                 .params(campana, evento.getId(), codigos.nuevo(), t, t).update();
         var vista = recorridos.crearDesdePlantilla(campana, PlantillasRecorrido.Tipo.GRATUITO, "k-" + UUID.randomUUID());
         ObjectNode definicion = (ObjectNode) vista.borrador().deepCopy();
-        definicion.set("flujos", json.readTree("[{\"id\":\"seguimiento\",\"nombre\":\"Seguimiento\",\"activo\":false,\"disparador\":{\"tipo\":\"FRASE_ENTRADA\"},"
-                + "\"pasos\":[{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":[\"Hola {nombre}, ¿sigues interesado?\",\"{nombre}, ¿te guardo tu cupo?\"]}]}]"));
+        String variantes = "[\"Hola {nombre}, ¿sigues interesado?\",\"{nombre}, ¿te guardo tu cupo?\"]";
+        if (legado) {
+            definicion.set("seguimiento", json.readTree("{\"activo\":false,\"pasos\":[{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":" + variantes + "}]}"));
+        } else {
+            definicion.set("flujos", json.readTree("[{\"id\":\"seguimiento\",\"nombre\":\"Seguimiento\",\"activo\":false,\"disparador\":{\"tipo\":\"FRASE_ENTRADA\"},"
+                    + "\"pasos\":[{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":" + variantes + "}]}]"));
+        }
         recorridos.guardarBorrador(campana, definicion, vista.borradorRevision(), "k-" + UUID.randomUUID());
         recorridos.publicar(campana, "base", "k-" + UUID.randomUUID());
         return campana;
@@ -103,6 +113,20 @@ class CoachGanadoraIT extends PruebaDeIntegracion {
         JsonNode antes = vuelta.versiones().stream().filter(v -> v.vigente()).findFirst().orElseThrow().definicion().path("flujos").get(0).path("pasos").get(0);
         assertThat(antes.path("variantes")).hasSize(2);
         assertThat(vuelta.borrador().path("flujos").get(0).path("pasos").get(0).path("variantes")).hasSize(2);
+        accion(c, "revertir", 200);
+        assertThat(recorridos.ver(campana).versionVigente()).isEqualTo(vigente);
+    }
+
+    @Test
+    @DisplayName("el A/B del seguimiento si no responde (flujo «seguimiento» del bot) también se adopta y se revierte")
+    void adoptaLaDelSeguimientoLegado() throws Exception {
+        UUID campana = campanaPublicada(true);
+        int vigente = recorridos.ver(campana).versionVigente();
+        UUID c = cambio(experimento(campana, 0), vigente);
+        accion(c, "aprobar", 200);
+        JsonNode paso = recorridos.ver(campana).versiones().stream().filter(v -> v.vigente()).findFirst().orElseThrow().definicion().path("seguimiento").path("pasos").get(0);
+        assertThat(paso.path("variantes")).hasSize(1);
+        assertThat(paso.has("ab")).isFalse();
         accion(c, "revertir", 200);
         assertThat(recorridos.ver(campana).versionVigente()).isEqualTo(vigente);
     }
