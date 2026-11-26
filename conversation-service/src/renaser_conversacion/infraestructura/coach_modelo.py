@@ -80,9 +80,11 @@ class CoachFalso:
 
     def __init__(self, puntajes: dict[str, int] | None = None, respuesta: RespuestaCoach | None = None):
         self.juez, self.respuesta, self.llamadas = JuezFalso(puntajes), respuesta, 0
+        self.recibidas: list[ConversacionLimpia] = []
 
     def calificar(self, limpia: ConversacionLimpia) -> RespuestaCoach:
         self.llamadas += 1
+        self.recibidas.append(limpia)
         if self.respuesta is not None:
             return self.respuesta
         evidencia = Evidencia(turnos=[Turno(mensaje=t.texto) for t in limpia.turnos])

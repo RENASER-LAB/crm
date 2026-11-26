@@ -102,6 +102,7 @@ def test_a_las_2_horas_califica_una_vez_aunque_haya_dos_workers(mundo):
     assert fila["estado"] == "CALIFICADA" and fila["proveedor"] == "FALSO"
     assert fila["puntaje_total"] == 100 and fila["evaluados"] == 8
     assert fila["version_rubrica"]
+    assert [t.rol for t in primero.modelo.recibidas[0].turnos] == ["persona", "bot"]
 
 
 def test_si_la_persona_vuelve_a_escribir_se_califica_otro_ciclo(mundo):

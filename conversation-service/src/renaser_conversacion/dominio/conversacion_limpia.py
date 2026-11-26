@@ -15,6 +15,7 @@ MAX_TURNOS = 40
 MAX_CARACTERES = 6000
 MAX_CARACTERES_TURNO = 500
 
+ROLES = {"ENTRANTE": "persona", "SALIENTE": "bot"}  # los mensajes guardados dicen su dirección
 _CIFRAS = re.compile(r"\+?\d[\d\s().-]{4,}\d")  # teléfono, DNI, tarjeta
 _CORREO = re.compile(r"\S+@\S+")
 
@@ -37,11 +38,13 @@ class ConversacionLimpia:
 
 
 def limpiar_conversacion(mensajes: Iterable[tuple[str, str | None]]) -> ConversacionLimpia:
-    """`mensajes`: pares (rol, texto) en orden. Se queda con el final: lo último es lo que más pesa."""
+    """`mensajes`: pares (rol o dirección, texto) en orden. Se queda con el final, que es lo que más pesa."""
     crudos = [(rol, texto) for rol, texto in mensajes if texto]
     if any(es_delicado(texto) for _, texto in crudos):
         return ConversacionLimpia((), True)
-    turnos = [TurnoLimpio(rol, limpiar_texto(texto)[:MAX_CARACTERES_TURNO]) for rol, texto in crudos]
+    turnos = [
+        TurnoLimpio(ROLES.get(rol, rol), limpiar_texto(texto)[:MAX_CARACTERES_TURNO]) for rol, texto in crudos
+    ]
     turnos = [t for t in turnos if t.texto][-MAX_TURNOS:]
     while sum(len(t.texto) for t in turnos) > MAX_CARACTERES:
         turnos.pop(0)
