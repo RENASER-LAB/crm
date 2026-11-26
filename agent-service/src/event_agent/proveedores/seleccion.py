@@ -18,6 +18,7 @@ from event_agent.proveedores.base import MOTIVOS_DE_RESPALDO, ErrorIA, Motivo, P
 from event_agent.proveedores.clave_api import ProveedorClaveApi
 from event_agent.proveedores.falso import ProveedorFalso
 from event_agent.proveedores.falso_chat import ProveedorFalsoChat
+from event_agent.proveedores.falso_coach import ProveedorFalsoCoach
 from event_agent.proveedores.suscripcion_chatgpt import ProveedorSuscripcionChatGPT, hay_sesion_chatgpt
 from event_agent.settings import Settings
 
@@ -112,6 +113,14 @@ def crear_proveedor_chat(settings: Settings) -> ProveedorIA:
         settings.agentes_chat_codex_home, modelo_chat(settings), settings.agentes_chat_esfuerzo,
         codex_bin=settings.agentes_codex_bin)
     return ProveedorConRespaldo(suscripcion, clave)
+
+
+def crear_proveedor_coach(settings: Settings) -> ProveedorIA:
+    """El proveedor del coach (spec 043): exactamente el del chat de ventas, sin decidir nada por su cuenta. La clave de API
+    solo entra si el chat ya la tiene permitida; el coach no lee ni cambia esa bandera ni AGENTES_AUTH. Con el doble del chat
+    (pruebas) usa su doble propio, que contesta en el formato del coach."""
+    base = crear_proveedor_chat(settings)
+    return ProveedorFalsoCoach() if isinstance(base, ProveedorFalsoChat) else base
 
 
 def estado_proveedor_chat(settings: Settings) -> dict[str, str]:
