@@ -16,7 +16,7 @@ from event_agent.proveedores import ErrorIA, Motivo, Proveedor, RespuestaIA
 from event_agent.proveedores.clave_api import ProveedorClaveApi
 from event_agent.proveedores.suscripcion_chatgpt import ProveedorSuscripcionChatGPT
 
-from .ayuda_conversacion import ajustes, servicio
+from .ayuda_conversacion import TOKEN, ajustes, servicio
 
 pytestmark = pytest.mark.anyio
 
@@ -177,10 +177,17 @@ async def test_el_coach_no_hereda_el_respaldo_con_clave_del_chat(motivo, monkeyp
 
 
 # ---- ruta y contrato -------------------------------------------------------------------------------------------------
-async def _post(proveedor, cuerpo):
+async def _post(proveedor, cuerpo, token=TOKEN):
     grafo = build_informe_graph(CoachDeps(proveedor, timeout_s=5))
     async with servicio(ajustes(), coach_informe=grafo) as (c, _):
-        return await c.post(RUTA, json=cuerpo)
+        return await c.post(RUTA, json=cuerpo, headers={"X-Agente-Token": token} if token else {})
+
+
+async def test_la_ruta_del_informe_pide_el_token_del_agente():
+    proveedor = Guion(buena())
+    assert (await _post(proveedor, PETICION, token=None)).status_code == 401
+    assert (await _post(proveedor, PETICION, token="otro")).status_code == 401
+    assert proveedor.llamadas == []
 
 
 async def test_la_ruta_responde_200_con_el_resultado():
@@ -197,7 +204,7 @@ async def test_entrada_invalida_es_422():
 
 async def test_con_el_falso_del_servicio_propone_un_cambio_que_cita_la_primera_cifra():
     async with servicio(ajustes()) as (c, _):
-        r = await c.post(RUTA, json=PETICION)
+        r = await c.post(RUTA, json=PETICION, headers={"X-Agente-Token": TOKEN})
     cuerpo = r.json()
     assert cuerpo["disponible"] and cuerpo["proveedor"] == "FALSO"
     assert cuerpo["cambios"][0]["datoCifra"] == "puntajePromedio" and cuerpo["cambios"][0]["datoValor"] == 71.5

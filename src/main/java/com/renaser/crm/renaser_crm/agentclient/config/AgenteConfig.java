@@ -107,11 +107,11 @@ public class AgenteConfig {
     @Bean
     @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
     com.renaser.crm.renaser_crm.shared.ports.RedactorDelInforme httpRedactorDelInforme(AgenteProperties propiedades,
-            @Value("${renaser.agentes.timeout-min:15}") int timeoutMin) {
+            @Value("${renaser.agentes.timeout-min:15}") int timeoutMin, @Value("${renaser.agente.token:}") String token) {
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
         fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
         return new com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpRedactorDelInforme(
-                RestClient.builder().requestFactory(fabrica).build(), propiedades);
+                RestClient.builder().requestFactory(fabrica).build(), propiedades, token);
     }
 }

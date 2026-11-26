@@ -24,10 +24,13 @@ public class HttpRedactorDelInforme implements RedactorDelInforme {
     private static final Logger log = LoggerFactory.getLogger(HttpRedactorDelInforme.class);
     private final RestClient cliente;
     private final AgenteProperties propiedades;
+    private final String token;
 
-    public HttpRedactorDelInforme(RestClient cliente, AgenteProperties propiedades) {
+    /** {@code token}: el secreto compartido con el agent-service (AGENTE_TOKEN), que va en {@code X-Agente-Token}; vacío = no se manda y el agente cierra la ruta. */
+    public HttpRedactorDelInforme(RestClient cliente, AgenteProperties propiedades, String token) {
         this.cliente = cliente;
         this.propiedades = propiedades;
+        this.token = token == null ? "" : token;
     }
 
     /** Espejo de {@code CoachInformeResult.cambios[]} del agent-service: la cifra viaja plana ({@code datoCifra}, {@code datoValor}). */
@@ -53,8 +56,9 @@ public class HttpRedactorDelInforme implements RedactorDelInforme {
     @Override
     public Resultado redactar(Peticion p) {
         try {
-            Respuesta r = cliente.post().uri(propiedades.url("agent/coach/informe")).contentType(MediaType.APPLICATION_JSON).body(cuerpo(p)).retrieve()
-                    .body(Respuesta.class);
+            var llamada = cliente.post().uri(propiedades.url("agent/coach/informe")).contentType(MediaType.APPLICATION_JSON);
+            if (!token.isBlank()) llamada = llamada.header("X-Agente-Token", token);
+            Respuesta r = llamada.body(cuerpo(p)).retrieve().body(Respuesta.class);
             if (r == null) return Resultado.noDisponible("salida_invalida");
             String motivo = r.motivo() == null || r.motivo().isBlank() ? null : r.motivo();
             if (!r.disponible()) return Resultado.noDisponible(motivo != null ? motivo : "error");

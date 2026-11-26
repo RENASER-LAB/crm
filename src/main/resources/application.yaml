@@ -342,6 +342,8 @@ renaser:
     # fake | http
     modo: ${RENASER_AGENTE_MODO:fake}
     base-url: ${AGENT_BASE_URL:http://localhost:8000}
+    # Secreto compartido con el agent-service (AGENTE_TOKEN) para las rutas que lo exigen (informe del coach).
+    token: ${AGENTE_TOKEN:}
     # De aquí sale el tiempo de conexión (un quinto, tope 1 s). Antes era el presupuesto de
     # /agent/invoke del bot de Spring, que se quitó.
     timeout-ms: ${AGENT_TIMEOUT_MS:5000}

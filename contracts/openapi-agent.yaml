@@ -324,9 +324,11 @@ paths:
         bloquea el que no conozca. No consulta la base ni guarda nada: el CRM valida, aprueba y aplica. Piensa con el proveedor
         del chat de ventas (sin respaldo de clave salvo AGENTE_CHAT_RESPALDO_CLAVE=true). Nunca un 500 - 200 con
         disponible=false y un motivo (sin_sesion, sesion_vencida, limite_plan, timeout, salida_invalida o error).
+      security: [ { agenteToken: [] } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CoachInformeRequest' } } } }
       responses:
         '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/CoachInformeResult' } } } }
+        '401': { description: Falta la cabecera X-Agente-Token o no vale }
         '422': { description: 'Entrada inválida (sin cifras, fechas mal escritas)' }
 components:
   securitySchemes:

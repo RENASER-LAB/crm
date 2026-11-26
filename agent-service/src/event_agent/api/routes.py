@@ -274,7 +274,7 @@ async def coach_calificar(req: CoachCalificarRequest, request: Request) -> Coach
     return resultado
 
 
-@router.post("/agent/coach/informe", response_model=CoachInformeResult,
+@router.post("/agent/coach/informe", response_model=CoachInformeResult, dependencies=[Depends(exigir_token_agente)],
              responses={422: {"description": "Entrada inválida (sin cifras, fechas mal escritas)"}})
 async def coach_informe(req: CoachInformeRequest, request: Request) -> CoachInformeResult:
     """Hasta 3 cambios exactos (antes, después y la cifra que los respalda) para una marca, sobre cifras que YA calculó el CRM
