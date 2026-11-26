@@ -274,6 +274,12 @@ public final class Acciones {
     public static final String AGENTE_DOCUMENTO_ACTUALIZADO = "AGENTE_DOCUMENTO_ACTUALIZADO";
     public static final String AGENTE_DOCUMENTO_DESACTIVADO = "AGENTE_DOCUMENTO_DESACTIVADO";
     public static final String AGENTE_DOCUMENTO_RESTAURADO = "AGENTE_DOCUMENTO_RESTAURADO";
+    // Coach (spec 043): quién aprobó, descartó o revirtió un cambio; sin el texto del cambio.
+    public static final String COACH_CAMBIO_APLICADO = "COACH_CAMBIO_APLICADO";
+    public static final String COACH_CAMBIO_DESCARTADO = "COACH_CAMBIO_DESCARTADO";
+    public static final String COACH_CAMBIO_REVERTIDO = "COACH_CAMBIO_REVERTIDO";
+    public static final String COACH_INTERRUPTORES = "COACH_INTERRUPTORES";
+    public static final String TABLERO_GASTO_CARGADO = "TABLERO_GASTO_CARGADO";
     public static final String AGENTE_NUMERO_ENCENDIDO = "AGENTE_NUMERO_ENCENDIDO";
     public static final String AGENTE_NUMERO_APAGADO = "AGENTE_NUMERO_APAGADO";
     public static final String AGENTE_NUMERO_AJUSTADO = "AGENTE_NUMERO_AJUSTADO";

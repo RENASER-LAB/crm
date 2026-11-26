@@ -103,6 +103,14 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja el puntaje del coach");
     }
 
+    /**
+     * {@code GET /v1/coach/resumen-semana} (spec 043, FR-18): promedios de scorecards, objeciones y motivos de pase de la semana de una marca, sin
+     * teléfonos ni texto de mensajes. Un bot que no lo maneja responde que no está disponible y el informe sale solo con las cifras del CRM.
+     */
+    default Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+        throw new NoDisponible("este cliente del bot no maneja el resumen del coach");
+    }
+
     /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
     Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
 
@@ -349,6 +357,12 @@ public interface BandejaConversacion {
         @Override
         public Respuesta scorecard(UUID conversacion) {
             return llamar("GET", "/v1/conversaciones/" + conversacion + "/scorecard", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+            return llamar("GET", "/v1/coach/resumen-semana", Map.of("marca_id", marca.toString(), "desde", desde.toString(), "hasta", hasta.toString()),
+                    null, null);
         }
 
         @Override

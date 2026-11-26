@@ -35,6 +35,7 @@ CREATE TABLE coach_informe (
   resumen text, proveedor text, modelo text, tokens_entrada integer, tokens_salida integer,
   costo_usd numeric(12, 6) NOT NULL DEFAULT 0,
   creado_en timestamp with time zone NOT NULL, actualizado_en timestamp with time zone NOT NULL,
+  visto_en timestamp with time zone,                            -- NULL = nadie lo abrió todavía (la insignia «nuevo» de la consola, A-08)
   CONSTRAINT uq_coach_informe UNIQUE (marca_id, desde, huella));
 CREATE TABLE coach_cambio (
   id uuid PRIMARY KEY, informe_id uuid NOT NULL REFERENCES coach_informe (id),
