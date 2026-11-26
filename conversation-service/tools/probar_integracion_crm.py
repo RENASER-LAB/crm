@@ -10935,6 +10935,753 @@ async def probar_agente_ia(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_042 = "renaser-042-cierre-ficticio"
+TOKEN_042 = "credencial-ficticia-042-cierre-http"
+TOKEN_CONSOLA_042 = "consola-ficticia-042-cierre-http"
+PNIDS_042 = {"N0": "88421"}
+VISIBLES_042 = {"N0": "51928442001"}
+ENLACE_VIP_042 = "https://chat.whatsapp.com/vip-cierre-ensayo"
+RESPONSABLES_042 = [  # el orden manda: la alerta 1 va a Ana, la 2 a Beto y la 3 al JEFE
+    {
+        "nombre": "Ana Equipo",
+        "telefono": "51999000001",
+        "rol": "RESPONSABLE",
+        "activo": True,
+        "silencioDesde": "03:00",
+        "silencioHasta": "03:01",
+    },
+    {"nombre": "Beto Equipo", "telefono": "51999000002", "rol": "RESPONSABLE", "activo": True},
+    {"nombre": "Kelin Merma", "telefono": "51999000003", "rol": "JEFE", "activo": True},
+]
+
+
+async def probar_cierre(salida):
+    """Cierre del sprint 3 (spec 042, R19 a R23), de punta a punta, en evento gratuito y de pago.
+
+    Un bot real (API en un hilo, canal falso, alertas en modo `falso`) y un CRM real (el JAR) con la pasarela simulada
+    y `renaser.pagos.pasarela-confirma=true`. R19: el pase trae 3 líneas y su motivo (también por el proxy de la
+    bandeja). R20: alertas 1, 2 y 3 (JEFE) con el reloj movido en la base. R21: pagar la VIP baja el cupo y manda
+    entrada y grupo. R22: validar la captura con la pasarela, anular y liberar el cupo, y sin cupo (SIN_CUPO). R23: la
+    agenda de Kelin.
+
+    Límites: sin Meta real (plantillas aprobadas a mano), el modelo y el canal son falsos; las alertas en modo `falso`
+    se registran pero no salen a ningún teléfono; no mide Google Calendar (segunda fase, A-10).
+    """
+    from renaser_conversacion.workers.alertas import Alertas
+
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    contador = {"n": 0}
+
+    def telefono():
+        contador["n"] += 1
+        return f"519{sufijo}{contador['n']:03d}"
+
+    ids = {k: nuevo_id() for k in PNIDS_042}
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_042_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_042),
+        crm_cuentas=frozenset(ids.values()),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_042),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+        alertas_modo="falso",
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, campanas, marcas, agendas = None, None, [], [], [], []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        plantillas_bot = {"alerta_pase_humano": 4, "alerta_pase_sin_atender": 4, **VARIABLES_040}
+        with store.conexion() as con:
+            for clave in PNIDS_042:
+                con.execute(
+                    """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                    VALUES(%s,%s,%s,'NUEVO',%s,%s,%s)""",
+                    (
+                        ids[clave],
+                        AMBITO_042,
+                        PNIDS_042[clave],
+                        clave == "N0",
+                        f"Número {clave}",
+                        VISIBLES_042[clave],
+                    ),
+                )
+                con.execute(CALENDARIO_ABIERTO, (ids[clave],))
+                for nombre_p, n in plantillas_bot.items():
+                    con.execute(
+                        """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                        variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','TRAMITE',%s,'ensayo',
+                        now()+interval '60 days')""",
+                        (nuevo_id(), AMBITO_042, ids[clave], nombre_p, [str(i) for i in range(1, n + 1)]),
+                    )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_042.encode()).hexdigest(),
+                "ambito": AMBITO_042,
+                "cuentas": [str(i) for i in ids.values()],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read", "crm:identity", "crm:operations", "crm:operations:read", "crm:records:read",
+                    "crm:attendance:read", "crm:tickets:read", "crm:capture", "crm:capture:read", "crm:material:read",
+                    "crm:agenda:write", "crm:agente:write",
+                ],
+            }
+        ]  # fmt: skip
+        numeros_envio = [
+            {"phone_number_id": PNIDS_042[k], "account_id": str(ids[k]), "fase": "NUEVO"} for k in PNIDS_042
+        ]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNIDS_042['N0']}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_042}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_042}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            "--renaser.pagos.pasarela-confirma=true",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-042.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "TZ": "America/Lima"},
+            )  # fmt: skip
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de cierre terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 120, 0.4), "Java de cierre no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                cab.update(kw.pop("headers", {}))
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw
+                )
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def bot_sql(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            # ------------------------------------------------------------------ Montaje
+            creada = admin(
+                "post", "marcas", json={"nombre": f"Marca 042 {sufijo}", "voz": "Cercana y clara."}
+            )
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            marcas.append(marca)
+            r = httpx.put(
+                base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca}
+            )
+            assert r.status_code == 204, (r.status_code, r.text)
+
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            catalogo = {p["tipo"]: p for p in admin("get", "playbooks").json()}
+            ev, camp, cod = {}, {}, {}
+            for k, tipo, nombre, condiciones in (
+                ("g", "EVENTO_GRATUITO", "Masterclass gratuita 042", {}),
+                ("p", "EVENTO_PAGADO", "Masterclass VIP 042", {"precio": 30, "modoCobro": "CRM"}),
+            ):
+                r = admin(
+                    "post", "altas",
+                    json={
+                        "evento": {"nombre": f"{nombre} {sufijo}", "quienDirige": "Ana Torres", "marcaId": marca},
+                        "copiarDe": catalogo[tipo]["modeloId"],
+                        "prepararConIA": False,
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "18:00", "fin": "21:00"}],
+                            "ciudad": "Lima", "sede": "Hotel de ensayo", "direccion": "Av. Ejército 101",
+                            "cupos": 80, "modalidad": "VIRTUAL", "enlaceVirtual": ENLACE_CITA, **condiciones,
+                        },
+                    },
+                )  # fmt: skip
+                assert r.status_code == 201, r.text
+                campanas.append(r.json()["campanaId"])
+                ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
+                en_crm(
+                    "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s RETURNING id",
+                    ev[k],
+                )
+                cod[k] = admin("get", f"campanas/{camp[k]}").json()["codigo"]
+                admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 042"})
+
+            grupo = admin(
+                "post",
+                "grupos-whatsapp",
+                json={
+                    "nombre": f"Grupo VIP {sufijo}",
+                    "enlace": ENLACE_VIP_042 + sufijo,
+                    "ciudades": [],
+                    "fueraDelPeru": False,
+                },
+            )
+            assert grupo.status_code == 201, grupo.text
+            asignado = httpx.put(
+                base + f"/api/admin/campanas/{camp['p']}/grupo-whatsapp",
+                json={"grupoWhatsappId": grupo.json()["id"]},
+            )
+            assert asignado.status_code in (200, 204), asignado.text
+
+            with psycopg.connect(DB) as con:
+                for nombre_p in PLANTILLAS_040.values():
+                    con.execute(
+                        """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                        creado_por,creado_en,actualizado_en) VALUES(%s,%s,'es','UTILITY','APROBADA',%s,'META',
+                        'ensayo',now(),now())
+                        ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado='APROBADA'""",
+                        (nuevo_id(), nombre_p, "Hola {{1}}, tu cita es el {{2}} con {{3}} ({{4}})."),
+                    )
+
+            regla = admin(
+                "put", f"marcas/{marca}/escalamiento",
+                json={"activo": True, "minutosSiguiente": 5, "minutosJefe": 15, "responsables": RESPONSABLES_042},
+            )  # fmt: skip
+            assert regla.status_code == 200, regla.text
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+            marcas_de_tiempo = {}
+
+            def firmado(telefono_, clave, mensaje, id_fijo=None):
+                sello = (
+                    marcas_de_tiempo.setdefault(id_fijo, str(int(ahora().timestamp())))
+                    if id_fijo
+                    else str(int(ahora().timestamp()))
+                )
+                valor = {
+                    "metadata": {"phone_number_id": PNIDS_042[clave]},
+                    "messages": [{"id": id_fijo or "wamid.042." + str(nuevo_id()), "from": telefono_, "timestamp": sello, **mensaje}],
+                    "contacts": [{"profile": {"name": "Ana Torres"}, "wa_id": telefono_}],
+                }  # fmt: skip
+                raw = json.dumps(
+                    {
+                        "object": "whatsapp_business_account",
+                        "entry": [{"changes": [{"field": "messages", "value": valor}]}],
+                    }
+                ).encode()
+                firma = (
+                    "sha256="
+                    + hmac.new(
+                        settings.meta_app_secret.get_secret_value().encode(), raw, hashlib.sha256
+                    ).hexdigest()
+                )
+                r = api.post("/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma})
+                assert r.status_code == 200, r.text
+
+            def decir(telefono_, clave, texto):
+                firmado(telefono_, clave, {"type": "text", "text": {"body": texto}})
+
+            def tocar_fila(telefono_, clave, fila_id):
+                firmado(
+                    telefono_,
+                    clave,
+                    {
+                        "type": "interactive",
+                        "interactive": {"type": "list_reply", "list_reply": {"id": fila_id, "title": "x"}},
+                    },
+                )
+
+            def salidas_a(telefono_, desde=0):
+                return [s["contenido"] for s in canal.salidas[desde:] if s["interlocutor"] == telefono_]
+
+            def filas_de(contenido):
+                return [o["id"] for o in (contenido.get("rows") or [])]
+
+            def conversacion_de(telefono_):
+                return bot_sql(
+                    """SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                    WHERE i.interlocutor=%s ORDER BY c.created_at DESC LIMIT 1""",
+                    telefono_,
+                )[0]["id"]
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_042), frozenset(ids.values()), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [ids["N0"]])
+                avisos = Pagos(store, crm)
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        avisos.vistos.clear()
+                        ocupado = bool(await avisos.avisar_pagados()) or ocupado
+                        ocupado = bool(await asyncio.to_thread(avisos.entregar_accesos)) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def escribir(telefono_, texto):
+                    antes = len(canal.salidas)
+                    decir(telefono_, "N0", texto)
+                    await correr()
+                    return salidas_a(telefono_, antes)
+
+                async def elegir(telefono_, fila_id):
+                    antes = len(canal.salidas)
+                    tocar_fila(telefono_, "N0", fila_id)
+                    await correr()
+                    return salidas_a(telefono_, antes)
+
+                async def entrar(k):
+                    t = telefono()
+                    await escribir(t, f"Hola, quiero info (c:{cod[k]})")
+                    return t
+
+                def textos(contenidos):
+                    return " | ".join(texto_de(c) for c in contenidos)
+
+                def captura_de(registro):
+                    filas = bot_sql(
+                        "SELECT id,estado,campana_id FROM pago_captura_revision WHERE registro_id=%s ORDER BY creada_en DESC",
+                        registro,
+                    )
+                    return filas[0] if filas else None
+
+                def menu_mostrado(telefono_, registro, campana):
+                    with store.conexion() as con:
+                        menu = pagos_metodos.menu(
+                            registro, campana, ["YAPE", "CIP", "TARJETA"], "", "30.00", "PEN"
+                        )
+                        pagos_metodos.anotar_menu(con, conversacion_de(telefono_), registro, campana, menu)
+
+                def mandar_captura(telefono_, numero):
+                    store.ingresar([
+                        Entrada(
+                            cuenta_externa=PNIDS_042["N0"], provider_message_id=f"wamid.captura.042.{telefono_}.{numero}",
+                            remitente=telefono_, tipo="image", texto="", timestamp=ahora().replace(microsecond=0),
+                            contenido={"type": "image", "image": {"id": "1001", "mime_type": "image/jpeg"}},
+                        )
+                    ])  # fmt: skip
+
+                def cupos_ocupados(k):
+                    return en_crm(
+                        "SELECT count(*) FROM crm.cupo WHERE campana_id=%s AND estado IN ('RESERVADO','OCUPADO')",
+                        camp[k],
+                    )[0][0]
+
+                await sincronizar()
+
+                # ---------------------------------------------------------------- C0: lo publicado coincide con lo que lee el bot
+                from renaser_conversacion.infraestructura.responsables import ResponsablesPublicados
+
+                with store.conexion() as con:
+                    cuenta_fila = con.execute(
+                        "SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)
+                    ).fetchone()
+                    marca_publicada = ResponsablesPublicados.marca_de(con, cuenta_fila)
+                esc = ResponsablesPublicados.de(marca_publicada, ids["N0"])
+                verificar(
+                    "C0 facts.escalamiento: lo que publica el CRM lo lee el bot (regla activa, 5 y 15 min, tres responsables en orden, JEFE al final y silencio)",
+                    esc is not None
+                    and esc.regla.activo
+                    and (esc.regla.minutos_siguiente, esc.regla.minutos_jefe) == (5, 15)
+                    and [r.nombre for r in esc.responsables] == ["Ana Equipo", "Beto Equipo", "Kelin Merma"]
+                    and [r.rol for r in esc.responsables] == ["RESPONSABLE", "RESPONSABLE", "JEFE"]
+                    and (esc.responsables[0].silencio_desde, esc.responsables[0].silencio_hasta)
+                    == ("03:00", "03:01"),
+                    publicado=(marca_publicada or {}).get("escalamiento"),
+                )
+
+                alertas = Alertas(store)
+                pases_por = {}
+                for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
+                    # ------------------------------------------------------------ C1 (R19): el pase, con 3 líneas y su motivo
+                    t = await entrar(k)
+                    antes_p = len(canal.salidas)
+                    firmado(
+                        t,
+                        "N0",
+                        {
+                            "type": "interactive",
+                            "interactive": {
+                                "type": "button_reply",
+                                "button_reply": {"id": "menu:persona", "title": "🙋 Una persona"},
+                            },
+                        },
+                    )
+                    await correr()
+                    sal = salidas_a(t, antes_p)
+                    conv = conversacion_de(t)
+                    pase_bot = api.get(
+                        f"/v1/conversaciones/{conv}/pase",
+                        headers={"Authorization": f"Bearer {TOKEN_CONSOLA_042}"},
+                    )
+                    por_crm = httpx.get(base + f"/api/bandeja/conversaciones/{conv}/pase", timeout=30)
+                    cuerpo = pase_bot.json() if pase_bot.status_code == 200 else {}
+                    lineas = cuerpo.get("resumen") or []
+                    pases_por[k] = (t, conv)
+                    verificar(
+                        f"R19 evento {etiqueta}: el pase tiene un resumen de 3 líneas (hasta 140, sin teléfono) y su motivo; la consola lo ve por el proxy de la bandeja",
+                        pase_bot.status_code == 200
+                        and len(lineas) == 3
+                        and all(len(x) <= 140 for x in lineas)
+                        and bool(cuerpo.get("motivo"))
+                        and not any(t in x for x in lineas)
+                        and por_crm.status_code == 200
+                        and por_crm.json() == cuerpo
+                        and atencion_de(bot_sql, t) == "PENDIENTE_HUMANO",
+                        pase=cuerpo,
+                        proxy=por_crm.status_code,
+                        salida=textos(sal),
+                    )
+
+                # ---------------------------------------------------------------- C2 (R20): alertas escalonadas con el reloj movido en la base
+                t_g, conv_g = pases_por["g"]
+                pase_id = bot_sql(
+                    "SELECT id FROM pase_humano WHERE conversacion_id=%s AND estado='ABIERTO'", conv_g
+                )[0]["id"]
+
+                def alertas_del_pase():
+                    return [
+                        (a["nivel"], a["responsable_nombre"], a["estado"], a["destino"])
+                        for a in bot_sql("SELECT * FROM alerta_pase WHERE pase_id=%s ORDER BY nivel", pase_id)
+                    ]
+
+                def enviadas(filas):
+                    return [f for f in filas if f[2] == "ENVIADA"]
+
+                def mover_reloj(minutos):
+                    bot_sql(
+                        "UPDATE pase_humano SET abierto_en=abierto_en-(%s * interval '1 minute') WHERE id=%s RETURNING id",
+                        minutos,
+                        pase_id,
+                    )
+
+                # Solo este pase queda abierto para esta comprobación: el del evento de pago se atiende para que no mezcle alertas.
+                bot_sql(
+                    "UPDATE pase_humano SET estado='ATENDIDO' WHERE conversacion_id=%s AND estado='ABIERTO' RETURNING id",
+                    pases_por["p"][1],
+                )
+                alertas.una_vez()
+                a1 = alertas_del_pase()
+                mover_reloj(5)
+                alertas.una_vez()
+                a2 = alertas_del_pase()
+                mover_reloj(15)
+                alertas.una_vez()
+                a3 = alertas_del_pase()
+                alertas.una_vez()
+                a4 = alertas_del_pase()
+                verificar(
+                    "R20 pase sin atender: la alerta 1 sale al abrirse (a Ana), la 2 a los 5 min (a Beto) y la 3 a los 15 min al JEFE (Kelin), una vez cada una",
+                    enviadas(a1) == [(1, "Ana Equipo", "ENVIADA", "51999000001")]
+                    and [x[:3] for x in enviadas(a2)] == [(1, "Ana Equipo", "ENVIADA"), (2, "Beto Equipo", "ENVIADA")]
+                    and enviadas(a3)[2:] == [(3, "Kelin Merma", "ENVIADA", "51999000003")]
+                    and len(enviadas(a3)) == 3
+                    and a4 == a3,
+                    uno=a1, dos=a2, tres=a3,
+                )  # fmt: skip
+
+                # ---------------------------------------------------------------- C3 (R21): pagar la VIP
+                ocupados_antes = cupos_ocupados("p")
+                tp = await entrar("p")
+                r_ = await inscribir_completo(
+                    crm,
+                    ids["N0"],
+                    UUID(ev["p"]),
+                    UUID(admin("get", f"eventos/{ev['p']}").json()["dias"][0]["id"]),
+                    tp,
+                    "Paco Pago",
+                )
+                registro_p, codigo_p = r_[1], r_[2].instruccion_pago.codigo
+                menu_mostrado(tp, registro_p, UUID(camp["p"]))
+                reservado = cupos_ocupados("p")
+                antes = len(canal.salidas)
+                pagado = pagar(base, codigo_p)
+                await correr()
+                salio = textos(salidas_a(tp, antes))
+                verificar(
+                    "R21 evento de pago: pagar la VIP en pruebas baja el cupo en 1 (de uno reservado a uno ocupado, sin contar dos veces), manda la entrada una sola vez y el grupo VIP",
+                    pagado.text == "PROCESADO"
+                    and ocupados_antes == 0
+                    and reservado == 1
+                    and cupos_ocupados("p") == 1
+                    and en_crm("SELECT count(*) FROM crm.cupo WHERE campana_id=%s AND estado='OCUPADO'", camp["p"])[0][0] == 1
+                    and entradas_de(registro_p) == 1
+                    and "llegó con éxito" in textos(canal_a(canal, tp))
+                    and ENLACE_VIP_042 + sufijo in salio
+                    and sum(ENLACE_VIP_042 + sufijo in texto_de(c) for c in canal_a(canal, tp)) == 1,
+                    ocupados_antes=ocupados_antes, reservado=reservado, salio=salio, todo=textos(canal_a(canal, tp)),
+                    envios=[
+                        dict(f)
+                        for f in bot_sql(
+                            "SELECT idempotency_key,estado,expected_revision,motivo FROM envio WHERE conversacion_id=%s ORDER BY created_at",
+                            conversacion_de(tp),
+                        )
+                    ],
+                )  # fmt: skip
+                tg = await entrar("g")
+                rg = await inscribir_completo(
+                    crm,
+                    ids["N0"],
+                    UUID(ev["g"]),
+                    UUID(admin("get", f"eventos/{ev['g']}").json()["dias"][0]["id"]),
+                    tg,
+                    "Gina Gratis",
+                )
+                await correr()
+                verificar(
+                    "R21 evento gratuito: se inscribe y recibe su entrada, pero no hay oferta ni acceso VIP ni grupo automático",
+                    entradas_de(rg[1]) == 1
+                    and not any(ENLACE_VIP_042 + sufijo in texto_de(c) for c in canal_a(canal, tg)),
+                    mensajes=textos(canal_a(canal, tg)),
+                )
+
+                # ---------------------------------------------------------------- C4 (R22): validar con la pasarela, anular, sin cupo
+                async def persona_con_captura(nombre, pagada_en_pasarela):
+                    tel = await entrar("p")
+                    ins = await inscribir_completo(
+                        crm,
+                        ids["N0"],
+                        UUID(ev["p"]),
+                        UUID(admin("get", f"eventos/{ev['p']}").json()["dias"][0]["id"]),
+                        tel,
+                        nombre,
+                    )
+                    menu_mostrado(tel, ins[1], UUID(camp["p"]))
+                    if pagada_en_pasarela:
+                        assert (
+                            pagar(base, ins[2].instruccion_pago.codigo, {"conAviso": False}).status_code
+                            == 200
+                        )
+                    mandar_captura(tel, 1)
+                    await correr()
+                    return tel, ins[1], captura_de(ins[1])
+
+                def validar(captura_id, operador="Lucia"):
+                    return httpx.post(
+                        base + f"/api/admin/pagos/capturas/{captura_id}/validar",
+                        headers={"Idempotency-Key": str(nuevo_id()), "X-Operador": operador},
+                        timeout=60,
+                    )
+
+                # a) la pasarela confirma el pago: se aplica, queda Confirmado con insignia VIP y llega el grupo
+                tv, rv, cap_v = await persona_con_captura("Vera Valida", True)
+                lista = admin("get", "pagos/por-validar").json()["items"]
+                antes = len(canal.salidas)
+                ok = validar(cap_v["id"])
+                await correr()
+                ficha = admin("get", f"contactos/{contacto_id_040(tv)}")
+                verificar(
+                    "R22 validar la captura (pasarela con pago): la orden queda PAGADA, hay entrada, llega el grupo VIP, la etapa es Confirmado y la ficha trae la insignia VIP",
+                    cap_v is not None
+                    and any(i["id"] == str(cap_v["id"]) for i in lista)
+                    and ok.status_code == 200
+                    and orden_de(rv)[1] == "PAGADA"
+                    and entradas_de(rv) == 1
+                    and en_crm("SELECT estado FROM crm.asistente WHERE id=%s", rv)[0][0] == "CONFIRMADO"
+                    and ficha.status_code == 200
+                    and ficha.json().get("vip") is True
+                    and captura_de(rv)["estado"] == "VALIDADA"
+                    and ENLACE_VIP_042 + sufijo in textos(salidas_a(tv, antes)),
+                    validar=ok.text[:200], estado=en_crm("SELECT estado FROM crm.asistente WHERE id=%s", rv)[0][0], salida=textos(salidas_a(tv, antes)),
+                )  # fmt: skip
+
+                # b) la pasarela no tiene el pago: la orden se anula, el cupo se libera y se le pide otra captura
+                ocupados_b0 = cupos_ocupados("p")
+                tn, rn, cap_n = await persona_con_captura("Nora Noexiste", False)
+                ocupados_b1 = cupos_ocupados("p")
+                antes = len(canal.salidas)
+                no_pago = validar(cap_n["id"])
+                await correr()
+                verificar(
+                    "R22 la pasarela no confirma el pago: la orden se anula, el cupo se libera (ocupados vuelven a lo de antes), no hay entrada y la persona recibe el texto de captura rechazada",
+                    no_pago.status_code == 409
+                    and no_pago.json().get("code") == "pasarela_sin_pago"
+                    and orden_de(rn)[1] == "ANULADA"
+                    and ocupados_b1 == ocupados_b0 + 1
+                    and cupos_ocupados("p") == ocupados_b0
+                    and entradas_de(rn) == 0
+                    and captura_de(rn)["estado"] == "RECHAZADA"
+                    and "No pudimos validar tu captura" in textos(salidas_a(tn, antes)),
+                    validar=no_pago.text[:200], salida=textos(salidas_a(tn, antes)),
+                )  # fmt: skip
+
+                # c) pagó pero ya no hay cupo: se devuelve y la captura queda SIN_CUPO con su texto
+                ts, rs, cap_s = await persona_con_captura("Sara Sincupo", True)
+                en_crm("UPDATE crm.cupo SET estado='LIBERADO' WHERE asistente_id=%s RETURNING id", rs)
+                otros = cupos_ocupados("p")
+                en_crm("UPDATE crm.campana SET cupos=%s WHERE id=%s RETURNING id", otros, camp["p"])
+                antes = len(canal.salidas)
+                sin_cupo = validar(cap_s["id"])
+                await correr()
+                en_crm("UPDATE crm.campana SET cupos=80 WHERE id=%s RETURNING id", camp["p"])
+                verificar(
+                    "R22 sin cupo: validar responde sin_cupo, el pago se devuelve (REEMBOLSADA), no hay entrada, la captura queda SIN_CUPO y la persona recibe el texto de sin cupo",
+                    sin_cupo.status_code == 409
+                    and sin_cupo.json().get("code") == "sin_cupo"
+                    and orden_de(rs)[1] == "REEMBOLSADA"
+                    and entradas_de(rs) == 0
+                    and captura_de(rs)["estado"] == "SIN_CUPO"
+                    and "ya no quedan cupos" in textos(salidas_a(ts, antes)),
+                    validar=sin_cupo.text[:200], captura=dict(captura_de(rs)), salida=textos(salidas_a(ts, antes)),
+                )  # fmt: skip
+
+                # d) evento gratuito: quien manda una imagen no tiene nada que validar
+                mandar_captura(tg, 9)
+                await correr()
+                verificar(
+                    "R22 evento gratuito: una imagen no deja ninguna captura por validar (no hay pago pendiente)",
+                    captura_de(rg[1]) is None
+                    and not bot_sql(
+                        "SELECT 1 FROM pago_captura_revision WHERE estado='PENDIENTE' AND registro_id=%s",
+                        rg[1],
+                    ),
+                )
+
+                # ---------------------------------------------------------------- C5 (R23): la agenda de Kelin
+                def cuerpo_agenda():
+                    return {
+                        "nombre": f"Asesoría Kelin {sufijo}", "responsable": "Kelin Merma", "duracionMin": 30,
+                        "enlaceVideollamada": ENLACE_CITA, "cuentaId": str(ids["N0"]), "zona": "America/Lima",
+                        "anticipacionHoras": 48, "diasAdelante": 14, "avisoLargoMin": 1440, "avisoCortoMin": 60,
+                        "textoPreparacion": "Ten a la mano tu consulta.", "preparacionMinAntes": None,
+                        "frases": ["quiero una cita", "agendar asesoría"], "plantillas": PLANTILLAS_040,
+                        "textos": {
+                            "CONFIRMACION": "{nombre}, tu cita es el {fecha} con {responsable}. Enlace: {enlace}",
+                            "REAGENDAR": "{nombre}, no pudimos vernos. Elige otro horario.",
+                        },
+                        "eventoId": ev["g"],
+                    }  # fmt: skip
+
+                crear = admin("post", f"marcas/{marca}/agendas", json=cuerpo_agenda())
+                assert crear.status_code == 201, crear.text
+                agenda = crear.json()["id"]
+                agendas.append(agenda)
+                assert admin("put", f"agendas/{agenda}/horarios", json=tramos_040()).status_code in (200, 204)
+                act = admin("post", f"agendas/{agenda}/activar")
+                assert act.status_code in (200, 204), act.text
+                await sincronizar()
+                agendadas = {}
+                for k in ("g", "p"):
+                    ta = await entrar(k)
+                    lista_h = await escribir(ta, "quiero una cita")
+                    horarios = [f for c in lista_h for f in filas_de(c) if f.startswith(f"cita:{agenda}:")]
+                    conf = await elegir(ta, horarios[0]) if horarios else []
+                    citas = en_crm(
+                        "SELECT estado, origen, inicio FROM crm.cita WHERE telefono_normalizado=%s", "+" + ta
+                    )
+                    agendadas[k] = (horarios, citas, conf)
+                inicios = [str(v[1][0][2]) for v in agendadas.values() if v[1]]
+                verificar(
+                    "R23 un asistente elige un horario en la agenda de Kelin y queda agendado (gratuito y de pago); el mismo horario no se agenda dos veces",
+                    all(
+                        len(h) >= 1 and len(c) == 1 and c[0][0] == "AGENDADA" and c[0][1] == "BOT" and any("quedó agendada" in str(x.get("body", "")) for x in conf)
+                        for h, c, conf in agendadas.values()
+                    )
+                    and len(set(inicios)) == len(inicios)
+                    and en_crm("SELECT count(*) FROM crm.cita WHERE agenda_id=%s AND estado='AGENDADA'", agenda)[0][0] == 2,
+                    horarios={k: v[0][:2] for k, v in agendadas.items()},
+                    confirmacion={k: textos(v[2]) for k, v in agendadas.items()},
+                )  # fmt: skip
+        api.close()
+        return resultados
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLIDO", "detalle": traceback.format_exc()})
+        return resultados
+    finally:
+        for aid in agendas:
+            try:
+                httpx.post(base + f"/api/admin/agendas/{aid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for cid in campanas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for mid in marcas:
+            try:
+                httpx.post(base + f"/api/admin/marcas/{mid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+def atencion_de(bot_sql, telefono_):
+    filas = bot_sql(
+        """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+        WHERE i.interlocutor=%s ORDER BY c.created_at DESC LIMIT 1""",
+        telefono_,
+    )
+    return filas[0]["atencion"] if filas else None
+
+
+def canal_a(canal, telefono_):
+    return [s["contenido"] for s in canal.salidas if s["interlocutor"] == telefono_]
+
+
+def etapa_de_crm(en_crm, telefono_, evento):
+    filas = en_crm(
+        "SELECT etapa FROM crm.oportunidad_etapa WHERE telefono_normalizado=%s AND evento_id=%s",
+        "+" + telefono_,
+        evento,
+    )
+    return filas[0][0] if filas else None
+
+
 def contacto_id_040(telefono):
     """El id público de la persona: UUID v3 de «renaser-contacto:+<teléfono>» (como `IndiceContactos.idDe`)."""
     b = bytearray(hashlib.md5(f"renaser-contacto:+{telefono}".encode()).digest())
@@ -11045,6 +11792,19 @@ def main():
     if sys.argv[1:] == ["agente-ia"]:
         # Solo el agente conversacional con IA, con el modelo falso (spec 041, R10 a R17 y guardas).
         casos = asyncio.run(probar_agente_ia(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["cierre"]:
+        # Solo el cierre del sprint 3: pase a humano, alertas, VIP, capturas de pago y agenda de Kelin (spec 042, R19 a R23).
+        casos = asyncio.run(probar_cierre(salida))
         fallidos = [c for c in casos if c["estado"] != "APROBADO"]
         print(
             json.dumps(

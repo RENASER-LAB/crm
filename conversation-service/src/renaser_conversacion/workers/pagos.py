@@ -236,6 +236,11 @@ class Pagos:
             actual = self._fila(conn, f["conversacion_id"])
             if not self._libre(actual) or suprimida(conn, actual["ambito"], f["interlocutor"]):
                 return 0
+            if conn.execute(
+                "SELECT 1 FROM envio WHERE conversacion_id=%s AND estado='PENDIENTE' LIMIT 1",
+                (f["conversacion_id"],),
+            ).fetchone():
+                return 0  # hay un texto sin salir (p. ej. «llegó»): otro lo dejaría obsoleto
             cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (actual["cuenta_id"],)).fetchone()
             publicaciones = ResponsablesPublicados.visibles(conn, cuenta)
             turno = {

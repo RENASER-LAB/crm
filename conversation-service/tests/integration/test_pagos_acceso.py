@@ -5,6 +5,8 @@ from test_inscripcion_automatica import publicar_grupo_de_campana
 from test_pago_metodos import inscrita, salientes_texto
 
 from renaser_conversacion.dominio.modelos import nuevo_id
+from renaser_conversacion.infraestructura.meta import MetaFake
+from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.pagos import Pagos
 
 ENLACE = "https://chat.whatsapp.com/VipDePrueba"
@@ -26,6 +28,12 @@ async def con_grupo(almacen, cuenta):
     return crm
 
 
+def despachar(almacen):
+    despachador = Despachador(almacen, MetaFake())
+    while despachador.una_vez():
+        pass
+
+
 async def vuelta(worker):
     worker.vistos.clear()
     worker.proxima = 0
@@ -39,10 +47,33 @@ async def test_pagado_por_cualquier_camino_recibe_el_grupo_una_sola_vez(almacen,
     assert await vuelta(worker) is False and not any(ENLACE in t for t in salientes_texto(almacen))
     crm.pagado = True
     await vuelta(worker)
+    despachar(almacen)  # el aviso de pago sale primero; el grupo, en la vuelta siguiente
+    await vuelta(worker)
     textos = salientes_texto(almacen)
     assert any("llegó con éxito" in t for t in textos) and sum(ENLACE in t for t in textos) == 1
+    despachar(almacen)
     await vuelta(worker)
     assert sum(ENLACE in t for t in salientes_texto(almacen)) == 1
+
+
+@pytest.mark.asyncio
+async def test_el_grupo_espera_a_que_salga_el_aviso_de_pago_y_ninguno_queda_obsoleto(almacen, cuenta):
+    """Dos textos encolados a la vez se estorban: el segundo sube la revisión y el primero sale «obsoleto»."""
+    crm = await con_grupo(almacen, cuenta)
+    crm.pagado = True
+    worker = Pagos(almacen, crm)
+    await vuelta(worker)
+    textos = salientes_texto(almacen)
+    assert any("llegó con éxito" in t for t in textos) and not any(ENLACE in t for t in textos)
+    despachar(almacen)
+    await vuelta(worker)
+    despachar(almacen)
+    with almacen.conexion() as con:
+        estados = {
+            f["idempotency_key"].split(":")[0]: f["estado"] for f in con.execute("SELECT * FROM envio")
+        }
+    assert estados["pago-llego"] == "ACEPTADO"
+    assert [v for k, v in estados.items() if k.startswith("acceso-vip")] == ["ACEPTADO"]
 
 
 @pytest.mark.asyncio
