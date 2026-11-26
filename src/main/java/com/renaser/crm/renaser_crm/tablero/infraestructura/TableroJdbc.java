@@ -52,7 +52,7 @@ class TableroJdbc implements RepositorioDelTablero {
 
     @Override
     public List<Anuncio> anuncios(UUID campanaId) {
-        return jdbc.sql("select id, campana_id, nombre, codigo from crm.campana_variante where campana_id = ? order by creado_en, id").param(campanaId)
+        return jdbc.sql("select id, campana_id, nombre, codigo from crm.campana_variante where campana_id = ? order by creado_en, lower(nombre), id").param(campanaId)
                 .query((rs, n) -> new Anuncio(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4))).list();
     }
 
