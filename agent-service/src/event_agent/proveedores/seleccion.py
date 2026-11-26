@@ -99,14 +99,15 @@ class ProveedorSinSesion:
         raise ErrorIA(Motivo.SIN_SESION, "no hay sesión de ChatGPT del chat y AGENTE_CHAT_RESPALDO_CLAVE=false")
 
 
-def crear_proveedor_chat(settings: Settings) -> ProveedorIA:
+def crear_proveedor_chat(settings: Settings, *, con_respaldo_clave: bool | None = None) -> ProveedorIA:
     """El proveedor del chat. En `chatgpt` va con la sesión PROPIA del chat y esfuerzo `low` (por defecto). La clave de API
     SOLO entra si `AGENTE_CHAT_RESPALDO_CLAVE=true` (decisión de Ricardo) y hay una configurada: con false no se usa aunque
     exista en el entorno, y lo que falle o sobre termina en el respaldo del bot. A Codex nunca le llega una clave."""
     modo = modo_auth(settings, settings.agentes_chat_codex_home)
     if modo == "falso":
         return ProveedorFalsoChat(settings.agentes_falso_escala)
-    clave = ProveedorClaveApi(settings) if settings.agente_chat_respaldo_clave else None
+    permitida = settings.agente_chat_respaldo_clave if con_respaldo_clave is None else con_respaldo_clave
+    clave = ProveedorClaveApi(settings) if permitida else None
     if modo == "apikey":
         return clave or ProveedorSinSesion()
     suscripcion = ProveedorSuscripcionChatGPT(
@@ -116,10 +117,10 @@ def crear_proveedor_chat(settings: Settings) -> ProveedorIA:
 
 
 def crear_proveedor_coach(settings: Settings) -> ProveedorIA:
-    """El proveedor del coach (spec 043): exactamente el del chat de ventas, sin decidir nada por su cuenta. La clave de API
-    solo entra si el chat ya la tiene permitida; el coach no lee ni cambia esa bandera ni AGENTES_AUTH. Con el doble del chat
+    """El proveedor del coach (spec 043): el del chat de ventas (misma sesión), pero SIN el respaldo con clave de pago aunque el chat
+    lo tenga encendido: gastar la clave en el coach es una decisión aparte de Ricardo. No cambia AGENTES_AUTH. Con el doble del chat
     (pruebas) usa su doble propio, que contesta en el formato del coach."""
-    base = crear_proveedor_chat(settings)
+    base = crear_proveedor_chat(settings, con_respaldo_clave=False)
     return ProveedorFalsoCoach() if isinstance(base, ProveedorFalsoChat) else base
 
 

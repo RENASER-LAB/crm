@@ -154,6 +154,28 @@ async def test_con_el_respaldo_apagado_el_proveedor_de_clave_nunca_se_llama(moti
     assert llamadas == []
 
 
+@pytest.mark.parametrize("motivo", [Motivo.LIMITE_PLAN, Motivo.TIMEOUT, Motivo.ERROR, Motivo.SIN_SESION])
+async def test_el_coach_no_hereda_el_respaldo_con_clave_del_chat(motivo, monkeypatch):
+    """R2x: aunque el chat tenga AGENTE_CHAT_RESPALDO_CLAVE=true, el coach no gasta la clave de pago (la decisión es de Ricardo, aparte)."""
+    llamadas = []
+
+    async def clave_llamada(self, *a, **k):
+        llamadas.append(motivo)
+        raise AssertionError("el coach llamó a la clave de pago")
+
+    async def suscripcion(self, *a, **k):
+        raise ErrorIA(motivo, "simulado")
+
+    monkeypatch.setattr(ProveedorClaveApi, "generar", clave_llamada)
+    monkeypatch.setattr(ProveedorClaveApi, "hay_clave", property(lambda self: True))
+    monkeypatch.setattr(ProveedorSuscripcionChatGPT, "generar", suscripcion)
+    settings = ajustes(AGENTES_AUTH="chatgpt", AGENTE_CHAT_RESPALDO_CLAVE=True, OPENAI_API_KEY="sk-de-prueba")
+    for grafo, peticion in ((armar_coach_informe(settings), PETICION), (armar_coach_calificar(settings), CALIFICAR)):
+        r = (await grafo.ainvoke({"peticion": peticion}))["resultado"]
+        assert r["disponible"] is False and r["motivo"] == motivo.value
+    assert llamadas == []
+
+
 # ---- ruta y contrato -------------------------------------------------------------------------------------------------
 async def _post(proveedor, cuerpo):
     grafo = build_informe_graph(CoachDeps(proveedor, timeout_s=5))
