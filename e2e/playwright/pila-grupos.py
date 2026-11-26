@@ -153,6 +153,8 @@ def main() -> None:
            "CONVERSATION_CRM_BASE_URL": f"http://127.0.0.1:{P_CRM}", "CONVERSATION_CRM_PERMITIR_HTTP_LOCAL": "true",
            "CONVERSATION_CRM_TOKEN": token_crm, "CONVERSATION_CRM_CUENTAS": json.dumps([str(cuenta)]),
            "CONVERSATION_CONSOLA_TOKEN": token_consola,
+           # Alertas al equipo (spec 042): en modo «falso» se registran sin enviar nada a ningún teléfono.
+           "CONVERSATION_ALERTAS_MODO": "falso",
            # Varios números (spec 025): la clave que cifra el token de cada número que se conecta.
            "CONVERSATION_CLAVE_TOKENS": base64.b64encode(os.urandom(32)).decode(),
            "CONVERSATION_GRUPO_WHATSAPP_URL": "https://chat.whatsapp.com/PruebaLocal1234567890",
@@ -214,6 +216,9 @@ def main() -> None:
             f"E2E_SECRETO_META={SECRETO}",
             f"E2E_TOKEN_CRM={token_crm}",
             f"E2E_CUENTA_ID={cuenta}",
+            # Para sembrar a mano lo que no se puede por HTTP (cierre.spec.ts: la elección de pago de una captura).
+            f"E2E_BOT_DB_URL={BOT_DB}",
+            f"E2E_BOT_ESQUEMA={esquema}",
         ]) + "\n"
     )
     print("pila lista", flush=True)
