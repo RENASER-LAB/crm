@@ -318,3 +318,15 @@ Cada duda es de negocio y **no está en el Encargo**. Va primero la opción reco
   1. **(Recomendada)** Soles (PEN) y, si la cuenta de Meta gasta en dólares, se carga ya convertido con el tipo de cambio que el equipo use. Porque el CRM de cobros ya es en soles.
   2. Guardar ambas monedas y convertir con un tipo de cambio por día. Exacto, pero hay que decidir de dónde sale el tipo de cambio.
   3. Mostrar la moneda de cada cuenta sin convertir. Sin conversiones, pero no se pueden sumar campañas de distintas cuentas.
+
+## Aclaraciones de Ricardo (26/11/2026, nodo aclarar)
+
+- **A-01 (Q-A1):** el scorecard es la **rúbrica que ya existe** (spec 012): 10 criterios de 10 puntos cada uno, más los 4 vetos. Kelin la puede ajustar después.
+- **A-02 (Q-A2):** calificación **híbrida**. Las reglas del código corren siempre; el modelo (la suscripción de ChatGPT) solo si Ricardo lo enciende. Nunca la clave de pago sin su OK.
+- **A-03 (Q-D5):** el gasto se carga **a mano en el panel**, por campaña o anuncio. La lectura automática desde Meta Marketing API queda lista, pero **apagada** hasta tener el permiso.
+- **A-04 (Q-C2):** los cambios del informe los aprueba **quien administra la marca** en la consola. Queda registrado su nombre y se puede revertir con un clic.
+- **A-05 (Q-B1):** en el A/B, «avanzar» es estar en una **etapa más avanzada a las 48 h** del envío.
+- **A-06 (Q-D3):** venta = **órdenes pagadas** (entradas VIP) y, aparte, **etapa Cliente** (programas).
+- **A-07 (Q-C1):** el informe propone cambios exactos (antes y después) a las **instrucciones** del agente, a un **documento del cerebro** o la **adopción de la ganadora de un A/B**. Aprobarlo los aplica y crea una versión nueva.
+- **A-08 (Q-C3):** el informe se avisa **solo en la consola**.
+- **Resto (Q-A3 a Q-A6, Q-B2, Q-B3, Q-C4, Q-D1, Q-D2, Q-D4 y Q-D6):** la opción recomendada de cada una.
