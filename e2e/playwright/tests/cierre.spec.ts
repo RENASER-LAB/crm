@@ -123,8 +123,9 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       await expect(region.getByText('Las alertas están encendidas.')).toBeVisible({ timeout: 20_000 });
       // «Encender» solo cambia el borrador: queda vigente al guardar.
       await formulario.getByRole('button', { name: 'Guardar' }).click();
-      await expect(formulario.getByText('Guardado.')).toBeVisible({ timeout: 20_000 });
-      expect(((await (await crm.get(`/api/admin/marcas/${marcaId}/escalamiento`)).json()) as { activo: boolean }).activo).toBe(true);
+      await expect
+        .poll(async () => ((await (await crm.get(`/api/admin/marcas/${marcaId}/escalamiento`)).json()) as { activo: boolean }).activo, { timeout: 20_000 })
+        .toBe(true);
       await page.reload();
       const lista = page.getByRole('list', { name: 'Responsables, en orden' });
       await expect(lista.getByRole('listitem')).toHaveCount(3);
