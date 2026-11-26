@@ -24,19 +24,26 @@ public class ExperimentosController {
         this.experimentos = experimentos;
     }
 
-    public record VarianteJson(int indice, String texto, int envios, int medidos, int avanzaron, Double tasaDeAvance) {
+    /** Forma que consume la consola: variantes con su clave («A» y «B»), tasa 0 a 1 y el veredicto aparte. */
+    public record VarianteJson(String clave, String texto, int envios, int medidos, int avanzaron, Double tasa) {
     }
 
-    public record ExperimentoJson(UUID id, UUID marcaId, UUID campanaId, String flujo, String paso, String estado, String veredicto,
-                                  Integer ganadora, int faltan, List<VarianteJson> variantes) {
+    public record VeredictoJson(String estado, String ganadora, int faltan) {
+    }
+
+    public record ExperimentoJson(UUID id, UUID marcaId, UUID campanaId, String nombre, String paso, VeredictoJson veredicto,
+                                  List<VarianteJson> variantes) {
         static ExperimentoJson de(Resumen r) {
-            return new ExperimentoJson(r.id(), r.marcaId(), r.campanaId(), r.flujo(), r.paso(), r.estado(), r.veredicto(), r.ganadora(),
-                    r.faltan(), List.of(variante(0, r.varianteA(), r.enviosA(), r.medidosA(), r.avanzaronA()),
-                            variante(1, r.varianteB(), r.enviosB(), r.medidosB(), r.avanzaronB())));
+            String estado = r.veredicto().startsWith("GANADORA") ? "GANADORA" : "FALTAN_ENVIOS".equals(r.veredicto()) ? "EN_CURSO" : "SIN_DIFERENCIA";
+            String ganadora = r.ganadora() != null ? (r.ganadora() == 0 ? "A" : "B")
+                    : "GANADORA_A".equals(r.veredicto()) ? "A" : "GANADORA_B".equals(r.veredicto()) ? "B" : null;
+            return new ExperimentoJson(r.id(), r.marcaId(), r.campanaId(), r.flujo(), r.paso(), new VeredictoJson(estado, ganadora, r.faltan()),
+                    List.of(variante("A", r.varianteA(), r.enviosA(), r.medidosA(), r.avanzaronA()),
+                            variante("B", r.varianteB(), r.enviosB(), r.medidosB(), r.avanzaronB())));
         }
 
-        private static VarianteJson variante(int indice, String texto, int envios, int medidos, int avanzaron) {
-            return new VarianteJson(indice, texto, envios, medidos, avanzaron, medidos == 0 ? null : (double) avanzaron / medidos);
+        private static VarianteJson variante(String clave, String texto, int envios, int medidos, int avanzaron) {
+            return new VarianteJson(clave, texto, envios, medidos, avanzaron, medidos == 0 ? null : (double) avanzaron / medidos);
         }
     }
 

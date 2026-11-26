@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.agente.aplicacion;
 
 import com.renaser.crm.renaser_crm.agente.dominio.DocumentoDelCerebro;
 import com.renaser.crm.renaser_crm.agente.dominio.DocumentoDelCerebro.Tipo;
+import com.renaser.crm.renaser_crm.agente.dominio.VersionDeDocumento;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
@@ -18,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Los documentos del segundo cerebro de una marca (spec 041, C-03, FR-10 y FR-12): alta, edición, activar y desactivar. Cada cambio sube
- * {@code revision}. No hay borrado físico: desactivar lo saca del bot y se puede volver a activar. Hasta 200 activos por marca.
+ * {@code revision}. No hay borrado físico: desactivar lo saca del bot y se puede volver a activar. Hasta 200 activos por marca. Cada guardado
+ * conserva su versión (spec 043, FR-24): volver a la versión N crea una revisión nueva copia de la N y no borra ninguna.
  */
 @Service
 public class GestionDocumentos {
@@ -58,6 +60,7 @@ public class GestionDocumentos {
         var nuevo = new DocumentoDelCerebro(Uuid7.nuevo(), marcaId, v.tipo(), v.titulo(), v.texto(), v.palabras(),
                 Boolean.TRUE.equals(datos.siempre()), activo, 1, ahora, ahora);
         repositorio.insertar(nuevo);
+        repositorio.insertarVersion(version(nuevo, null, actor));
         auditoria.registrar(actor, Acciones.AGENTE_DOCUMENTO_CREADO, "conocimiento_doc", nuevo.id(), null,
                 "marca=" + marcaId + "; tipo=" + nuevo.tipo() + "; titulo=" + nuevo.titulo());
         return nuevo;
@@ -72,6 +75,7 @@ public class GestionDocumentos {
     public DocumentoDelCerebro editar(UUID marcaId, UUID id, Datos datos, Integer revisionBase, String actor) {
         activa(marcaId);
         DocumentoDelCerebro actual = deLaMarca(marcaId, id);
+        conservarLoAnterior(actual);
         if (revisionBase != null && revisionBase != actual.revision()) {
             throw new RechazoConCodigoException(409, "revision_obsoleta", "Otra persona cambió este documento antes que tú. Ábrelo de nuevo.");
         }
@@ -81,6 +85,7 @@ public class GestionDocumentos {
         var editado = new DocumentoDelCerebro(id, marcaId, v.tipo(), v.titulo(), v.texto(), v.palabras(),
                 datos.siempre() == null ? actual.siempre() : datos.siempre(), activo, actual.revision() + 1, actual.creadaEn(), reloj.instant());
         repositorio.actualizar(editado);
+        repositorio.insertarVersion(version(editado, null, actor));
         auditoria.registrar(actor, Acciones.AGENTE_DOCUMENTO_ACTUALIZADO, "conocimiento_doc", id, null,
                 "marca=" + marcaId + "; titulo=" + editado.titulo() + "; revision=" + editado.revision());
         return editado;
@@ -91,14 +96,54 @@ public class GestionDocumentos {
         activa(marcaId);
         DocumentoDelCerebro actual = deLaMarca(marcaId, id);
         if (!actual.activo()) return actual;
+        conservarLoAnterior(actual);
         var editado = new DocumentoDelCerebro(id, marcaId, actual.tipo(), actual.titulo(), actual.texto(), actual.palabras(), actual.siempre(),
                 false, actual.revision() + 1, actual.creadaEn(), reloj.instant());
         repositorio.actualizar(editado);
+        repositorio.insertarVersion(version(editado, null, actor));
         auditoria.registrar(actor, Acciones.AGENTE_DOCUMENTO_DESACTIVADO, "conocimiento_doc", id, null, "marca=" + marcaId + "; titulo=" + actual.titulo());
         return editado;
     }
 
+    /** Las versiones de un documento, de la más nueva a la más vieja. */
+    @Transactional(readOnly = true)
+    public List<VersionDeDocumento> versiones(UUID marcaId, UUID id) {
+        existente(marcaId);
+        deLaMarca(marcaId, id);
+        return repositorio.versiones(id);
+    }
+
+    /** Vuelve a la versión {@code n}: crea una revisión nueva con su mismo contenido. No borra nada. */
+    @Transactional
+    public DocumentoDelCerebro restaurar(UUID marcaId, UUID id, int n, String actor) {
+        activa(marcaId);
+        DocumentoDelCerebro actual = deLaMarca(marcaId, id);
+        VersionDeDocumento origen = repositorio.version(id, n)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Esa versión no existe en el documento."));
+        conservarLoAnterior(actual);
+        if (origen.activo() && !actual.activo()) exigirCupo(marcaId);
+        var editado = new DocumentoDelCerebro(id, marcaId, actual.tipo(), origen.titulo(), origen.texto(), origen.palabras(), origen.siempre(),
+                origen.activo(), actual.revision() + 1, actual.creadaEn(), reloj.instant());
+        repositorio.actualizar(editado);
+        repositorio.insertarVersion(version(editado, n, actor));
+        auditoria.registrar(actor, Acciones.AGENTE_DOCUMENTO_RESTAURADO, "conocimiento_doc", id, null,
+                "marca=" + marcaId + "; revision=" + editado.revision() + "; restauradaDe=" + n);
+        return editado;
+    }
+
     // ------------------------------------------------------------------ reglas
+
+    private VersionDeDocumento version(DocumentoDelCerebro d, Integer restauradaDe, String actor) {
+        return new VersionDeDocumento(Uuid7.nuevo(), d.id(), d.revision(), d.titulo(), d.texto(), d.palabras(), d.siempre(), d.activo(), restauradaDe,
+                actor, reloj.instant());
+    }
+
+    /** Un documento de antes del historial guarda su estado actual como versión antes del primer cambio: lo anterior nunca se pierde. */
+    private void conservarLoAnterior(DocumentoDelCerebro actual) {
+        if (repositorio.version(actual.id(), actual.revision()).isEmpty()) {
+            repositorio.insertarVersion(version(actual, null, "SISTEMA"));
+        }
+    }
 
     private void exigirCupo(UUID marcaId) {
         if (repositorio.activos(marcaId) >= DocumentoDelCerebro.ACTIVOS_MAXIMO) {

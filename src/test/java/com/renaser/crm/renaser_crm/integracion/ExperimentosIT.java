@@ -113,22 +113,21 @@ class ExperimentosIT extends BaseConversacionUS4 {
         JsonNode lista = json.readTree(mvc.perform(get("/api/admin/experimentos").param("marcaId", MARCA.toString())).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         JsonNode e = lista.path("items").get(0);
-        assertThat(e.path("veredicto").asString()).isEqualTo("FALTAN_ENVIOS");
-        assertThat(e.path("faltan").asInt()).isEqualTo(1);
+        assertThat(e.path("veredicto").path("estado").asString()).isEqualTo("EN_CURSO");
+        assertThat(e.path("veredicto").path("faltan").asInt()).isEqualTo(1);
         assertThat(e.path("variantes").get(0).path("envios").asInt()).isEqualTo(100);
         assertThat(e.path("variantes").get(0).path("avanzaron").asInt()).isEqualTo(20);
-        assertThat(e.path("variantes").get(0).path("tasaDeAvance").asDouble()).isEqualTo(0.2);
+        assertThat(e.path("variantes").get(0).path("tasa").asDouble()).isEqualTo(0.2);
         assertThat(e.path("variantes").get(1).path("medidos").asInt()).isEqualTo(99);
-        assertThat(e.path("ganadora").isNull() || e.path("ganadora").isMissingNode()).isTrue();
+        assertThat(e.path("veredicto").path("ganadora").isNull() || e.path("veredicto").path("ganadora").isMissingNode()).isTrue();
         // llega el envío 100 de B y avanza: ya hay 100 y 100 y 20 % contra 46 %
         sembrar("exp-5", 199, 1, true);
         atrasar();
         medir.medirVencidos();
         JsonNode despues = json.readTree(mvc.perform(get("/api/admin/experimentos").param("marcaId", MARCA.toString())).andReturn().getResponse()
                 .getContentAsString()).path("items").get(0);
-        assertThat(despues.path("veredicto").asString()).isEqualTo("GANADORA_B");
-        assertThat(despues.path("ganadora").asInt()).isEqualTo(1);
-        assertThat(despues.path("estado").asString()).isEqualTo("GANADORA");
+        assertThat(despues.path("veredicto").path("estado").asString()).isEqualTo("GANADORA");
+        assertThat(despues.path("veredicto").path("ganadora").asString()).isEqualTo("B");
     }
 
     @Test

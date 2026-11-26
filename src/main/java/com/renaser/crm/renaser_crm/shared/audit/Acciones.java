@@ -273,6 +273,7 @@ public final class Acciones {
     public static final String AGENTE_DOCUMENTO_CREADO = "AGENTE_DOCUMENTO_CREADO";
     public static final String AGENTE_DOCUMENTO_ACTUALIZADO = "AGENTE_DOCUMENTO_ACTUALIZADO";
     public static final String AGENTE_DOCUMENTO_DESACTIVADO = "AGENTE_DOCUMENTO_DESACTIVADO";
+    public static final String AGENTE_DOCUMENTO_RESTAURADO = "AGENTE_DOCUMENTO_RESTAURADO";
     public static final String AGENTE_NUMERO_ENCENDIDO = "AGENTE_NUMERO_ENCENDIDO";
     public static final String AGENTE_NUMERO_APAGADO = "AGENTE_NUMERO_APAGADO";
     public static final String AGENTE_NUMERO_AJUSTADO = "AGENTE_NUMERO_AJUSTADO";
