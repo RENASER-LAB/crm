@@ -19,12 +19,14 @@ from renaser_conversacion.dominio.numero_catalogo import (
     recortar_a_numero,
     separar_marca,
 )
+from renaser_conversacion.dominio.pase import resumen_del_agente
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
 from renaser_conversacion.dominio.vinculo_red import aplicar_efecto as aplicar_efecto_vinculo
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
+from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
 
 
@@ -174,9 +176,11 @@ class Cola:
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
                      AND m.direccion='SALIENTE' AND m.procedencia='VIVO') < now() - make_interval(mins => %s)
-                RETURNING c.id""",
+                RETURNING c.id,c.ambito""",
                 (minutos,),
             ).fetchall()
+            for fila in filas:
+                pases().cerrar(conn, fila, "bot")
         return len(filas)
 
     @staticmethod
@@ -487,7 +491,22 @@ class Cola:
                     "id": turno["id"],
                 },
             )
+            if propuesta.derivar:
+                self._abrir_pase(conn, turno, propuesta)
             return True
+
+    @staticmethod
+    def _abrir_pase(conn, turno: dict, propuesta: Propuesta) -> None:
+        """Spec 042 (R19): la conversación espera a una persona; queda su pase con motivo y resumen."""
+        entradas = turno.get("entradas") or [{}]
+        pases().abrir(
+            conn,
+            turno,
+            motivo=propuesta.motivo,
+            ultimo=entradas[-1].get("texto"),
+            marca=(turno.get("marca") or {}).get("nombre"),
+            resumen_agente=resumen_del_agente(propuesta),
+        )
 
 
 class ColaIntegracion:
