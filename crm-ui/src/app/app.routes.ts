@@ -101,6 +101,23 @@ export const routes: Routes = [
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },
   {
+    // Tablero por campaña y anuncio con el costo por venta (specs/043).
+    path: 'tablero',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/tablero/tablero-page').then((m) => m.TableroPage),
+  },
+  {
+    path: 'experimentos',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/experimentos/experimentos-page').then((m) => m.ExperimentosPage),
+  },
+  {
+    // El informe semanal del coach con sus cambios aprobables (specs/043).
+    path: 'coach',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/coach/informes-page').then((m) => m.InformesPage),
+  },
+  {
     // KPIs de ventas y del bot por rango de fechas. Aparte de /metricas, que se
     // proyecta en la sala. Su API es /api/admin/kpis, detras del basic_auth de Caddy.
     path: 'kpis',

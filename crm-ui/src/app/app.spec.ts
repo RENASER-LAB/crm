@@ -12,6 +12,7 @@ import type { ConversacionBandejaApi } from './core/conversaciones/bandeja-api';
 import { CLAVE_APARIENCIA } from './core/apariencia/apariencia';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
+import { InformesNuevos } from './core/coach/informes-nuevos';
 import { CapturasPendientes } from './core/pagos/capturas-pendientes';
 import { EventosStore } from './core/eventos/eventos-store';
 import { PanelCanales } from './core/panel/panel.service';
@@ -64,6 +65,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
           useValue: { total: pendientes, items, sinConexion, listo: listoBot, consultar, iniciar: () => undefined },
         },
         { provide: CapturasPendientes, useValue: { total: signal(0), iniciar: () => undefined } },
+        { provide: InformesNuevos, useValue: { total: signal(0), consultar: async () => undefined } },
         { provide: EventosStore, useValue: { eventos: { hasValue: () => false, value: () => [] } } },
       ],
     });
