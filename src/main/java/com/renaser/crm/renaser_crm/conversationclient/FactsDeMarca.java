@@ -17,6 +17,8 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Spec 041: {@code facts.agente} (las instrucciones y los textos vigentes) solo si la marca tiene una versión de instrucciones, y los documentos
  * del segundo cerebro de esas marcas como {@code doc:<id>} ({@link #documentos()}). Una marca sin agente publica exactamente lo de antes.
+ *
+ * <p>Spec 042: {@code facts.escalamiento} (quién recibe las alertas de un pase sin atender) solo si la marca guardó una regla.
  */
 @Component
 public class FactsDeMarca {
@@ -39,6 +41,7 @@ public class FactsDeMarca {
         agendas(marcaId, facts);
         mensajeCliente(marcaId, facts);
         agente(marcaId, facts);
+        escalamiento(marcaId, facts);
     }
 
     private void material(UUID marcaId, ObjectNode facts) {
@@ -108,6 +111,31 @@ public class FactsDeMarca {
             }
             return Boolean.TRUE;
         }).optional();
+    }
+
+    /**
+     * Spec 042: {@code facts.escalamiento = {activo, minutos:{siguiente, jefe}, responsables:[…]}} solo si la marca guardó una regla. Los teléfonos
+     * viajan completos (red privada, el bot es quien manda las alertas); la lista sale por número y orden. Sin regla no se escribe nada y el hash
+     * de la marca es el de antes.
+     */
+    private void escalamiento(UUID marcaId, ObjectNode facts) {
+        var regla = jdbc.sql("select activo, minutos_siguiente, minutos_jefe from crm.escalamiento_regla where marca_id = ?").param(marcaId)
+                .query((rs, i) -> new Object[] {rs.getBoolean("activo"), rs.getInt("minutos_siguiente"), rs.getInt("minutos_jefe")}).optional();
+        if (regla.isEmpty()) return;
+        ObjectNode e = facts.putObject("escalamiento").put("activo", (Boolean) regla.get()[0]);
+        e.putObject("minutos").put("siguiente", (Integer) regla.get()[1]).put("jefe", (Integer) regla.get()[2]);
+        ArrayNode lista = e.putArray("responsables");
+        jdbc.sql("""
+                select cuenta_id, orden, nombre, telefono, rol, silencio_desde, silencio_hasta, activo from crm.escalamiento_responsable
+                where marca_id = ? order by cuenta_id, orden""").param(marcaId).query((r, n) -> {
+            ObjectNode p = lista.addObject().put("orden", r.getInt("orden")).put("nombre", r.getString("nombre"))
+                    .put("telefono", r.getString("telefono")).put("rol", r.getString("rol")).put("activo", r.getBoolean("activo"));
+            UUID cuenta = r.getObject("cuenta_id", UUID.class);
+            if (cuenta == null) p.putNull("cuenta_id"); else p.put("cuenta_id", cuenta.toString());
+            if (r.getString("silencio_desde") == null) p.putNull("silencio");
+            else p.putObject("silencio").put("desde", r.getString("silencio_desde")).put("hasta", r.getString("silencio_hasta"));
+            return Boolean.TRUE;
+        }).list();
     }
 
     /**
