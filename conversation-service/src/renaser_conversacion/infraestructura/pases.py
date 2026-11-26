@@ -37,6 +37,21 @@ class PasesPostgres:
         return fila["valor"] if fila else None
 
     @staticmethod
+    def vigentes(conn, conversaciones: list) -> dict:
+        """`{conversacion_id: (pase, alertas)}` del pase abierto o atendido más reciente de cada una."""
+        pases = conn.execute(
+            """SELECT DISTINCT ON (conversacion_id) * FROM pase_humano
+            WHERE conversacion_id=ANY(%s::uuid[]) AND estado<>'CERRADO'
+            ORDER BY conversacion_id,abierto_en DESC""",
+            (conversaciones,),
+        ).fetchall()
+        alertas = conn.execute(
+            "SELECT * FROM alerta_pase WHERE pase_id=ANY(%s::uuid[]) ORDER BY nivel",
+            ([p["id"] for p in pases],),
+        ).fetchall()
+        return {p["conversacion_id"]: (p, [a for a in alertas if a["pase_id"] == p["id"]]) for p in pases}
+
+    @staticmethod
     def auditar(conn, ambito: str, conversacion_id, actor: str, accion: str, datos: dict) -> None:
         conn.execute(
             "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,%s,%s,%s,%s)",

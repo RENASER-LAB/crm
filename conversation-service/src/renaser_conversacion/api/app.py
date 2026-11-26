@@ -20,6 +20,7 @@ from renaser_conversacion.api import (
     interes,
     metricas,
     numeros,
+    pases,
     plantillas,
     publicaciones,
     recorridos,
@@ -110,6 +111,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(webhook_ycloud.router)
     app.include_router(sesion.router)
     app.include_router(conversaciones.router)
+    app.include_router(pases.router)
     app.include_router(contactos.router)
     app.include_router(numeros.router)
     app.include_router(consola.router)

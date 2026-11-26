@@ -18,6 +18,7 @@ from renaser_conversacion.dominio.contratos import MensajeListado, ResultadoEnvi
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.pases import pases
 
 # Importada = traída de Meta, sin ningún mensaje en vivo de la persona y sin que nadie la haya tomado: el bot
 # no tiene nada que atender ahí, así que no es «Las atiende el bot» (AUTOMATICA) aunque su estado lo diga.
@@ -192,6 +193,7 @@ class Bandeja:
                     limit + 1,
                 ),
             ).fetchall()
+            vistas = pases().vistas(conn, [c["id"] for c in rows[:limit]])
             items = [
                 ResumenConversacion(
                     conversation_id=c["id"],
@@ -211,6 +213,7 @@ class Bandeja:
                     celular_hasta=c["celular_hasta"]
                     if c["celular_hasta"] and c["celular_hasta"] > ahora()
                     else None,
+                    pase=vistas.get(c["id"]),
                 )
                 for c in rows[:limit]
             ]
