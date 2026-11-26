@@ -1,4 +1,4 @@
-"""B-02 (spec 043, FR-05): el texto a calificar sale sin datos personales, acotado y con el aviso de lo delicado."""
+"""B-02 (spec 043, FR-05): el texto a calificar sale sin datos personales, acotado y con aviso de delicado."""
 
 import random
 import re
