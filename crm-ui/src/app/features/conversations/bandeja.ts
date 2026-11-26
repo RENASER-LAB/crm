@@ -17,7 +17,7 @@ import { Location } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { CuentaDeRed } from '../../core/api/models/cuenta-de-red';
-import { BandejaApi, ConversacionBandejaApi, MensajeBandeja, falloDe } from '../../core/conversaciones/bandeja-api';
+import { BandejaApi, ConversacionBandejaApi, MensajeBandeja, PaseEnLista, falloDe } from '../../core/conversaciones/bandeja-api';
 import {
   FILTRO_BANDEJA_VACIO,
   FiltroBandeja,
@@ -49,9 +49,11 @@ import {
   vinoDe,
 } from '../redes/automatizaciones/conversacion-red';
 import { iconoDeRed } from '../redes/automatizaciones/red-icono';
+import { textoDeMotivo } from '../../core/conversaciones/pase-api';
 import { AtencionConversacion } from './atencion';
 import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
+import { PaseHumanoTarjeta } from './pase-humano';
 import { Responder } from './responder';
 import {
   atendidaDesdeCelular,
@@ -88,7 +90,7 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta, AtencionConversacion, Responder],
+  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder],
   providers: [ConversacionAbierta],
   template: `
     <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
@@ -171,6 +173,7 @@ type Lector = { get(nombre: string): string | null };
                 <span class="cv-fila-pie">
                   @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
+                  @if (c.pase; as p) { <app-etiqueta class="motivo-pase" [texto]="motivoPase(p)" tono="aviso" /> }
                   @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
                   @if (numeroDe(c); as nd) { <app-etiqueta class="numero-chat" [texto]="nd" tono="neutro" /> }
                   @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
@@ -221,6 +224,7 @@ type Lector = { get(nombre: string): string | null };
               }
             </p>
             <app-atencion />
+            <app-pase-humano [conversacionId]="c.conversation_id" [revision]="c.revision" />
             <ul class="avisos-hilo" aria-live="polite">
               @for (a of avisosHilo(); track a.texto) {
                 <li [attr.data-tono]="a.tono">{{ a.texto }}</li>
@@ -690,6 +694,10 @@ export class BandejaConversaciones implements OnInit {
     return motivoVentanaDeRed(c, this.ahora());
   }
   /** En una red, el `interlocutor` no es un teléfono: sin nombre en Contactos se dice de dónde es. */
+  protected motivoPase(p: PaseEnLista): string {
+    return textoDeMotivo(p);
+  }
+
   protected nombre(c: ConversacionBandejaApi): string {
     const propio = c.contacto?.nombre?.trim();
     if (propio) return propio;

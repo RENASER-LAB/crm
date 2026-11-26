@@ -6,6 +6,7 @@ import { convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
+import { PaseApi, PaseHumano } from '../../core/conversaciones/pase-api';
 import { BandejaConversaciones } from './bandeja';
 import { ConversacionAbierta } from './conversacion-abierta';
 
@@ -27,6 +28,8 @@ export function mensaje(sequence: number, extra: Partial<MensajeBandeja> = {}): 
     occurred_at: minutosAtras(30 - sequence), source: 'WHATSAPP', execution: null, delivery: null, ...extra,
   };
 }
+
+let paseDePrueba: PaseHumano | null = null;
 
 describe('Bandeja de Conversaciones (spec 011)', () => {
   let f: ComponentFixture<BandejaConversaciones>;
@@ -68,11 +71,13 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
 
   beforeEach(() => {
     consultar.mockClear();
+    paseDePrueba = null;
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
+        { provide: PaseApi, useValue: { leer: vi.fn(async () => paseDePrueba) } },
         { provide: AtencionPendiente, useValue: { total: signal(2), items: signal([]), sinConexion: signal(false), consultar } },
       ],
     });
@@ -557,5 +562,21 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
       expect(filtro()).toBeNull();
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
     });
+  });
+  it('el pase a humano (spec 042): chip con el motivo en la lista y la tarjeta con el resumen al abrir', async () => {
+    paseDePrueba = {
+      motivo: 'captura_pago', motivo_texto: null, resumen: ['Línea uno', 'Línea dos', 'Línea tres'],
+      abierto_en: minutosAtras(4), estado: 'ABIERTO', alertas: [],
+    };
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion({ pase: { motivo: 'captura_pago' } }), conversacion({ conversation_id: ID(2), pase: null })], next_cursor: null });
+    await paso();
+    const chips = el().querySelectorAll('.cv-fila .motivo-pase');
+    expect(chips).toHaveLength(1);
+    expect(chips[0].textContent).toContain('Mandó una captura de pago');
+    await abrirPrimera();
+    await paso();
+    expect(el().querySelectorAll('app-pase-humano .resumen li')).toHaveLength(3);
+    expect(el().querySelector('app-pase-humano')?.textContent).toContain('Espera hace 4 min');
   });
 });

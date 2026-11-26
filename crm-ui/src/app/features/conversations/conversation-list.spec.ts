@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PaseApi } from '../../core/conversaciones/pase-api';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-api';
 import { ConversationList } from './conversation-list';
@@ -59,6 +60,7 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        { provide: PaseApi, useValue: { leer: async () => null } },
         { provide: AtencionPendiente, useValue: { total, items, sinConexion, consultar: vi.fn() } },
       ],
     });
