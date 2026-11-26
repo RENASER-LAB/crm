@@ -6,11 +6,11 @@ resolver dos veces lo mismo deja el mismo estado; cambiar de idea es un conflict
 """
 
 from renaser_conversacion.dominio.atencion import auditar
-from renaser_conversacion.dominio.captura_pago import CAPTURA_RECHAZADA, texto_editable
+from renaser_conversacion.dominio.captura_pago import CAPTURA_RECHAZADA, CAPTURA_SIN_CUPO, texto_editable
 from renaser_conversacion.dominio.contratos import CapturaPendiente, ResultadoCaptura
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
-from renaser_conversacion.infraestructura.pases import PasesPostgres, pases
+from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 from renaser_conversacion.infraestructura.responsables import ResponsablesPublicados
 
@@ -25,10 +25,6 @@ def _exigir_credencial_del_crm(principal: dict) -> None:
         raise ErrorDominio("fuera_de_ambito", "Permiso o cuenta no autorizados", 403)
 
 
-def _primer_nombre(nombre: str | None) -> str | None:
-    return (nombre or "").strip().split(" ")[0][:80] or None
-
-
 class RevisionDeCapturas:
     def __init__(self, almacen, privado=None):
         self.almacen, self.privado = almacen, privado
@@ -37,7 +33,7 @@ class RevisionDeCapturas:
         _exigir_credencial_del_crm(principal)
         with self.almacen.conexion() as conn:
             filas = conn.execute(
-                """SELECT r.*,m.mime,(m.clave_privada IS NOT NULL) AS tiene_imagen
+                """SELECT r.*,(m.clave_privada IS NOT NULL) AS con_imagen
                 FROM pago_captura_revision r LEFT JOIN medio m ON m.id=r.medio_id
                 WHERE r.estado=%s AND r.cuenta_id=ANY(%s::uuid[]) AND r.ambito=%s
                 ORDER BY r.creada_en LIMIT %s""",
@@ -45,19 +41,31 @@ class RevisionDeCapturas:
             ).fetchall()
             return [
                 CapturaPendiente(
-                    capture_id=f["id"],
-                    conversation_id=f["conversacion_id"],
-                    account_id=f["cuenta_id"],
+                    id=f["id"],
                     estado=f["estado"],
                     creada_en=f["creada_en"],
                     registro_id=f["registro_id"],
                     campana_id=f["campana_id"],
-                    nombre=_primer_nombre(PasesPostgres.nombre_de(conn, f["conversacion_id"])),
-                    tiene_imagen=f["tiene_imagen"] or False,
-                    mime=f["mime"] if f["tiene_imagen"] else None,
+                    con_imagen=f["con_imagen"] or False,
                 )
                 for f in filas
             ]
+
+    def una(self, principal: dict, captura_id) -> CapturaPendiente:
+        _exigir_credencial_del_crm(principal)
+        with self.almacen.conexion() as conn:
+            f = self._captura(conn, principal, captura_id)
+            tiene = conn.execute(
+                "SELECT clave_privada IS NOT NULL AS t FROM medio WHERE id=%s", (f["medio_id"],)
+            ).fetchone()
+        return CapturaPendiente(
+            id=f["id"],
+            estado=f["estado"],
+            creada_en=f["creada_en"],
+            registro_id=f["registro_id"],
+            campana_id=f["campana_id"],
+            con_imagen=bool(tiene and tiene["t"]),
+        )
 
     def archivo(self, principal: dict, captura_id) -> tuple[bytes, str]:
         _exigir_credencial_del_crm(principal)
@@ -103,7 +111,7 @@ class RevisionDeCapturas:
             if estado == "VALIDADA":
                 self._validada(conn, c, por)
             else:
-                self._rechazada(conn, c)
+                self._avisar(conn, c, estado)
             auditar(conn, c, por, "captura:" + estado.lower(), {"captura": str(captura_id)})
             return self._resultado(f)
 
@@ -118,7 +126,7 @@ class RevisionDeCapturas:
     @staticmethod
     def _resultado(f: dict) -> ResultadoCaptura:
         return ResultadoCaptura(
-            capture_id=f["id"],
+            id=f["id"],
             estado=f["estado"],
             resuelta_en=f["resuelta_en"],
             resuelta_por=f["resuelta_por"],
@@ -151,8 +159,9 @@ class RevisionDeCapturas:
         pases().cerrar(conn, c, por)
 
     @staticmethod
-    def _rechazada(conn, c: dict) -> None:
-        """Se le pide otra captura o los datos del pago (dentro de las 24 h); el pase sigue abierto."""
+    def _avisar(conn, c: dict, estado: str) -> None:
+        """RECHAZADA: se le pide otra captura o los datos del pago. SIN_CUPO: se le avisa de la devolución.
+        Dentro de las 24 h y con el pase abierto con una persona."""
         from renaser_conversacion.dominio.vinculo_red import suprimida
         from renaser_conversacion.workers.pagos import Pagos
 
@@ -161,14 +170,17 @@ class RevisionDeCapturas:
         if (ahora() - c["ultima_entrada"]).total_seconds() > 24 * 3600:
             return  # sin ventana no hay texto libre
         cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
-        texto = texto_editable(
-            ResponsablesPublicados.marca_de(conn, cuenta), "captura_rechazada", CAPTURA_RECHAZADA
+        clave, neutro = (
+            ("captura_sin_cupo", CAPTURA_SIN_CUPO)
+            if estado == "SIN_CUPO"
+            else ("captura_rechazada", CAPTURA_RECHAZADA)
         )
+        texto = texto_editable(ResponsablesPublicados.marca_de(conn, cuenta), clave, neutro)
         Pagos._encolar(
             conn,
             c | {"conversacion_id": c["id"]},
             {"type": "text", "body": texto},
-            "captura-rechazada",
-            "captura_rechazada",
+            "captura-" + estado.lower(),
+            "captura_" + estado.lower(),
             derivacion=True,
         )

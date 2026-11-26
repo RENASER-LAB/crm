@@ -28,7 +28,7 @@ CREATE TABLE alerta_pase (
 CREATE TABLE pago_captura_revision (
  id uuid_v7 PRIMARY KEY, ambito text NOT NULL, cuenta_id uuid_v7 NOT NULL, conversacion_id uuid_v7 NOT NULL,
  mensaje_id uuid_v7 NOT NULL, registro_id uuid, campana_id uuid, medio_id uuid_v7,
- estado text NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE','VALIDADA','RECHAZADA')),
+ estado text NOT NULL DEFAULT 'PENDIENTE' CHECK (estado IN ('PENDIENTE','VALIDADA','RECHAZADA','SIN_CUPO')),
  creada_en timestamptz NOT NULL DEFAULT now(), resuelta_en timestamptz, resuelta_por text, nota text,
  UNIQUE (mensaje_id));
 CREATE INDEX captura_pendiente_idx ON pago_captura_revision (cuenta_id, creada_en) WHERE estado = 'PENDIENTE';

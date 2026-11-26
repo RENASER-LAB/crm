@@ -835,18 +835,14 @@ class ResumenConversacion(Contrato):
 
 
 class CapturaPendiente(Contrato):
-    """Una captura de pago que espera a quien la valide (spec 042); sin teléfono, se liga por el registro."""
+    """Una captura de pago que espera a quien la valide (spec 042). `registro_id` es el id del asistente."""
 
-    capture_id: IdNuevo
-    conversation_id: IdNuevo
-    account_id: IdNuevo
-    estado: Literal["PENDIENTE", "VALIDADA", "RECHAZADA"]
-    creada_en: FechaUTC
+    id: IdNuevo
     registro_id: UUID | None = None
     campana_id: UUID | None = None
-    nombre: Annotated[str, Field(max_length=80)] | None = None
-    tiene_imagen: bool
-    mime: Annotated[str, Field(max_length=100)] | None = None
+    estado: Literal["PENDIENTE", "VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    creada_en: FechaUTC
+    con_imagen: bool
 
 
 class PaginaCapturas(Contrato):
@@ -854,14 +850,15 @@ class PaginaCapturas(Contrato):
 
 
 class ResolverCaptura(Contrato):
-    estado: Literal["VALIDADA", "RECHAZADA"]
+    # SIN_CUPO: el pago se validó pero ya no hay cupo; el pase sigue con una persona (devolución).
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
     por: Annotated[str, Field(min_length=1, max_length=120)]
     nota: Annotated[str, Field(max_length=200)] | None = None
 
 
 class ResultadoCaptura(Contrato):
-    capture_id: IdNuevo
-    estado: Literal["VALIDADA", "RECHAZADA"]
+    id: IdNuevo
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
     resuelta_en: FechaUTC
     resuelta_por: Annotated[str, Field(max_length=120)]
 

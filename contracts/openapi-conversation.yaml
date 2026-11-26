@@ -1012,6 +1012,70 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/capturas/{id}:
+    get:
+      summary: Una
+      description: Una captura con su estado; 404 si no existe.
+      operationId: una_v1_capturas__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapturaPendiente'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/capturas/{id}/archivo:
     get:
       summary: Archivo
@@ -1080,10 +1144,11 @@ paths:
   /v1/capturas/{id}/resolver:
     post:
       summary: Resolver
-      description: 'Cierra la captura como VALIDADA o RECHAZADA. Idempotente: repetir
-        lo mismo devuelve el mismo resultado;
+      description: 'Cierra la captura (VALIDADA, RECHAZADA o SIN_CUPO: validada sin
+        cupo, pase abierto).
 
-        cambiar de idea es 409. Al resolver se borra la imagen.'
+        Idempotente: repetir lo mismo devuelve el mismo resultado; cambiar de idea
+        es 409. Borra la imagen.'
       operationId: resolver_v1_capturas__id__resolver_post
       parameters:
       - name: id
@@ -4991,32 +5056,11 @@ components:
       title: CambioNumero
     CapturaPendiente:
       properties:
-        capture_id:
+        id:
           type: string
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
           format: uuid
-          title: Capture Id
-        conversation_id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Conversation Id
-        account_id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Account Id
-        estado:
-          type: string
-          enum:
-          - PENDIENTE
-          - VALIDADA
-          - RECHAZADA
-          title: Estado
-        creada_en:
-          type: string
-          format: date-time
-          title: Creada En
+          title: Id
         registro_id:
           anyOf:
           - type: string
@@ -5029,33 +5073,31 @@ components:
             format: uuid
           - type: 'null'
           title: Campana Id
-        nombre:
-          anyOf:
-          - type: string
-            maxLength: 80
-          - type: 'null'
-          title: Nombre
-        tiene_imagen:
+        estado:
+          type: string
+          enum:
+          - PENDIENTE
+          - VALIDADA
+          - RECHAZADA
+          - SIN_CUPO
+          title: Estado
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        con_imagen:
           type: boolean
-          title: Tiene Imagen
-        mime:
-          anyOf:
-          - type: string
-            maxLength: 100
-          - type: 'null'
-          title: Mime
+          title: Con Imagen
       additionalProperties: false
       type: object
       required:
-      - capture_id
-      - conversation_id
-      - account_id
+      - id
       - estado
       - creada_en
-      - tiene_imagen
+      - con_imagen
       title: CapturaPendiente
-      description: Una captura de pago que espera a quien la valide (spec 042); sin
-        teléfono, se liga por el registro.
+      description: Una captura de pago que espera a quien la valide (spec 042). `registro_id`
+        es el id del asistente.
     Cliente:
       properties:
         interlocutor:
@@ -7414,6 +7456,7 @@ components:
           enum:
           - VALIDADA
           - RECHAZADA
+          - SIN_CUPO
           title: Estado
         por:
           type: string
@@ -7513,16 +7556,17 @@ components:
       title: ResultadoAplicar
     ResultadoCaptura:
       properties:
-        capture_id:
+        id:
           type: string
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
           format: uuid
-          title: Capture Id
+          title: Id
         estado:
           type: string
           enum:
           - VALIDADA
           - RECHAZADA
+          - SIN_CUPO
           title: Estado
         resuelta_en:
           type: string
@@ -7535,7 +7579,7 @@ components:
       additionalProperties: false
       type: object
       required:
-      - capture_id
+      - id
       - estado
       - resuelta_en
       - resuelta_por

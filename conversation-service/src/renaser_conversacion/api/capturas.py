@@ -11,7 +11,13 @@ from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.acceso import principal
 from renaser_conversacion.dominio.captura_revision import RevisionDeCapturas
-from renaser_conversacion.dominio.contratos import IdNuevo, PaginaCapturas, ResolverCaptura, ResultadoCaptura
+from renaser_conversacion.dominio.contratos import (
+    CapturaPendiente,
+    IdNuevo,
+    PaginaCapturas,
+    ResolverCaptura,
+    ResultadoCaptura,
+)
 from renaser_conversacion.infraestructura.medios import almacen_privado_configurado
 
 router = APIRouter(prefix="/v1")
@@ -33,6 +39,13 @@ async def listar(
     return {"items": items}
 
 
+@router.get("/capturas/{id}", response_model=CapturaPendiente)
+async def una(request: Request, captura_id: IdCaptura):
+    """Una captura con su estado; 404 si no existe."""
+    actor = await principal(request)
+    return await run_in_threadpool(_revision(request).una, actor, captura_id)
+
+
 @router.get(
     "/capturas/{id}/archivo",
     response_class=Response,
@@ -49,8 +62,8 @@ async def archivo(request: Request, captura_id: IdCaptura):
 
 @router.post("/capturas/{id}/resolver", response_model=ResultadoCaptura)
 async def resolver(request: Request, captura_id: IdCaptura, body: ResolverCaptura):
-    """Cierra la captura como VALIDADA o RECHAZADA. Idempotente: repetir lo mismo devuelve el mismo resultado;
-    cambiar de idea es 409. Al resolver se borra la imagen."""
+    """Cierra la captura (VALIDADA, RECHAZADA o SIN_CUPO: validada sin cupo, pase abierto).
+    Idempotente: repetir lo mismo devuelve el mismo resultado; cambiar de idea es 409. Borra la imagen."""
     actor = await principal(request, escritura=True)
     return await run_in_threadpool(
         _revision(request).resolver,

@@ -106,9 +106,23 @@ def test_el_crm_lista_las_pendientes_sin_telefono(almacen, cliente, crm, captura
     r = cliente.get("/v1/capturas", params={"estado": "PENDIENTE"}, headers=crm)
     assert r.status_code == 200, r.text
     [item] = r.json()["items"]
-    assert item["capture_id"] == str(captura["id"]) and item["nombre"] == "Rosa"
-    assert item["tiene_imagen"] is True and item["estado"] == "PENDIENTE"
+    assert item["id"] == str(captura["id"]) and item["registro_id"]
+    assert item["con_imagen"] is True and item["estado"] == "PENDIENTE"
     assert "51999999001" not in r.text
+
+
+def test_el_crm_consulta_una_captura_y_sin_cupo_avisa_y_deja_el_pase_abierto(almacen, cliente, crm, captura):
+    assert cliente.get(f"/v1/capturas/{captura['id']}", headers=crm).json()["estado"] == "PENDIENTE"
+    assert resolver(cliente, crm, captura, "SIN_CUPO").status_code == 200
+    from renaser_conversacion.dominio.captura_pago import CAPTURA_SIN_CUPO
+
+    with almacen.conexion() as conn:
+        texto = conn.execute(
+            "SELECT texto FROM mensaje WHERE direccion='SALIENTE' ORDER BY secuencia DESC LIMIT 1"
+        ).fetchone()["texto"]
+        assert texto == CAPTURA_SIN_CUPO and texto != CAPTURA_RECHAZADA
+        assert [p["estado"] for p in conn.execute("SELECT estado FROM pase_humano").fetchall()] == ["ABIERTO"]
+    assert cliente.get(f"/v1/capturas/{uuid4()}", headers=crm).status_code in (404, 422)
 
 
 def test_el_crm_baja_el_archivo_y_sin_imagen_es_404(almacen, cliente, crm, captura):

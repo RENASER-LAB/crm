@@ -17,6 +17,9 @@ from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_pro
 logger = logging.getLogger("renaser.capturas")
 
 MAX_CAPTURA = 5 * 1024 * 1024
+CAPTURA_SIN_CUPO = (
+    "Recibimos tu pago, pero ya no quedan cupos. Una persona del equipo te escribirá para la devolución."
+)
 CAPTURA_RECHAZADA = (
     "No pudimos validar tu captura. ¿Puedes enviarnos otra o los datos de tu pago? "
     "Una persona del equipo te ayudará."
