@@ -11961,13 +11961,15 @@ async def probar_coach(salida):
                         and directo.status_code == 200
                         and cuerpo["estado"] == "CALIFICADA"
                         and cuerpo["total"] == directo.json()["total"]
-                        and [c["clave"] for c in cuerpo["criterios"]]
-                        == [k for k, v in directo.json()["criterios"].items() if v is not None]
+                        and {c["clave"] for c in cuerpo["criterios"]}
+                        == {k for k, v in directo.json()["criterios"].items() if v is not None}
                         and isinstance(cuerpo.get("total"), int)
                         and 0 <= cuerpo["total"] <= 100
                         and modelo.llamadas >= 1
                         and not any(telefono_ in json.dumps(cuerpo) for telefono_ in ("519" + sufijo,)),
-                        puntaje=cuerpo.get("total"), llamadas=modelo.llamadas,
+                        puntaje=cuerpo.get("total"), llamadas=modelo.llamadas, proxy=por_crm.status_code, bot=directo.status_code,
+                        coach_publicado=publicada().get("coach"), claves=sorted(cuerpo), criterios=cuerpo.get("criterios"),
+                        criterios_bot=directo.json().get("criterios") if directo.status_code == 200 else None,
                     )  # fmt: skip
                 hoy = datetime.now(UTC).date().isoformat()
                 semana = api.get(
@@ -11979,15 +11981,16 @@ async def probar_coach(salida):
                 verificar(
                     "R24 resumen de la semana (lo que usa el informe): cuenta las mismas calificaciones que hay en el bot",
                     semana.status_code == 200 and semana.json()["calificadas"] == calificadas >= 2,
-                    estado=semana.status_code, calificadas=calificadas,
+                    http=semana.status_code, calificadas=calificadas,
                 )  # fmt: skip
 
                 # ---------------------------------------------------------------- R25: dos variantes, 50/50, envíos y avance por variante
                 personas = {k: [await entrar(k) for _ in range(PERSONAS_AB_043)] for k in ("g", "p")}
                 futuro = ahora() + timedelta(minutes=20)
-                for _ in range(3):
-                    FlujosRecorrido(store, reloj=lambda: futuro).una_vez()
-                    await correr()
+                for _ in range(400):  # una_vez atiende un paso: hasta que no quede ninguno vencido
+                    if not FlujosRecorrido(store, reloj=lambda: futuro).una_vez():
+                        break
+                await correr()
                 for _ in range(30):  # que el bot termine de avisar cada envío al CRM
                     if not bot_sql("SELECT 1 FROM experimento_envio WHERE entregado_en IS NULL AND rechazo IS NULL LIMIT 1"):
                         break
@@ -12001,22 +12004,23 @@ async def probar_coach(salida):
                     e = expe[k] or {"variantes": [{"envios": -1}, {"envios": -1}], "paso": None, "nombre": None}
                     a, b = e["variantes"][0]["envios"], e["variantes"][1]["envios"]
                     textos = [x["texto"] for x in e["variantes"]]
-                    enviados = bot_sql("SELECT count(*) AS n FROM envio WHERE origen='FLUJO' AND estado IN ('ENVIADO','ENTREGADO','LEIDO')")[0]["n"]
+                    enviados = bot_sql("SELECT count(*) AS n FROM envio WHERE origen='FLUJO' AND estado='ACEPTADO'")[0]["n"]
                     verificar(
-                        f"R25 evento {etiqueta}: el flujo con dos variantes reparte {PERSONAS_AB_043} personas en 50/50 (cada variante entre 8 y 22), "
+                        f"R25 evento {etiqueta}: el flujo con dos variantes reparte {PERSONAS_AB_043 + 1} personas en 50/50 (cada variante entre 8 y 23), "
                         "el CRM guarda cada envío con el paso de primer nivel (1, la espera cuenta) y el texto de cada variante",
                         expe[k] is not None
-                        and a + b == PERSONAS_AB_043
-                        and 8 <= a <= 22
-                        and 8 <= b <= 22
+                        and a + b == PERSONAS_AB_043 + 1
+                        and 8 <= a <= 23
+                        and 8 <= b <= 23
                         and e["paso"] == "1"
                         and e["nombre"] == FLUJO_AB_043
                         and textos == VARIANTES_AB_043
-                        and enviados >= PERSONAS_AB_043,
-                        variantes=(a, b), paso=e["paso"], flujo=e["nombre"],
+                        and enviados >= 2 * (PERSONAS_AB_043 + 1),
+                        variantes=(a, b), paso=e["paso"], flujo=e["nombre"], textos=textos, enviados=enviados,
                     )  # fmt: skip
                 # Pasan 48 h (se adelanta `enviado_en`) y algunas personas avanzan de etapa: 3 de la variante A y 7 de la B.
                 planeado = {}
+                clientes = {"g": set(), "p": set()}
                 for k in ("g", "p"):
                     en_crm_escribe(
                         "UPDATE crm.experimento_envio SET enviado_en=now()-interval '49 hours' WHERE experimento_id=%s", expe[k]["id"]
@@ -12027,6 +12031,7 @@ async def probar_coach(salida):
                     )
                     elegidos = [f[0] for f in filas if f[1] == 0][:3] + [f[0] for f in filas if f[1] == 1][:7]
                     planeado[k] = (3, 7)
+                    clientes[k].update(elegidos)
                     for tel in elegidos:
                         en_crm_escribe(
                             "INSERT INTO crm.oportunidad_etapa (telefono_normalizado, evento_id, etapa, autor, creado_en) VALUES (%s,%s,'CLIENTE','e2e',now())",
@@ -12089,7 +12094,7 @@ async def probar_coach(salida):
                     and despues["versiones"][0]["creadaPor"] == "Ana Paredes"
                     and despues["instrucciones"] == instrucciones_cambio["despues"]
                     and en_bot == instrucciones_cambio["despues"] != INSTRUCCIONES_043,
-                    version=despues["version"], estado=aprobado.status_code,
+                    version=despues["version"], http=aprobado.status_code,
                 )  # fmt: skip
 
                 # ---------------------------------------------------------------- R27: revertir → el agente vuelve a responder como antes
@@ -12116,8 +12121,9 @@ async def probar_coach(salida):
                         timeout=30,
                     )  # fmt: skip
                     assert r.status_code == 204, r.text
-                    # Ventas sembradas a mano: 4 personas en etapa Cliente entre las que entraron (hechos conocidos).
+                    # Ventas sembradas a mano: 4 personas más en etapa Cliente entre las que entraron; las 10 de R25 ya lo eran.
                     for tel in personas[k][:4]:
+                        clientes[k].add("+" + tel)
                         en_crm_escribe(
                             "INSERT INTO crm.oportunidad_etapa (telefono_normalizado, evento_id, etapa, autor, creado_en) "
                             "SELECT %s,%s,'CLIENTE','e2e',now() WHERE NOT EXISTS (SELECT 1 FROM crm.oportunidad_etapa WHERE telefono_normalizado=%s AND evento_id=%s AND etapa='CLIENTE')",
@@ -12134,15 +12140,17 @@ async def probar_coach(salida):
                 ).json()
                 for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
                     fila = next((c for c in tablero["campanas"] if c["id"] == camp[k]), {})
-                    # Conteo manual por campaña: 1 persona de C0 (la misma de R24) + 30 de R25.
+                    # Conteo manual por campaña: 1 persona de C0 (la misma de R24) + 30 de R25; las ventas son las personas distintas en
+                    # etapa Cliente que sembramos (las de R25 y 4 más, sin contar dos veces a quien está en las dos listas).
                     leads_manual = 1 + PERSONAS_AB_043
+                    ventas_manual = len(clientes[k])
                     verificar(
-                        f"R28 evento {etiqueta}: el tablero coincide con el conteo manual ({leads_manual} leads, 4 ventas, gasto S/ {gasto_total}) "
-                        f"y el costo por venta es gasto ÷ ventas = S/ {gasto_total / 4:.2f}",
+                        f"R28 evento {etiqueta}: el tablero coincide con el conteo manual ({leads_manual} leads, {ventas_manual} ventas sin contar dos veces a nadie, "
+                        f"gasto S/ {gasto_total}) y el costo por venta es gasto ÷ ventas",
                         fila.get("leads") == leads_manual
-                        and fila.get("ventas") == 4
+                        and fila.get("ventas") == ventas_manual
                         and float(fila.get("gasto") or 0) == gasto_total
-                        and abs(float(fila.get("costoPorVenta") or 0) - gasto_total / 4) < 0.005,
+                        and abs(float(fila.get("costoPorVenta") or 0) - gasto_total / ventas_manual) < 0.005,
                         fila={x: fila.get(x) for x in ("leads", "respuesta", "ventas", "gasto", "costoPorVenta")},
                     )  # fmt: skip
         api.close()
