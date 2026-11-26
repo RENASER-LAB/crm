@@ -11,7 +11,7 @@ from test_oferta_de_pago import CRMDePago
 
 from renaser_conversacion.dominio import pagos_metodos
 from renaser_conversacion.dominio.contratos import InstruccionPago, PagoMetodoCRM
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.workers.pagos import Pagos
@@ -35,6 +35,12 @@ class CRMConMetodos(CRMDePago):
         self.metodos = list(metodos)
         self.pagos, self.fallos = [], 0
         self.pendiente, self.pagado = True, False
+        self.propositos = {}  # vinculo_id -> para qué se resolvió, como el CRM real
+
+    async def resolver_identidad(self, solicitud):
+        identidad = await super().resolver_identidad(solicitud)
+        self.propositos[identidad.vinculo_id] = solicitud.proposito
+        return identidad
 
     async def aplicar(self, s):
         resultado = await super().aplicar(s)
@@ -58,6 +64,9 @@ class CRMConMetodos(CRMDePago):
         return lista
 
     async def cobro(self, identidad, registro_id, campana_id=None):
+        # El CRM real contesta 403 vinculo_no_autorizado si el vínculo no es de OPERACION (`POST /cobros`).
+        if self.propositos.get(identidad.vinculo_id) != "OPERACION":
+            raise ErrorDominio("vinculo_no_autorizado", "El vínculo no sirve para operar", 403)
         cobro = await super().cobro(identidad, registro_id, campana_id or uuid4())
         return cobro.model_copy(update={"monto": "30.00", "metodos": self.metodos})
 
