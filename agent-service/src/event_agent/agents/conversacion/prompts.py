@@ -55,6 +55,8 @@ Responde SOLO con un objeto JSON, sin texto antes ni después ni bloque de códi
  "tema_delicado": false, "sin_dato": false}
 - «burbujas»: de 1 al máximo indicado. «acciones»: hasta 3, solo de las HERRAMIENTAS ofrecidas; en blanco si no hace falta.
 - «tipo»: informativa si das un dato, conversacional si conversas o calificas, pase si derivas a una persona.
+- Con pasar_a_humano, «parametros» lleva «motivo» y «resumen»: 3 líneas: quién y qué, qué pidió, por qué pasa,
+  sin teléfonos ni ids ni datos de salud o de pago.
 """
 
 
