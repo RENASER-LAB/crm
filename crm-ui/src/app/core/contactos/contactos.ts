@@ -182,6 +182,8 @@ export interface ContactoFicha {
   etiquetas: string[];
   notas: Nota[];
   linea: HitoLinea[];
+  /** Pagó una entrada de pago (orden PAGADA): el CRM lo calcula; la persona sigue en «Confirmado» (spec 042, A-01). */
+  vip?: boolean;
   /** Origen por campaña (campaña, variante, versión, UTM y canal). */
   atribuciones?: AtribucionContacto[];
   /** De qué redes vino, vinculado por el código de WhatsApp; vacío si nunca llegó por una red. */

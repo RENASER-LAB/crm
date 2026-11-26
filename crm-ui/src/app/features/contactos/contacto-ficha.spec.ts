@@ -118,6 +118,16 @@ describe('ContactoFichaPage', () => {
     expect([...el.querySelectorAll('#etiquetas-ficha option')].map((o) => o.getAttribute('value'))).toEqual(['beca']);
   });
 
+  it('con `vip` la ficha lleva la insignia «VIP» junto al nombre; sin él (o en gratuito) no', async () => {
+    const con = await pintar({}, { ...FICHA, vip: true } as typeof FICHA);
+    expect(con.el.querySelector('h1 .insignia-vip')?.textContent?.trim()).toBe('VIP');
+  });
+
+  it('sin `vip` la ficha no lleva la insignia', async () => {
+    const sin = await pintar();
+    expect(sin.el.querySelector('.insignia-vip')).toBeNull();
+  });
+
   it('muestra de qué redes vino, y una ficha unida a otra se puede separar sin borrar nada', async () => {
     const { f, el } = await pintar({}, {
       ...FICHA,
