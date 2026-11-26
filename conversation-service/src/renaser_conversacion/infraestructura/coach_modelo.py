@@ -16,7 +16,7 @@ from renaser_conversacion.dominio.rubrica import CRITERIOS_JUEZ, Evidencia, Juez
 
 logger = logging.getLogger("renaser.coach")
 RUTA = "/agent/coach/calificar"
-PROVEEDORES = {"suscripcion": "SUSCRIPCION", "clave_api": "CLAVE_API", "falso": "FALSO"}
+PROVEEDORES = frozenset({"SUSCRIPCION", "CLAVE_API", "FALSO"})  # los del contrato del agent-service
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,8 @@ def _desde_json(datos: dict) -> RespuestaCoach:
     if datos.get("disponible") is not True:
         return no_disponible(str(datos.get("motivo") or "no_disponible")[:60])
     criterios = datos.get("criterios")
-    proveedor = PROVEEDORES.get(str(datos.get("proveedor")))
-    if not isinstance(criterios, dict) or proveedor is None:
+    proveedor = datos.get("proveedor")
+    if not isinstance(criterios, dict) or proveedor not in PROVEEDORES:
         return no_disponible("salida_invalida")
     return RespuestaCoach(
         proveedor=proveedor,
