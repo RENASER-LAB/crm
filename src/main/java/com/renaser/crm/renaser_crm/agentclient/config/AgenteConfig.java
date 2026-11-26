@@ -95,4 +95,23 @@ public class AgenteConfig {
         fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
         return new HttpAnalistaDeProyecto(RestClient.builder().requestFactory(fabrica).build(), propiedades);
     }
+
+    /** El redactor del informe del coach (spec 043) en {@code dev} y pruebas: cambios armados con las mismas cifras, sin IA. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
+    com.renaser.crm.renaser_crm.shared.ports.RedactorDelInforme fakeRedactorDelInforme() {
+        return new com.renaser.crm.renaser_crm.agentclient.fake.FakeRedactorDelInforme();
+    }
+
+    /** El redactor real: lo llama un trabajo en segundo plano, con el mismo margen de lectura que el Analista de Proyecto. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
+    com.renaser.crm.renaser_crm.shared.ports.RedactorDelInforme httpRedactorDelInforme(AgenteProperties propiedades,
+            @Value("${renaser.agentes.timeout-min:15}") int timeoutMin) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
+        return new com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpRedactorDelInforme(
+                RestClient.builder().requestFactory(fabrica).build(), propiedades);
+    }
 }

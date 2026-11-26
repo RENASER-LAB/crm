@@ -1222,6 +1222,50 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/integraciones/conversacion/v1/experimentos/envios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_experimentos_envios
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: "APLICADO o YA_REGISTRADO"
+        '401':
+          description: Error 401
+        '403':
+          description: Error 403
+        '404':
+          description: Error 404
+        '422':
+          description: Error 422
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, experimento, telefono, variante, enviado_en, flujo, paso, textos]
+              properties:
+                account_id: { type: string, format: uuid }
+                campana_id: { type: string, format: uuid }
+                experimento: { type: string, description: 'Clave del experimento (16 hex); cambia si cambia el texto de una variante: nace otro experimento' }
+                flujo: { type: string, description: 'seguimiento o el id del flujo' }
+                paso: { type: string, description: 'Índice del paso dentro de los pasos del flujo' }
+                textos: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
+                telefono: { type: string }
+                variante: { type: integer, enum: [0, 1] }
+                enviado_en: { type: string, format: date-time }
+      description: "Spec 043: a esta persona le salió la variante X de un paso A/B. El CRM guarda su etapa de ese momento y mide a las 48 h. Idempotente por persona y experimento"
   /api/integraciones/conversacion/v1/atribuciones:
     post:
       operationId: post__api_integraciones_conversacion_v1_atribuciones

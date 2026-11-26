@@ -147,4 +147,19 @@ class ValidadorFlujosTest {
         assertThat(Huella.de(con)).isNotEqualTo(Huella.de(sin));
         assertThat(((ObjectNode) sin).has("flujos")).isFalse();
     }
+
+    @Test
+    @DisplayName("spec 043, FR-10: un paso con «ab» exige exactamente 2 variantes; sin «ab» sigue válido con 1 a 3")
+    void abitrage() {
+        String dos = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":[\"Hola {nombre}\",\"Qué tal {nombre}\"]}";
+        String tres = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":[\"Uno\",\"Dos\",\"Tres\"]}";
+        String una = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":true,\"variantes\":[\"Uno\"]}";
+        String sinMedir = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":false,\"variantes\":[\"Uno\",\"Dos\",\"Tres\"]}";
+        String raro = "{\"tipo\":\"ENVIAR_TEXTO\",\"ab\":\"si\",\"variantes\":[\"Uno\",\"Dos\"]}";
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + dos + "]"))).isEmpty();
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + sinMedir + "]"))).isEmpty();
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + tres + "]"))).anyMatch(x -> x.mensaje().contains("exactamente 2"));
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + una + "]"))).anyMatch(x -> x.mensaje().contains("exactamente 2"));
+        assertThat(faltas("GRATUITO", flujo("FRASE_ENTRADA", "[" + raro + "]"))).anyMatch(x -> x.mensaje().contains("medir A/B"));
+    }
 }

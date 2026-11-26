@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.agente.aplicacion;
 
 import com.renaser.crm.renaser_crm.agente.dominio.DocumentoDelCerebro;
+import com.renaser.crm.renaser_crm.agente.dominio.VersionDeDocumento;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,4 +19,12 @@ public interface RepositorioDeDocumentos {
     void insertar(DocumentoDelCerebro documento);
 
     void actualizar(DocumentoDelCerebro documento);
+
+    /** Historial de un documento (spec 043, FR-24), de la versión más nueva a la más vieja. */
+    List<VersionDeDocumento> versiones(UUID docId);
+
+    Optional<VersionDeDocumento> version(UUID docId, int version);
+
+    /** Una versión repetida lanza la excepción de clave duplicada de Spring. */
+    void insertarVersion(VersionDeDocumento version);
 }

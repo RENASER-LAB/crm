@@ -184,6 +184,12 @@ final class ValidadorFlujos {
                     f.add(new Falta(null, campo, paso + "necesita de 1 a " + MAX_VARIANTES + " variantes de texto."));
                     return;
                 }
+                JsonNode ab = p.get("ab");
+                if (ab != null && !ab.isNull() && !ab.isBoolean()) {
+                    f.add(new Falta(null, campo, paso + "tiene mal marcado el «medir A/B»: es sí o no."));
+                } else if (ab != null && ab.isBoolean() && ab.asBoolean() && v.size() != 2) {
+                    f.add(new Falta(null, campo, paso + "con «medir A/B» necesita exactamente 2 variantes de texto."));
+                }
                 for (JsonNode texto : v) {
                     String s = texto.isString() ? texto.asString() : "";
                     if (s.isBlank() || s.length() > MAX_LETRAS) {

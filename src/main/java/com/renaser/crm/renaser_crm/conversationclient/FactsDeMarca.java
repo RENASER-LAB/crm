@@ -43,6 +43,7 @@ public class FactsDeMarca {
         mensajeCliente(marcaId, facts);
         agente(marcaId, facts);
         escalamiento(marcaId, facts);
+        coach(marcaId, facts);
     }
 
     private void material(UUID marcaId, ObjectNode facts) {
@@ -97,6 +98,15 @@ public class FactsDeMarca {
     private void mensajeCliente(UUID marcaId, ObjectNode facts) {
         jdbc.sql("select mensaje_cliente from crm.marca where id = ?").param(marcaId).query(String.class).optional()
                 .filter(m -> !m.isBlank()).ifPresent(m -> facts.put("mensaje_cliente", m));
+    }
+
+    /**
+     * Spec 043: {@code facts.coach = {califica}} solo si la marca tiene fila de interruptores del coach (la consola la crea al guardarlos). Sin fila,
+     * la publicación es exactamente la de antes y el bot toma el coach como apagado.
+     */
+    private void coach(UUID marcaId, ObjectNode facts) {
+        jdbc.sql("select califica from crm.coach_marca where marca_id = ?").param(marcaId).query(Boolean.class).optional()
+                .ifPresent(califica -> facts.putObject("coach").put("califica", califica));
     }
 
     /** {@code facts.agente = {version, instrucciones, textos}} solo si la marca tiene una versión vigente; sin ella no se escribe nada. */

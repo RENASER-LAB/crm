@@ -232,6 +232,12 @@ public class BandejaController {
         return pasar(bot.pase(id));
     }
 
+    /** El puntaje del coach de la conversación (spec 043, R24): tal cual lo da el bot. Solo para el equipo. */
+    @GetMapping("/conversaciones/{id}/scorecard")
+    public ResponseEntity<JsonNode> scorecard(@PathVariable UUID id) {
+        return pasar(bot.scorecard(id));
+    }
+
     /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */
     @GetMapping("/plantillas")
     public ResponseEntity<JsonNode> plantillas() {
