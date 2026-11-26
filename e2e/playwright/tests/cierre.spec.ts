@@ -227,6 +227,18 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
           { timeout: 60_000, message: 'el bot no creó la conversación de la persona' },
         )
         .toBe(true);
+      // Se espera a que el bot conteste el texto (su turno termina) antes de mandar la captura: así no se juntan en un solo turno.
+      await expect
+        .poll(
+          async () => {
+            const lista = (await (await crm.get('/api/bandeja/conversaciones', { params: { search: telefono.slice(-8) } })).json()) as { items: { conversation_id: string }[] };
+            if (!lista.items.length) return 0;
+            const hilo = (await (await crm.get(`/api/bandeja/conversaciones/${lista.items[0].conversation_id}/mensajes`)).json()) as { items: { direction: string }[] };
+            return hilo.items.filter((m) => m.direction === 'SALIENTE').length;
+          },
+          { timeout: 60_000, message: 'el bot no contestó el texto de la persona' },
+        )
+        .toBeGreaterThan(0);
       await decir(bot, telefono, { type: 'image', image: { id: '1001', mime_type: 'image/jpeg' } });
       return { telefono, asistenteId };
     }
