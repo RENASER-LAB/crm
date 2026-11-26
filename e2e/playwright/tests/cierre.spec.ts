@@ -213,7 +213,7 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       const orden = await crm.post('/api/admin/cobros/ordenes', { data: { asistenteId } });
       expect(((await orden.json()) as { estado: string }).estado).toBe('LISTA');
       // La persona escribe (nace su conversación), el menú de pago deja su elección y manda la captura.
-      await decir(bot, telefono, { type: 'text', text: { body: 'Hola, ya pagué' } });
+      await decir(bot, telefono, { type: 'text', text: { body: 'Hola' } });
       await expect
         .poll(
           () => {
