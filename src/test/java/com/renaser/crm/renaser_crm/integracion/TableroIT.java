@@ -57,7 +57,7 @@ class TableroIT extends PruebaDeIntegracion {
                 .params(agenda, MARCA, evento.getId(), new String[0], ahora, ahora).update();
         // 20 leads: 1-10 por el anuncio A (landing), 11-20 por el B (bot); el 10 también llegó por el B (cuenta una vez en la campaña)
         for (int i = 1; i <= 20; i++) {
-            UUID asistente = asistente(i, i <= 5 || i == 12 || i == 13 ? "CONFIRMADO" : "REGISTRADO");
+            UUID asistente = asistente(i, i == 1 || i == 2 || i == 3 || i == 12 || i == 13 ? "CONFIRMADO" : "REGISTRADO");
             if (i <= 10) atribucion(asistente, anuncioA);
             else bot(i, anuncioB);
         }
@@ -71,8 +71,6 @@ class TableroIT extends PruebaDeIntegracion {
             for (int i : new int[]{1, 2, 11}) orden(asistenteDe(i), "30.00");   // 3 VIP
             cliente(1); cliente(11);                                    // 2 ventas
         }
-        jdbc.sql("update crm.asistente set estado = 'CONFIRMADO' where telefono_normalizado in (?, ?, ?, ?, ?) and evento_id = ?")
-                .params(tel(1), tel(2), tel(3), tel(12), tel(13), evento.getId()).update();
     }
 
     UUID asistente(int i, String estado) {
@@ -114,8 +112,8 @@ class TableroIT extends PruebaDeIntegracion {
     void escaneo(UUID asistente) {
         UUID dia = jdbc.sql("select id from crm.dia_evento where evento_id = ?").param(evento.getId()).query(UUID.class).optional().orElseGet(() -> crearDiaFuturo(evento).getId());
         UUID ticket = Uuid7.nuevo();
-        jdbc.sql("insert into crm.ticket_checkin (id, asistente_id, dia_evento_id, emitido_en, expira_en, estado) values (?, ?, ?, ?, ?, 'EMITIDO')")
-                .params(ticket, asistente, dia, ahora, ahora).update();
+        jdbc.sql("insert into crm.ticket_checkin (id, asistente_id, dia_evento_id, token, emitido_en, expira_en) values (?, ?, ?, ?, ?, ?)")
+                .params(ticket, asistente, dia, "t-" + ticket, ahora, ahora).update();
         jdbc.sql("insert into crm.escaneo (id, ticket_id, asistente_id, dia_evento_id, escaneado_en, registrado_en, modo) values (?, ?, ?, ?, ?, ?, 'QR')")
                 .params(Uuid7.nuevo(), ticket, asistente, dia, ahora, ahora).update();
     }
@@ -127,7 +125,7 @@ class TableroIT extends PruebaDeIntegracion {
 
     void orden(UUID asistente, String monto) {
         UUID cuenta = Uuid7.nuevo();
-        jdbc.sql("insert into crm.cuenta_cobro (id, nombre, proveedor, creada_en, actualizada_en) values (?, 'c', 'MANUAL', ?, ?)").params(cuenta, ahora, ahora).update();
+        jdbc.sql("insert into crm.cuenta_cobro (id, proveedor, alias, referencia_credenciales, vigente_desde, vigente_hasta) values (?, 'SIMULADOR', 'cc', 'X', ?, ?)").params(cuenta, ahora, ahora).update();
         jdbc.sql("insert into crm.orden_pago (id, codigo, asistente_id, campana_id, evento_id, cuenta_cobro_id, proveedor, monto, moneda, estado, clave_idempotencia,"
                 + " creada_en, vence_en, pagada_en, actualizada_en) values (?, ?, ?, ?, ?, ?, 'MANUAL', ?, 'PEN', 'PAGADA', ?, ?, ?, ?, ?)")
                 .params(Uuid7.nuevo(), "C" + UUID.randomUUID().toString().substring(0, 8), asistente, campana, evento.getId(), cuenta, new java.math.BigDecimal(monto),
@@ -178,10 +176,14 @@ class TableroIT extends PruebaDeIntegracion {
         assertThat(a.path("gasto").isNull() || a.path("gasto").isMissingNode()).isTrue();    // el gasto de 400 es de la campaña, no de un anuncio
         assertThat(a.path("costoMotivo").asString()).isEqualTo("SIN_GASTO");
 
-        // coincide con el embudo de la misma campaña
-        var e = embudo.de(campana).total();
-        assertThat((long) c.path("confirmados").asInt()).isEqualTo(e.confirmados());
-        assertThat((long) c.path("asistentes").asInt()).isEqualTo(e.asistieron());
+        // coincide con el embudo de la misma campaña en lo que el embudo cuenta (solo registros de la landing, los leads 1 a 10):
+        // 10 registros, 3 confirmados (1, 2 y 3) y 4 que pasaron por la puerta; el tablero suma además a quienes llegaron por el bot (11 a 20)
+        var e = embudo.de(campana);
+        assertThat(e.total().registros()).isEqualTo(10L);
+        assertThat(e.total().confirmados()).isEqualTo(3L);
+        assertThat((long) c.path("asistentes").asInt()).isEqualTo(e.total().asistieron());
+        assertThat(e.bot().entradas()).isEqualTo(10L);
+        assertThat((long) c.path("leads").asInt()).isEqualTo(e.total().registros() + e.bot().entradas());
     }
 
     @Test
