@@ -4463,12 +4463,6 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
-  /v1/envios/{id}:
-    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
-  /v1/politicas:
-    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1politicas
-  /v1/cambios:
-    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
   /v1/scorecards:
     get:
       summary: Lista
@@ -4725,6 +4719,12 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/envios/{id}:
+    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
+  /v1/politicas:
+    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1politicas
+  /v1/cambios:
+    $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
 components:
   schemas:
     AccionDelAgente:
@@ -5165,6 +5165,85 @@ components:
       title: CalendarioContacto
       description: Horario y topes de contacto proactivo de una cuenta (lo lee y escribe
         F2 en `/v1/calendario`).
+    Calificacion:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        hasta_secuencia:
+          type: integer
+          title: Hasta Secuencia
+        total:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total
+          description: 0 a 100; nulo si ningún criterio se evaluó
+        evaluados:
+          type: integer
+          maximum: 10.0
+          minimum: 0.0
+          title: Evaluados
+          description: Cuántos de los 10 criterios se calificaron
+        criterios:
+          additionalProperties:
+            anyOf:
+            - type: integer
+            - type: 'null'
+          type: object
+          title: Criterios
+        vetos:
+          items:
+            type: string
+          type: array
+          title: Vetos
+        momento_clave:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Momento Clave
+        mejoras:
+          items:
+            type: string
+          type: array
+          title: Mejoras
+        proveedor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proveedor
+        ganadora:
+          type: boolean
+          title: Ganadora
+        calificada_en:
+          type: string
+          title: Calificada En
+      type: object
+      required:
+      - id
+      - conversation_id
+      - account_id
+      - hasta_secuencia
+      - total
+      - evaluados
+      - criterios
+      - vetos
+      - mejoras
+      - ganadora
+      - calificada_en
+      title: Calificacion
     CambioDeCliente:
       properties:
         interlocutor:
@@ -6244,6 +6323,32 @@ components:
       required:
       - filas
       title: FlujoEjecutado
+    Ganadora:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        total:
+          type: integer
+          title: Total
+        borrador:
+          items:
+            $ref: '#/components/schemas/TurnoBorrador'
+          type: array
+          title: Borrador
+          description: 'Texto ya limpio: sin teléfonos, documentos ni correos'
+        huella:
+          type: string
+          title: Huella
+      type: object
+      required:
+      - id
+      - total
+      - borrador
+      - huella
+      title: Ganadora
     HistorialRed:
       properties:
         red:
@@ -6491,6 +6596,19 @@ components:
 
         Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename`
         solo en un documento.'
+    MejoraFrecuente:
+      properties:
+        texto:
+          type: string
+          title: Texto
+        veces:
+          type: integer
+          title: Veces
+      type: object
+      required:
+      - texto
+      - veces
+      title: MejoraFrecuente
     MensajeDeHistorial:
       properties:
         message_id:
@@ -7019,6 +7137,32 @@ components:
       required:
       - items
       title: PaginaAcciones
+    PaginaCalificaciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Calificacion'
+          type: array
+          title: Items
+        promedios:
+          $ref: '#/components/schemas/Promedio'
+        por_numero:
+          items:
+            $ref: '#/components/schemas/PromedioPorNumero'
+          type: array
+          title: Por Numero
+        por_semana:
+          items:
+            $ref: '#/components/schemas/PromedioPorSemana'
+          type: array
+          title: Por Semana
+      type: object
+      required:
+      - items
+      - promedios
+      - por_numero
+      - por_semana
+      title: PaginaCalificaciones
     PaginaCapturas:
       properties:
         items:
@@ -7559,6 +7703,60 @@ components:
       - stopped
       - alerts
       title: PresupuestoMetricas
+    Promedio:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+      type: object
+      required:
+      - calificadas
+      title: Promedio
+    PromedioPorNumero:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+      type: object
+      required:
+      - calificadas
+      - account_id
+      title: PromedioPorNumero
+    PromedioPorSemana:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        semana:
+          type: string
+          format: date
+          title: Semana
+          description: El lunes de la semana (hora de Lima)
+      type: object
+      required:
+      - calificadas
+      - semana
+      title: PromedioPorSemana
     PropositoRed:
       properties:
         tipo:
@@ -8093,6 +8291,60 @@ components:
       - pending
       - interlocutor
       title: ResumenConversacion
+    ResumenSemana:
+      properties:
+        desde:
+          type: string
+          format: date
+          title: Desde
+        hasta:
+          type: string
+          format: date
+          title: Hasta
+        calificadas:
+          type: integer
+          title: Calificadas
+        promedio_total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Promedio Total
+        con_veto:
+          type: integer
+          title: Con Veto
+        por_criterio:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: 'null'
+          type: object
+          title: Por Criterio
+        vetos:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Vetos
+        mejoras_frecuentes:
+          items:
+            $ref: '#/components/schemas/MejoraFrecuente'
+          type: array
+          title: Mejoras Frecuentes
+        ganadoras:
+          items:
+            $ref: '#/components/schemas/Ganadora'
+          type: array
+          title: Ganadoras
+      type: object
+      required:
+      - desde
+      - hasta
+      - calificadas
+      - con_veto
+      - por_criterio
+      - vetos
+      - mejoras_frecuentes
+      - ganadoras
+      title: ResumenSemana
     Seguimiento:
       properties:
         source_operation_id:
@@ -8617,6 +8869,19 @@ components:
 
         Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
         numérico.'
+    TurnoBorrador:
+      properties:
+        rol:
+          type: string
+          title: Rol
+        texto:
+          type: string
+          title: Texto
+      type: object
+      required:
+      - rol
+      - texto
+      title: TurnoBorrador
     UltimaMedicion:
       properties:
         result:
@@ -8654,268 +8919,3 @@ components:
       title: VinculacionAceptada
       description: Las postulaciones del cuerpo que quedaron con vínculo activo (también
         las que ya lo tenían).
-    Calificacion:
-      properties:
-        id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Id
-        conversation_id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Conversation Id
-        account_id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Account Id
-        hasta_secuencia:
-          type: integer
-          title: Hasta Secuencia
-        total:
-          anyOf:
-          - type: integer
-          - type: 'null'
-          title: Total
-          description: 0 a 100; nulo si ningún criterio se evaluó
-        evaluados:
-          type: integer
-          maximum: 10.0
-          minimum: 0.0
-          title: Evaluados
-          description: Cuántos de los 10 criterios se calificaron
-        criterios:
-          additionalProperties:
-            anyOf:
-            - type: integer
-            - type: 'null'
-          type: object
-          title: Criterios
-        vetos:
-          items:
-            type: string
-          type: array
-          title: Vetos
-        momento_clave:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Momento Clave
-        mejoras:
-          items:
-            type: string
-          type: array
-          title: Mejoras
-        proveedor:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Proveedor
-        ganadora:
-          type: boolean
-          title: Ganadora
-        calificada_en:
-          type: string
-          title: Calificada En
-      type: object
-      required:
-      - id
-      - conversation_id
-      - account_id
-      - hasta_secuencia
-      - total
-      - evaluados
-      - criterios
-      - vetos
-      - mejoras
-      - ganadora
-      - calificada_en
-      title: Calificacion
-    Ganadora:
-      properties:
-        id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Id
-        total:
-          type: integer
-          title: Total
-        borrador:
-          items:
-            $ref: '#/components/schemas/TurnoBorrador'
-          type: array
-          title: Borrador
-          description: 'Texto ya limpio: sin teléfonos, documentos ni correos'
-        huella:
-          type: string
-          title: Huella
-      type: object
-      required:
-      - id
-      - total
-      - borrador
-      - huella
-      title: Ganadora
-    MejoraFrecuente:
-      properties:
-        texto:
-          type: string
-          title: Texto
-        veces:
-          type: integer
-          title: Veces
-      type: object
-      required:
-      - texto
-      - veces
-      title: MejoraFrecuente
-    PaginaCalificaciones:
-      properties:
-        items:
-          items:
-            $ref: '#/components/schemas/Calificacion'
-          type: array
-          title: Items
-        promedios:
-          $ref: '#/components/schemas/Promedio'
-        por_numero:
-          items:
-            $ref: '#/components/schemas/PromedioPorNumero'
-          type: array
-          title: Por Numero
-        por_semana:
-          items:
-            $ref: '#/components/schemas/PromedioPorSemana'
-          type: array
-          title: Por Semana
-      type: object
-      required:
-      - items
-      - promedios
-      - por_numero
-      - por_semana
-      title: PaginaCalificaciones
-    Promedio:
-      properties:
-        calificadas:
-          type: integer
-          title: Calificadas
-        total:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Total
-      type: object
-      required:
-      - calificadas
-      title: Promedio
-    PromedioPorNumero:
-      properties:
-        calificadas:
-          type: integer
-          title: Calificadas
-        total:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Total
-        account_id:
-          type: string
-          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
-          format: uuid
-          title: Account Id
-      type: object
-      required:
-      - calificadas
-      - account_id
-      title: PromedioPorNumero
-    PromedioPorSemana:
-      properties:
-        calificadas:
-          type: integer
-          title: Calificadas
-        total:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Total
-        semana:
-          type: string
-          format: date
-          title: Semana
-          description: El lunes de la semana (hora de Lima)
-      type: object
-      required:
-      - calificadas
-      - semana
-      title: PromedioPorSemana
-    ResumenSemana:
-      properties:
-        desde:
-          type: string
-          format: date
-          title: Desde
-        hasta:
-          type: string
-          format: date
-          title: Hasta
-        calificadas:
-          type: integer
-          title: Calificadas
-        promedio_total:
-          anyOf:
-          - type: number
-          - type: 'null'
-          title: Promedio Total
-        con_veto:
-          type: integer
-          title: Con Veto
-        por_criterio:
-          additionalProperties:
-            anyOf:
-            - type: number
-            - type: 'null'
-          type: object
-          title: Por Criterio
-        vetos:
-          additionalProperties:
-            type: integer
-          type: object
-          title: Vetos
-        mejoras_frecuentes:
-          items:
-            $ref: '#/components/schemas/MejoraFrecuente'
-          type: array
-          title: Mejoras Frecuentes
-        ganadoras:
-          items:
-            $ref: '#/components/schemas/Ganadora'
-          type: array
-          title: Ganadoras
-      type: object
-      required:
-      - desde
-      - hasta
-      - calificadas
-      - con_veto
-      - por_criterio
-      - vetos
-      - mejoras_frecuentes
-      - ganadoras
-      title: ResumenSemana
-    TurnoBorrador:
-      properties:
-        rol:
-          type: string
-          title: Rol
-        texto:
-          type: string
-          title: Texto
-      type: object
-      required:
-      - rol
-      - texto
-      title: TurnoBorrador
