@@ -113,6 +113,16 @@ services:
       # Agente con IA del bot (spec 041): solo con `true` el panel deja ENCENDERLO o cambiar sus ajustes (apagarlo siempre se puede).
       RENASER_AGENTE_ENCENDER_PERMITIDO: ${RENASER_AGENTE_ENCENDER_PERMITIDO:-false}
       AGENT_BASE_URL: http://agent:8000
+      # Secreto compartido con el agent-service: el informe del coach lo manda en X-Agente-Token (vacio = el agente responde 401).
+      AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+
+      # Coach (spec 043, R24 a R28). TODO APAGADO por defecto. El informe semanal solo corre con COACH_HABILITADO=true Y el interruptor
+      # de la marca en la consola; el tope diario corta los informes nuevos (USD, dia de Lima). La lectura del gasto de Meta queda en
+      # `fake` y sin cron hasta tener el permiso de Marketing API (el gasto se carga a mano en el panel). Nunca usa la clave de pago.
+      RENASER_COACH_HABILITADO: ${RENASER_COACH_HABILITADO:-false}
+      RENASER_COACH_TOPE_DIARIO_USD: ${RENASER_COACH_TOPE_DIARIO_USD:-2}
+      RENASER_TABLERO_GASTO_META_MODO: ${RENASER_TABLERO_GASTO_META_MODO:-fake}
+      RENASER_TABLERO_GASTO_META_CRON: ${RENASER_TABLERO_GASTO_META_CRON:--}
 
       # Gestion de eventos (/eventos, /api/admin/eventos). `true` SOLO despues de que el
       # Caddyfile de ESTA maquina tenga `/eventos* /api/admin*` en el basic_auth: el
@@ -456,6 +466,10 @@ services:
       # Alertas al equipo de un pase sin atender (spec 042, R20). APAGADO por defecto: `real` envía por WhatsApp a los responsables de la marca;
       # `falso` solo registra (pruebas; producción lo rechaza).
       CONVERSATION_ALERTAS_MODO: ${CONVERSATION_ALERTAS_MODO:-apagado}
+      # Coach de conversaciones (spec 043, R24): apagado = no califica ni lee nada y no gasta; real = llama al agente (con su sesion,
+      # nunca la clave de pago); falso es de pruebas y produccion lo rechaza. El tope cuenta calificaciones con modelo por dia de Lima.
+      CONVERSATION_COACH_MODO: ${CONVERSATION_COACH_MODO:-apagado}
+      CONVERSATION_COACH_TOPE_DIARIO: ${CONVERSATION_COACH_TOPE_DIARIO:-200}
       # Días que se guarda la imagen de una captura de pago pendiente; al resolverla se borra antes (spec 042, A-03).
       CONVERSATION_CAPTURA_RETENCION_DIAS: ${CONVERSATION_CAPTURA_RETENCION_DIAS:-30}
       CONVERSATION_AGENTE_PAUSA_MIN_S: ${CONVERSATION_AGENTE_PAUSA_MIN_S:-2}

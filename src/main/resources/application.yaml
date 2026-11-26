@@ -374,6 +374,16 @@ renaser:
 
   # Agentes del CRM, Sprint 1 (specs/028-agentes-reportes): reporte semanal por evento redactado por IA, con cifras que
   # calcula el CRM. Apagado por defecto: se enciende en dev y cuando el agente tiene su sesión de ChatGPT (AGENTES_AUTH=chatgpt).
+  # Coach (spec 043). Todo apagado por defecto: sin habilitado=true no hay informes programados ni llamadas al modelo.
+  coach:
+    habilitado: ${RENASER_COACH_HABILITADO:false}
+    # Gasto en USD de informes por día de Lima a partir del cual los nuevos quedan PAUSADO_POR_TOPE hasta mañana (con suscripción cuesta 0).
+    tope-diario-usd: ${RENASER_COACH_TOPE_DIARIO_USD:2}
+  # Tablero (spec 043): el gasto se carga a mano en la consola; la lectura desde Meta Marketing API queda lista pero apagada (modo fake, sin cron).
+  tablero:
+    gasto-meta:
+      modo: ${RENASER_TABLERO_GASTO_META_MODO:fake}
+      lectura-cron: ${RENASER_TABLERO_GASTO_META_CRON:-}
   agentes:
     habilitado: ${RENASER_AGENTES_HABILITADO:false}
     # Cuánto espera el CRM al agente por tarea (el modelo piensa con esfuerzo alto): lo corre un trabajo en segundo plano.
