@@ -29,7 +29,7 @@ class EscalamientoControllerIT extends PruebaDeIntegracion {
         mvc.perform(get(RUTA)).andExpect(status().isOk()).andExpect(jsonPath("$.activo").value(false))
                 .andExpect(jsonPath("$.responsables.length()").value(0));
         mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content(cuerpo("999 888 777", "\"minutosSiguiente\":5,\"minutosJefe\":15,")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.responsables[0].telefono").value("+51 9** *** 777"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.responsables[0].telefonoEnmascarado").value("+51 9** *** 777"))
                 .andExpect(jsonPath("$.responsables[0].silencioDesde").value("22:00:00"));
         mvc.perform(get(RUTA)).andExpect(jsonPath("$.activo").value(true)).andExpect(jsonPath("$.responsables[1].rol").value("JEFE"));
         org.assertj.core.api.Assertions.assertThat(jdbc.sql("select telefono from crm.escalamiento_responsable where orden = 1")
@@ -39,14 +39,21 @@ class EscalamientoControllerIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("volver a guardar con el teléfono enmascarado conserva el guardado")
-    void conservaElEnmascarado() throws Exception {
+    @DisplayName("volver a guardar sin teléfono (por id) conserva el guardado; sin id ni teléfono es 422; el orden es la posición")
+    void conservaPorId() throws Exception {
         String minutos = "\"minutosSiguiente\":5,\"minutosJefe\":15,";
-        mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content(cuerpo("999888777", minutos))).andExpect(status().isOk());
-        mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content(cuerpo("+51 9** *** 777", minutos))).andExpect(status().isOk());
-        org.assertj.core.api.Assertions.assertThat(jdbc.sql("select telefono from crm.escalamiento_responsable where orden = 1")
+        String vista = mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content(cuerpo("999888777", minutos)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String id = com.jayway.jsonpath.JsonPath.read(vista, "$.responsables[0].id");
+        mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content("""
+                {"activo":true,"minutosSiguiente":5,"minutosJefe":15,"responsables":[
+                 {"id":"%s","nombre":"Ana B","rol":"RESPONSABLE","activo":true}]}""".formatted(id)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.responsables[0].id").value(id))
+                .andExpect(jsonPath("$.responsables[0].orden").value(1));
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("select telefono from crm.escalamiento_responsable where nombre = 'Ana B'")
                 .query(String.class).single()).isEqualTo("+51999888777");
-        mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content(cuerpo("+51 9** *** 000", minutos)))
+        mvc.perform(put(RUTA).contentType(MediaType.APPLICATION_JSON).content("""
+                {"activo":true,"minutosSiguiente":5,"minutosJefe":15,"responsables":[{"nombre":"Nueva","rol":"RESPONSABLE","activo":true}]}"""))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("escalamiento_invalido"));
     }
 

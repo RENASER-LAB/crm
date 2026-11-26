@@ -45,9 +45,9 @@ class EscalamientoEnElFeedIT extends BaseConversacionUS4 {
         assertThat(antes.path("content").path("facts").has("escalamiento")).isFalse();
 
         escalamiento.guardar(MARCA, true, 5, 15, List.of(
-                new Entrada(2, null, "Kelin", "999111222", Rol.JEFE, null, null, true),
-                new Entrada(1, null, "Ana", "999888777", Rol.RESPONSABLE, java.time.LocalTime.of(22, 0), java.time.LocalTime.of(7, 0), true),
-                new Entrada(1, CUENTA, "Solo este número", "999000111", Rol.RESPONSABLE, null, null, false)), "PRUEBA");
+                new Entrada(null, 2, null, "Kelin", "999111222", Rol.JEFE, null, null, true),
+                new Entrada(null, 1, null, "Ana", "999888777", Rol.RESPONSABLE, java.time.LocalTime.of(22, 0), java.time.LocalTime.of(7, 0), true),
+                new Entrada(null, 1, CUENTA, "Solo este número", "999000111", Rol.RESPONSABLE, null, null, false)), "PRUEBA");
         JsonNode e = ultima("marca:" + MARCA).path("content").path("facts").path("escalamiento");
         assertThat(e.path("activo").asBoolean()).isTrue();
         assertThat(e.path("minutos").path("siguiente").asInt()).isEqualTo(5);

@@ -8,9 +8,10 @@ import java.util.regex.Pattern;
  * Una persona de la lista de alertas (A-02). El teléfono llega ya normalizado a E.164. El silencio (A-04) es una franja diaria que puede
  * cruzar la medianoche: de 22:00 a 07:00 callan las alertas, sin perder el lugar en la lista.
  *
+ * @param id estable entre guardados: la consola edita por id sin volver a ver el teléfono
  * @param cuentaId número de WhatsApp al que aplica; {@code null} = toda la marca
  */
-public record Responsable(int orden, UUID cuentaId, String nombre, String telefono, Rol rol, LocalTime silencioDesde,
+public record Responsable(UUID id, int orden, UUID cuentaId, String nombre, String telefono, Rol rol, LocalTime silencioDesde,
                           LocalTime silencioHasta, boolean activo) {
 
     public enum Rol { RESPONSABLE, JEFE }
@@ -19,7 +20,14 @@ public record Responsable(int orden, UUID cuentaId, String nombre, String telefo
     public static final int NOMBRE_MAXIMO = 60;
     private static final Pattern E164 = Pattern.compile("\\+[1-9][0-9]{7,14}");
 
+    /** Una persona nueva: recibe su id. */
+    public Responsable(int orden, UUID cuentaId, String nombre, String telefono, Rol rol, LocalTime silencioDesde, LocalTime silencioHasta,
+                       boolean activo) {
+        this(UUID.randomUUID(), orden, cuentaId, nombre, telefono, rol, silencioDesde, silencioHasta, activo);
+    }
+
     public Responsable {
+        java.util.Objects.requireNonNull(id, "id");
         if (orden < 1 || orden > ORDEN_MAXIMO) {
             throw new IllegalArgumentException("El orden va de 1 a " + ORDEN_MAXIMO + ".");
         }

@@ -25,9 +25,9 @@ public class EscalamientoJdbc implements RepositorioDeEscalamiento {
     @Override
     public Optional<ReglaDeEscalamiento> leer(UUID marcaId) {
         List<Responsable> gente = jdbc.sql("""
-                select cuenta_id, orden, nombre, telefono, rol, silencio_desde, silencio_hasta, activo
+                select id, cuenta_id, orden, nombre, telefono, rol, silencio_desde, silencio_hasta, activo
                 from crm.escalamiento_responsable where marca_id = ? order by cuenta_id, orden""").param(marcaId)
-                .query((rs, i) -> new Responsable(rs.getInt("orden"), rs.getObject("cuenta_id", UUID.class), rs.getString("nombre"),
+                .query((rs, i) -> new Responsable(rs.getObject("id", UUID.class), rs.getInt("orden"), rs.getObject("cuenta_id", UUID.class), rs.getString("nombre"),
                         rs.getString("telefono"), Responsable.Rol.valueOf(rs.getString("rol")), hora(rs.getString("silencio_desde")),
                         hora(rs.getString("silencio_hasta")), rs.getBoolean("activo"))).list();
         return jdbc.sql("select activo, minutos_siguiente, minutos_jefe from crm.escalamiento_regla where marca_id = ?").param(marcaId)
@@ -53,7 +53,7 @@ public class EscalamientoJdbc implements RepositorioDeEscalamiento {
                     insert into crm.escalamiento_responsable
                     (id, marca_id, cuenta_id, orden, nombre, telefono, rol, silencio_desde, silencio_hasta, activo)
                     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
-                    .params(UUID.randomUUID(), marcaId, r.cuentaId(), r.orden(), r.nombre(), r.telefono(), r.rol().name(),
+                    .params(r.id(), marcaId, r.cuentaId(), r.orden(), r.nombre(), r.telefono(), r.rol().name(),
                             texto(r.silencioDesde()), texto(r.silencioHasta()), r.activo()).update();
         }
     }

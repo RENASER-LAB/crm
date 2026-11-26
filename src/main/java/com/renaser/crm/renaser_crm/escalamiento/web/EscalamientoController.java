@@ -32,15 +32,17 @@ public class EscalamientoController {
         this.escalamiento = escalamiento;
     }
 
-    public record ResponsableJson(int orden, UUID cuentaId, String nombre, String telefono, Responsable.Rol rol, LocalTime silencioDesde,
-                                  LocalTime silencioHasta, boolean activo) {
+    /** {@code telefono} solo viaja al guardar y solo si se escribió; al leer sale {@code telefonoEnmascarado}. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record ResponsableJson(UUID id, Integer orden, UUID cuentaId, String nombre, String telefono, String telefonoEnmascarado,
+                                  Responsable.Rol rol, LocalTime silencioDesde, LocalTime silencioHasta, boolean activo) {
         static ResponsableJson enmascarado(Responsable r) {
-            return new ResponsableJson(r.orden(), r.cuentaId(), r.nombre(), Telefonos.enmascarar(r.telefono()), r.rol(), r.silencioDesde(),
-                    r.silencioHasta(), r.activo());
+            return new ResponsableJson(r.id(), r.orden(), r.cuentaId(), r.nombre(), null, Telefonos.enmascarar(r.telefono()), r.rol(),
+                    r.silencioDesde(), r.silencioHasta(), r.activo());
         }
 
         GestionEscalamiento.Entrada aEntrada() {
-            return new GestionEscalamiento.Entrada(orden, cuentaId, nombre, telefono, rol, silencioDesde, silencioHasta, activo);
+            return new GestionEscalamiento.Entrada(id, orden, cuentaId, nombre, telefono, rol, silencioDesde, silencioHasta, activo);
         }
     }
 
