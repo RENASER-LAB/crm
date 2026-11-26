@@ -165,7 +165,9 @@ test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insi
       await expect(async () => {
         await page.reload();
         await abrirConversacion(page, persona.slice(-8));
-        await expect(pase.getByRole('list', { name: 'Alertas al equipo' }).getByRole('listitem')).toHaveCount(3, { timeout: 5_000 });
+        const items = pase.getByRole('list', { name: 'Alertas al equipo' }).getByRole('listitem');
+        await expect(items).toHaveCount(3, { timeout: 5_000 });
+        await expect(items.nth(2)).toContainText('Enviada', { timeout: 5_000 }); // la 3 sale a los 2 min: ya salieron la 1 y la 2
       }).toPass({ timeout: 300_000, intervals: [15_000] });
       await expect(alertas.getByRole('listitem').nth(0)).toContainText('Alerta 1');
       await expect(alertas.getByRole('listitem').nth(0)).toContainText('a Ana Equipo');
