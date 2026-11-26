@@ -44,6 +44,11 @@ class AplicadorDeGanadora implements AplicadorDeCambio {
     }
 
     @Override
+    public java.util.Optional<Integer> versionVigente(UUID marcaId, Cambio c) {
+        return experimentos.experimento(UUID.fromString(c.objetivo())).filter(x -> x.campanaId() != null).flatMap(x -> variantes.versionVigente(x.campanaId()));
+    }
+
+    @Override
     public void revertir(UUID marcaId, Cambio c, String actor) {
         var e = experimentos.experimento(UUID.fromString(c.objetivo())).orElseThrow(() -> new RecursoNoEncontradoException("Ese experimento ya no existe."));
         variantes.volverAVersion(e.campanaId(), c.versionPrevia(), actor);

@@ -22,5 +22,8 @@ interface AplicadorDeCambio {
     /** @throws com.renaser.crm.renaser_crm.shared.RechazoConCodigoException 409 si la versión base ya no es la vigente: no se aplica nada */
     Aplicado aplicar(UUID marcaId, Cambio cambio, String actor);
 
+    /** La versión vigente de lo que el cambio tocó: revertir solo se permite si sigue siendo la que el cambio creó (nadie editó después). */
+    java.util.Optional<Integer> versionVigente(UUID marcaId, Cambio cambio);
+
     void revertir(UUID marcaId, Cambio cambio, String actor);
 }

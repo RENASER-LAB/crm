@@ -115,6 +115,26 @@ class CoachCambiosIT extends BaseConversacionUS4 {
     }
 
     @Test
+    @DisplayName("R27: si alguien editó después de aprobar, revertir da 409 version_desactualizada y no pisa la edición; el cambio sigue aplicado")
+    void revertirConEdicionPosterior() throws Exception {
+        agente.guardar(MARCA, null, "Eres amable.", Map.of(), "PRUEBA");
+        UUID c = cambio("INSTRUCCIONES_DEL_AGENTE", null, "Eres amable.", "Eres amable y breve.", 1, "AUTOMATICO");
+        accion(c, "aprobar", 200);
+        agente.guardar(MARCA, 2, "Texto de otra persona", Map.of(), "OTRA PERSONA");
+        assertThat(accion(c, "revertir", 409).path("code").asString()).isEqualTo("version_desactualizada");
+        assertThat(versiones()).isEqualTo(3);
+        assertThat(feedAgente().path("instrucciones").asString()).isEqualTo("Texto de otra persona");
+        assertThat(jdbc.sql("select estado from crm.coach_cambio where id = ?").param(c).query(String.class).single()).isEqualTo("APLICADO");
+
+        UUID doc = documentos.crear(MARCA, new GestionDocumentos.Datos(Tipo.CEREBRO, "Taller", "Texto original", List.of("taller"), null, null), "ana").id();
+        UUID d = cambio("DOCUMENTO_DEL_CEREBRO", doc.toString(), "Texto original", "Texto mejorado", 1, "AUTOMATICO");
+        accion(d, "aprobar", 200);
+        documentos.editar(MARCA, doc, new GestionDocumentos.Datos(Tipo.CEREBRO, "Taller", "Edición de Beto", List.of("taller"), null, null), "beto");
+        assertThat(accion(d, "revertir", 409).path("code").asString()).isEqualTo("version_desactualizada");
+        assertThat(jdbc.sql("select texto from crm.conocimiento_doc where id = ?").param(doc).query(String.class).single()).isEqualTo("Edición de Beto");
+    }
+
+    @Test
     @DisplayName("documento: editar conserva el historial y revertir restaura el texto; crear uno nuevo y revertir lo desactiva sin borrarlo")
     void documento() throws Exception {
         UUID doc = documentos.crear(MARCA, new GestionDocumentos.Datos(Tipo.CEREBRO, "Taller", "Texto original", List.of("taller"), null, null), "ana").id();

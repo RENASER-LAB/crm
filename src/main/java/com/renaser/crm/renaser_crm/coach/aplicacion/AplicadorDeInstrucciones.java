@@ -32,6 +32,11 @@ class AplicadorDeInstrucciones implements AplicadorDeCambio {
     }
 
     @Override
+    public java.util.Optional<Integer> versionVigente(UUID marcaId, Cambio c) {
+        return instrucciones.versionVigente(marcaId);
+    }
+
+    @Override
     public void revertir(UUID marcaId, Cambio c, String actor) {
         instrucciones.restaurar(marcaId, c.versionPrevia(), actor);
     }

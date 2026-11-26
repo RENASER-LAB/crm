@@ -42,6 +42,11 @@ class AplicadorDeDocumento implements AplicadorDeCambio {
     }
 
     @Override
+    public java.util.Optional<Integer> versionVigente(UUID marcaId, Cambio c) {
+        return documentos.ver(marcaId, UUID.fromString(c.objetivo())).map(DocumentosDelAgente.Doc::revision);
+    }
+
+    @Override
     public void revertir(UUID marcaId, Cambio c, String actor) {
         UUID id = UUID.fromString(c.objetivo());
         if (c.versionPrevia() == null) documentos.desactivar(marcaId, id, actor);

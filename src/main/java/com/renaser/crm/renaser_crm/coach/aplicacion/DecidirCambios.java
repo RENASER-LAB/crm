@@ -68,7 +68,11 @@ public class DecidirCambios {
         if (c.estado() == Cambio.Estado.REVERTIDO) return c;
         if (c.estado() != Cambio.Estado.APLICADO) throw new RechazoConCodigoException(409, "cambio_no_aplicado", "Solo se revierte un cambio que ya se aplicó.");
         UUID marca = marcaDe(c);
-        aplicadores.get(TipoDeCambio.de(c.tipo()).orElseThrow()).revertir(marca, c, actor);
+        var aplicador = aplicadores.get(TipoDeCambio.de(c.tipo()).orElseThrow());
+        if (aplicador.versionVigente(marca, c).filter(v -> v.equals(c.versionCreada())).isEmpty()) {
+            throw new RechazoConCodigoException(409, "version_desactualizada", "Alguien editó esto después de aprobar el cambio: revertirlo pisaría su edición.");
+        }
+        aplicador.revertir(marca, c, actor);
         repositorio.marcarRevertido(c.id(), actor, reloj.instant());
         auditoria.registrar(actor, Acciones.COACH_CAMBIO_REVERTIDO, "coach_cambio", c.id(), null,
                 "marca=" + marca + "; tipo=" + c.tipo() + "; vuelveA=" + c.versionPrevia());
