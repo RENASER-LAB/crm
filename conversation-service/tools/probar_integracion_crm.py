@@ -11660,6 +11660,521 @@ async def probar_cierre(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_043 = "renaser-043-coach-ficticio"
+TOKEN_043 = "credencial-ficticia-043-coach-http"
+TOKEN_CONSOLA_043 = "consola-ficticia-043-coach-http"
+PNIDS_043 = {"N0": "88431"}
+VISIBLES_043 = {"N0": "51928443001"}
+PERSONAS_AB_043 = 30  # por campaña: con un reparto 50/50 por hash, cada variante queda lejos de 0 y de 30
+FLUJO_AB_043 = "ab_gracias_043"
+VARIANTES_AB_043 = ["{nombre}, gracias por escribirnos. ¿Te reservo un lugar?", "Hola {nombre}, ¿te cuento cómo es la sesión?"]
+INSTRUCCIONES_043 = "Eres la asesora de ventas de la marca. Responde con calidez y en pocas líneas."
+
+
+def flujo_ab_043():
+    """Un flujo por frase de entrada con una espera y un texto con «medir A/B»: el paso A/B es el índice 1 del flujo."""
+    return {
+        "id": FLUJO_AB_043,
+        "nombre": "Gracias A/B",
+        "activo": True,
+        "disparador": {"tipo": "FRASE_ENTRADA"},
+        "pasos": [
+            {"tipo": "ESPERAR", "minutos": 15},
+            {"tipo": "ENVIAR_TEXTO", "variantes": VARIANTES_AB_043, "ab": True},
+        ],
+    }
+
+
+async def probar_coach(salida):
+    """Sprint 4 (spec 043, R24 a R28), de punta a punta, en evento gratuito y de pago.
+
+    Un bot real (API en un hilo, canal falso, coach en modo `falso`: sin gastar cuota) y un CRM real (el JAR, con el
+    coach habilitado y el redactor del informe falso). Primero el coach APAGADO: nada cambia. R24: una conversación
+    cerrada se califica y el puntaje llega al panel por el proxy de la bandeja. R25: un flujo con dos variantes reparte
+    50/50, el bot avisa cada envío al CRM y, pasadas 48 h, cuenta cuántos avanzaron por variante. R26: el informe trae
+    3 cambios y aprobar uno crea una versión nueva de las instrucciones. R27: revertir devuelve al bot las instrucciones
+    de antes. R28: el tablero coincide con un conteo manual y el costo por venta es gasto ÷ ventas.
+
+    Límites: sin Meta real ni modelo real; la medición de las 48 h se adelanta moviendo `enviado_en` en el CRM; las
+    ventas del tablero se siembran como etapa Cliente (la unión con órdenes pagadas la prueba TableroIT).
+    """
+    from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+    from renaser_conversacion.infraestructura.coach_modelo import CoachFalso
+    from renaser_conversacion.infraestructura.responsables import ResponsablesPublicados
+    from renaser_conversacion.workers.coach import Coach
+    from renaser_conversacion.workers.experimentos import Experimentos
+
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    contador = {"n": 0}
+
+    def telefono():
+        contador["n"] += 1
+        return f"519{sufijo}{contador['n']:03d}"
+
+    ids = {"N0": nuevo_id()}
+    puerto_bot, puerto = puerto_libre("E2E_PUERTO_BOT"), puerto_libre("E2E_PUERTO_CRM")
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_043_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_043),
+        crm_cuentas=frozenset(ids.values()),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_043),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+        coach_modo="falso",
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados, campanas, marcas = None, None, [], [], []
+
+    def verificar(caso, condicion, **detalle):
+        resultados.append({"caso": caso, "estado": "APROBADO" if condicion else "FALLIDO", **detalle})
+        return condicion
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Número N0',%s)""",
+                (ids["N0"], AMBITO_043, PNIDS_043["N0"], VISIBLES_043["N0"]),
+            )
+            con.execute(CALENDARIO_ABIERTO, (ids["N0"],))
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+        consola = {"Authorization": f"Bearer {TOKEN_CONSOLA_043}"}
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_043.encode()).hexdigest(),
+                "ambito": AMBITO_043,
+                "cuentas": [str(i) for i in ids.values()],
+                "eventos": "*",
+                "scopes": [
+                    "crm:knowledge:read", "crm:identity", "crm:operations", "crm:operations:read", "crm:records:read",
+                    "crm:attendance:read", "crm:tickets:read", "crm:capture", "crm:capture:read", "crm:material:read",
+                    "crm:agenda:write", "crm:agente:write",
+                ],
+            }
+        ]  # fmt: skip
+        numeros_envio = [{"phone_number_id": PNIDS_043["N0"], "account_id": str(ids["N0"]), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            f"--renaser.meta.phone-number-id={PNIDS_043['N0']}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_043}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_043}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            # El coach del CRM: habilitado, el informe se programa cada minuto y la medición de las 48 h corre cada minuto.
+            "--renaser.coach.habilitado=true",
+            "--renaser.coach.cron-informe=0 * * * * *",
+            "--renaser.coach.intervalo=2s",
+            "--renaser.experimentos.cron-medicion=0 * * * * *",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        with (salida / "java-043.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "TZ": "America/Lima"},
+            )  # fmt: skip
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java del coach terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 120, 0.4), "Java del coach no inició"
+
+            def admin(metodo, ruta, **kw):
+                cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
+                cab.update(kw.pop("headers", {}))
+                return httpx.request(metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw)
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def en_crm_escribe(sentencia, *params):
+                with psycopg.connect(DB, autocommit=True) as con:
+                    con.execute(sentencia, params)
+
+            def bot_sql(sentencia, *params):
+                with store.conexion() as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            # ------------------------------------------------------------------ Montaje: una marca, dos eventos (gratuito y de pago)
+            creada = admin("post", "marcas", json={"nombre": f"Marca 043 {sufijo}", "voz": "Cercana y clara."})
+            assert creada.status_code == 201, creada.text
+            marca = creada.json()["id"]
+            marcas.append(marca)
+            r = httpx.put(base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca})
+            assert r.status_code == 204, (r.status_code, r.text)
+            admin("put", f"marcas/{marca}/escalamiento", json={"activo": False, "minutosSiguiente": 5, "minutosJefe": 15, "responsables": []})
+
+            fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
+            catalogo = {p["tipo"]: p for p in admin("get", "playbooks").json()}
+            ev, camp, cod = {}, {}, {}
+            for k, tipo, nombre, condiciones in (
+                ("g", "EVENTO_GRATUITO", "Masterclass gratuita 043", {}),
+                ("p", "EVENTO_PAGADO", "Masterclass VIP 043", {"precio": 30, "modoCobro": "CRM"}),
+            ):
+                r = admin(
+                    "post", "altas",
+                    json={
+                        "evento": {"nombre": f"{nombre} {sufijo}", "quienDirige": "Ana Torres", "marcaId": marca},
+                        "copiarDe": catalogo[tipo]["modeloId"],
+                        "prepararConIA": False,
+                        "campana": {
+                            "dias": [{"fecha": fecha, "inicio": "18:00", "fin": "21:00"}],
+                            "ciudad": "Lima", "sede": "Hotel de ensayo", "direccion": "Av. Ejército 101",
+                            "cupos": 200, "modalidad": "VIRTUAL", "enlaceVirtual": ENLACE_CITA, **condiciones,
+                        },
+                    },
+                )  # fmt: skip
+                assert r.status_code == 201, r.text
+                campanas.append(r.json()["campanaId"])
+                ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
+                en_crm_escribe("UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s", ev[k])
+                cod[k] = admin("get", f"campanas/{camp[k]}").json()["codigo"]
+                # El flujo con dos variantes: se arma en el borrador y se publica con la conversación.
+                v = admin("get", f"campanas/{camp[k]}/recorrido/flujo").json()
+                borrador = v["borrador"]
+                borrador["flujos"] = [flujo_ab_043()]
+                r = admin(
+                    "put", f"campanas/{camp[k]}/recorrido/borrador",
+                    json={"definicion": borrador, "borradorRevision": v["borradorRevision"]},
+                )  # fmt: skip
+                assert r.status_code == 200, r.text
+                assert admin("get", f"campanas/{camp[k]}/recorrido/validacion").json()["lista"]
+                r = admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 043"})
+                assert r.status_code == 201, r.text
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def decir(telefono_, texto):
+                firmar_y_enviar(
+                    api, settings, PNIDS_043["N0"],
+                    {"id": "wamid.043." + str(nuevo_id()), "from": telefono_, "timestamp": str(int(ahora().timestamp())),
+                     "type": "text", "text": {"body": texto}},
+                    "Ana Torres",
+                )  # fmt: skip
+
+            def conversacion_de(telefono_):
+                return bot_sql(
+                    """SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                    WHERE i.interlocutor=%s ORDER BY c.created_at DESC LIMIT 1""",
+                    telefono_,
+                )[0]["id"]
+
+            modelo = CoachFalso({c: 2 for c in CoachFalso.CRITERIOS})
+            coach = Coach(store, modelo, reloj=lambda: ahora() + timedelta(hours=3))
+
+            async with ClienteCRM(base, SecretStr(TOKEN_043), frozenset(ids.values()), permitir_http_local=True) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [ids["N0"]])
+                experimentos_bot = Experimentos(store, crm)
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        ocupado = await experimentos_bot.una_vez() or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def sincronizar():
+                    conocimiento.proxima = 0.0
+                    await conocimiento.una_vez()
+
+                async def entrar(k):
+                    t = telefono()
+                    decir(t, f"Hola, quiero info (c:{cod[k]})")
+                    await correr()
+                    return t
+
+                def publicada():
+                    with store.conexion() as con:
+                        cuenta = con.execute("SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)).fetchone()
+                        return ResponsablesPublicados.marca_de(con, cuenta) or {}
+
+                def puntaje(conv):
+                    por_crm = httpx.get(base + f"/api/bandeja/conversaciones/{conv}/scorecard", timeout=30)
+                    directo = api.get(f"/v1/conversaciones/{conv}/scorecard", headers=consola)
+                    return por_crm, directo
+
+                await sincronizar()
+
+                # ---------------------------------------------------------------- C0: coach APAGADO, nada cambia
+                interruptores = admin("get", f"marcas/{marca}/coach").json()
+                apagadas = {}
+                for k in ("g", "p"):
+                    t = await entrar(k)
+                    apagadas[k] = conversacion_de(t)
+                coach.una_vez()
+                por_crm, _directo = puntaje(apagadas["g"])
+                verificar(
+                    "C0 coach apagado (gratuito y de pago): los interruptores nacen apagados, no se califica ni se llama al modelo, "
+                    "el panel responde 404 y el CRM no programa ningún informe",
+                    interruptores == {"califica": False, "informe": False}
+                    and publicada().get("coach") in (None, {"califica": False}, {"califica": False, "informe": False})
+                    and modelo.llamadas == 0
+                    and bot_sql("SELECT count(*) AS n FROM scorecard")[0]["n"] == 0
+                    and por_crm.status_code == 404
+                    and admin("get", "coach/informes", params={"marcaId": marca}).json()["total"] == 0,
+                    interruptores=interruptores, estado_panel=por_crm.status_code, llamadas=modelo.llamadas,
+                )  # fmt: skip
+
+                # ---------------------------------------------------------------- R24: conversación cerrada → puntaje en el panel
+                r = admin("put", f"marcas/{marca}/coach", json={"califica": True, "informe": True})
+                assert r.status_code == 200, r.text
+                await sincronizar()
+                coach.una_vez()
+                for k in ("g", "p"):
+                    por_crm, directo = puntaje(apagadas[k])
+                    cuerpo = por_crm.json() if por_crm.status_code == 200 else {}
+                    verificar(
+                        f"R24 evento {'gratuito' if k == 'g' else 'de pago'}: la conversación cerrada se califica y el puntaje llega al panel "
+                        "por el proxy de la bandeja, igual al del bot (0 a 100, con sus criterios)",
+                        publicada().get("coach", {}).get("califica") is True
+                        and por_crm.status_code == 200
+                        and directo.status_code == 200
+                        and cuerpo == directo.json()
+                        and isinstance(cuerpo.get("total"), int)
+                        and 0 <= cuerpo["total"] <= 100
+                        and modelo.llamadas >= 1
+                        and not any(telefono_ in json.dumps(cuerpo) for telefono_ in ("519" + sufijo,)),
+                        puntaje=cuerpo.get("total"), llamadas=modelo.llamadas,
+                    )  # fmt: skip
+                hoy = datetime.now(UTC).date().isoformat()
+                semana = api.get(
+                    "/v1/coach/resumen-semana",
+                    params={"marca_id": marca, "desde": (datetime.now(UTC) - timedelta(days=6)).date().isoformat(), "hasta": hoy},
+                    headers=consola,
+                )  # fmt: skip
+                calificadas = bot_sql("SELECT count(*) AS n FROM scorecard WHERE puntaje_total IS NOT NULL")[0]["n"]
+                verificar(
+                    "R24 resumen de la semana (lo que usa el informe): cuenta las mismas calificaciones que hay en el bot",
+                    semana.status_code == 200 and semana.json()["calificadas"] == calificadas >= 2,
+                    estado=semana.status_code, calificadas=calificadas,
+                )  # fmt: skip
+
+                # ---------------------------------------------------------------- R25: dos variantes, 50/50, envíos y avance por variante
+                personas = {k: [await entrar(k) for _ in range(PERSONAS_AB_043)] for k in ("g", "p")}
+                futuro = ahora() + timedelta(minutes=20)
+                for _ in range(3):
+                    FlujosRecorrido(store, reloj=lambda: futuro).una_vez()
+                    await correr()
+                for _ in range(30):  # que el bot termine de avisar cada envío al CRM
+                    if not bot_sql("SELECT 1 FROM experimento_envio WHERE entregado_en IS NULL AND rechazo IS NULL LIMIT 1"):
+                        break
+                    await correr()
+                    await asyncio.sleep(0.3)
+                expe = {}
+                for k in ("g", "p"):
+                    lista = admin("get", "experimentos", params={"marcaId": marca}).json()["items"]
+                    expe[k] = next((e for e in lista if e["campanaId"] == camp[k]), None)
+                for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
+                    e = expe[k] or {"variantes": [{"envios": -1}, {"envios": -1}], "paso": None, "nombre": None}
+                    a, b = e["variantes"][0]["envios"], e["variantes"][1]["envios"]
+                    textos = [x["texto"] for x in e["variantes"]]
+                    enviados = bot_sql("SELECT count(*) AS n FROM envio WHERE origen='FLUJO' AND estado IN ('ENVIADO','ENTREGADO','LEIDO')")[0]["n"]
+                    verificar(
+                        f"R25 evento {etiqueta}: el flujo con dos variantes reparte {PERSONAS_AB_043} personas en 50/50 (cada variante entre 8 y 22), "
+                        "el CRM guarda cada envío con el paso de primer nivel (1, la espera cuenta) y el texto de cada variante",
+                        expe[k] is not None
+                        and a + b == PERSONAS_AB_043
+                        and 8 <= a <= 22
+                        and 8 <= b <= 22
+                        and e["paso"] == "1"
+                        and e["nombre"] == FLUJO_AB_043
+                        and textos == VARIANTES_AB_043
+                        and enviados >= PERSONAS_AB_043,
+                        variantes=(a, b), paso=e["paso"], flujo=e["nombre"],
+                    )  # fmt: skip
+                # Pasan 48 h (se adelanta `enviado_en`) y algunas personas avanzan de etapa: 3 de la variante A y 7 de la B.
+                planeado = {}
+                for k in ("g", "p"):
+                    en_crm_escribe(
+                        "UPDATE crm.experimento_envio SET enviado_en=now()-interval '49 hours' WHERE experimento_id=%s", expe[k]["id"]
+                    )
+                    filas = en_crm(
+                        "SELECT telefono_normalizado, variante FROM crm.experimento_envio WHERE experimento_id=%s ORDER BY telefono_normalizado",
+                        expe[k]["id"],
+                    )
+                    elegidos = [f[0] for f in filas if f[1] == 0][:3] + [f[0] for f in filas if f[1] == 1][:7]
+                    planeado[k] = (3, 7)
+                    for tel in elegidos:
+                        en_crm_escribe(
+                            "INSERT INTO crm.oportunidad_etapa (telefono_normalizado, evento_id, etapa, autor, creado_en) VALUES (%s,%s,'CLIENTE','e2e',now())",
+                            tel, ev[k],
+                        )  # fmt: skip
+                medidos = esperar(
+                    lambda: all(
+                        all(v["medidos"] == v["envios"] for v in admin("get", f"experimentos/{expe[k]['id']}").json()["variantes"])
+                        for k in ("g", "p")
+                    ),
+                    limite=150,
+                    paso=3,
+                )
+                for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
+                    e = admin("get", f"experimentos/{expe[k]['id']}").json()
+                    av = (e["variantes"][0]["avanzaron"], e["variantes"][1]["avanzaron"])
+                    verificar(
+                        f"R25 evento {etiqueta}: a las 48 h el CRM mide cuántos avanzaron de etapa por variante (3 de A y 7 de B) y los muestra por variante",
+                        bool(medidos) and av == planeado[k],
+                        avanzaron=av, medidos=[v["medidos"] for v in e["variantes"]], veredicto=e["veredicto"],
+                    )  # fmt: skip
+
+                # ---------------------------------------------------------------- R26: el informe trae 3 cambios y aprobar uno crea una versión nueva
+                r = admin("put", f"marcas/{marca}/agente", json={"versionBase": None, "instrucciones": INSTRUCCIONES_043, "textos": {}})
+                assert r.status_code == 200, r.text
+                version_inicial = r.json()["version"]
+                await sincronizar()
+                antes_bot = (publicada().get("agente") or {}).get("instrucciones")
+
+                def informe_listo():
+                    items = admin("get", "coach/informes", params={"marcaId": marca}).json()["items"]
+                    return next((i for i in items if i["estado"] == "LISTO"), None)
+
+                informe = esperar(informe_listo, limite=150, paso=3)
+                cambios = (informe or {}).get("cambios") or []
+                contexto = en_crm("SELECT contexto FROM crm.coach_informe WHERE marca_id=%s ORDER BY creado_en DESC LIMIT 1", marca)
+                verificar(
+                    "R26 el informe sale con exactamente 3 cambios (instrucciones y dos documentos), cada uno con su antes y después y su cifra; "
+                    "el contexto trae el resumen del bot y ningún teléfono",
+                    informe is not None
+                    and len(cambios) == 3
+                    and {c["tipo"] for c in cambios} == {"INSTRUCCIONES_DEL_AGENTE", "DOCUMENTO_DEL_CEREBRO"}
+                    and all(c["estado"] == "PROPUESTO" or c["estado"] == "PENDIENTE" for c in cambios)
+                    and all(c.get("despues") for c in cambios)
+                    and "scorecard_calificadas" in json.dumps(contexto)
+                    and "519" + sufijo not in json.dumps(contexto)
+                    and antes_bot == INSTRUCCIONES_043,
+                    tipos=[c["tipo"] for c in cambios], estados=[c["estado"] for c in cambios],
+                )  # fmt: skip
+                instrucciones_cambio = next((c for c in cambios if c["tipo"] == "INSTRUCCIONES_DEL_AGENTE"), {"id": ""})
+                aprobado = admin("post", f"coach/cambios/{instrucciones_cambio['id']}/aprobar", headers={"X-Usuario": "Ana Paredes"})
+                despues = admin("get", f"marcas/{marca}/agente").json()
+                await sincronizar()
+                en_bot = (publicada().get("agente") or {}).get("instrucciones")
+                verificar(
+                    "R26 aprobar el cambio de instrucciones crea la versión nueva con el nombre de quien aprueba, y el bot recibe el texto nuevo",
+                    aprobado.status_code == 200
+                    and aprobado.json()["estado"] == "APLICADO"
+                    and despues["version"] == version_inicial + 1
+                    and despues["versiones"][0]["creadaPor"] == "Ana Paredes"
+                    and despues["instrucciones"] == instrucciones_cambio["despues"]
+                    and en_bot == instrucciones_cambio["despues"] != INSTRUCCIONES_043,
+                    version=despues["version"], estado=aprobado.status_code,
+                )  # fmt: skip
+
+                # ---------------------------------------------------------------- R27: revertir → el agente vuelve a responder como antes
+                revertido = admin("post", f"coach/cambios/{instrucciones_cambio['id']}/revertir", headers={"X-Usuario": "Ana Paredes"})
+                vigente = admin("get", f"marcas/{marca}/agente").json()
+                await sincronizar()
+                vuelta = (publicada().get("agente") or {}).get("instrucciones")
+                verificar(
+                    "R27 revertir devuelve al bot exactamente las instrucciones de antes (misma huella) en una versión nueva; revertir otra vez no cambia nada",
+                    revertido.status_code == 200
+                    and revertido.json()["estado"] == "REVERTIDO"
+                    and vigente["version"] == version_inicial + 2
+                    and hashlib.sha256((vuelta or "").encode()).hexdigest() == hashlib.sha256(INSTRUCCIONES_043.encode()).hexdigest()
+                    and admin("post", f"coach/cambios/{instrucciones_cambio['id']}/revertir").status_code == 200
+                    and admin("get", f"marcas/{marca}/agente").json()["version"] == version_inicial + 2,
+                    version=vigente["version"],
+                )  # fmt: skip
+                # ---------------------------------------------------------------- R28: el tablero coincide con un conteo manual
+                gasto_total = 300
+                for k in ("g", "p"):
+                    r = httpx.put(
+                        base + "/api/admin/tablero/gasto",
+                        json={"campanaId": camp[k], "varianteId": None, "dia": datetime.now().date().isoformat(), "monto": gasto_total},
+                        timeout=30,
+                    )  # fmt: skip
+                    assert r.status_code == 204, r.text
+                    # Ventas sembradas a mano: 4 personas en etapa Cliente entre las que entraron (hechos conocidos).
+                    for tel in personas[k][:4]:
+                        en_crm_escribe(
+                            "INSERT INTO crm.oportunidad_etapa (telefono_normalizado, evento_id, etapa, autor, creado_en) "
+                            "SELECT %s,%s,'CLIENTE','e2e',now() WHERE NOT EXISTS (SELECT 1 FROM crm.oportunidad_etapa WHERE telefono_normalizado=%s AND evento_id=%s AND etapa='CLIENTE')",
+                            "+" + tel, ev[k], "+" + tel, ev[k],
+                        )  # fmt: skip
+                tablero = httpx.get(
+                    base + "/api/admin/tablero",
+                    params={
+                        "marcaId": marca,
+                        "desde": (datetime.now().date() - timedelta(days=1)).isoformat(),
+                        "hasta": (datetime.now().date() + timedelta(days=1)).isoformat(),
+                    },
+                    timeout=60,
+                ).json()
+                for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
+                    fila = next((c for c in tablero["campanas"] if c["id"] == camp[k]), {})
+                    # Conteo manual por campaña: 1 persona de C0 (la misma de R24) + 30 de R25.
+                    leads_manual = 1 + PERSONAS_AB_043
+                    verificar(
+                        f"R28 evento {etiqueta}: el tablero coincide con el conteo manual ({leads_manual} leads, 4 ventas, gasto S/ {gasto_total}) "
+                        f"y el costo por venta es gasto ÷ ventas = S/ {gasto_total / 4:.2f}",
+                        fila.get("leads") == leads_manual
+                        and fila.get("ventas") == 4
+                        and float(fila.get("gasto") or 0) == gasto_total
+                        and abs(float(fila.get("costoPorVenta") or 0) - gasto_total / 4) < 0.005,
+                        fila={x: fila.get(x) for x in ("leads", "respuesta", "ventas", "gasto", "costoPorVenta")},
+                    )  # fmt: skip
+        api.close()
+        return resultados
+    except Exception:
+        import traceback
+
+        resultados.append({"caso": "ERROR", "estado": "FALLIDO", "detalle": traceback.format_exc()})
+        return resultados
+    finally:
+        for cid in campanas:
+            try:
+                httpx.post(base + f"/api/admin/campanas/{cid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        for mid in marcas:
+            try:
+                httpx.post(base + f"/api/admin/marcas/{mid}/archivar", timeout=10)
+            except httpx.HTTPError:
+                pass
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+
 def atencion_de(bot_sql, telefono_):
     filas = bot_sql(
         """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
@@ -11801,6 +12316,12 @@ def main():
                 default=str,
             )
         )
+        sys.exit(1 if fallidos else 0)
+    if sys.argv[1:] == ["coach"]:
+        # Solo el coach: puntaje, A/B, informe, revertir y tablero (spec 043, R24 a R28).
+        casos = asyncio.run(probar_coach(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(json.dumps({"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos}, ensure_ascii=False, indent=2, default=str))
         sys.exit(1 if fallidos else 0)
     if sys.argv[1:] == ["cierre"]:
         # Solo el cierre del sprint 3: pase a humano, alertas, VIP, capturas de pago y agenda de Kelin (spec 042, R19 a R23).
