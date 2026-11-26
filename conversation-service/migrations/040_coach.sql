@@ -28,6 +28,11 @@ CREATE TABLE experimento_envio (
  interlocutor text NOT NULL,                                     -- teléfono E.164 (no sale en el panel)
  envio_id uuid_v7,                                               -- el envío de la cola que lo llevó
  enviado_en timestamptz NOT NULL,
+ campana_id uuid, flujo text, paso text,                         -- dónde nació el experimento (para el panel del CRM)
+ textos jsonb NOT NULL DEFAULT '[]'::jsonb,                      -- las dos variantes, en orden
  entregado_en timestamptz,                                       -- cuando el CRM lo aceptó
+ intentos smallint NOT NULL DEFAULT 0, reintentar_en timestamptz,
+ rechazo text,                                                   -- el CRM lo rechazó de forma definitiva: no se reintenta
  UNIQUE (ambito, experimento, interlocutor));                    -- una persona, una variante por experimento
-CREATE INDEX experimento_envio_pendiente_idx ON experimento_envio (entregado_en) WHERE entregado_en IS NULL;
+CREATE INDEX experimento_envio_pendiente_idx ON experimento_envio (enviado_en)
+ WHERE entregado_en IS NULL AND rechazo IS NULL;

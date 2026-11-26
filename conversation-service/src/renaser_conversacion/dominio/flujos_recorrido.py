@@ -35,15 +35,16 @@ from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.dominio import recorridos
 from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido
 from renaser_conversacion.dominio.contratos import DefinicionRecorrido
+from renaser_conversacion.dominio.experimento import elegir_texto
 from renaser_conversacion.dominio.modelos import ErrorDominio, nuevo_id
 from renaser_conversacion.dominio.seguimiento_recorrido import (
     ATRASO_MAXIMO,
     SIN_NOMBRE,
     VENTANA,
     VIGENCIA_PERMISO_CAMPANA,
+    Armado,
     Omitir,
     SeguimientoNoResponde,
-    elegir_variante,
     poner_nombre,
 )
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
@@ -434,9 +435,12 @@ class FlujosRecorrido:
             return self._plantilla(conn, s, paso.plantilla, datos, nombre, entrante, cuenta, t)
         if not ventana:
             raise Omitir("ventana_cerrada")  # jamás un texto libre ni botones fuera de las 24 h (R7)
+        ab = None
         if paso.tipo == "ENVIAR_TEXTO":
             semilla = f"flujo:{s['flujo']}:{r['id']}:{s['paso']}:{c['interlocutor']}"
-            texto = recorridos.llenar(poner_nombre(elegir_variante(paso.variantes, semilla), nombre), datos)
+            lugar = (str(r["campana_id"]), s["flujo"], str(s["paso"]))
+            elegido, ab = elegir_texto(paso.variantes, paso.ab, semilla, lugar, c["interlocutor"])
+            texto = recorridos.llenar(poner_nombre(elegido, nombre), datos)
             if texto is None or len(texto) > 1024:
                 raise Omitir("sin_dato")
             contenido = {"type": "text", "body": texto}
@@ -457,7 +461,7 @@ class FlujosRecorrido:
                 if interactivo is not None
                 else {"type": "text", "body": propuesta.respuesta}
             )
-        return (
+        return Armado(
             contenido,
             None,
             {
@@ -469,6 +473,7 @@ class FlujosRecorrido:
                     "proposito": "flujo_recorrido",
                 },
             },
+            ab,
         )
 
     @staticmethod

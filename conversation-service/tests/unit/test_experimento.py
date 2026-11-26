@@ -2,8 +2,7 @@
 
 import pytest
 
-from renaser_conversacion.dominio.experimento import clave_experimento, repartir
-from renaser_conversacion.dominio.seguimiento_recorrido import elegir_variante
+from renaser_conversacion.dominio.experimento import clave_experimento, elegir_variante, repartir
 
 TEXTOS = ["Hola, ¿te cuento del taller?", "¡Hola! Tenemos un taller para ti."]
 
