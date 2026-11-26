@@ -2577,6 +2577,25 @@ paths:
         '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '404': { description: 'evento_no_encontrado: el evento no es de la marca de la cuenta o no tiene campaña activa', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/experimentos/envios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_experimentos_envios
+      summary: 'Spec 043, B-10: el bot avisa qué variante de un paso A/B recibió una persona y cuándo. El CRM guarda la etapa de la persona en ese momento y la vuelve a medir a las 48 h. Repetir con la misma Idempotency-Key no duplica; una persona tiene una sola variante por experimento. El teléfono viaja solo aquí'
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EnvioExperimento' } } }
+      responses:
+        '200': { description: Registrado (o ya estaba) }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'El experimento ya tiene otra variante para esa persona o la clave se usó con otro cuerpo (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
 components:
   schemas:
     PerfilDePersonaRequest:
@@ -5803,6 +5822,20 @@ components:
       - payload_hash
       title: SobrePolitica
       type: object
+    EnvioExperimento:
+      type: object
+      additionalProperties: false
+      required: [experimento, variante, telefono, enviado_en, account_id, textos]
+      properties:
+        experimento: { type: string, minLength: 1, maxLength: 64, description: 'Clave estable: sha256(campaña, flujo, paso y los dos textos)[:16]; cambia si cambia un texto' }
+        variante: { type: integer, enum: [0, 1], description: La que recibió la persona }
+        telefono: { type: string, description: 'Teléfono E.164 de la persona; solo viaja en esta llamada' }
+        enviado_en: { type: string, format: date-time }
+        account_id: { type: string, format: uuid, description: El número del bot desde el que salió }
+        campana_id: { type: string, format: uuid, nullable: true }
+        flujo: { type: string, nullable: true, description: 'Id del flujo, o «seguimiento» si es un paso del seguimiento (036)' }
+        paso: { type: string, nullable: true }
+        textos: { type: array, minItems: 2, maxItems: 2, items: { type: string }, description: 'Las dos variantes, en orden' }
   securitySchemes:
     ServiceBearer:
       type: http

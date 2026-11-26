@@ -113,6 +113,8 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
         "/api/integraciones/conversacion/v1/personas/calificacion",
         "/api/integraciones/conversacion/v1/personas/etapa",
         "/api/integraciones/conversacion/v1/personas/entrada",
+        # Spec 043: cada envío de un paso A/B que el bot entrega al CRM.
+        "/api/integraciones/conversacion/v1/experimentos/envios",
     }
     for path, item in design["paths"].items():
         for method, operation in item.items():
