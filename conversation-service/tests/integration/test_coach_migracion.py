@@ -2,14 +2,16 @@
 
 import psycopg
 import pytest
+from test_cierre_migracion import conversacion
 
 from renaser_conversacion.dominio.modelos import nuevo_id
-from test_cierre_migracion import conversacion
 
 
 def test_la_migracion_040_esta_y_sigue_a_la_039(almacen):
     with almacen.conexion() as conn:
-        versiones = [r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
+        versiones = [
+            r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")
+        ]
     assert "040_coach.sql" in versiones
     assert versiones.index("040_coach.sql") == versiones.index("039_cierre.sql") + 1
 

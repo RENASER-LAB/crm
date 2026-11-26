@@ -13,6 +13,7 @@ from renaser_conversacion.dominio.rubrica import CRITERIOS
 PESOS: dict[str, int] = {criterio: 10 for criterio in CRITERIOS}
 TOPE_CON_VETO = 59
 UMBRAL_GANADORA = 90
+MINIMO_EVALUADOS_GANADORA = 8  # los 8 de juicio: con solo reglas no hay ganadora
 MAXIMO_POR_CRITERIO = 2
 
 
@@ -25,7 +26,7 @@ class Puntaje:
 
 
 def puntuar(criterios: Mapping[str, int | None], vetos: Sequence[str]) -> Puntaje:
-    """`criterios`: 0, 1, 2 o None por criterio. Una ganadora exige los 10 evaluados: con solo reglas, no."""
+    """`criterios`: 0, 1, 2 o None por criterio. Una ganadora exige al menos los 8 de juicio evaluados."""
     evaluados = {c: p for c, p in criterios.items() if c in PESOS and p is not None}
     if any(not 0 <= p <= MAXIMO_POR_CRITERIO for p in evaluados.values()):
         raise ValueError("cada criterio se califica de 0 a 2")
@@ -37,5 +38,5 @@ def puntuar(criterios: Mapping[str, int | None], vetos: Sequence[str]) -> Puntaj
     total = round(100 * obtenido / posible) if posible else 0
     if vetos:
         total = min(total, TOPE_CON_VETO)
-    ganadora = not vetos and len(evaluados) == len(PESOS) and total >= UMBRAL_GANADORA
+    ganadora = not vetos and len(evaluados) >= MINIMO_EVALUADOS_GANADORA and total >= UMBRAL_GANADORA
     return Puntaje(total, len(evaluados), vetos, ganadora)

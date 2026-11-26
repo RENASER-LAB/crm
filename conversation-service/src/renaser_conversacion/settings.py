@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     # Alertas del pase a una persona (spec 042, R20). Apagadas por defecto: `falso` solo registra (no encola
     # ningún envío) y `real` envía las plantillas aprobadas por la cola de siempre.
     alertas_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Coach de conversaciones (spec 043, R24). Apagado por defecto: no lee, no califica y no gasta.
+    # `falso` usa el juez falso en proceso; `real` llama al servicio de modelos con su sesión de suscripción.
+    coach_modo: Literal["apagado", "falso", "real"] = "apagado"
+    coach_tope_diario: int = Field(default=200, ge=1, le=10000)  # calificaciones con modelo por día de Lima
+
     # Cuántos días se guarda la imagen de una captura de pago (spec 042, A-03); se borra antes al resolverla.
     captura_retencion_dias: int = Field(default=30, ge=1, le=365)
 
@@ -123,6 +128,14 @@ class Settings(BaseSettings):
     def validar_alertas(self):
         if self.environment == "production" and self.alertas_modo == "falso":
             raise ValueError("Producción no admite el modo falso de las alertas")
+        return self
+
+    @model_validator(mode="after")
+    def validar_coach(self):
+        if self.coach_modo == "real" and not (self.agente_url and self.agente_token.get_secret_value()):
+            raise ValueError("El coach real exige el servicio de modelos: CONVERSATION_AGENTE_URL y _TOKEN")
+        if self.environment == "production" and self.coach_modo == "falso":
+            raise ValueError("Producción no admite el modo falso del coach")
         return self
 
     @model_validator(mode="after")
