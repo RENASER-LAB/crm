@@ -3,19 +3,13 @@
 import re
 
 from renaser_conversacion.dominio.agente_guardas import es_delicado
+from renaser_conversacion.dominio.conversacion_limpia import limpiar_texto as _limpio
 from renaser_conversacion.dominio.pase_motivos import MOTIVOS
 
 LARGO_LINEA = 140
-_CIFRAS = re.compile(r"\+?\d[\d\s().-]{4,}\d")  # teléfono, DNI, tarjeta
-_CORREO = re.compile(r"\S+@\S+")
 _FRASES = re.compile(r"(?<=[.!?])\s+|\n+")
 SIN_MENSAJE = "Sin un mensaje reciente que mostrar."
 MENSAJE_DELICADO = "Escribió sobre un tema personal: léelo en la conversación."
-
-
-def _limpio(texto: str | None) -> str:
-    """Una sola línea, sin teléfono, documento, tarjeta ni correo."""
-    return " ".join(_CORREO.sub(" ", _CIFRAS.sub(" ", texto or "")).split())
 
 
 def _recortar(texto: str) -> str:
