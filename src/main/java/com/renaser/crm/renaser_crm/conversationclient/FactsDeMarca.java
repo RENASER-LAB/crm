@@ -109,6 +109,10 @@ public class FactsDeMarca {
             for (String clave : new String[] {"es_asistente", "pase_humano", "sin_dato", "captura_recibida", "respaldo"}) {
                 textos.put(clave, guardados.path(clave).asString(""));
             }
+            // Spec 042: solo si tienen texto; así una marca que no los usa publica exactamente lo de antes.
+            for (String clave : new String[] {"captura_rechazada", "acceso_vip"}) {
+                if (!guardados.path(clave).asString("").isBlank()) textos.put(clave, guardados.path(clave).asString());
+            }
             return Boolean.TRUE;
         }).optional();
     }
