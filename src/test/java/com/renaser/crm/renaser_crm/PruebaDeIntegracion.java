@@ -47,6 +47,8 @@ public abstract class PruebaDeIntegracion {
             "material", "biblioteca_ajuste",
             // Agente con IA (V72, spec 041): versiones, documentos y calificaciones cuelgan de la marca.
             "lead_calificacion", "conocimiento_doc", "marca_agente_version",
+            // Escalamiento de alertas (V73, spec 042): cuelga de la marca.
+            "escalamiento_responsable", "escalamiento_regla",
             "cuenta_anuncios", "cuenta_marca",
             "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",
