@@ -1,6 +1,6 @@
 """El puntaje de una conversación sobre los 10 criterios de la rúbrica (spec 043, FR-02 a FR-04). Pura.
 
-Cada criterio vale `PESOS[criterio]` puntos (Q-A1: 10 y 10 = 100). Lo calificado 0, 1 o 2 se escala a ese peso;
+Cada criterio vale `PESOS[criterio]` puntos (Q-A1: 10 y 10 = 100). Lo calificado 0, 1 o 2 se escala al peso;
 lo no evaluado (`None`) no cuenta ni a favor ni en contra: el total se normaliza sobre lo evaluado, igual que
 `rubrica.py`. Un veto topa el total en `TOPE_CON_VETO` y descarta la conversación como ganadora (Q-A5).
 """
