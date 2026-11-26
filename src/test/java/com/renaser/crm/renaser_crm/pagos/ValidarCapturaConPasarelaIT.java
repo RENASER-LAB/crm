@@ -108,4 +108,19 @@ class ValidarCapturaConPasarelaIT extends CapturaDePagoBase {
         assertThat(jdbc.sql("select count(*) from crm.orden_pago").query(Long.class).single()).isEqualTo(ordenes);
         assertThat(cupos.resumen(campana.getId(), Instant.now()).reservados()).isZero();
     }
+
+    @Test
+    @DisplayName("una orden anulada por OTRA captura no bloquea la validación nueva: se pide una orden nueva y se reserva el cupo")
+    void unaAnuladaPorOtraCapturaNoBloquea() throws Exception {
+        UUID ana = inscrita();
+        ordenPendiente(ana);
+        UUID vieja = capturaPendiente(ana, campana.getId());
+        assertThat(validar.validar(vieja, "Lucía", "k1").resultado()).isEqualTo(Resultado.ORDEN_ANULADA);
+        long ordenes = jdbc.sql("select count(*) from crm.orden_pago").query(Long.class).single();
+        UUID nueva = capturaPendiente(ana, campana.getId());
+
+        validar.validar(nueva, "Lucía", "k2");
+
+        assertThat(jdbc.sql("select count(*) from crm.orden_pago").query(Long.class).single()).isEqualTo(ordenes + 1);
+    }
 }
