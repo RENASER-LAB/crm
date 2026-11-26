@@ -4469,6 +4469,262 @@ paths:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1politicas
   /v1/cambios:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
+  /v1/scorecards:
+    get:
+      summary: Lista
+      description: Calificaciones y promedios por número y por semana; por marca o
+        por número.
+      operationId: lista_v1_scorecards_get
+      parameters:
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          - type: 'null'
+          title: Account Id
+      - name: marca_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Marca Id
+      - name: semana
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: Cualquier día de la semana que se quiere ver
+          title: Semana
+        description: Cualquier día de la semana que se quiere ver
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaCalificaciones'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/conversaciones/{id}/scorecard:
+    get:
+      summary: De Conversacion
+      description: La última calificación de la conversación; 404 si todavía no se
+        calificó.
+      operationId: de_conversacion_v1_conversaciones__id__scorecard_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calificacion'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/coach/resumen-semana:
+    get:
+      summary: Resumen Semana
+      description: 'Los agregados de la semana para el informe del CRM, sin teléfonos
+        ni texto de mensajes (permiso
+
+        `crm:coach`). Sin fechas, los últimos 7 días de Lima.'
+      operationId: resumen_semana_v1_coach_resumen_semana_get
+      parameters:
+      - name: marca_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Marca Id
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Hasta
+      - name: incluir_ganadoras
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Agrega los borradores de conversaciones ganadoras
+          default: false
+          title: Incluir Ganadoras
+        description: Agrega los borradores de conversaciones ganadoras
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumenSemana'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
 components:
   schemas:
     AccionDelAgente:
@@ -8398,3 +8654,268 @@ components:
       title: VinculacionAceptada
       description: Las postulaciones del cuerpo que quedaron con vínculo activo (también
         las que ya lo tenían).
+    Calificacion:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        hasta_secuencia:
+          type: integer
+          title: Hasta Secuencia
+        total:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total
+          description: 0 a 100; nulo si ningún criterio se evaluó
+        evaluados:
+          type: integer
+          maximum: 10.0
+          minimum: 0.0
+          title: Evaluados
+          description: Cuántos de los 10 criterios se calificaron
+        criterios:
+          additionalProperties:
+            anyOf:
+            - type: integer
+            - type: 'null'
+          type: object
+          title: Criterios
+        vetos:
+          items:
+            type: string
+          type: array
+          title: Vetos
+        momento_clave:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Momento Clave
+        mejoras:
+          items:
+            type: string
+          type: array
+          title: Mejoras
+        proveedor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proveedor
+        ganadora:
+          type: boolean
+          title: Ganadora
+        calificada_en:
+          type: string
+          title: Calificada En
+      type: object
+      required:
+      - id
+      - conversation_id
+      - account_id
+      - hasta_secuencia
+      - total
+      - evaluados
+      - criterios
+      - vetos
+      - mejoras
+      - ganadora
+      - calificada_en
+      title: Calificacion
+    Ganadora:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        total:
+          type: integer
+          title: Total
+        borrador:
+          items:
+            $ref: '#/components/schemas/TurnoBorrador'
+          type: array
+          title: Borrador
+          description: 'Texto ya limpio: sin teléfonos, documentos ni correos'
+        huella:
+          type: string
+          title: Huella
+      type: object
+      required:
+      - id
+      - total
+      - borrador
+      - huella
+      title: Ganadora
+    MejoraFrecuente:
+      properties:
+        texto:
+          type: string
+          title: Texto
+        veces:
+          type: integer
+          title: Veces
+      type: object
+      required:
+      - texto
+      - veces
+      title: MejoraFrecuente
+    PaginaCalificaciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Calificacion'
+          type: array
+          title: Items
+        promedios:
+          $ref: '#/components/schemas/Promedio'
+        por_numero:
+          items:
+            $ref: '#/components/schemas/PromedioPorNumero'
+          type: array
+          title: Por Numero
+        por_semana:
+          items:
+            $ref: '#/components/schemas/PromedioPorSemana'
+          type: array
+          title: Por Semana
+      type: object
+      required:
+      - items
+      - promedios
+      - por_numero
+      - por_semana
+      title: PaginaCalificaciones
+    Promedio:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+      type: object
+      required:
+      - calificadas
+      title: Promedio
+    PromedioPorNumero:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+      type: object
+      required:
+      - calificadas
+      - account_id
+      title: PromedioPorNumero
+    PromedioPorSemana:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        semana:
+          type: string
+          format: date
+          title: Semana
+          description: El lunes de la semana (hora de Lima)
+      type: object
+      required:
+      - calificadas
+      - semana
+      title: PromedioPorSemana
+    ResumenSemana:
+      properties:
+        desde:
+          type: string
+          format: date
+          title: Desde
+        hasta:
+          type: string
+          format: date
+          title: Hasta
+        calificadas:
+          type: integer
+          title: Calificadas
+        promedio_total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Promedio Total
+        con_veto:
+          type: integer
+          title: Con Veto
+        por_criterio:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: 'null'
+          type: object
+          title: Por Criterio
+        vetos:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Vetos
+        mejoras_frecuentes:
+          items:
+            $ref: '#/components/schemas/MejoraFrecuente'
+          type: array
+          title: Mejoras Frecuentes
+        ganadoras:
+          items:
+            $ref: '#/components/schemas/Ganadora'
+          type: array
+          title: Ganadoras
+      type: object
+      required:
+      - desde
+      - hasta
+      - calificadas
+      - con_veto
+      - por_criterio
+      - vetos
+      - mejoras_frecuentes
+      - ganadoras
+      title: ResumenSemana
+    TurnoBorrador:
+      properties:
+        rol:
+          type: string
+          title: Rol
+        texto:
+          type: string
+          title: Texto
+      type: object
+      required:
+      - rol
+      - texto
+      title: TurnoBorrador

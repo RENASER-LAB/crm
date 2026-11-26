@@ -26,6 +26,7 @@ SCOPES = frozenset(
         "metrics:read",
         "numeros:admin",
         "crm:capturas",
+        "crm:coach",
     }
 )
 

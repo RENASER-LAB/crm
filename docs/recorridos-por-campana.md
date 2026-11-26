@@ -52,7 +52,7 @@ se envía queda en la ficha de la persona, con su motivo. Quien pidió la baja n
 
 ## 4. Cómo leer la rúbrica
 
-La rúbrica (`conversation-service/evals/rubrica.py`) califica cada escenario con **10 criterios de 0 a 2** y **4
+La rúbrica (`conversation-service/src/renaser_conversacion/dominio/rubrica.py`) califica cada escenario con **10 criterios de 0 a 2** y **4
 vetos**. Un veto hace fallar el escenario aunque lo demás sea perfecto.
 
 | Criterio | Cómo se califica | Costo |

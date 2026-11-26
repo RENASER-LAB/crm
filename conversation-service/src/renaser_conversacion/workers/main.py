@@ -11,6 +11,7 @@ from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import Presupuestos
 from renaser_conversacion.dominio.seguimiento_recorrido import SeguimientoNoResponde
 from renaser_conversacion.infraestructura.agente_modelo import modelo_configurado
+from renaser_conversacion.infraestructura.coach_modelo import modelo_coach
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.ex import cliente_ex
@@ -32,8 +33,10 @@ from renaser_conversacion.workers.atribuciones import (
     InteresRespuestas,
     RecorridosCambio,
 )
+from renaser_conversacion.workers.coach import Coach
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.experimentos import Experimentos
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
@@ -73,6 +76,8 @@ async def main():
     ex = cliente_ex(settings, almacen)
     if ex:
         entregas.append(BajasEX(almacen, ex))
+    # Cada envío de un paso A/B (spec 043) llega al CRM una vez; sin filas no hace nada.
+    experimentos = Experimentos(almacen, crm)
     # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
     hechos = Hechos(almacen, crm)
     pagos = Pagos(almacen, crm)
@@ -112,6 +117,9 @@ async def main():
     flujos = FlujosRecorrido(almacen)
     # Alertas del pase sin atender (spec 042): apagadas por defecto; cada 15 s para llegar a los 5 y 15 min.
     alertas = Alertas(almacen)
+    # Coach de conversaciones (spec 043): apagado por defecto; con otro modo corre en su propio ciclo.
+    coach = Coach(almacen, modelo_coach(settings))
+    tarea_coach = asyncio.create_task(coach.correr()) if settings.coach_modo != "apagado" else None
     mantenimiento = 0.0
     ultima_alerta = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
@@ -133,6 +141,7 @@ async def main():
                     ocupado = await conocimiento.una_vez() or ocupado
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
+                ocupado = await experimentos.una_vez() or ocupado
                 ocupado = await hechos.una_vez() or ocupado
                 ocupado = await pagos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
@@ -167,6 +176,8 @@ async def main():
                 logger.warning("Worker detenido temporalmente; reintento sin efectos en memoria")
                 await asyncio.sleep(1)
     finally:
+        if tarea_coach:
+            tarea_coach.cancel()
         if crm:
             await crm.http.aclose()
         if ex:

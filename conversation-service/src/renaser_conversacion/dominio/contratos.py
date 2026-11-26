@@ -1059,9 +1059,12 @@ class PasoSeguimiento(Contrato):
     tipo: Literal["TEXTO", "PLANTILLA"]
     variantes: list[str] | None = Field(default=None, min_length=1, max_length=3)
     plantilla: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
+    ab: bool = False  # spec 043: «medir A/B»; solo un texto con exactamente 2 variantes
 
     @model_validator(mode="after")
     def coherente(self):
+        if self.ab and (self.tipo != "TEXTO" or len(self.variantes or []) != 2):
+            raise ValueError("El A/B es de un paso de texto con exactamente 2 variantes")
         if self.tipo == "TEXTO":
             if self.plantilla is not None or not self.variantes:
                 raise ValueError("Un paso de texto lleva variantes y no plantilla")
