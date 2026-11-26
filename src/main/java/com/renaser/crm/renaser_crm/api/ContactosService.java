@@ -264,7 +264,13 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea, atribuciones(ids, porId, eventos), contactosRed(telefono), calificaciones(telefono));
+                linea, atribuciones(ids, porId, eventos), contactosRed(telefono), calificaciones(telefono), vip(ids));
+    }
+
+    /** Spec 042, A-01: quien tiene una orden de pago pagada. Leído por SQL: {@code pagos} no se importa desde aquí. */
+    private boolean vip(List<UUID> asistentes) {
+        return !asistentes.isEmpty() && jdbc.sql("select count(*) from crm.orden_pago where estado = 'PAGADA' and asistente_id in (:ids)")
+                .param("ids", asistentes).query(Long.class).single() > 0;
     }
 
     /** Spec 041: lo que el agente calificó de esta persona, una fila por marca. Leído por SQL: {@code agente} no se importa desde aquí. */

@@ -15,6 +15,7 @@ import java.util.UUID;
  * @param canalOrigen     por dónde llegó la primera vez ({@code LANDING}, {@code CTWA},
  *                        {@code WHATSAPP}…), según su primer consentimiento; {@code null} si nunca
  *                        se inscribió
+ * @param vip             tiene una orden de pago {@code PAGADA} (spec 042, A-01): la ficha muestra la insignia «VIP»
  * @param baja            pidió no recibir más mensajes (supresión por teléfono o asistente en BAJA)
  * @param linea           la historia de la persona, de lo más reciente a lo más antiguo
  * @param contactosRed    las fichas de redes vinculadas a este teléfono, vacía si nunca llegó por una red
@@ -28,7 +29,7 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
                             Conversacion conversacion, List<MensajeCorto> ultimosMensajes,
                             List<String> etiquetas, List<Nota> notas, List<Evento> linea,
                             List<Atribucion> atribuciones, List<ContactoRed> contactosRed,
-                            List<Calificacion> calificaciones) {
+                            List<Calificacion> calificaciones, boolean vip) {
 
     /** Lo que el agente (o el panel) aprendió de la persona en una marca (spec 041): temperatura, negocio, dolor y notas cortas. */
     public record Calificacion(UUID marcaId, String marca, String temperatura, String dolor, String negocio, String notas, String origen,
