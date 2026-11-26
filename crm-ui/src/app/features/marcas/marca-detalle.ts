@@ -4,6 +4,7 @@ import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-e
 import { AtribucionMarca, CuentaMeta, MarcasApi, etiquetaEstado, etiquetaTipo, mensajeDeError } from '../../core/marcas/marcas';
 import { formatoDia } from '../../shared/fechas';
 import { AgenteMarca } from './agente-marca';
+import { AlertasMarca } from './alertas-marca';
 import { CerebroMarca } from './cerebro-marca';
 import { ExtrasMarca } from './extras-marca';
 import { IdentidadMarca } from './identidad-marca';
@@ -16,7 +17,7 @@ import { LogoMarca } from './logo-marca';
  */
 @Component({
   selector: 'app-marca-detalle',
-  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, ExtrasMarca],
+  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, AlertasMarca, ExtrasMarca],
   template: `
     <p class="atras"><a routerLink="/marcas">← Marcas</a></p>
 
@@ -48,6 +49,8 @@ import { LogoMarca } from './logo-marca';
       <app-cerebro-marca [marca]="m" />
 
       <app-agente-marca [marca]="m" />
+
+      <app-alertas-marca [marca]="m" />
 
       <app-extras-marca [marca]="m" />
 
