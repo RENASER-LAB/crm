@@ -95,3 +95,27 @@ def test_devolver_sin_atender_cierra_el_pase(almacen, cuenta):
         conn.execute("UPDATE mensaje SET created_at=now()-interval '2 hours' WHERE direccion='SALIENTE'")
     assert Cola(almacen).devolver_sin_atender(30) == 1
     assert [p["estado"] for p in pases(almacen)] == ["CERRADO"]
+
+
+def test_eliminar_a_la_persona_borra_su_pase_sus_alertas_y_sus_capturas(almacen, cuenta):
+    from renaser_conversacion.workers.retencion import Retencion
+
+    derivar(almacen)
+    c = conversacion(almacen)
+    with almacen.conexion() as conn:
+        [pase] = conn.execute("SELECT id FROM pase_humano").fetchall()
+        conn.execute(
+            """INSERT INTO alerta_pase(id,pase_id,nivel,responsable_nombre,estado,programada_para)
+            VALUES(%s,%s,1,'Ana','PROGRAMADA',now())""",
+            (nuevo_id(), pase["id"]),
+        )
+        mensaje = conn.execute("SELECT id FROM mensaje LIMIT 1").fetchone()
+        conn.execute(
+            """INSERT INTO pago_captura_revision(id,ambito,cuenta_id,conversacion_id,mensaje_id)
+            VALUES(%s,%s,%s,%s,%s)""",
+            (nuevo_id(), c["ambito"], c["cuenta_id"], c["id"], mensaje["id"]),
+        )
+    Retencion(almacen).eliminar_sujeto(cuenta["ambito"], "51999999001", "administrador-prueba")
+    with almacen.conexion() as conn:
+        for tabla in ("pase_humano", "alerta_pase", "pago_captura_revision", "conversacion"):
+            assert conn.execute(f"SELECT count(*) AS n FROM {tabla}").fetchone()["n"] == 0, tabla

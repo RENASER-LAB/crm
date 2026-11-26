@@ -62,6 +62,14 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
         ("tarea_seguimiento", "DELETE FROM tarea_seguimiento WHERE conversacion_id=ANY(%(ids)s)"),
         ("comando_atencion", "DELETE FROM comando_atencion WHERE conversacion_id=ANY(%(ids)s)"),
         ("ejecucion_ia", "DELETE FROM ejecucion_ia WHERE conversacion_id=ANY(%(ids)s)"),
+        # Spec 042: pase, alertas y capturas de pago son datos de la persona (la imagen sale con `medio`).
+        (
+            "alerta_pase",
+            "DELETE FROM alerta_pase WHERE pase_id IN "
+            "(SELECT id FROM pase_humano WHERE conversacion_id=ANY(%(ids)s))",
+        ),
+        ("pase_humano", "DELETE FROM pase_humano WHERE conversacion_id=ANY(%(ids)s)"),
+        ("pago_captura_revision", "DELETE FROM pago_captura_revision WHERE conversacion_id=ANY(%(ids)s)"),
         ("observacion", "DELETE FROM observacion WHERE conversacion_id=ANY(%(ids)s)"),
         ("atribucion_campana", "DELETE FROM atribucion_campana WHERE conversacion_id=ANY(%(ids)s)"),
         ("flujo_respuesta", "DELETE FROM flujo_respuesta WHERE conversacion_id=ANY(%(ids)s)"),
