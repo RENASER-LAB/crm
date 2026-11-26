@@ -22,8 +22,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Spec 043, C-10 (FR-28, FR-29, FR-32, FR-33): <b>prueba literal de R28</b>. Se siembra una campaña con casos conocidos y se compara el tablero con el
- * conteo hecho a mano: 20 leads, 14 respondieron, 6 calientes, 3 VIP, 5 confirmados, 4 asistieron, 2 citas, 2 ventas y un gasto de S/ 400 (costo por
- * venta S/ 200). En gratuito, VIP y ventas son 0 y el costo dice «sin ventas». Las filas por anuncio suman el total salvo quien llegó por dos anuncios.
+ * conteo hecho a mano: 20 leads, 14 respondieron, 6 calientes, 3 VIP, 5 confirmados, 4 asistieron, 2 citas, 4 ventas (órdenes pagadas y etapa Cliente, sin contar dos veces al 1 ni al 11) y un gasto de S/ 400 (costo por
+ * venta S/ 100). En gratuito, VIP y ventas son 0 y el costo dice «sin ventas». Las filas por anuncio suman el total salvo quien llegó por dos anuncios.
  */
 class TableroIT extends PruebaDeIntegracion {
 
@@ -69,7 +69,8 @@ class TableroIT extends PruebaDeIntegracion {
         cita(1); cita(11);                                              // 2 citas
         if (pago) {
             for (int i : new int[]{1, 2, 11}) orden(asistenteDe(i), "30.00");   // 3 VIP
-            cliente(1); cliente(11);                                    // 2 ventas
+            cliente(1); cliente(11); cliente(5);                        // Cliente: el 5 sin orden; el 1 y el 11 también pagaron
+            // ventas = {1, 2, 11} pagadas + {5} Cliente = 4
         }
     }
 
@@ -148,7 +149,7 @@ class TableroIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("evento de PAGO: las 9 cifras son exactamente las del conteo manual y el costo por venta es S/ 200,00; por anuncio, las filas cuadran")
+    @DisplayName("evento de PAGO: las 9 cifras son exactamente las del conteo manual y el costo por venta es S/ 100,00; por anuncio, las filas cuadran")
     void conteoManualDePago() throws Exception {
         sembrar(true);
         gasto("{\"campanaId\":\"" + campana + "\",\"varianteId\":null,\"dia\":\"" + LocalDate.now(zona) + "\",\"monto\":400.00}");
@@ -161,10 +162,10 @@ class TableroIT extends PruebaDeIntegracion {
         assertThat(c.path("confirmados").asInt()).isEqualTo(5);
         assertThat(c.path("asistentes").asInt()).isEqualTo(4);
         assertThat(c.path("citas").asInt()).isEqualTo(2);
-        assertThat(c.path("ventas").asInt()).isEqualTo(2);
+        assertThat(c.path("ventas").asInt()).isEqualTo(4);
         assertThat(c.path("ingresos").decimalValue()).isEqualByComparingTo("90.00");
         assertThat(c.path("gasto").decimalValue()).isEqualByComparingTo("400.00");
-        assertThat(c.path("costoPorVenta").decimalValue()).isEqualByComparingTo("200.00");
+        assertThat(c.path("costoPorVenta").decimalValue()).isEqualByComparingTo("100.00");
 
         // por anuncio: el A tiene 10 y el B 11 (el 10 llegó por los dos): suman 21 y la campaña cuenta 20
         JsonNode a = c.path("anuncios").get(0), b = c.path("anuncios").get(1);
@@ -173,6 +174,8 @@ class TableroIT extends PruebaDeIntegracion {
         assertThat(a.path("leads").asInt()).isEqualTo(10);
         assertThat(b.path("leads").asInt()).isEqualTo(11);
         assertThat(a.path("vip").asInt() + b.path("vip").asInt()).isEqualTo(c.path("vip").asInt());
+        assertThat(a.path("ventas").asInt()).isEqualTo(3);    // 1, 2 y 5
+        assertThat(b.path("ventas").asInt()).isEqualTo(1);    // 11
         assertThat(a.path("gasto").isNull() || a.path("gasto").isMissingNode()).isTrue();    // el gasto de 400 es de la campaña, no de un anuncio
         assertThat(a.path("costoMotivo").asString()).isEqualTo("SIN_GASTO");
 
