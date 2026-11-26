@@ -27,10 +27,3 @@ def borrador_de(mensajes: Iterable[tuple[str, str | None]], puntaje: Puntaje) ->
         return None
     contenido = "\n".join(f"{t.rol}:{t.texto}" for t in limpia.turnos)
     return BorradorGanadora(hashlib.sha256(contenido.encode()).hexdigest()[:16], limpia.turnos)
-
-
-def sin_repetidos(borradores: Iterable[BorradorGanadora]) -> list[BorradorGanadora]:
-    vistos: dict[str, BorradorGanadora] = {}
-    for b in borradores:
-        vistos.setdefault(b.huella, b)
-    return list(vistos.values())

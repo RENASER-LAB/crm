@@ -2,7 +2,7 @@
 
 import re
 
-from renaser_conversacion.dominio.ganadora import borrador_de, sin_repetidos
+from renaser_conversacion.dominio.ganadora import borrador_de
 from renaser_conversacion.dominio.rubrica import CRITERIOS_JUEZ, VETOS
 from renaser_conversacion.dominio.scorecard import puntuar
 
@@ -38,5 +38,5 @@ def test_un_tema_delicado_no_se_propone():
 
 def test_repetir_no_duplica():
     a, b = borrador_de(MENSAJES, puntaje()), borrador_de(MENSAJES, puntaje())
-    assert a.huella == b.huella
-    assert sin_repetidos([a, b, a]) == [a]
+    assert a.huella == b.huella and a == b
+    assert len({a, b, a}) == 1
