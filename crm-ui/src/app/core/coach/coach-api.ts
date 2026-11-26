@@ -28,6 +28,7 @@ export interface Cambio {
 export interface Informe {
   id: string;
   marcaId: string;
+  marcaNombre: string;
   /** Lunes de la semana, AAAA-MM-DD. */
   semana: string;
   estado: EstadoInforme;
