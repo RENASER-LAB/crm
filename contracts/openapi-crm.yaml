@@ -3129,6 +3129,66 @@ paths:
         '200': { description: Una página, content: { application/json: { schema: { $ref: '#/components/schemas/HistorialPagina' } } } }
         '404': { description: La marca no existe }
         '503': { description: "El bot no respondió (code bot_no_disponible)" }
+  # ---- Cierre (spec 042, R20 y R22) ----
+  /api/admin/marcas/{marcaId}/escalamiento:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: "Quién recibe las alertas de un pase a humano sin atender, en qué orden y a los cuántos minutos (spec 042, R20). Sin regla guardada devuelve la regla apagada y la lista vacía. Los teléfonos salen enmascarados"
+      responses:
+        '200': { description: La regla y la lista, content: { application/json: { schema: { $ref: '#/components/schemas/Escalamiento' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: "Guardar la regla y la lista completa. Audita ESCALAMIENTO_GUARDADO. Nace apagada: encenderla no cambia nada si el bot tiene CONVERSATION_ALERTAS_MODO=apagado"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EscalamientoRequest' } } }
+      responses:
+        '200': { description: Lo guardado, content: { application/json: { schema: { $ref: '#/components/schemas/Escalamiento' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: marca_archivada }
+        '422': { description: "escalamiento_invalido: minutos fuera de 1 a 60, jefe que no espera más que el siguiente, teléfono inválido o repetido en la lista, orden repetido, más de un JEFE por lista, silencio que no es HH:MM, o más de 20 personas" }
+  /api/admin/pagos/por-validar:
+    get:
+      summary: "Las capturas de pago pendientes de que una persona del equipo las valide (spec 042, R22): persona, evento, monto de su orden y antigüedad. Cualquier usuario de la consola puede verlas (aclaración A-08)"
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Las pendientes, la más antigua primero, content: { application/json: { schema: { $ref: '#/components/schemas/CapturasPorValidar' } } } }
+        '503': { description: bandeja_no_disponible }
+  /api/admin/pagos/capturas/{capturaId}/archivo:
+    parameters: [{ name: capturaId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "La imagen o el PDF de la captura, tal como lo guardó el bot (privado, 30 días)"
+      responses:
+        '200': { description: Los bytes, content: { 'image/*': { schema: { type: string, format: binary } }, application/pdf: { schema: { type: string, format: binary } } } }
+        '404': { description: La captura no existe, ya se resolvió o se guardó sin imagen }
+  /api/admin/pagos/capturas/{capturaId}/validar:
+    parameters:
+      - { name: capturaId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 }, description: 'Quién valida; queda en la auditoría PAGO_VALIDADO_MANUAL' }
+    post:
+      summary: "Validar el pago de una captura con un botón (spec 042, R22, A-07 y A-08). Con la pasarela activa se confirma con ella por el código de la orden y, si no lo confirma, la orden se anula y el cupo se libera; sin pasarela se aplica un aviso MANUAL por RecibirAvisoPago (cupo, entrada y auditoría de siempre). Repetir la llamada no valida dos veces"
+      responses:
+        '200': { description: Lo que pasó con la orden, content: { application/json: { schema: { $ref: '#/components/schemas/ValidacionDeCaptura' } } } }
+        '404': { description: La captura no existe }
+        '409': { description: "sin_cupo (pagó pero el cupo ya no era suyo: se devuelve) | pasarela_sin_pago (la pasarela no lo confirmó: la orden se anuló y el cupo se liberó) | captura_resuelta | sin_orden | pago_no_aplicado. En los tres primeros el bot ya cerró la captura" }
+        '503': { description: bandeja_no_disponible }
+  /api/admin/pagos/capturas/{capturaId}/rechazar:
+    parameters:
+      - { name: capturaId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: "Rechazar la captura con un motivo corto: la orden no cambia y la persona recibe el texto captura_rechazada. Audita PAGO_CAPTURA_RECHAZADA"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 1, maxLength: 200 } } } } }
+      responses:
+        '200': { description: Rechazada, content: { application/json: { schema: { $ref: '#/components/schemas/ValidacionDeCaptura' } } } }
+        '404': { description: La captura no existe }
+        '409': { description: captura_resuelta }
+        '503': { description: bandeja_no_disponible }
 components:
   parameters:
     MarcaId: { name: marcaId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3397,6 +3457,8 @@ components:
         sin_dato: { type: string, maxLength: 600, description: 'Cuando no hay el dato en lo que sabe' }
         captura_recibida: { type: string, maxLength: 600, description: 'Al recibir una captura' }
         respaldo: { type: string, maxLength: 600, description: 'Si el modelo no contesta a tiempo' }
+        captura_rechazada: { type: string, maxLength: 600, description: 'Spec 042: cuando una persona del equipo rechaza la captura de pago (se publica solo si tiene texto)' }
+        acceso_vip: { type: string, maxLength: 600, description: 'Spec 042: el texto que acompaña al enlace del grupo VIP al confirmarse el pago (se publica solo si tiene texto)' }
     AgenteVersion:
       type: object
       required: [version, creadaPor, creadaEn]
@@ -6448,6 +6510,63 @@ components:
         id: { type: string }
         titulo: { type: string, nullable: true }
         publicadoEn: { type: string, format: date-time, nullable: true }
+    Responsable:
+      type: object
+      required: [nombre, rol, activo]
+      properties:
+        id: { type: string, format: uuid, description: 'Estable entre guardados. Al guardar, con id y sin telefono se conserva el teléfono que ya tenía' }
+        orden: { type: integer, minimum: 1, maximum: 20, description: 'Si falta al guardar, vale su posición en la lista de su número' }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Número de WhatsApp al que aplica; null = toda la marca' }
+        nombre: { type: string, maxLength: 60 }
+        telefono: { type: string, description: 'Solo al guardar y solo si se escribió (se normaliza a E.164). Nunca sale en el GET' }
+        telefonoEnmascarado: { type: string, description: 'Solo en el GET: +51 9** *** 123' }
+        rol: { type: string, enum: [RESPONSABLE, JEFE] }
+        silencioDesde: { type: string, nullable: true, description: 'HH:MM[:SS] en la zona de la marca' }
+        silencioHasta: { type: string, nullable: true }
+        activo: { type: boolean }
+    Escalamiento:
+      type: object
+      required: [activo, minutosSiguiente, minutosJefe, responsables]
+      properties:
+        activo: { type: boolean }
+        minutosSiguiente: { type: integer, minimum: 1, maximum: 60 }
+        minutosJefe: { type: integer, minimum: 2, maximum: 120 }
+        responsables: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+    EscalamientoRequest:
+      type: object
+      required: [activo, minutosSiguiente, minutosJefe, responsables]
+      properties:
+        activo: { type: boolean }
+        minutosSiguiente: { type: integer }
+        minutosJefe: { type: integer }
+        responsables: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+    CapturaPorValidar:
+      type: object
+      required: [id, asistenteId, recibidaEn, conImagen]
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid, nullable: true }
+        asistenteId: { type: string, format: uuid }
+        persona: { type: string, nullable: true, description: 'Primer nombre' }
+        evento: { type: string, nullable: true }
+        campanaId: { type: string, format: uuid, nullable: true }
+        ordenId: { type: string, format: uuid, nullable: true }
+        ordenCodigo: { type: string, nullable: true, description: 'RN-XXXXXX de la orden pendiente' }
+        monto: { type: string, nullable: true }
+        moneda: { type: string, nullable: true }
+        recibidaEn: { type: string, format: date-time }
+        conImagen: { type: boolean, description: 'false: se guardó sin imagen (sin almacén privado); se ve en la app de WhatsApp' }
+    CapturasPorValidar:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CapturaPorValidar' } }
+    ValidacionDeCaptura:
+      type: object
+      required: [resultado]
+      properties:
+        resultado: { type: string, enum: [VALIDADA, RECHAZADA], description: 'Los demás desenlaces son 409 con su code (sin_cupo, pasarela_sin_pago, captura_resuelta)' }
+        ordenCodigo: { type: string, nullable: true }
   responses:
     BandejaNoDisponible:
       description: 'bandeja_no_disponible: el bot no responde o tardó más del límite. Nunca 401.'

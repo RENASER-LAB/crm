@@ -276,6 +276,13 @@ public final class Acciones {
     public static final String AGENTE_NUMERO_ENCENDIDO = "AGENTE_NUMERO_ENCENDIDO";
     public static final String AGENTE_NUMERO_APAGADO = "AGENTE_NUMERO_APAGADO";
     public static final String AGENTE_NUMERO_AJUSTADO = "AGENTE_NUMERO_AJUSTADO";
+    /** Spec 042: quién avisa y cuándo cuando un pase a humano queda sin atender (sin teléfonos en el detalle). */
+    public static final String ESCALAMIENTO_GUARDADO = "ESCALAMIENTO_GUARDADO";
+    /** Spec 042: un pago validado a mano desde la consola, cuando la pasarela aún no está activa (A-08); el actor es quien validó. */
+    public static final String PAGO_VALIDADO_MANUAL = "PAGO_VALIDADO_MANUAL";
+    /** Spec 042: la pasarela no confirmó el pago de la captura: la orden se anuló y el cupo se liberó (A-07). */
+    public static final String PAGO_NO_CONFIRMADO = "PAGO_NO_CONFIRMADO";
+    public static final String PAGO_CAPTURA_RECHAZADA = "PAGO_CAPTURA_RECHAZADA";
 
     private Acciones() {
     }

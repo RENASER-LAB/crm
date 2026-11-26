@@ -1,0 +1,38 @@
+{
+  "name": "alerta_pase_sin_atender",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, en {{2}} {{3}} lleva {{4}} minutos sin atención. Si puedes, tómala ahora en el panel; de lo contrario pasará a la siguiente persona.",
+      "example": {
+        "body_text": [
+          [
+            "Ana",
+            "Marca de ejemplo",
+            "Rosa",
+            "5"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Aviso interno del equipo."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Abrir",
+          "url": "https://REEMPLAZAR_DOMINIO_DEL_PANEL/conversaciones?abrir={{1}}",
+          "example": [
+            "https://REEMPLAZAR_DOMINIO_DEL_PANEL/conversaciones?abrir=a1b2c3"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -152,6 +152,9 @@ public class RecibirAvisoPago {
         } else if (resultado.deshizoElPago()) {
             entrega.anular(orden);
             cupos.soltar(orden.campanaId(), orden.asistenteId(), reloj.instant());
+        } else if (resultado == ResultadoAviso.ANULADA) {
+            // Una orden anulada sin haberse pagado no se queda con el cupo reservado (spec 042, A-07): mismo camino que al devolver.
+            cupos.soltar(orden.campanaId(), orden.asistenteId(), reloj.instant());
         }
         log.info("pagos.aviso_aplicado orden={} codigo={} resultado={}", orden.id(), orden.codigo(), resultado);
         return Optional.of(resultado);
