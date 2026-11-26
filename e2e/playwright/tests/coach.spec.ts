@@ -138,6 +138,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
   await test.step('R25: /experimentos muestra las dos variantes con sus envíos y cuántos avanzaron a las 48 h', async () => {
     const textos = ['{nombre}, ¿te reservo un lugar?', 'Hola {nombre}, ¿te cuento cómo es la sesión?'];
     const experimento = `exp-${randomUUID().slice(0, 12)}`;
+    const marcados: { variante: number; telefono: string }[] = [];
     for (let i = 0; i < 12; i++) {
       const telefono = `+${telefonoNuevo()}`;
       const r = await crm.post('/api/integraciones/conversacion/v1/experimentos/envios', {
@@ -148,20 +149,15 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
         },
       });
       expect(r.status(), await r.text()).toBe(200);
-      // Pasan 48 h y avanzan 1 de las 6 de la A y 4 de las 6 de la B.
-      if (i === 0 || (i >= 1 && i % 2 === 1 && i <= 7)) {
-        // se siembran después de envejecer, abajo
-      }
-      (globalThis as { __ab?: string[] }).__ab = [...((globalThis as { __ab?: string[] }).__ab ?? []), `${i % 2}:${telefono}`];
+      marcados.push({ variante: i % 2, telefono });
     }
     const lista = (await (await crm.get('/api/admin/experimentos', { params: { marcaId } })).json()) as { items: { id: string; variantes: { clave: string; envios: number }[] }[] };
     const e = lista.items.find((x) => x.variantes.reduce((n, v) => n + v.envios, 0) === 12)!;
     expect(e, 'el CRM no guardó el experimento').toBeTruthy();
-    const marcados = ((globalThis as { __ab?: string[] }).__ab ?? []).map((x) => x.split(':'));
-    const deA = marcados.filter((m) => m[0] === '0').slice(0, 1);
-    const deB = marcados.filter((m) => m[0] === '1').slice(0, 4);
+    // Pasan 48 h y avanzan 1 de las 6 de la variante A y 4 de las 6 de la B.
+    const avanzan = [...marcados.filter((m) => m.variante === 0).slice(0, 1), ...marcados.filter((m) => m.variante === 1).slice(0, 4)];
     sembrar('envejecer-envios', e.id);
-    for (const [, tel] of [...deA, ...deB]) sembrar('cliente', tel, eventos.g.eventoId);
+    for (const m of avanzan) sembrar('cliente', m.telefono, eventos.g.eventoId);
     await expect
       .poll(async () => {
         const r = (await (await crm.get(`/api/admin/experimentos/${e.id}`)).json()) as { variantes: { medidos: number }[] };

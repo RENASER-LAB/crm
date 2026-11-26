@@ -5,7 +5,7 @@ import { Cambio, CoachApi, ErrorCoach } from '../../core/coach/coach-api';
 import { CambioCard } from './cambio-card';
 
 const CAMBIO: Cambio = {
-  id: 'c1', tipo: 'INSTRUCCIONES', titulo: 'Pedir la inscripción antes', antes: 'Cuéntales del evento.', despues: 'Cuéntales del evento y ofrece inscribirlos.',
+  id: 'c1', tipo: 'INSTRUCCIONES_DEL_AGENTE', titulo: 'Pedir la inscripción antes', antes: 'Cuéntales del evento.', despues: 'Cuéntales del evento y ofrece inscribirlos.',
   cifra: 'Respuesta 34 % y solo 12 % se inscribe', estado: 'PROPUESTO',
 };
 
@@ -40,6 +40,12 @@ describe('CambioCard (spec 043, U-04)', () => {
     expect(el.textContent).toContain('Respuesta 34 %');
     expect(el.querySelector('[data-antes]')!.textContent).toContain('Cuéntales del evento.');
     expect(el.querySelector('[data-despues]')!.textContent).toContain('ofrece inscribirlos');
+  });
+
+  it('dice el tipo del cambio con los nombres que manda el CRM', () => {
+    expect(pintar(CAMBIO).el.textContent).toContain('Instrucciones del agente');
+    expect(pintar({ ...CAMBIO, tipo: 'DOCUMENTO_DEL_CEREBRO' }).el.textContent).toContain('Documento del cerebro');
+    expect(pintar({ ...CAMBIO, tipo: 'VARIANTE_GANADORA' }).el.textContent).toContain('Dejar la variante ganadora');
   });
 
   it('aprobar pide confirmación y no llama hasta decir «Sí»', async () => {

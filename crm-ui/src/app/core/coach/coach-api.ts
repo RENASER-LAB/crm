@@ -8,7 +8,8 @@ import { nuevoId } from '../../shared/id';
  * revertir vuelve a la anterior sin borrar nada. Quien aprueba es quien administra la marca (A-04): el CRM guarda su nombre.
  */
 
-export type TipoCambio = 'INSTRUCCIONES' | 'DOCUMENTO' | 'GANADORA';
+/** Los tipos tal como los guarda y manda el CRM (`TipoDeCambio`). */
+export type TipoCambio = 'INSTRUCCIONES_DEL_AGENTE' | 'DOCUMENTO_DEL_CEREBRO' | 'VARIANTE_GANADORA';
 export type EstadoCambio = 'PROPUESTO' | 'APLICADO' | 'DESCARTADO' | 'REVERTIDO' | 'BLOQUEADO';
 export type EstadoInforme = 'LISTO' | 'SIN_MODELO';
 

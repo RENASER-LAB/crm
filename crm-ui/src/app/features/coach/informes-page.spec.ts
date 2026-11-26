@@ -7,7 +7,7 @@ import { InformesNuevos } from '../../core/coach/informes-nuevos';
 import { InformesPage } from './informes-page';
 
 const cambio = (id: string, estado: Cambio['estado'] = 'PROPUESTO'): Cambio => ({
-  id, tipo: 'INSTRUCCIONES', titulo: 'Cambio ' + id, antes: 'a', despues: 'b', cifra: 'cifra', estado,
+  id, tipo: 'INSTRUCCIONES_DEL_AGENTE', titulo: 'Cambio ' + id, antes: 'a', despues: 'b', cifra: 'cifra', estado,
 });
 const informe = (i: Partial<Informe> = {}): Informe => ({
   id: 'i1', marcaId: 'm1', marcaNombre: 'Escuela Renaser', semana: '2026-11-23', estado: 'LISTO', resumen: 'La respuesta subió 5 puntos.',

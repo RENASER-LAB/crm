@@ -11955,11 +11955,14 @@ async def probar_coach(salida):
                     cuerpo = por_crm.json() if por_crm.status_code == 200 else {}
                     verificar(
                         f"R24 evento {'gratuito' if k == 'g' else 'de pago'}: la conversación cerrada se califica y el puntaje llega al panel "
-                        "por el proxy de la bandeja, igual al del bot (0 a 100, con sus criterios)",
+                        "por el proxy de la bandeja, con el mismo total que el del bot (0 a 100) y sus criterios en la forma de la consola",
                         publicada().get("coach", {}).get("califica") is True
                         and por_crm.status_code == 200
                         and directo.status_code == 200
-                        and cuerpo == directo.json()
+                        and cuerpo["estado"] == "CALIFICADA"
+                        and cuerpo["total"] == directo.json()["total"]
+                        and [c["clave"] for c in cuerpo["criterios"]]
+                        == [k for k, v in directo.json()["criterios"].items() if v is not None]
                         and isinstance(cuerpo.get("total"), int)
                         and 0 <= cuerpo["total"] <= 100
                         and modelo.llamadas >= 1

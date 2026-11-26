@@ -232,10 +232,12 @@ public class BandejaController {
         return pasar(bot.pase(id));
     }
 
-    /** El puntaje del coach de la conversación (spec 043, R24): tal cual lo da el bot. Solo para el equipo. */
+    /** El puntaje del coach de la conversación (spec 043, R24), en la forma que lee la consola; un 404 del bot (aún sin calificar) pasa tal cual. */
     @GetMapping("/conversaciones/{id}/scorecard")
     public ResponseEntity<JsonNode> scorecard(@PathVariable UUID id) {
-        return pasar(bot.scorecard(id));
+        Respuesta r = bot.scorecard(id);
+        if (!r.ok() || r.cuerpo() == null) return pasar(r);
+        return sinCache(200, PuntajeParaLaConsola.de(r.cuerpo(), json));
     }
 
     /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */

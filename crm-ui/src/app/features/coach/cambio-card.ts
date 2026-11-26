@@ -4,9 +4,9 @@ import { nuevoId } from '../../shared/id';
 import { Etiqueta, TonoEtiqueta } from '../../shared/ui/etiqueta';
 
 const TIPOS: Record<TipoCambio, string> = {
-  INSTRUCCIONES: 'Instrucciones del agente',
-  DOCUMENTO: 'Documento del cerebro',
-  GANADORA: 'Dejar la variante ganadora',
+  INSTRUCCIONES_DEL_AGENTE: 'Instrucciones del agente',
+  DOCUMENTO_DEL_CEREBRO: 'Documento del cerebro',
+  VARIANTE_GANADORA: 'Dejar la variante ganadora',
 };
 const ESTADOS: Record<EstadoCambio, { texto: string; tono: TonoEtiqueta }> = {
   PROPUESTO: { texto: 'Por decidir', tono: 'info' },
