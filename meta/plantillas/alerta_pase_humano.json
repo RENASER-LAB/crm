@@ -1,0 +1,38 @@
+{
+  "name": "alerta_pase_humano",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, en {{2}} {{3}} espera a una persona del equipo por {{4}}. Ábrela en el panel para atenderla cuanto antes.",
+      "example": {
+        "body_text": [
+          [
+            "Ana",
+            "Marca de ejemplo",
+            "Rosa",
+            "una consulta de pago"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Aviso interno del equipo."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Abrir",
+          "url": "https://REEMPLAZAR_DOMINIO_DEL_PANEL/conversaciones?abrir={{1}}",
+          "example": [
+            "https://REEMPLAZAR_DOMINIO_DEL_PANEL/conversaciones?abrir=a1b2c3"
+          ]
+        }
+      ]
+    }
+  ]
+}

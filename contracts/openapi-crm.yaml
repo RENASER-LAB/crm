@@ -3457,6 +3457,8 @@ components:
         sin_dato: { type: string, maxLength: 600, description: 'Cuando no hay el dato en lo que sabe' }
         captura_recibida: { type: string, maxLength: 600, description: 'Al recibir una captura' }
         respaldo: { type: string, maxLength: 600, description: 'Si el modelo no contesta a tiempo' }
+        captura_rechazada: { type: string, maxLength: 600, description: 'Spec 042: cuando una persona del equipo rechaza la captura de pago (se publica solo si tiene texto)' }
+        acceso_vip: { type: string, maxLength: 600, description: 'Spec 042: el texto que acompaña al enlace del grupo VIP al confirmarse el pago (se publica solo si tiene texto)' }
     AgenteVersion:
       type: object
       required: [version, creadaPor, creadaEn]

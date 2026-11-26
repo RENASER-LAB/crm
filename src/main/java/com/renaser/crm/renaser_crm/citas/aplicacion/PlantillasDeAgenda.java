@@ -115,13 +115,13 @@ public class PlantillasDeAgenda {
         };
     }
 
-    /** Textos neutros: ningún nombre de marca; la agenda los reemplaza por los suyos al crear la plantilla. */
-    static String sugerido(TipoDeAviso tipo) {
+    /** Textos neutros: ningún nombre de marca; ninguno abre ni cierra con una variable (regla de Meta, meta/plantillas/README.md); la agenda los reemplaza por los suyos al crear la plantilla. */
+    public static String sugerido(TipoDeAviso tipo) {
         return switch (tipo) {
-            case CONFIRMACION -> "Hola {{1}}, tu cita quedó agendada para el {{2}} con {{3}}. Enlace: {{4}}";
-            case RECORDATORIO_LARGO -> "Hola {{1}}, te recordamos tu cita de mañana: {{2}} con {{3}}. Enlace: {{4}}";
-            case RECORDATORIO_CORTO -> "Hola {{1}}, tu cita empieza pronto: {{2}} con {{3}}. Enlace: {{4}}";
-            case PREPARACION -> "Hola {{1}}, para tu cita ten en cuenta lo siguiente: {{2}}";
+            case CONFIRMACION -> "Hola {{1}}, tu cita quedó agendada para el {{2}} con {{3}}. Enlace: {{4}}. Te esperamos.";
+            case RECORDATORIO_LARGO -> "Hola {{1}}, te recordamos tu cita de mañana: {{2}} con {{3}}. Enlace: {{4}}. Hasta mañana.";
+            case RECORDATORIO_CORTO -> "Hola {{1}}, tu cita empieza pronto: {{2}} con {{3}}. Enlace: {{4}}. Hasta pronto.";
+            case PREPARACION -> "Hola {{1}}, para tu cita ten en cuenta lo siguiente: {{2}}. Gracias.";
             case REAGENDAR -> "Hola {{1}}, no pudimos vernos en tu cita del {{2}}. Si quieres, elige otro horario.";
         };
     }
