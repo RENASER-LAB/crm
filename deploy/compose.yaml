@@ -82,6 +82,9 @@ services:
       RENASER_PAGOS_NIUBIZ: ${RENASER_PAGOS_NIUBIZ:-false}
       RENASER_PAGOS_NIUBIZ_AMBIENTE: ${RENASER_PAGOS_NIUBIZ_AMBIENTE:-SANDBOX}
       RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA: ${RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA:-true}
+      # Validar una captura de pago (spec 042, R22): con `false` cualquier usuario de la consola valida a mano (con su nombre en la auditoría);
+      # con `true` se confirma con la pasarela por el código único de la orden y, si no lo confirma, la orden se anula y el cupo se libera.
+      RENASER_PAGOS_PASARELA_CONFIRMA: ${RENASER_PAGOS_PASARELA_CONFIRMA:-false}
       NIUBIZ_PRINCIPAL_USUARIO: ${NIUBIZ_PRINCIPAL_USUARIO:-}
       NIUBIZ_PRINCIPAL_CLAVE: ${NIUBIZ_PRINCIPAL_CLAVE:-}
       NIUBIZ_PRINCIPAL_MERCHANT_ID: ${NIUBIZ_PRINCIPAL_MERCHANT_ID:-}
@@ -450,6 +453,11 @@ services:
       CONVERSATION_AGENTE_TOKEN: ${AGENTE_TOKEN:-}
       CONVERSATION_AGENTE_TIMEOUT_S: ${CONVERSATION_AGENTE_TIMEOUT_S:-20}
       CONVERSATION_AGENTE_TRABAJADORES: ${CONVERSATION_AGENTE_TRABAJADORES:-4}
+      # Alertas al equipo de un pase sin atender (spec 042, R20). APAGADO por defecto: `real` envía por WhatsApp a los responsables de la marca;
+      # `falso` solo registra (pruebas; producción lo rechaza).
+      CONVERSATION_ALERTAS_MODO: ${CONVERSATION_ALERTAS_MODO:-apagado}
+      # Días que se guarda la imagen de una captura de pago pendiente; al resolverla se borra antes (spec 042, A-03).
+      CONVERSATION_CAPTURA_RETENCION_DIAS: ${CONVERSATION_CAPTURA_RETENCION_DIAS:-30}
       CONVERSATION_AGENTE_PAUSA_MIN_S: ${CONVERSATION_AGENTE_PAUSA_MIN_S:-2}
       CONVERSATION_AGENTE_PAUSA_MAX_S: ${CONVERSATION_AGENTE_PAUSA_MAX_S:-6}
     restart: "no"

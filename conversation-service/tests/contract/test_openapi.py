@@ -57,6 +57,9 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         "Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok",
         # Spec 040.
         "La pieza no existe, es un enlace o no tiene archivo",
+        # Spec 042: la coma partía la descripción en dos propiedades.
+        "Las pendientes, la más antigua primero",
+        "La captura no existe, ya se resolvió o se guardó sin imagen",
     ]
     for texto in correcciones:
         original = original.replace("description: " + texto, "description: '" + texto + "'")

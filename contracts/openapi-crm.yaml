@@ -3153,7 +3153,7 @@ paths:
       parameters:
         - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: Las pendientes, la más antigua primero, content: { application/json: { schema: { $ref: '#/components/schemas/CapturasPorValidar' } } } }
+        '200': { description: 'Las pendientes, la más antigua primero', content: { application/json: { schema: { $ref: '#/components/schemas/CapturasPorValidar' } } } }
         '503': { description: bandeja_no_disponible }
   /api/admin/pagos/capturas/{capturaId}/archivo:
     parameters: [{ name: capturaId, in: path, required: true, schema: { type: string } }]
@@ -3161,7 +3161,7 @@ paths:
       summary: "La imagen o el PDF de la captura, tal como lo guardó el bot (privado, 30 días)"
       responses:
         '200': { description: Los bytes, content: { 'image/*': { schema: { type: string, format: binary } }, application/pdf: { schema: { type: string, format: binary } } } }
-        '404': { description: La captura no existe, ya se resolvió o se guardó sin imagen }
+        '404': { description: 'La captura no existe, ya se resolvió o se guardó sin imagen' }
   /api/admin/pagos/capturas/{capturaId}/validar:
     parameters:
       - { name: capturaId, in: path, required: true, schema: { type: string } }
