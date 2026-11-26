@@ -42,8 +42,8 @@ public class ValidarCapturaDePago {
     }
 
     private final CapturasDelBot capturas;
-    private final OrdenesPago ordenes;
-    private final SolicitarCobro solicitar;
+    private final OrdenDeCaptura ordenDeCaptura;
+    private final AnulacionDeOrdenDeCaptura anulacion;
     private final RecibirAvisoPago recibir;
     private final ConfirmarConPasarela pasarela;
     private final PagosProperties propiedades;
@@ -51,12 +51,12 @@ public class ValidarCapturaDePago {
     private final Clock reloj;
     private final TransactionTemplate transaccion;
 
-    public ValidarCapturaDePago(CapturasDelBot capturas, OrdenesPago ordenes, SolicitarCobro solicitar, RecibirAvisoPago recibir,
+    public ValidarCapturaDePago(CapturasDelBot capturas, OrdenDeCaptura ordenDeCaptura, AnulacionDeOrdenDeCaptura anulacion, RecibirAvisoPago recibir,
                                 ConfirmarConPasarela pasarela, PagosProperties propiedades, AuditoriaService auditoria, Clock reloj,
                                 PlatformTransactionManager transacciones) {
         this.capturas = capturas;
-        this.ordenes = ordenes;
-        this.solicitar = solicitar;
+        this.ordenDeCaptura = ordenDeCaptura;
+        this.anulacion = anulacion;
         this.recibir = recibir;
         this.pasarela = pasarela;
         this.propiedades = propiedades;
@@ -73,14 +73,25 @@ public class ValidarCapturaDePago {
             return new Validacion(Resultado.YA_RESUELTA, null);
         }
         Validacion hecho = transaccion.execute(estado -> aplicar(captura, operador));
-        boolean pago = hecho.resultado() == Resultado.VALIDADA;
-        capturas.resolver(capturaId, pago ? CapturasDelBot.Estado.VALIDADA : CapturasDelBot.Estado.RECHAZADA, operador,
-                pago ? null : hecho.resultado().name().toLowerCase(), clave);
+        capturas.resolver(capturaId, estadoEnElBot(hecho.resultado()), operador,
+                hecho.resultado() == Resultado.VALIDADA ? null : hecho.resultado().name().toLowerCase(), clave);
         return hecho;
     }
 
+    /** Cómo se cierra la captura en el bot: el pago valida; sin cupo se devuelve (SIN_CUPO); una orden anulada se rechaza. */
+    private static CapturasDelBot.Estado estadoEnElBot(Resultado resultado) {
+        return switch (resultado) {
+            case VALIDADA -> CapturasDelBot.Estado.VALIDADA;
+            case DEVUELTA_SIN_CUPO -> CapturasDelBot.Estado.SIN_CUPO;
+            default -> CapturasDelBot.Estado.RECHAZADA;
+        };
+    }
+
     private Validacion aplicar(Captura captura, String operador) {
-        OrdenPago orden = ordenDe(captura);
+        OrdenPago orden = ordenDeCaptura.de(captura);
+        if (orden.estado() == EstadoOrden.ANULADA) {
+            return new Validacion(Resultado.ORDEN_ANULADA, orden.codigo().valor()); // ya se anuló en un intento anterior
+        }
         if (orden.estado() == EstadoOrden.PAGADA) {
             return new Validacion(Resultado.VALIDADA, orden.codigo().valor());
         }
@@ -88,14 +99,13 @@ public class ValidarCapturaDePago {
                 ? pasarela.confirmar(orden)
                 : recibir.aplicar(orden.proveedor(), avisoManual(orden, captura));
         if (resultado.isEmpty()) {
-            return anular(orden, captura, operador);
+            return anulacion.anular(orden, captura, operador);
         }
         return switch (resultado.get()) {
             case PAGADA, PAGADA_TARDE, YA_ESTABA -> {
-                if (!propiedades.pasarelaConfirma()) {
-                    auditoria.registrar(operador, Acciones.PAGO_VALIDADO_MANUAL, "ORDEN_PAGO", orden.id(), captura.id().toString(),
-                            "{\"captura\":\"" + captura.id() + "\",\"orden\":\"" + orden.codigo() + "\"}");
-                }
+                auditoria.registrar(operador, propiedades.pasarelaConfirma() ? Acciones.PAGO_VALIDADO_CON_PASARELA : Acciones.PAGO_VALIDADO_MANUAL,
+                        "ORDEN_PAGO", orden.id(), captura.id().toString(),
+                        "{\"captura\":\"" + captura.id() + "\",\"orden\":\"" + orden.codigo() + "\"}");
                 yield new Validacion(Resultado.VALIDADA, orden.codigo().valor());
             }
             case DEVUELTA_SIN_CUPO -> new Validacion(Resultado.DEVUELTA_SIN_CUPO, orden.codigo().valor());
@@ -104,43 +114,8 @@ public class ValidarCapturaDePago {
         };
     }
 
-    /** La orden de esa persona y campaña: la pendiente, la ya pagada, o una nueva al precio de la campaña. */
-    private OrdenPago ordenDe(Captura captura) {
-        if (captura.campanaId() == null) {
-            throw sinOrden();
-        }
-        Optional<OrdenPago> pendiente = ordenes.pendienteDe(captura.asistenteId(), captura.campanaId());
-        if (pendiente.isPresent()) {
-            return pendiente.get();
-        }
-        Optional<OrdenPago> pagada = ordenes.deAsistente(captura.asistenteId()).stream()
-                .filter(o -> o.campanaId().equals(captura.campanaId()) && o.estado() == EstadoOrden.PAGADA).findFirst();
-        if (pagada.isPresent()) {
-            return pagada.get();
-        }
-        OrdenPago nueva = solicitar.para(captura.asistenteId(), captura.campanaId(), null).orden();
-        if (nueva == null) {
-            throw sinOrden();
-        }
-        return nueva;
-    }
-
-    private Validacion anular(OrdenPago orden, Captura captura, String operador) {
-        AvisoPago anulado = new AvisoPago("anulada:" + captura.id(), null, orden.codigo().valor(), AvisoPago.Tipo.ANULADO, null, null,
-                null, reloj.instant());
-        recibir.aplicar(orden.proveedor(), anulado);
-        auditoria.registrar(operador, Acciones.PAGO_NO_CONFIRMADO, "ORDEN_PAGO", orden.id(), captura.id().toString(),
-                "{\"captura\":\"" + captura.id() + "\",\"orden\":\"" + orden.codigo() + "\"}");
-        return new Validacion(Resultado.ORDEN_ANULADA, orden.codigo().valor());
-    }
-
     private AvisoPago avisoManual(OrdenPago orden, Captura captura) {
         return new AvisoPago("manual:" + captura.id(), null, orden.codigo().valor(), AvisoPago.Tipo.PAGADO, orden.importe(), "MANUAL",
                 captura.id().toString(), reloj.instant());
-    }
-
-    private static RechazoConCodigoException sinOrden() {
-        return new RechazoConCodigoException(409, "sin_orden",
-                "Esta persona no tiene una orden de pago para validar: revisa que su campaña cobre con el CRM y tenga cupo.");
     }
 }

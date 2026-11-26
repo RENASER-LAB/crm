@@ -11,7 +11,8 @@ import java.util.UUID;
  */
 public interface CapturasDelBot {
 
-    enum Estado { PENDIENTE, VALIDADA, RECHAZADA }
+    /** {@code SIN_CUPO}: el pago se validó pero ya no hay cupo; se devuelve y el pase sigue con una persona (el bot le avisa de la devolución). */
+    enum Estado { PENDIENTE, VALIDADA, RECHAZADA, SIN_CUPO }
 
     /** @param asistenteId la persona que la mandó (el {@code registro_id} del bot); @param conImagen {@code false}: se guardó sin imagen */
     record Captura(UUID id, UUID asistenteId, UUID campanaId, Estado estado, Instant creadaEn, boolean conImagen) {

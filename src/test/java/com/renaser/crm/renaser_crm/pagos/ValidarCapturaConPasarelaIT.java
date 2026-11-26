@@ -30,6 +30,7 @@ class ValidarCapturaConPasarelaIT extends CapturaDePagoBase {
 
     @Autowired private ValidarCapturaDePago validar;
     @Autowired private Cupos cupos;
+    @Autowired private com.renaser.crm.renaser_crm.pagos.aplicacion.AnulacionDeOrdenDeCaptura anulacion;
 
     @Test
     @DisplayName("la pasarela no confirma: la orden se anula, el cupo se libera, no hay entrada y la captura se cierra sin validar")
@@ -68,7 +69,43 @@ class ValidarCapturaConPasarelaIT extends CapturaDePagoBase {
         assertThat(pagada.medio()).isEqualTo("YAPE");
         assertThat(cupos.resumen(campana.getId(), Instant.now()).ocupados()).isEqualTo(1);
         assertThat(entradas(ana)).isEqualTo(1);
+        // Con la pasarela activa también queda quién validó (A-08): con su acción propia y no la del pago a mano.
         assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'PAGO_VALIDADO_MANUAL'").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'PAGO_VALIDADO_CON_PASARELA' and actor = 'Lucía'")
+                .query(Long.class).single()).isEqualTo(1);
         verify(bot).resolver(captura, CapturasDelBot.Estado.VALIDADA, "Lucía", null, "k");
+    }
+
+    @Test
+    @DisplayName("la pasarela ya aplicó el aviso (ganó el webhook): no se anula a quien sí pagó, se devuelve VALIDADA")
+    void siElWebhookGanoNoSeAnulaAQuienPago() throws Exception {
+        UUID ana = inscrita();
+        OrdenPago vieja = ordenPendiente(ana); // lo que leyó la validación antes de que llegara el webhook
+        mvc.perform(post("/api/admin/simulador-pagos/" + vieja.codigo().valor() + "/pagar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"conAviso\":true}")).andExpect(status().isOk());
+        assertThat(recargada(vieja).estado()).isEqualTo(EstadoOrden.PAGADA);
+        UUID captura = capturaPendiente(ana, campana.getId());
+
+        var hecho = anulacion.anular(vieja, bot.obtener(captura).orElseThrow(), "Lucía");
+
+        assertThat(hecho.resultado()).isEqualTo(Resultado.VALIDADA);
+        assertThat(recargada(vieja).estado()).isEqualTo(EstadoOrden.PAGADA);
+        assertThat(entradas(ana)).isEqualTo(1);
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'PAGO_NO_CONFIRMADO'").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("reintentar tras una anulación no crea otra orden ni reserva el cupo otra vez")
+    void reintentarTrasAnularNoReservaDeNuevo() throws Exception {
+        UUID ana = inscrita();
+        ordenPendiente(ana);
+        UUID captura = capturaPendiente(ana, campana.getId());
+        assertThat(validar.validar(captura, "Lucía", "k1").resultado()).isEqualTo(Resultado.ORDEN_ANULADA);
+        long ordenes = jdbc.sql("select count(*) from crm.orden_pago").query(Long.class).single();
+
+        assertThat(validar.validar(captura, "Lucía", "k2").resultado()).isEqualTo(Resultado.ORDEN_ANULADA);
+
+        assertThat(jdbc.sql("select count(*) from crm.orden_pago").query(Long.class).single()).isEqualTo(ordenes);
+        assertThat(cupos.resumen(campana.getId(), Instant.now()).reservados()).isZero();
     }
 }

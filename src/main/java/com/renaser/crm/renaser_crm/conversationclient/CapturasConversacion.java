@@ -32,16 +32,24 @@ public class CapturasConversacion implements CapturasDelBot {
     public List<Captura> pendientes() {
         Respuesta r = alBot(bot::capturasPendientes);
         List<Captura> capturas = new ArrayList<>();
-        if (r.ok()) {
-            r.cuerpo().path("items").forEach(item -> leer(item).ifPresent(capturas::add));
+        if (!r.ok()) {
+            throw noDisponible();
         }
+        r.cuerpo().path("items").forEach(item -> leer(item).ifPresent(capturas::add));
         return capturas;
     }
 
     @Override
     public Optional<Captura> obtener(UUID id) {
         Respuesta r = alBot(() -> bot.captura(id));
-        return r.ok() ? leer(r.cuerpo()) : Optional.empty();
+        if (r.ok()) {
+            return leer(r.cuerpo());
+        }
+        // Solo «no existe» es vacío; un 5xx o un permiso rechazado no se disfraza de captura inexistente.
+        if (r.status() == 404) {
+            return Optional.empty();
+        }
+        throw noDisponible();
     }
 
     @Override

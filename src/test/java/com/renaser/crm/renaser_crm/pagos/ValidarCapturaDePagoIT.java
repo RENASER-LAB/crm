@@ -121,7 +121,7 @@ class ValidarCapturaDePagoIT extends CapturaDePagoBase {
 
         assertThat(recargada(orden).estado()).isEqualTo(EstadoOrden.REEMBOLSADA);
         assertThat(entradas(ana)).isZero();
-        verify(bot).resolver(captura, CapturasDelBot.Estado.RECHAZADA, "Lucía", "devuelta_sin_cupo", "k");
+        verify(bot).resolver(captura, CapturasDelBot.Estado.SIN_CUPO, "Lucía", "devuelta_sin_cupo", "k");
     }
 
     @Test

@@ -31,6 +31,9 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 @Service
 public class RecibirAvisoPago {
 
+    /** El medio de un pago confirmado por una persona del equipo al validar una captura (spec 042, A-08). */
+    static final String MANUAL = "MANUAL";
+
     private static final Logger log = LoggerFactory.getLogger(RecibirAvisoPago.class);
 
     public enum Resultado {
@@ -118,8 +121,10 @@ public class RecibirAvisoPago {
         String medioPrevio = orden.medio();
         ResultadoAviso resultado = orden.aplicar(aviso);
         if (yaPagada && resultado == ResultadoAviso.YA_ESTABA && aviso.tipo() == AvisoPago.Tipo.PAGADO
-                && aviso.medio() != null && medioPrevio != null && !aviso.medio().equalsIgnoreCase(medioPrevio)) {
-            // Pagó por un camino y luego por otro (Yape y el link, CIP y la tarjeta): son dos cobros de la misma orden.
+                && aviso.medio() != null && medioPrevio != null && !aviso.medio().equalsIgnoreCase(medioPrevio)
+                && !MANUAL.equalsIgnoreCase(aviso.medio()) && !MANUAL.equalsIgnoreCase(medioPrevio)) {
+            // Pagó por un camino y luego por otro (Yape y el link, CIP y la tarjeta): son dos cobros de la misma orden. La validación a mano
+            // de una captura (MANUAL) es la misma plata vista por otra puerta: si el webhook ganó la carrera, o al revés, es «ya estaba».
             resultado = ResultadoAviso.PAGO_DUPLICADO;
         }
         boolean tarde = resultado == ResultadoAviso.PAGADA_TARDE;
