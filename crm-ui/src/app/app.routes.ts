@@ -176,6 +176,12 @@ export const routes: Routes = [
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
   },
   {
+    // Capturas de pago que una persona valida con un boton (spec 042). Su API es /api/admin/pagos.
+    path: 'pagos',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/pagos/pagos-por-validar').then((m) => m.PagosPorValidar),
+  },
+  {
     // Quien escribio o pregunto y no se inscribio. Detras del basic_auth de Caddy,
     // como /eventos (su API es /api/admin/interesados).
     path: 'interesados',

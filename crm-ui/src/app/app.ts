@@ -6,6 +6,7 @@ import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkAc
 import { filter, map } from 'rxjs';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
+import { CapturasPendientes } from './core/pagos/capturas-pendientes';
 import { BandejaApi } from './core/conversaciones/bandeja-api';
 import { calcularAvisos, demorada, duracionEspera, minutosEsperando } from './features/conversations/avisos';
 import { telefonoLegible } from './features/conversations/presentacion';
@@ -64,6 +65,8 @@ export class App {
   protected readonly sesion = inject(Sesion);
   /** Conversaciones que esperan a una persona: el globo rojo de la barra y el «(N)» de la pestaña. */
   protected readonly atencion = inject(AtencionPendiente);
+  /** Capturas de pago por validar: el globo de «Pagos por validar». */
+  protected readonly capturas = inject(CapturasPendientes);
   /** La lista del selector. Si /api/eventos falla, el selector queda solo con «Todos los eventos». */
   protected readonly eventos = computed(() =>
     this.eventosStore.eventos.hasValue() ? this.eventosStore.eventos.value() : [],
@@ -79,6 +82,7 @@ export class App {
 
   constructor() {
     this.atencion.iniciar();
+    this.capturas.iniciar();
     const reloj = setInterval(() => this.estadoBot.reload(), SONDEO_ESTADO_BOT_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(reloj));
 

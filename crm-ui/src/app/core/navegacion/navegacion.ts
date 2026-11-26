@@ -15,7 +15,7 @@ export interface ItemNav {
   etiqueta: string;
   icono: NombreIcono;
   /** Muestra el globo de conversaciones que esperan a una persona. */
-  aviso?: 'atencion';
+  aviso?: 'atencion' | 'pagos';
   /** Se marca distinto: sale de la consola al modo puerta. */
   puerta?: boolean;
   /** Otras rutas que también dejan marcado este item (las de siempre de los eventos viven bajo «Marcas»). */
@@ -42,6 +42,8 @@ export const SECCIONES: readonly SeccionNav[] = [
     items: [
       { ruta: '/inicio', etiqueta: 'Inicio', icono: 'inicio' },
       { ruta: '/conversaciones', etiqueta: 'Conversaciones', icono: 'conversaciones', aviso: 'atencion' },
+      // Capturas de pago que una persona valida con un botón (spec 042).
+      { ruta: '/pagos', etiqueta: 'Pagos por validar', icono: 'pagos', aviso: 'pagos' },
     ],
   },
   {

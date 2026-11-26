@@ -41,6 +41,9 @@
                     @if (i.aviso === 'atencion') {
                       <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
                     }
+                    @if (i.aviso === 'pagos') {
+                      <app-contador [valor]="capturas.total()" tipo="urgente" etiqueta="pagos por validar" />
+                    }
                   </a>
                 </li>
               }
