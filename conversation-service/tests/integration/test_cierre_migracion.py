@@ -34,7 +34,9 @@ def pase(conn, cuenta, cid, estado="ABIERTO", origen="BOT"):
 def test_las_conversaciones_existentes_no_son_del_equipo(almacen, cuenta):
     cid = conversacion(almacen, cuenta)
     with almacen.conexion() as conn:
-        assert conn.execute("SELECT equipo FROM conversacion WHERE id=%s", (cid,)).fetchone()["equipo"] is False
+        assert (
+            conn.execute("SELECT equipo FROM conversacion WHERE id=%s", (cid,)).fetchone()["equipo"] is False
+        )
 
 
 def test_una_conversacion_tiene_a_lo_mas_un_pase_abierto(almacen, cuenta):
