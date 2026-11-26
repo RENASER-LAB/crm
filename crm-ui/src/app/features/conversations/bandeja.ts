@@ -54,6 +54,7 @@ import { AtencionConversacion } from './atencion';
 import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { PaseHumanoTarjeta } from './pase-humano';
+import { ScorecardChip } from './scorecard-chip';
 import { Responder } from './responder';
 import {
   atendidaDesdeCelular,
@@ -90,7 +91,7 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder],
+  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder, ScorecardChip],
   providers: [ConversacionAbierta],
   template: `
     <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
@@ -174,6 +175,7 @@ type Lector = { get(nombre: string): string | null };
                   @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
                   @if (c.pase; as p) { <app-etiqueta class="motivo-pase" [texto]="motivoPase(p)" tono="aviso" /> }
+                  <app-scorecard-chip [conversacionId]="c.conversation_id" [compacto]="true" />
                   @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
                   @if (numeroDe(c); as nd) { <app-etiqueta class="numero-chat" [texto]="nd" tono="neutro" /> }
                   @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
@@ -225,6 +227,7 @@ type Lector = { get(nombre: string): string | null };
             </p>
             <app-atencion />
             <app-pase-humano [conversacionId]="c.conversation_id" [revision]="c.revision" />
+            <app-scorecard-chip [conversacionId]="c.conversation_id" [detalle]="true" />
             <ul class="avisos-hilo" aria-live="polite">
               @for (a of avisosHilo(); track a.texto) {
                 <li [attr.data-tono]="a.tono">{{ a.texto }}</li>
