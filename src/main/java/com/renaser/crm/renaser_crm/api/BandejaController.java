@@ -226,6 +226,12 @@ public class BandejaController {
         return pasar(bot.mensajes(id, cursor, limit));
     }
 
+    /** El pase a una persona de la conversación (spec 042, R19): tal cual lo da el bot; 404 si no espera a nadie. */
+    @GetMapping("/conversaciones/{id}/pase")
+    public ResponseEntity<JsonNode> pase(@PathVariable UUID id) {
+        return pasar(bot.pase(id));
+    }
+
     /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */
     @GetMapping("/plantillas")
     public ResponseEntity<JsonNode> plantillas() {

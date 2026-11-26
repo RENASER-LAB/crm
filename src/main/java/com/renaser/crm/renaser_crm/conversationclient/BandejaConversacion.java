@@ -87,6 +87,14 @@ public interface BandejaConversacion {
     /** {@code GET /v1/conversaciones/{id}/mensajes}. */
     Respuesta mensajes(UUID conversacion, String cursor, Integer limit);
 
+    /**
+     * {@code GET /v1/conversaciones/{id}/pase} (spec 042, R19): por qué la conversación espera a una persona, con su resumen de 3 líneas. Un
+     * bot (o un cliente) que no lo maneja responde que no está disponible y la ficha sigue sin tarjeta.
+     */
+    default Respuesta pase(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja el pase a humano");
+    }
+
     /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
     Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
 
@@ -323,6 +331,11 @@ public interface BandejaConversacion {
             if (cursor != null) q.put("cursor", cursor);
             if (limit != null) q.put("limit", limit.toString());
             return llamar("GET", "/v1/conversaciones/" + conversacion + "/mensajes", q, null, null);
+        }
+
+        @Override
+        public Respuesta pase(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/pase", Map.of(), null, null);
         }
 
         @Override
