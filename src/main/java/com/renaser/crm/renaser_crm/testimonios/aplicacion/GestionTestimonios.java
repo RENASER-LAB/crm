@@ -24,6 +24,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Registrar, otorgar, revocar y completar testimonios (spec 044, G7, G8, C-11, C-12). Todo es <b>idempotente</b>: la entrega del bot se reintenta
@@ -36,6 +37,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
     static final String ACTOR = "consola";
     public static final Duration DIAS_PARA_BORRAR = Duration.ofDays(7);
     public static final long MAX_VIDEO_BYTES = 16 * ArchivosPermitidos.MB;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final TestimoniosJdbc repositorio;
     private final AlmacenDeArchivos almacen;
@@ -78,8 +80,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
         if (!nuevoEstado.equals(actual)) {
             repositorio.actualizar(nuevoEstado, actual.revision());
             if (nuevoEstado.estado() == EstadoDeTestimonio.REVOCADO) {
-                auditoria.registrar(ACTOR, Acciones.TESTIMONIO_REVOCADO, "TESTIMONIO", actual.id(), null,
-                        "{\"borrarArchivoAntesDe\":\"" + nuevoEstado.borrarArchivoAntesDe() + "\"}");
+                auditarRevocacion(actual.id(), nuevoEstado.borrarArchivoAntesDe());
             }
             if ("PERMISO".equals(e.tipo()) && nuevoEstado.permiso() != null && nuevoEstado.permiso().otorga()) {
                 auditoria.registrar(ACTOR, Acciones.TESTIMONIO_PERMISO_OTORGADO, "TESTIMONIO", actual.id(), null,
@@ -101,8 +102,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
         if (t.resumen() != null) {
             return t;
         }
-        return copia(t, t.nombrePublico(), t.permiso(), t.permisoEvidencia(), t.permisoEn(), t.estado(), e.resumen(), t.archivoClave(), t.archivoMime(),
-                t.archivoBytes(), t.transcripcion(), t.transcripcionOrigen(), ahora, t.revocaEn(), t.borrarArchivoAntesDe());
+        return t.conResumen(e.resumen(), ahora);
     }
 
     private Testimonio conPermiso(Testimonio t, Entrega e, Instant ahora) {
@@ -115,8 +115,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
         boolean retira = !permiso.otorga() && t.tieneArchivo();
         EstadoDeTestimonio estado = retira ? EstadoDeTestimonio.REVOCADO : !permiso.otorga() ? EstadoDeTestimonio.RESUMEN
                 : t.tieneArchivo() ? EstadoDeTestimonio.CON_ARCHIVO : EstadoDeTestimonio.CON_PERMISO;
-        return copia(t, nombre, permiso, e.evidenciaJson(), ahora, estado, t.resumen(), t.archivoClave(),
-                t.archivoMime(), t.archivoBytes(), t.transcripcion(), t.transcripcionOrigen(), ahora, retira ? ahora : t.revocaEn(),
+        return t.conPermiso(nombre, permiso, e.evidenciaJson(), ahora, estado, retira ? ahora : t.revocaEn(),
                 retira ? ahora.plus(DIAS_PARA_BORRAR) : t.borrarArchivoAntesDe());
     }
 
@@ -130,13 +129,16 @@ public class GestionTestimonios implements TestimoniosDelBot {
         if (t.estado() == EstadoDeTestimonio.REVOCADO) {
             return t;
         }
-        Testimonio revocado = copia(t, null, t.permiso(), t.permisoEvidencia(), t.permisoEn(), EstadoDeTestimonio.REVOCADO, t.resumen(),
-                t.archivoClave(), t.archivoMime(), t.archivoBytes(), t.transcripcion(), t.transcripcionOrigen(), ahora, ahora,
-                t.tieneArchivo() ? ahora.plus(DIAS_PARA_BORRAR) : null);
+        Testimonio revocado = t.revocado(ahora, t.tieneArchivo() ? ahora.plus(DIAS_PARA_BORRAR) : null);
         repositorio.actualizar(revocado, t.revision());
-        auditoria.registrar(ACTOR, Acciones.TESTIMONIO_REVOCADO, "TESTIMONIO", t.id(), null,
-                "{\"borrarArchivoAntesDe\":" + (revocado.borrarArchivoAntesDe() == null ? "null" : "\"" + revocado.borrarArchivoAntesDe() + "\"") + "}");
+        auditarRevocacion(t.id(), revocado.borrarArchivoAntesDe());
         return revocado;
+    }
+
+    private void auditarRevocacion(UUID id, Instant borrarArchivoAntesDe) {
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("borrarArchivoAntesDe", borrarArchivoAntesDe == null ? null : borrarArchivoAntesDe.toString());
+        auditoria.registrar(ACTOR, Acciones.TESTIMONIO_REVOCADO, "TESTIMONIO", id, null, JSON.writeValueAsString(detalle));
     }
 
     /** La transcripción manual (la automática está apagada hasta el OK de Ricardo). Exige la revisión que se vio. */
@@ -153,9 +155,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
                 throw new ConflictoConActualException("revision_obsoleta", "Otra persona cambió este testimonio. Recarga para ver sus cambios.", null);
             }
             Instant ahora = reloj.instant().truncatedTo(ChronoUnit.MICROS);
-            Testimonio nuevo = copia(actual, actual.nombrePublico(), actual.permiso(), actual.permisoEvidencia(), actual.permisoEn(), actual.estado(),
-                    actual.resumen(), actual.archivoClave(), actual.archivoMime(), actual.archivoBytes(), texto.strip(), "MANUAL", ahora,
-                    actual.revocaEn(), actual.borrarArchivoAntesDe());
+            Testimonio nuevo = actual.conTranscripcion(texto.strip(), "MANUAL", ahora);
             repositorio.actualizar(nuevo, actual.revision());
             auditoria.registrar(ACTOR, Acciones.TESTIMONIO_TRANSCRIPCION, "TESTIMONIO", id, null, "{\"origen\":\"MANUAL\"}");
             return nuevo;
@@ -179,9 +179,7 @@ public class GestionTestimonios implements TestimoniosDelBot {
             }
             String anterior = vigente.archivoClave();
             Instant ahora = reloj.instant().truncatedTo(ChronoUnit.MICROS);
-            repositorio.actualizar(copia(vigente, vigente.nombrePublico(), vigente.permiso(), vigente.permisoEvidencia(), vigente.permisoEn(),
-                    EstadoDeTestimonio.CON_ARCHIVO, vigente.resumen(), clave, tipo, (long) contenido.length, vigente.transcripcion(),
-                    vigente.transcripcionOrigen(), ahora, vigente.revocaEn(), vigente.borrarArchivoAntesDe()), vigente.revision());
+            repositorio.actualizar(vigente.conArchivo(clave, tipo, contenido.length, ahora), vigente.revision());
             if (anterior != null) {
                 almacen.borrar(anterior);
             }
@@ -224,21 +222,11 @@ public class GestionTestimonios implements TestimoniosDelBot {
         }
     }
 
-    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
-
     private static boolean tieneVersionDePregunta(String evidenciaJson) {
         try {
             return !JSON.readTree(evidenciaJson).path("version_pregunta").asString("").isBlank();
         } catch (RuntimeException e) {
             return false;
         }
-    }
-
-    private static Testimonio copia(Testimonio t, String nombre, PermisoDeTestimonio permiso, String evidencia, Instant permisoEn,
-                                    EstadoDeTestimonio estado, String resumen, String clave, String mime, Long bytes, String transcripcion,
-                                    String origen, Instant actualizado, Instant revoca, Instant borrarAntes) {
-        return new Testimonio(t.id(), t.marcaId(), t.campanaId(), t.programa(), t.asistenteId(), t.conversacionRef(), nombre, permiso, evidencia,
-                permisoEn, estado, resumen, clave, mime, bytes, transcripcion, origen, t.creadoEn(), actualizado, revoca, borrarAntes,
-                t.revision() + 1);
     }
 }
