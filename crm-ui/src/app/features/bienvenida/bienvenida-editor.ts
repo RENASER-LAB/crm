@@ -8,6 +8,8 @@ import {
   TipoPaso,
   mensajeDeBienvenida,
 } from '../../core/bienvenida/bienvenida-api';
+import { redaccionesLimpias } from '../../core/grupos/publicaciones-api';
+import { Redacciones } from '../../shared/ui/redacciones';
 
 /** Lo que WhatsApp admite por tipo de archivo (specs/019): el cliente avisa antes de subir. */
 export const REGLAS_ARCHIVO = {
@@ -44,15 +46,23 @@ interface PasoEditable {
   clave: number;
   tipo: TipoPaso;
   texto: string;
+  /** Las redacciones 2 y 3 del texto (spec 044, G9); la primera es `texto`. */
+  variantes: string[];
   archivo: BienvenidaArchivo | null;
   plantilla: string;
   subiendo: boolean;
   errorArchivo: string | null;
 }
 
+/** Con una sola redacción no se manda lista: el paso sigue siendo el de siempre (spec 044, FR-37). */
+function redaccionesDe(p: PasoEditable): { redacciones?: string[] } {
+  const todas = redaccionesLimpias([p.texto, ...p.variantes]);
+  return todas.length > 1 ? { redacciones: todas } : {};
+}
+
 let siguiente = 0;
 function vacio(tipo: TipoPaso = 'TEXTO'): PasoEditable {
-  return { clave: ++siguiente, tipo, texto: '', archivo: null, plantilla: '', subiendo: false, errorArchivo: null };
+  return { clave: ++siguiente, tipo, texto: '', variantes: [], archivo: null, plantilla: '', subiendo: false, errorArchivo: null };
 }
 
 /**
@@ -62,6 +72,7 @@ function vacio(tipo: TipoPaso = 'TEXTO'): PasoEditable {
  */
 @Component({
   selector: 'app-bienvenida-editor',
+  imports: [Redacciones],
   template: `
     <div class="editor">
       <p class="muted ayuda">
@@ -119,13 +130,8 @@ function vacio(tipo: TipoPaso = 'TEXTO'): PasoEditable {
                     </div>
                   }
 
-                  <div class="campo">
-                    <label class="etiqueta" [attr.for]="'texto-' + p.clave">{{ p.tipo === 'TEXTO' ? 'Texto' : 'Pie del archivo (opcional)' }}</label>
-                    <textarea rows="3" [id]="'texto-' + p.clave" [maxLength]="maxTexto" [value]="p.texto"
-                              [attr.aria-describedby]="'texto-cuenta-' + p.clave"
-                              (input)="poner(i, 'texto', $any($event.target).value)"></textarea>
-                    <small class="muted num" [id]="'texto-cuenta-' + p.clave">{{ p.texto.length }} / {{ maxTexto }}</small>
-                  </div>
+                  <app-redacciones [idBase]="'texto-' + p.clave" [etiqueta]="p.tipo === 'TEXTO' ? 'Texto' : 'Pie del archivo (opcional)'"
+                                   [valores]="[p.texto, ...p.variantes]" (cambio)="ponerRedacciones(i, $event)" />
 
                   <div class="campo">
                     <label class="etiqueta" [attr.for]="'plantilla-' + p.clave">Plantilla de respaldo (opcional)</label>
@@ -312,7 +318,7 @@ export class BienvenidaEditor {
     this.pasos.set(
       [...(v?.pasos ?? [])]
         .sort((a, b) => a.posicion - b.posicion)
-        .map((p) => ({ ...vacio(p.tipo), texto: p.texto ?? '', archivo: p.archivo ?? null, plantilla: p.plantillaRespaldo ?? '' })),
+        .map((p) => ({ ...vacio(p.tipo), texto: p.texto ?? '', variantes: (p.redacciones ?? []).slice(1), archivo: p.archivo ?? null, plantilla: p.plantillaRespaldo ?? '' })),
     );
     this.confirmandoBorrar.set(false);
   }
@@ -337,6 +343,10 @@ export class BienvenidaEditor {
       return copia;
     });
     this.aviso.set(null);
+  }
+
+  protected ponerRedacciones(i: number, valores: string[]): void {
+    this.cambiar(i, { texto: valores[0] ?? '', variantes: valores.slice(1) });
   }
 
   protected poner(i: number, campo: 'texto' | 'plantilla', valor: string): void {
@@ -393,6 +403,7 @@ export class BienvenidaEditor {
           posicion: i + 1,
           tipo: p.tipo,
           texto: p.texto.trim() || null,
+          ...redaccionesDe(p),
           archivo: p.tipo === 'TEXTO' ? null : p.archivo,
           plantillaRespaldo: p.plantilla.trim() || null,
         })),

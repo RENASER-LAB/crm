@@ -10,8 +10,8 @@ import { MAX_REDACCION, MAX_REDACCIONES } from '../../core/grupos/publicaciones-
   template: `
     @for (v of valores(); track $index; let i = $index) {
       <div class="campo">
-        <label class="etiqueta" [attr.for]="'redaccion-' + i">{{ valores().length > 1 ? etiqueta() + ' · redacción ' + (i + 1) : etiqueta() }}</label>
-        <textarea rows="3" [id]="'redaccion-' + i" [maxLength]="max" [value]="v" (input)="poner(i, $any($event.target).value)"></textarea>
+        <label class="etiqueta" [attr.for]="idBase() + '-' + i">{{ valores().length > 1 ? etiqueta() + ' · redacción ' + (i + 1) : etiqueta() }}</label>
+        <textarea rows="3" [id]="idBase() + '-' + i" [maxLength]="max" [value]="v" (input)="poner(i, $any($event.target).value)"></textarea>
         <small class="muted num">{{ v.length }} / {{ max }}</small>
         @if (i > 0) { <button type="button" class="enlace" (click)="quitar(i)">Quitar esta redacción</button> }
       </div>
@@ -31,6 +31,8 @@ import { MAX_REDACCION, MAX_REDACCIONES } from '../../core/grupos/publicaciones-
 export class Redacciones {
   readonly valores = input.required<string[]>();
   readonly etiqueta = input('Mensaje');
+  /** Para que dos editores en la misma página no repitan los `id`. */
+  readonly idBase = input('redaccion');
   readonly cambio = output<string[]>();
 
   protected readonly max = MAX_REDACCION;
