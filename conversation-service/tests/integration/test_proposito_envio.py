@@ -1,5 +1,7 @@
 """D-05 (spec 044, B-04): un envío puede decir para qué fue; así el bot sabe a qué responde la persona."""
 
+# ruff: noqa: F811  (las fixtures de otros módulos de prueba se importan y se reciben por nombre)
+
 import pytest
 from conftest import entrada
 from test_api_envios import api, enviar, envios, solicitud, token  # noqa: F401
@@ -18,7 +20,7 @@ def test_los_propositos_son_una_lista_cerrada():
     assert PROPOSITOS == ("LECCION", "PEDIDO_RESUMEN", "PEDIDO_PERMISO", "PEDIDO_VIDEO", "PUBLICACION_GRUPO")
 
 
-def test_un_envio_con_proposito_lo_guarda(almacen, cuenta, api, token):  # noqa: F811
+def test_un_envio_con_proposito_lo_guarda(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1")])
     cuerpo = solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN", "purpose_ref": "evento:2026-11-27"}
     assert enviar(api, token, cuerpo).status_code == 202
@@ -26,7 +28,7 @@ def test_un_envio_con_proposito_lo_guarda(almacen, cuenta, api, token):  # noqa:
     assert (envio["proposito"], envio["proposito_ref"]) == ("PEDIDO_RESUMEN", "evento:2026-11-27")
 
 
-def test_sin_proposito_queda_nulo_y_todo_igual(almacen, cuenta, api, token):  # noqa: F811
+def test_sin_proposito_queda_nulo_y_todo_igual(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1")])
     assert enviar(api, token, solicitud(cuenta)).status_code == 202
     [envio] = envios(almacen)
@@ -37,8 +39,8 @@ def test_sin_proposito_queda_nulo_y_todo_igual(almacen, cuenta, api, token):  # 
 def test_un_proposito_fuera_de_la_lista_o_una_referencia_larga_se_rechaza(
     almacen,
     cuenta,
-    api,  # noqa: F811
-    token,  # noqa: F811
+    api,
+    token,
     cambio,
 ):
     almacen.ingresar([entrada("m1")])
@@ -48,8 +50,8 @@ def test_un_proposito_fuera_de_la_lista_o_una_referencia_larga_se_rechaza(
 def test_pedido_abierto_es_el_ultimo_envio_con_proposito_sin_respuesta_posterior(
     almacen,
     cuenta,
-    api,  # noqa: F811
-    token,  # noqa: F811
+    api,
+    token,
 ):
     almacen.ingresar([entrada("m1")])
     cid = _conversacion(almacen)
@@ -64,7 +66,7 @@ def test_pedido_abierto_es_el_ultimo_envio_con_proposito_sin_respuesta_posterior
     assert (abierto["proposito"], abierto["proposito_ref"]) == ("LECCION", "leccion:1")
 
 
-def test_si_la_persona_ya_contesto_no_hay_pedido_abierto(almacen, cuenta, api, token):  # noqa: F811
+def test_si_la_persona_ya_contesto_no_hay_pedido_abierto(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1")])
     cid = _conversacion(almacen)
     assert enviar(api, token, solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN"}).status_code == 202
@@ -73,10 +75,25 @@ def test_si_la_persona_ya_contesto_no_hay_pedido_abierto(almacen, cuenta, api, t
         assert pedido_abierto(conn, cid) is None
 
 
-def test_un_envio_sin_proposito_no_tapa_al_pedido_abierto(almacen, cuenta, api, token):  # noqa: F811
+def test_un_envio_sin_proposito_no_tapa_al_pedido_abierto(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1")])
     cid = _conversacion(almacen)
     assert enviar(api, token, solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN"}).status_code == 202
     assert enviar(api, token, solicitud(cuenta)).status_code == 202
     with almacen.conexion() as conn:
         assert pedido_abierto(conn, cid)["proposito"] == "PEDIDO_RESUMEN"
+
+
+def test_con_antes_de_la_respuesta_del_turno_no_cuenta_como_ya_contestada(almacen, cuenta, api, token):
+    almacen.ingresar([entrada("m1")])
+    cid = _conversacion(almacen)
+    assert enviar(api, token, solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN"}).status_code == 202
+    almacen.ingresar([entrada("m2", texto="me ayudó a ordenar mis ventas")])
+    with almacen.conexion() as conn:
+        respuesta = conn.execute(
+            "SELECT secuencia FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE' "
+            "ORDER BY secuencia DESC",
+            (cid,),
+        ).fetchone()["secuencia"]
+        assert pedido_abierto(conn, cid) is None
+        assert pedido_abierto(conn, cid, antes_de=respuesta)["proposito"] == "PEDIDO_RESUMEN"

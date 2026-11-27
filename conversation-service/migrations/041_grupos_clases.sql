@@ -34,6 +34,7 @@ CREATE TABLE testimonio_pedido (
  permiso text CHECK (permiso IS NULL OR permiso IN ('CON_NOMBRE','ANONIMO','SIN_PERMISO')),
  permiso_evidencia jsonb,           -- {texto, hora, version_pregunta, via: 'boton'|'texto'}
  resumen text CHECK (resumen IS NULL OR char_length(resumen) <= 4000), resumen_via text CHECK (resumen_via IS NULL OR resumen_via IN ('TEXTO','AUDIO')),
+ crm_id uuid,                        -- el id del testimonio en el CRM, cuando ya recibió el resumen
  abierto_en timestamptz NOT NULL DEFAULT now(), actualizado_en timestamptz NOT NULL DEFAULT now(),
  revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0),
  FOREIGN KEY (conversacion_id, cuenta_id, ambito) REFERENCES conversacion (id, cuenta_id, ambito),
@@ -46,4 +47,5 @@ CREATE TABLE testimonio_entrega (
  tipo text NOT NULL CHECK (tipo IN ('RESUMEN','PERMISO','VIDEO','REVOCACION')), carga jsonb NOT NULL,
  entrega text NOT NULL DEFAULT 'PENDIENTE' CHECK (entrega IN ('PENDIENTE','ENVIADA','RECHAZADA')),
  intentos smallint NOT NULL DEFAULT 0, siguiente_en timestamptz NOT NULL DEFAULT now(),
+ creada_en timestamptz NOT NULL DEFAULT now(),
  UNIQUE (pedido_id, tipo));

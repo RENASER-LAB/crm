@@ -5,6 +5,7 @@ import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
 from renaser_conversacion.dominio.captura_pago import CapturasDePago
+from renaser_conversacion.dominio.dialogo_testimonio import DialogoDeTestimonio
 from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
@@ -15,6 +16,7 @@ from renaser_conversacion.infraestructura.coach_modelo import modelo_coach
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.crm_grupos import CrmGrupos
+from renaser_conversacion.infraestructura.crm_testimonios import CrmTestimonios
 from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
     CanalMediosFake,
@@ -45,6 +47,7 @@ from renaser_conversacion.workers.publicador import Publicador
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
+from renaser_conversacion.workers.testimonios import EntregaTestimonios
 from renaser_conversacion.workers.turnos import Turnos
 
 INTERVALO_ALERTAS_S = 15
@@ -86,6 +89,12 @@ async def main():
     pagos = Pagos(almacen, crm)
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
+    testimonios = DialogoDeTestimonio(
+        almacen,
+        modelo_configurado(settings),  # con el agente apagado no hay modelo: respuesta fija
+        None,  # el canal de medios se conecta abajo, junto a las capturas de pago
+        CrmTestimonios(crm) if crm else None,
+    )
     turnos = Turnos(
         almacen,
         coordinador,
@@ -93,6 +102,7 @@ async def main():
         PasoPostulantes(almacen, ex) if ex else None,
         # Spec 041: solo para el respaldo si el trabajador del agente no atiende; con el modo apagado, None.
         agente_modelo=modelo_configurado(settings),
+        testimonios=testimonios,
     )
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
     privado = almacen_privado_configurado(settings)
@@ -106,6 +116,7 @@ async def main():
         canal_medios = CanalMediosFake()
     # Spec 042: la captura de un pago pendiente se descarga y se guarda privada (solo esas imágenes).
     turnos.pagos.capturas = CapturasDePago(almacen, canal_medios, privado)
+    testimonios.canal = canal_medios  # Spec 044: el video de un testimonio se descarga por el mismo canal
     medios = ProcesadorMedios(
         almacen,
         canal_medios,
@@ -124,6 +135,8 @@ async def main():
     coach = Coach(almacen, modelo_coach(settings))
     # Publicador asistido de grupos (spec 044): apagado por defecto; sin CRM no hace nada.
     publicador = Publicador(almacen, CrmGrupos(crm) if crm else None)
+    # Entrega al CRM del resumen, el permiso y la revocación de un testimonio (spec 044); apagada por defecto.
+    entrega_testimonios = EntregaTestimonios(almacen, CrmTestimonios(crm) if crm else None)
     tarea_coach = asyncio.create_task(coach.correr()) if settings.coach_modo != "apagado" else None
     mantenimiento = 0.0
     ultima_alerta = 0.0
@@ -148,6 +161,7 @@ async def main():
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
                 ocupado = await experimentos.una_vez() or ocupado
+                ocupado = await entrega_testimonios.una_vez() or ocupado
                 ocupado = await hechos.una_vez() or ocupado
                 ocupado = await pagos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado

@@ -31,6 +31,9 @@ GUARDAR_RESUMEN, PEDIR_PERMISO, OTORGAR_PERMISO = "GUARDAR_RESUMEN", "PEDIR_PERM
 PEDIR_VIDEO, REPREGUNTAR, REGISTRAR_NEGATIVA = "PEDIR_VIDEO", "REPREGUNTAR", "REGISTRAR_NEGATIVA"
 SUBIR_VIDEO, REVOCAR, AGRADECER = "SUBIR_VIDEO", "REVOCAR", "AGRADECER"
 
+PROPONER_TESTIMONIO = (
+    "proponer_testimonio"  # la herramienta del agente (lista cerrada del servicio y del bot)
+)
 ID_REVOCAR = "permiso:revocar"
 PREGUNTAS_VIDEO = (
     "¿Cómo estabas antes del taller?",
@@ -43,6 +46,26 @@ _REVOCA = re.compile(
 )
 
 TEXTOS = {
+    "GRACIAS_RESUMEN": (
+        "¡Gracias por contármelo! 🙌 Lo que cuentas me alegra mucho.",
+        "Muchas gracias por compartirlo 🙏. Me alegra saber cómo te fue.",
+    ),
+    "VIDEO_RECIBIDO": (
+        "¡Recibimos tu video! 🙌 Muchas gracias por animarte a compartirlo.",
+        "¡Listo, ya tenemos tu video! 😊 Gracias por tu tiempo.",
+    ),
+    "VIDEO_GRANDE": (
+        "Tu video pesa más de 16 MB y no pudimos recibirlo. ¿Puedes enviarlo más corto o con menos calidad?",
+        "El video es muy pesado (el máximo es 16 MB). ¿Lo puedes recortar y enviarlo otra vez?",
+    ),
+    "VIDEO_FORMATO": (
+        "No pudimos leer ese video. ¿Puedes enviarlo en formato MP4, por favor?",
+        "Ese video no se pudo abrir. ¿Me lo mandas en MP4?",
+    ),
+    "VIDEO_NO_SALIO": (
+        "No pude guardar tu video ahora. ¿Lo envías otra vez en un ratito, por favor?",
+        "Tuve un problema para guardar tu video. ¿Me lo reenvías en unos minutos?",
+    ),
     "PEDIR_PERMISO": (
         "Qué bonito lo que cuentas 🙌. ¿Nos permites usar tu testimonio para animar a otras personas? "
         "Tú eliges cómo.",

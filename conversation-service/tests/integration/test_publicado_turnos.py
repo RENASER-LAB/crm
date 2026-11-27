@@ -1,5 +1,7 @@
 """G2 (spec 044, B-07): «Publicado» y «Ver mensaje» llegan por el cuarto del equipo, sin abrir pases."""
 
+# ruff: noqa: F811  (las fixtures de otros módulos de prueba se importan y se reciben por nombre)
+
 from conftest import entrada
 from test_alertas import ANA
 from test_publicador import (  # noqa: F401
@@ -47,7 +49,7 @@ def textos(almacen):
     return [s["contenido"].get("body") for s in salidas(almacen) if s["contenido"]["type"] == "text"]
 
 
-def con_aviso_entregado(almacen, mundo):  # noqa: F811
+def con_aviso_entregado(almacen, mundo):
     abrir_ventana(almacen, ROSA)
     pub = publicacion(mundo)
     crm = CrmGruposFalso([pub])
@@ -55,7 +57,7 @@ def con_aviso_entregado(almacen, mundo):  # noqa: F811
     return pub, crm
 
 
-def test_el_boton_publicado_marca_una_vez_y_corta_los_avisos(almacen, cuenta, mundo):  # noqa: F811
+def test_el_boton_publicado_marca_una_vez_y_corta_los_avisos(almacen, cuenta, mundo):
     pub, crm = con_aviso_entregado(almacen, mundo)
     tocar(almacen, ROSA, f"gpub:ok:{pub.id}", "Publicado")
     correr(almacen, crm, mundo, 1)
@@ -75,14 +77,14 @@ def test_el_boton_publicado_marca_una_vez_y_corta_los_avisos(almacen, cuenta, mu
     assert "PUBLICADA" in [e[1] for e in crm.estados]
 
 
-def test_publicado_y_listo_como_respuesta_al_aviso_marcan_igual(almacen, cuenta, mundo):  # noqa: F811
+def test_publicado_y_listo_como_respuesta_al_aviso_marcan_igual(almacen, cuenta, mundo):
     pub, crm = con_aviso_entregado(almacen, mundo)
     escribir(almacen, ROSA, "Listo")
     correr(almacen, crm, mundo, 1)
     assert estados(almacen).count("PUBLICADA") == 1
 
 
-def test_un_mensaje_comun_del_equipo_no_abre_pase_ni_lo_toma_el_bot(almacen, cuenta, mundo):  # noqa: F811
+def test_un_mensaje_comun_del_equipo_no_abre_pase_ni_lo_toma_el_bot(almacen, cuenta, mundo):
     pub, crm = con_aviso_entregado(almacen, mundo)
     escribir(almacen, ROSA, "hola, ¿a qué hora es la clase de hoy?")
     escribir(almacen, ROSA, "listo")  # ya no contesta al aviso: entre los dos habló de otra cosa
@@ -93,7 +95,7 @@ def test_un_mensaje_comun_del_equipo_no_abre_pase_ni_lo_toma_el_bot(almacen, cue
     assert Cola(almacen).tomar() is None
 
 
-def test_un_boton_de_otra_persona_no_marca(almacen, cuenta, mundo):  # noqa: F811
+def test_un_boton_de_otra_persona_no_marca(almacen, cuenta, mundo):
     pub, crm = con_aviso_entregado(almacen, mundo)
     abrir_ventana(almacen, ANA)
     tocar(almacen, ANA, f"gpub:ok:{pub.id}", "Publicado")
@@ -101,7 +103,7 @@ def test_un_boton_de_otra_persona_no_marca(almacen, cuenta, mundo):  # noqa: F81
     assert "PUBLICADA" not in estados(almacen)
 
 
-def test_ver_mensaje_entrega_el_mensaje_listo_una_sola_vez(almacen, cuenta, mundo):  # noqa: F811
+def test_ver_mensaje_entrega_el_mensaje_listo_una_sola_vez(almacen, cuenta, mundo):
     pub = publicacion(mundo)
     crm = CrmGruposFalso([pub])
     correr(almacen, crm, mundo, 0)  # ventana cerrada: solo la plantilla

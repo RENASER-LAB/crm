@@ -13,19 +13,24 @@ def es_proposito(valor: str | None) -> bool:
     return valor is None or valor in PROPOSITOS
 
 
-def pedido_abierto(conn, conversacion_id) -> dict | None:
-    """El último envío con propósito de esa conversación si la persona no ha escrito después; si no, None."""
+def pedido_abierto(conn, conversacion_id, antes_de: int | None = None) -> dict | None:
+    """El último envío con propósito de esa conversación si la persona no ha escrito después; si no, None.
+
+    `antes_de`: una secuencia; solo cuenta lo anterior a ella (el turno que está leyendo el primer mensaje
+    con que la persona contesta no se cuenta como «ya contestó»)."""
     envio = conn.execute(
         """SELECT e.id, e.proposito, e.proposito_ref, m.secuencia
         FROM envio e JOIN mensaje m ON m.id=e.mensaje_id
         WHERE e.conversacion_id=%s AND e.proposito IS NOT NULL AND e.estado = ANY(%s)
+        AND (%s::bigint IS NULL OR m.secuencia < %s::bigint)
         ORDER BY m.secuencia DESC LIMIT 1""",
-        (conversacion_id, list(_ENVIADO)),
+        (conversacion_id, list(_ENVIADO), antes_de, antes_de),
     ).fetchone()
     if envio is None:
         return None
     respondio = conn.execute(
-        "SELECT 1 FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE' AND secuencia>%s LIMIT 1",
-        (conversacion_id, envio["secuencia"]),
+        """SELECT 1 FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE' AND secuencia>%s
+        AND (%s::bigint IS NULL OR secuencia < %s::bigint) LIMIT 1""",
+        (conversacion_id, envio["secuencia"], antes_de, antes_de),
     ).fetchone()
     return None if respondio else envio

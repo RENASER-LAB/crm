@@ -1,5 +1,7 @@
 """G2 (spec 044, B-06): el worker del publicador, con CRM falso, reloj controlado y canal falso."""
 
+# ruff: noqa: F811  (las fixtures de otros módulos de prueba se importan y se reciben por nombre)
+
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta

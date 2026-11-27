@@ -8,6 +8,7 @@ from renaser_conversacion.dominio.agente import Agente
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.citas import Citas
 from renaser_conversacion.dominio.clientes import Clientes
+from renaser_conversacion.dominio.dialogo_testimonio import DialogoDeTestimonio
 from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
 from renaser_conversacion.dominio.material import Material
@@ -56,8 +57,11 @@ class Turnos:
         material=None,
         citas=None,
         agente_modelo=None,
+        testimonios=None,
     ):
         self.cola = Cola(almacen)
+        # Spec 044: el diálogo del testimonio (resumen, permiso y video). None si no se instala.
+        self.testimonios = testimonios
         self.precios = Precios(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
@@ -218,7 +222,17 @@ class Turnos:
                 }
             )
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
-        propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
+        # Spec 044: contestar un pedido de resumen con un audio (sin transcripción) recibe «por escrito».
+        pide_resumen = bool(self.testimonios and not red and await self.testimonios.pide_resumen(turno))
+        if self.testimonios and not red and await self.testimonios.espera_video(turno):
+            turno["entradas"][-1].pop("medio", None)  # el video pedido no es un adjunto que derivar
+        propuesta, modelo, consumo = (
+            propuesta_por_medios(
+                turno["entradas"], pide_resumen, f"{turno['ambito']}:{turno['interlocutor']}"
+            ),
+            "medios-v1",
+            SIN_PROVEEDOR,
+        )
         medio = next((e["medio"] for e in reversed(turno["entradas"]) if e.get("medio")), None)
         if propuesta and propuesta.derivar and medio and medio["tipo"] in ("audio", "sticker"):
             # Una nota de voz o un sticker no son motivo para pasar a una persona; imágenes y
@@ -231,6 +245,10 @@ class Turnos:
             if captura is not None:
                 propuesta, modelo, consumo = captura, MetodosDePago.MODELO, SIN_PROVEEDOR
         efectos = config_version = None
+        if not propuesta and self.testimonios and not red:
+            # Spec 044: resumen, permiso y video de un testimonio; antes que el agente y los recorridos.
+            propuesta = await self.testimonios.atender(turno)
+            modelo = DialogoDeTestimonio.MODELO if propuesta else modelo
         if not propuesta and not red:
             propuesta = await asyncio.to_thread(self.interes.atender, turno)
             modelo = RespuestaInteres.MODELO if propuesta else modelo
