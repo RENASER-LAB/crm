@@ -16,6 +16,7 @@ from renaser_conversacion.infraestructura.coach_modelo import modelo_coach
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.crm_grupos import CrmGrupos
+from renaser_conversacion.infraestructura.crm_lecciones import CrmLecciones
 from renaser_conversacion.infraestructura.crm_testimonios import CrmTestimonios
 from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
@@ -40,6 +41,7 @@ from renaser_conversacion.workers.coach import Coach
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.experimentos import Experimentos
+from renaser_conversacion.workers.lecciones import AvisoDeRespuesta
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
@@ -137,6 +139,8 @@ async def main():
     publicador = Publicador(almacen, CrmGrupos(crm) if crm else None)
     # Entrega al CRM del resumen, el permiso y la revocación de un testimonio (spec 044); apagada por defecto.
     entrega_testimonios = EntregaTestimonios(almacen, CrmTestimonios(crm) if crm else None)
+    # Aviso al CRM de que la persona respondió, para que entregue su lección pendiente (spec 044, G5).
+    aviso_de_respuesta = AvisoDeRespuesta(almacen, CrmLecciones(crm) if crm else None)
     tarea_coach = asyncio.create_task(coach.correr()) if settings.coach_modo != "apagado" else None
     mantenimiento = 0.0
     ultima_alerta = 0.0
@@ -174,6 +178,7 @@ async def main():
                 if reloj - ultimo_publicador > INTERVALO_PUBLICADOR_S:
                     ultimo_publicador = reloj
                     ocupado = await publicador.una_vez() or ocupado
+                    ocupado = await aviso_de_respuesta.una_vez() or ocupado
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).

@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     # Publicador asistido de grupos (spec 044, G2). Apagado por defecto: `falso` solo registra y `real`
     # entrega el mensaje a la administradora con la cola de siempre.
     publicador_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Aviso al CRM de que la persona respondió, para que entregue su lección pendiente (spec 044, G5, FR-21).
+    lecciones_modo: Literal["apagado", "falso", "real"] = "apagado"
     # Pedido de resumen, permiso y video del testimonio (spec 044, G6 y G7). Apagado por defecto.
     testimonios_modo: Literal["apagado", "falso", "real"] = "apagado"
     # Coach de conversaciones (spec 043, R24). Apagado por defecto: no lee, no califica y no gasta.
@@ -137,7 +139,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validar_modos_de_ensayo_de_grupos(self):
-        for nombre in ("publicador_modo", "testimonios_modo"):
+        for nombre in ("publicador_modo", "testimonios_modo", "lecciones_modo"):
             if self.environment == "production" and getattr(self, nombre) == "falso":
                 raise ValueError(f"Producción no admite el modo falso ({nombre})")
         return self

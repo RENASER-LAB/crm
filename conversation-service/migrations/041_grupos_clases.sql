@@ -41,6 +41,14 @@ CREATE TABLE testimonio_pedido (
  UNIQUE (conversacion_id, referencia));
 CREATE INDEX testimonio_pedido_abierto_idx ON testimonio_pedido (conversacion_id) WHERE estado NOT IN ('SIN_PERMISO','REVOCADO','VENCIDO','VIDEO_RECIBIDO');
 
+-- FR-21 · avisar al CRM que la persona escribió, para que entregue su lección pendiente; una vez por mensaje
+CREATE TABLE leccion_aviso (
+ mensaje_id uuid_v7 PRIMARY KEY, ambito text NOT NULL, cuenta_id uuid_v7 NOT NULL, interlocutor text NOT NULL,
+ entrega text NOT NULL DEFAULT 'PENDIENTE' CHECK (entrega IN ('PENDIENTE','ENVIADA','RECHAZADA')),
+ intentos smallint NOT NULL DEFAULT 0, siguiente_en timestamptz NOT NULL DEFAULT now(),
+ creada_en timestamptz NOT NULL DEFAULT now());
+CREATE INDEX leccion_aviso_pendiente_idx ON leccion_aviso (siguiente_en) WHERE entrega = 'PENDIENTE';
+
 -- G7/G8 · bandeja de salida al CRM del testimonio (permiso, resumen y video ya subido); se reintenta hasta 2xx
 CREATE TABLE testimonio_entrega (
  id uuid_v7 PRIMARY KEY, pedido_id uuid_v7 NOT NULL REFERENCES testimonio_pedido (id),
