@@ -25,6 +25,10 @@ export interface Marca {
   voz?: string | null;
   /** Si la marca tiene logo subido: se pide en `urlLogo(id)`. */
   tieneLogo?: boolean;
+  /** Spec 044: si el bot pide testimonios a quienes cuentan un cambio (nace apagado) y los minutos del publicador de grupos (30 y 60). */
+  pedirTestimonios?: boolean;
+  minutosRecordatorio?: number;
+  minutosAviso?: number;
 }
 
 /** Los registros de una marca por la cuenta de Meta que trajo a la gente (spec 029, reglas 16 y 17). */

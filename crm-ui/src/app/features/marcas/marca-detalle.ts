@@ -10,6 +10,7 @@ import { CerebroMarca } from './cerebro-marca';
 import { ExtrasMarca } from './extras-marca';
 import { IdentidadMarca } from './identidad-marca';
 import { LogoMarca } from './logo-marca';
+import { TestimoniosMarca } from './testimonios-marca';
 
 /**
  * `/marcas/:id`: una marca por dentro (specs/029, fase 2). Sus eventos (la lista de eventos filtrada por la marca, con el
@@ -18,7 +19,7 @@ import { LogoMarca } from './logo-marca';
  */
 @Component({
   selector: 'app-marca-detalle',
-  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, CoachMarca, AlertasMarca, ExtrasMarca],
+  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, CoachMarca, AlertasMarca, TestimoniosMarca, ExtrasMarca],
   template: `
     <p class="atras"><a routerLink="/marcas">← Marcas</a></p>
 
@@ -54,6 +55,8 @@ import { LogoMarca } from './logo-marca';
       <app-coach-marca [marca]="m" />
 
       <app-alertas-marca [marca]="m" />
+
+      <app-testimonios-marca [marca]="m" />
 
       <app-extras-marca [marca]="m" />
 
