@@ -15,6 +15,8 @@ import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambi
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { DestinoVariable, VariablesCampana } from './variables-campana';
+import { CalendarioGrupos } from '../grupos/calendario-grupos';
+import { LeccionesCampana } from '../lecciones/lecciones-campana';
 import { SelectorGrupo } from './selector-grupo';
 import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { ListaPublicar } from './lista-publicar';
@@ -70,7 +72,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, VariablesCampana, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, VariablesCampana, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor, CalendarioGrupos, LeccionesCampana],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -179,6 +181,21 @@ export function condicionesDeCampana(c: Campana): string {
             }
           </details>
 
+          <!-- Spec 044: lo que se publica en los grupos y las lecciones por interno; cada uno pide sus datos al abrirse. -->
+          <details class="calendario-grupos" (toggle)="alternarExtra('grupos', c.id, $event)">
+            <summary>Calendario de grupos</summary>
+            @if (extrasAbiertos().has('grupos:' + c.id)) {
+              <div class="extra"><app-calendario-grupos [campanaId]="c.id" [marcaId]="evento()?.marcaId ?? null" /></div>
+            }
+          </details>
+
+          <details class="lecciones" (toggle)="alternarExtra('lecciones', c.id, $event)">
+            <summary>Lecciones</summary>
+            @if (extrasAbiertos().has('lecciones:' + c.id)) {
+              <div class="extra"><app-lecciones-campana [campanaId]="c.id" [marcaId]="evento()?.marcaId ?? null" /></div>
+            }
+          </details>
+
           <details (toggle)="alternar(c.id, $event)">
             <summary>Recorrido en la landing y resultados</summary>
             @if (abiertas().has(c.id)) {
@@ -267,6 +284,9 @@ export class CampanasEvento {
   /** Campañas con «Al confirmarse» abierto: la bienvenida se pide al abrirlo. */
   protected readonly bienvenidas = signal<Set<string>>(new Set());
 
+  /** «Calendario de grupos» y «Lecciones» abiertos, como `grupos:<campaña>` o `lecciones:<campaña>` (spec 044). */
+  protected readonly extrasAbiertos = signal<Set<string>>(new Set());
+
   /** Campañas con «Variables» abierto: el resumen se pide al abrirlo. */
   protected readonly variablesAbiertas = signal<Set<string>>(new Set());
 
@@ -352,6 +372,16 @@ export class CampanasEvento {
     } else {
       (this.host.nativeElement as HTMLElement).querySelector(`[data-campana="${c.id}"] app-lista-publicar`)?.scrollIntoView?.({ block: 'start' });
     }
+  }
+
+  protected alternarExtra(cual: 'grupos' | 'lecciones', id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.extrasAbiertos.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(`${cual}:${id}`);
+      else n.delete(`${cual}:${id}`);
+      return n;
+    });
   }
 
   protected alternarBienvenida(id: string, e: Event): void {
