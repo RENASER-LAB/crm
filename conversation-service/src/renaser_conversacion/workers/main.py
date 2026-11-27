@@ -14,6 +14,7 @@ from renaser_conversacion.infraestructura.agente_modelo import modelo_configurad
 from renaser_conversacion.infraestructura.coach_modelo import modelo_coach
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
+from renaser_conversacion.infraestructura.crm_grupos import CrmGrupos
 from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
     CanalMediosFake,
@@ -40,12 +41,14 @@ from renaser_conversacion.workers.experimentos import Experimentos
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
+from renaser_conversacion.workers.publicador import Publicador
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 from renaser_conversacion.workers.turnos import Turnos
 
 INTERVALO_ALERTAS_S = 15
+INTERVALO_PUBLICADOR_S = 15
 
 logger = logging.getLogger("renaser.worker")
 
@@ -119,9 +122,12 @@ async def main():
     alertas = Alertas(almacen)
     # Coach de conversaciones (spec 043): apagado por defecto; con otro modo corre en su propio ciclo.
     coach = Coach(almacen, modelo_coach(settings))
+    # Publicador asistido de grupos (spec 044): apagado por defecto; sin CRM no hace nada.
+    publicador = Publicador(almacen, CrmGrupos(crm) if crm else None)
     tarea_coach = asyncio.create_task(coach.correr()) if settings.coach_modo != "apagado" else None
     mantenimiento = 0.0
     ultima_alerta = 0.0
+    ultimo_publicador = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
     # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
     # recordatorio del CRM).
@@ -151,6 +157,9 @@ async def main():
                 if reloj - ultima_alerta > INTERVALO_ALERTAS_S:
                     ultima_alerta = reloj
                     ocupado = await asyncio.to_thread(alertas.una_vez) or ocupado
+                if reloj - ultimo_publicador > INTERVALO_PUBLICADOR_S:
+                    ultimo_publicador = reloj
+                    ocupado = await publicador.una_vez() or ocupado
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).

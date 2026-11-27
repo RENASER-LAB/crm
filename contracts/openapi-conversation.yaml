@@ -4719,6 +4719,71 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/publicador/estado:
+    get:
+      summary: Estado
+      description: Cuántas publicaciones se entregaron, siguen sin marcar, se marcaron
+        o fallaron (scope `chat:read`).
+      operationId: estado_v1_publicador_estado_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoDelPublicador'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/envios/{id}:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
   /v1/politicas:
@@ -6232,6 +6297,31 @@ components:
       - mode
       - accounts
       title: EstadoDelAgente
+    EstadoDelPublicador:
+      properties:
+        modo:
+          type: string
+          title: Modo
+        entregadas:
+          type: integer
+          title: Entregadas
+        sin_marcar:
+          type: integer
+          title: Sin Marcar
+        marcadas:
+          type: integer
+          title: Marcadas
+        fallidas:
+          type: integer
+          title: Fallidas
+      type: object
+      required:
+      - modo
+      - entregadas
+      - sin_marcar
+      - marcadas
+      - fallidas
+      title: EstadoDelPublicador
     EventoAceptado:
       properties:
         eventoId:

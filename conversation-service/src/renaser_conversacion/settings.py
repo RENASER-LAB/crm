@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     # Alertas del pase a una persona (spec 042, R20). Apagadas por defecto: `falso` solo registra (no encola
     # ningún envío) y `real` envía las plantillas aprobadas por la cola de siempre.
     alertas_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Publicador asistido de grupos (spec 044, G2). Apagado por defecto: `falso` solo registra y `real`
+    # entrega el mensaje a la administradora con la cola de siempre.
+    publicador_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Pedido de resumen, permiso y video del testimonio (spec 044, G6 y G7). Apagado por defecto.
+    testimonios_modo: Literal["apagado", "falso", "real"] = "apagado"
     # Coach de conversaciones (spec 043, R24). Apagado por defecto: no lee, no califica y no gasta.
     # `falso` usa el juez falso en proceso; `real` llama al servicio de modelos con su sesión de suscripción.
     coach_modo: Literal["apagado", "falso", "real"] = "apagado"
@@ -128,6 +133,13 @@ class Settings(BaseSettings):
     def validar_alertas(self):
         if self.environment == "production" and self.alertas_modo == "falso":
             raise ValueError("Producción no admite el modo falso de las alertas")
+        return self
+
+    @model_validator(mode="after")
+    def validar_modos_de_ensayo_de_grupos(self):
+        for nombre in ("publicador_modo", "testimonios_modo"):
+            if self.environment == "production" and getattr(self, nombre) == "falso":
+                raise ValueError(f"Producción no admite el modo falso ({nombre})")
         return self
 
     @model_validator(mode="after")

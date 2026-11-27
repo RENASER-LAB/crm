@@ -442,7 +442,18 @@ class SeguimientoNoResponde:
         return True
 
     def encolar(
-        self, conn, c: dict, cuenta: dict, armado: tuple, t: datetime, *, origen, clave, campana_id=None
+        self,
+        conn,
+        c: dict,
+        cuenta: dict,
+        armado: tuple,
+        t: datetime,
+        *,
+        origen,
+        clave,
+        campana_id=None,
+        proposito: str | None = None,
+        proposito_ref: str | None = None,
     ) -> "Salida":
         """Pasa el contenido ya armado por la política común y, si sale, escribe el mensaje y lo encola.
 
@@ -544,8 +555,8 @@ class SeguimientoNoResponde:
         )
         conn.execute(
             """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
-            origen,contenido,autorizacion,expected_revision,valid_until,created_at)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            origen,contenido,autorizacion,expected_revision,valid_until,created_at,proposito,proposito_ref)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 envio_id,
                 c["ambito"],
@@ -560,6 +571,8 @@ class SeguimientoNoResponde:
                 revision,
                 t + VIGENCIA_ENVIO,
                 t,
+                proposito,
+                proposito_ref,
             ),
         )
         self._decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen)
