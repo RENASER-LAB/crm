@@ -12801,6 +12801,9 @@ async def probar_grupos_clases(salida):
 
                     # ------------------------------------------------------------ GC0: con el publicador apagado no sale nada
                     reloj_base = vence
+                    # Una publicación ya vencida que la administradora cancela antes de que el publicador la vea: nunca sale.
+                    p_cancelada = nueva_publicacion(grupo, vence + timedelta(seconds=3), texto=["Esta publicación se canceló y no debe salir"])
+                    cancelada_vencida = admin("delete", f"publicaciones-grupo/{p_cancelada['id']}")
                     abrir_cuarto(rosa)
                     abrir_cuarto(luis)
                     abrir_cuarto(KELIN_044)
@@ -12930,6 +12933,15 @@ async def probar_grupos_clases(salida):
                         http=estado_bot.status_code, cuenta=cuenta_estado,
                     )  # fmt: skip
 
+                    cancelada_en_crm = {p["id"]: p for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]}[p_cancelada["id"]]
+                    a_quien_llego = [t_ for t_ in (rosa, luis, mario, KELIN_044) if del_aviso(t_, p_cancelada["id"]) or any(p_cancelada["id"] in str(c) for c in salidas_a(t_))]
+                    verificar(
+                        f"G2 {sufi} una publicación vencida y CANCELADA antes de la vuelta del publicador no sale a nadie (ni mensaje, ni recordatorio, ni aviso al jefe)",
+                        cancelada_vencida.status_code == 200 and cancelada_en_crm["estado"] == "CANCELADA" and not a_quien_llego
+                        and bot_sql("SELECT count(*) AS n FROM aviso_publicacion_grupo WHERE publicacion_id=%s", p_cancelada["id"])[0]["n"] == 0,
+                        http=cancelada_vencida.status_code, estado_crm=cancelada_en_crm["estado"], llego_a=len(a_quien_llego),
+                    )  # fmt: skip
+
                     # ------------------------------------------------------------ G5, G6, G7, G8, G9: lecciones y testimonios
                     textos_leccion = ["Hola, esta es tu clase uno: ordena tus ventas.", "Clase uno: hoy ordenamos tus ventas paso a paso.", "Tu primera clase: ventas en orden y sin estrés."]
                     textos_segunda = ["Clase dos: cuánto ganas de verdad.", "Segunda clase: descubre tu ganancia real.", "Hoy toca la clase dos: tu ganancia."]
@@ -12955,9 +12967,12 @@ async def probar_grupos_clases(salida):
 
                     # GC0: lecciones apagadas (nace apagado): la persona se inscribe y no se programa nada.
                     await poner_testimonios(False)
-                    async def inscribirse(tel, nombre):
+                    async def inscribirse(tel, nombre, baja=False):
                         decir(tel, f"Hola, quiero info (c:{codigo})")
                         await correr()
+                        if baja:  # pide la baja ANTES de inscribirse: desde ahí no debe recibir nada
+                            decir(tel, "BAJA")
+                            await correr()
                         if not pago:
                             return await inscribir_y_confirmar(crm, ids["N0"], evento, dia, tel, nombre, True)
                         _, registro_, ins_ = await inscribir_completo(crm, ids["N0"], evento, dia, tel, nombre)
@@ -13210,6 +13225,18 @@ async def probar_grupos_clases(salida):
                         crm=list(fila_b[0][1:]) if fila_b else None, ultimo=textos_a(tel_b)[-1],
                     )  # fmt: skip
 
+                    # Nunca dado: aunque B mande un video después, no se guarda ni se pide nada más.
+                    enviar_medio(tel_b, "video", "5004", "video/mp4", b"\x00\x00\x00\x18ftypmp42" + bytes(2048))
+                    await hasta(lambda: False, 6)
+                    fila_b_video = en_crm("SELECT estado, permiso, archivo_bytes, archivo_clave FROM crm.testimonio WHERE id=%s", testimonio_b)[0]
+                    verificar(
+                        f"G8 {sufi} quien nunca dio permiso («no, gracias») y manda un video igual: el video NO se guarda (ni en el CRM ni en el bot) y el estado sigue SIN_PERMISO",
+                        fila_b_video[1] == "SIN_PERMISO" and fila_b_video[2] is None and fila_b_video[3] is None and estado_de(tel_b) == "SIN_PERMISO"
+                        and admin("get", f"testimonios/{testimonio_b}/archivo").status_code == 404
+                        and not any(p_.is_file() for p_ in (salida / "medios-privados").rglob("*") if "5004" in p_.name),
+                        crm=list(fila_b_video), estado_bot=estado_de(tel_b),
+                    )  # fmt: skip
+
                     # C: audio con la transcripción apagada → se pide por escrito y el pedido sigue abierto; cita inventada → respuesta fija.
                     medios.transcriptor = None  # transcripción apagada (stt_mode=disabled)
                     enviar_medio(tel_c, "audio", "5003", "audio/ogg; codecs=opus", ogg_opus_044())
@@ -13308,6 +13335,83 @@ async def probar_grupos_clases(salida):
                         f"G9 {sufi} contracts/mensajes-automaticos.json lista la bienvenida, la lección y la publicación con 3 variantes cada una",
                         all(ids_inv.get(i, {}).get("variantes") == 3 for i in ("bienvenida", "leccion", "publicacion_grupo")),
                         emisores=sorted(ids_inv)[:12],
+                    )  # fmt: skip
+
+                    # ---- Variantes del ritmo (spec 044, G5 a G7): sin nombre, pedido sin pregunta, baja y fuera de horario.
+                    observacion_nombre = bot_sql(
+                        """SELECT count(*) AS n FROM observacion o JOIN conversacion c ON c.id=o.conversacion_id
+                        JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s AND o.campo='nombre'""", tel_a,
+                    )[0]["n"]  # fmt: skip
+                    verificar(
+                        f"G7 {sufi} quien da permiso «con mi nombre» sin haber dicho su nombre al bot se publica con el de su perfil de WhatsApp (no el de la inscripción)",
+                        observacion_nombre == 0 and fila_a and fila_a[0][3] == "Persona 044",
+                        nombre_publico=fila_a[0][3] if fila_a else None, observaciones_de_nombre=observacion_nombre,
+                    )  # fmt: skip
+
+                    texto_sin_pregunta = "Cuéntanos en un mensaje qué te llevas de la clase de hoy."
+                    leccion4 = admin("post", f"campanas/{camp}/lecciones", json={"orden": 4, "dia": 0, "hora": "09:00", "tipo": "PEDIDO_RESUMEN", "titulo": "Pedido sin pregunta", "redacciones": [texto_sin_pregunta], "pregunta": ""})
+                    assert leccion4.status_code == 201, leccion4.text
+                    en_crm_escribe("UPDATE crm.leccion SET plantilla_respaldo='leccion_respaldo_e2e' WHERE campana_id=%s AND orden=4", camp)
+                    tel_e = telefono()
+                    registro_e = await inscribirse(tel_e, "Eva Sin Pregunta")
+                    await hasta(lambda: len(leccion_a(tel_e, "leccion:1")) >= 1, 60)
+                    adelantar_fila(registro_e, 4, tel_e)
+                    pedido_de_e = lambda: [c for _, r_, c in envios_con_proposito(tel_e, "PEDIDO_RESUMEN") if r_ == "leccion:4"]  # noqa: E731
+                    ok_sin = await hasta(lambda: len(pedido_de_e()) == 1, 60)
+                    pedido_sin = pedido_de_e()
+                    verificar(
+                        f"G6 {sufi} un pedido de resumen SIN pregunta sale tal cual (sin pregunta pegada ni «None»), una vez, como mensaje normal con propósito PEDIDO_RESUMEN",
+                        ok_sin and len(pedido_sin) == 1 and pedido_sin[0]["type"] == "text" and pedido_sin[0]["body"] == texto_sin_pregunta
+                        and [p_ for p_, r_, _ in envios_con_proposito(tel_e) if r_ == "leccion:4"] == ["PEDIDO_RESUMEN"],
+                        recibido=pedido_sin, diagnostico=diagnostico(tel_e, registro_e),
+                    )  # fmt: skip
+
+                    # Baja: quien pidió la baja antes de inscribirse no recibe bienvenida ni lecciones, aunque su hora llegue.
+                    tel_f = telefono()
+                    registro_f = await inscribirse(tel_f, "Fabio De Baja", baja=True)
+                    await hasta(lambda: False, 8)
+                    for orden_f in (1, 2, 3, 4):
+                        adelantar_fila(registro_f, orden_f, tel_f)
+                    await hasta(lambda: False, 10)
+                    lecciones_f = [(r_, c.get("kind") or c["type"]) for _, r_, c in envios_con_proposito(tel_f)]
+                    verificar(
+                        f"G5 {sufi} quien pidió la BAJA no recibe ni la bienvenida ni ninguna lección ni el pedido de resumen, aunque su hora llegue",
+                        not lecciones_f and not any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_f))
+                        and not any(c.get("kind") == "audio" for c in salidas_a(tel_f)),
+                        propositos=lecciones_f, textos=textos_a(tel_f), diagnostico=diagnostico(tel_f, registro_f),
+                        supresion=en_crm("SELECT count(*) FROM crm.supresion_global WHERE telefono_normalizado=%s", "+" + tel_f)[0][0],
+                    )  # fmt: skip
+
+                    # Fuera de horario: el calendario de contacto retiene la lección (queda reprogramada con su motivo, reintenta cada
+                    # 30 min y no sale); al abrir el horario sale una sola vez. El reloj del bot es el real: no se puede saltar al día siguiente.
+                    ahora_lima = datetime.now(lima).replace(second=0, microsecond=0)
+                    h_ini = ahora_lima.hour - 3 if ahora_lima.hour >= 3 else (ahora_lima.hour + 6) % 24  # la ventana ya pasó hoy (abre mañana) o falta rato
+                    h_fin = f"{h_ini + 1:02d}:00" if h_ini < 23 else "23:59"
+                    apertura = ahora_lima.replace(hour=h_ini, minute=0)
+                    apertura = apertura if apertura > ahora_lima else apertura + timedelta(days=1)
+                    bot_escribe("UPDATE calendario_contacto SET hora_inicio=%s,hora_fin=%s,revision=revision+1 WHERE cuenta_id=%s", f"{h_ini:02d}:00", h_fin, ids["N0"])
+                    tel_h = telefono()
+                    registro_h = await inscribirse(tel_h, "Hilda De Noche")
+                    fila_leccion_1 = lambda: en_crm(  # noqa: E731
+                        "SELECT estado, motivo, send_at FROM crm.envio_programado WHERE asistente_id=%s AND plantilla='leccion:1'", registro_h
+                    )
+                    adelantar_fila(registro_h, 1, tel_h)
+                    await hasta(lambda: bool(fila_leccion_1()) and "calendario_fuera_de_horario" in (fila_leccion_1()[0][1] or ""), 40)
+                    await hasta(lambda: False, 5)
+                    retenida = fila_leccion_1()[0]
+                    sin_salir_h = not envios_con_proposito(tel_h, "LECCION") and not any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_h))
+                    bot_escribe(CALENDARIO_ABIERTO, ids["N0"])  # llega la apertura del horario
+                    adelantar_fila(registro_h, 1, tel_h)
+                    ok_h = await hasta(lambda: len(leccion_a(tel_h, "leccion:1")) >= 1, 60)
+                    await hasta(lambda: False, 5)
+                    salidas_h = leccion_a(tel_h, "leccion:1")
+                    verificar(
+                        f"G5 {sufi} fuera del horario de contacto la lección no sale: queda retenida con su motivo (calendario_fuera_de_horario) y reprogramada hacia delante "
+                        f"(la apertura sería {'mañana' if apertura.date() > ahora_lima.date() else 'hoy'} {h_ini:02d}:00, Lima); al abrir el horario sale una sola vez",
+                        sin_salir_h and retenida[0] == "PENDIENTE" and "calendario_fuera_de_horario" in (retenida[1] or "")
+                        and retenida[2] > datetime.now(UTC) and ok_h and len([c for c in salidas_h if c.get("type") == "text"]) == 1,
+                        retenida=[str(x) for x in retenida], salidas=[c.get("kind") or c["type"] for c in salidas_h],
+                        diagnostico=diagnostico(tel_h, registro_h),
                     )  # fmt: skip
         return resultados
     except Exception:
