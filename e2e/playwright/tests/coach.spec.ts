@@ -74,6 +74,10 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
 
   const playbooks = (await (await crm.get('/api/admin/playbooks')).json()) as { tipo: string; modeloId: string }[];
   const modelo = (tipo: string) => playbooks.find((p) => p.tipo === tipo)!.modeloId;
+  // Las instrucciones del agente van antes de encender el coach: el primer informe ya las trae (con ellas son 3 cambios).
+  const puesto = await crm.put(`/api/admin/marcas/${marcaId}/agente`, { data: { versionBase: null, instrucciones: INSTRUCCIONES, textos: {} } });
+  expect(puesto.status(), await puesto.text()).toBe(200);
+  const versionInicial = ((await puesto.json()) as { version: number }).version;
   const eventos: Record<'g' | 'p', { eventoId: string; campanaId: string; codigo: string; nombre: string }> = {} as never;
   for (const [k, etiqueta, pago] of [['g', 'gratuita', false], ['p', 'VIP', true]] as const) {
     const nombre = `Masterclass ${etiqueta} 043 ${sufijo}`;
@@ -145,8 +149,19 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     const textos = ['{nombre}, ¿te reservo un lugar?', 'Hola {nombre}, ¿te cuento cómo es la sesión?'];
     const experimento = `exp-${randomUUID().slice(0, 12)}`;
     const marcados: { variante: number; telefono: string }[] = [];
+    // Doce personas de verdad: entran por el enlace de la campaña gratuita y el CRM las conoce (sin eso su etapa no se puede medir).
+    const hoy = new Date().toISOString().slice(0, 10);
+    const rango = { marcaId, desde: hoy, hasta: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) };
+    const entrantes = Array.from({ length: 12 }, () => telefonoNuevo());
+    for (const t of entrantes) await decir(bot, t, `Hola, quiero info (c:${eventos.g.codigo})`);
+    await expect
+      .poll(async () => {
+        const t = (await (await crm.get('/api/admin/tablero', { params: rango })).json()) as { campanas: { id: string; leads: number }[] };
+        return t.campanas.find((c) => c.id === eventos.g.campanaId)?.leads ?? 0;
+      }, { timeout: 120_000, message: 'el CRM no registró a las personas que entraron' })
+      .toBe(13);
     for (let i = 0; i < 12; i++) {
-      const telefono = `+${telefonoNuevo()}`;
+      const telefono = `+${entrantes[i]}`;
       const r = await crm.post('/api/integraciones/conversacion/v1/experimentos/envios', {
         headers: { Authorization: `Bearer ${tokenCrm}`, 'Idempotency-Key': randomUUID() },
         data: {
@@ -184,9 +199,6 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
   });
 
   await test.step('R26 y R27: el informe trae 3 cambios; aprobar crea una versión nueva del agente y revertir deja las instrucciones de antes', async () => {
-    const puesto = await crm.put(`/api/admin/marcas/${marcaId}/agente`, { data: { versionBase: null, instrucciones: INSTRUCCIONES, textos: {} } });
-    expect(puesto.status(), await puesto.text()).toBe(200);
-    const versionInicial = ((await puesto.json()) as { version: number }).version;
 
     await expect(async () => {
       await page.goto('/coach');
@@ -201,7 +213,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     expect(despues).not.toBe(INSTRUCCIONES);
     await tarjeta.getByRole('button', { name: 'Aprobar' }).click();
     await tarjeta.getByRole('button', { name: 'Sí, aprobar' }).click();
-    await expect(tarjeta).toHaveAttribute('data-estado', 'APLICADO', { timeout: 20_000 });
+    await expect(tarjeta.locator('article')).toHaveAttribute('data-estado', 'APLICADO', { timeout: 20_000 });
     await expect(tarjeta).toContainText(`Creó la versión ${versionInicial + 1} del agente`);
     const aplicado = (await (await crm.get(`/api/admin/marcas/${marcaId}/agente`)).json()) as { version: number; instrucciones: string };
     expect(aplicado.version).toBe(versionInicial + 1);
@@ -210,7 +222,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
 
     await tarjeta.getByRole('button', { name: 'Revertir este cambio' }).click();
     await tarjeta.getByRole('button', { name: 'Sí, revertir' }).click();
-    await expect(tarjeta).toHaveAttribute('data-estado', 'REVERTIDO', { timeout: 20_000 });
+    await expect(tarjeta.locator('article')).toHaveAttribute('data-estado', 'REVERTIDO', { timeout: 20_000 });
     const vuelta = (await (await crm.get(`/api/admin/marcas/${marcaId}/agente`)).json()) as { version: number; instrucciones: string };
     expect(vuelta.version).toBe(versionInicial + 2);
     expect(vuelta.instrucciones).toBe(INSTRUCCIONES);
@@ -221,14 +233,17 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     for (const k of ['g', 'p'] as const) sembrar('cliente', `+${personas[k]}`, eventos[k].eventoId);
     sembrar('cliente', `+${telefonoNuevo()}`, eventos.g.eventoId);
     await page.goto('/tablero');
+    const selectorMarca = page.locator('select[name="marca"]');
+    await expect(selectorMarca).toBeVisible({ timeout: 30_000 });
+    await selectorMarca.selectOption({ value: marcaId });
     for (const k of ['g', 'p'] as const) {
       const seccion = page.locator(`[data-campana="${eventos[k].campanaId}"]`);
       await expect(seccion).toBeVisible({ timeout: 60_000 });
-      await expect(seccion.locator('[data-cifra="leads"] dd')).toHaveText('1');
-      await expect(seccion.locator('[data-cifra="costo"] dd')).toContainText('sin');
+      await expect(seccion.locator('[data-cifra="leads"] dd').first()).toHaveText(k === 'g' ? '13' : '1');
+      await expect(seccion.locator('[data-cifra="costo"] dd').first()).toContainText('sin');
     }
     const gratuita = page.locator(`[data-campana="${eventos.g.campanaId}"]`);
-    await expect(gratuita.locator('[data-cifra="ventas"] dd')).toHaveText(/^\s*[12]\s*$/);
+    await expect(gratuita.locator('[data-cifra="ventas"] dd').first()).toHaveText(/^\s*6\s*$/);   // 5 que avanzaron en R25 + la persona de R24; la otra no es lead
 
     const form = page.getByRole('form', { name: 'Cargar gasto' });
     await form.locator('select[name="gasto-objetivo"]').selectOption({ value: `${eventos.p.campanaId}|` });
@@ -237,8 +252,8 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     await expect(page.getByText('Gasto guardado.')).toBeVisible({ timeout: 20_000 });
     const pago = page.locator(`[data-campana="${eventos.p.campanaId}"]`);
     // De pago: una venta (la persona en etapa Cliente) y S/ 120 de gasto → S/ 120,00 por venta.
-    await expect(pago.locator('[data-cifra="ventas"] dd')).toHaveText(/^\s*1\s*$/);
-    await expect(pago.locator('[data-cifra="costo"] dd')).toContainText(/120[.,]00/, { timeout: 20_000 });
+    await expect(pago.locator('[data-cifra="ventas"] dd').first()).toHaveText(/^\s*1\s*$/);
+    await expect(pago.locator('[data-cifra="costo"] dd').first()).toContainText(/120[.,]00/, { timeout: 20_000 });
     // El CRM coincide con lo que muestra la pantalla.
     const hoy = new Date().toISOString().slice(0, 10);
     const t = (await (await crm.get('/api/admin/tablero', { params: { marcaId, desde: hoy, hasta: hoy } })).json()) as { campanas: { id: string; ventas: number; costoPorVenta: number | null }[] };
