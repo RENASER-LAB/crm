@@ -104,20 +104,21 @@ class PublicacionesDeGrupoParaElBotIT extends BaseConversacionUS4 {
             if (n.path("id").asString().equals(texto.toString())) t = n;
             if (n.path("id").asString().equals(entregada.toString())) e = n;
         }
-        assertThat(t.path("redaccion").asString()).isIn("Uno", "Dos", "Tres");
-        assertThat(t.path("administradores")).hasSize(2);
-        assertThat(t.path("administradores").get(0).path("telefono").asString()).isEqualTo("+51987654321");
-        assertThat(t.path("minutos_recordatorio").asInt()).isEqualTo(30);
-        assertThat(t.path("minutos_jefe").asInt()).isEqualTo(60);
+        assertThat(t.path("texto").asString()).isIn("Uno", "Dos", "Tres");
+        assertThat(t.path("administradora").path("telefono").asString()).isEqualTo("+51987654321");
+        assertThat(t.path("segundo_administrador").path("nombre").asString()).isEqualTo("Luis");
+        assertThat(t.path("grupo").asString()).isEqualTo("Arequipa");
+        assertThat(t.path("minutos").path("recordatorio").asInt()).isEqualTo(30);
+        assertThat(t.path("minutos").path("jefe").asInt()).isEqualTo(60);
         assertThat(t.path("enlace_archivo").isNull()).isTrue();
         assertThat(e.path("estado").asString()).isEqualTo("ENTREGADA");
         assertThat(e.path("enlace_archivo").asString()).startsWith("http").contains("firma=").contains("exp=");
         assertThat(e.path("mime_archivo").asString()).isEqualTo("audio/ogg");
 
-        String primera = t.path("redaccion").asString();
+        String primera = t.path("texto").asString();
         for (JsonNode n : vencidas(HORA.plusSeconds(120)).path("items")) {
             if (n.path("id").asString().equals(texto.toString())) {
-                assertThat(n.path("redaccion").asString()).as("la redacción es estable entre vueltas").isEqualTo(primera);
+                assertThat(n.path("texto").asString()).as("la redacción es estable entre vueltas").isEqualTo(primera);
             }
         }
     }

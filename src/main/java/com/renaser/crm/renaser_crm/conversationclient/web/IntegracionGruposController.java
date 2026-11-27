@@ -51,19 +51,18 @@ public class IntegracionGruposController {
         var items = cuerpo.putArray("items");
         for (PublicadorDeGrupos.Vencida v : publicador.vencidas(limite)) {
             ObjectNode n = items.addObject();
-            n.put("id", v.id().toString()).put("campana_id", v.campanaId().toString()).put("marca_id", v.marcaId().toString());
-            n.put("grupo_id", v.grupoId().toString()).put("grupo_nombre", v.grupoNombre()).put("estado", v.estado());
-            n.put("programada_para", v.programadaPara().toString()).put("tipo", v.tipo()).put("redaccion", v.redaccion());
+            n.put("id", v.id().toString()).put("grupo", v.grupoNombre()).put("grupo_id", v.grupoId().toString());
+            n.put("campana_id", v.campanaId().toString()).put("marca_id", v.marcaId().toString()).put("estado", v.estado());
+            n.put("programada_para", v.programadaPara().toString()).put("tipo", v.tipo()).put("texto", v.redaccion());
             poner(n, "enlace_archivo", v.enlaceArchivo());
             poner(n, "mime_archivo", v.mimeArchivo());
             poner(n, "entregada_en", v.entregadaEn() == null ? null : v.entregadaEn().toString());
             poner(n, "recordada_en", v.recordadaEn() == null ? null : v.recordadaEn().toString());
             poner(n, "avisada_jefe_en", v.avisadaJefeEn() == null ? null : v.avisadaJefeEn().toString());
-            n.put("minutos_recordatorio", v.minutosRecordatorio()).put("minutos_jefe", v.minutosJefe());
-            var admins = n.putArray("administradores");
-            for (PublicadorDeGrupos.Administrador a : v.administradores()) {
-                admins.addObject().put("puesto", a.puesto()).put("nombre", a.nombre()).put("telefono", a.telefono());
-            }
+            n.putObject("minutos").put("recordatorio", v.minutosRecordatorio()).put("jefe", v.minutosJefe());
+            // La administradora (puesto 1) y el segundo administrador (puesto 2, o null): el teléfono viaja solo por aquí.
+            n.set("administradora", persona(v, 1, n));
+            n.set("segundo_administrador", persona(v, 2, n));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(cuerpo);
     }
@@ -86,6 +85,12 @@ public class IntegracionGruposController {
         } catch (IllegalArgumentException e) {
             throw new ErrorIntegracion(422, "estado_invalido");
         }
+    }
+
+    private static tools.jackson.databind.JsonNode persona(PublicadorDeGrupos.Vencida v, int puesto, ObjectNode padre) {
+        return v.administradores().stream().filter(a -> a.puesto() == puesto).findFirst()
+                .<tools.jackson.databind.JsonNode>map(a -> padre.objectNode().put("nombre", a.nombre()).put("telefono", a.telefono()))
+                .orElse(padre.nullNode());
     }
 
     private static void poner(ObjectNode n, String campo, String valor) {
