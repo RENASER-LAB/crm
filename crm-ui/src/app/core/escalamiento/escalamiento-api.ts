@@ -66,6 +66,11 @@ export function normalizarTelefono(t: string): string {
   return t.replace(/[\s\-().]/g, '');
 }
 
+/** ¿Es un teléfono con código de país, ya sin espacios? Una sola regla para todas las listas de personas del equipo. */
+export function telefonoValido(t: string): boolean {
+  return E164.test(normalizarTelefono(t));
+}
+
 /** Los problemas del formulario, en llano; vacío = se puede guardar. Una sola regla para la pantalla y las pruebas. */
 export function validarEscalamiento(g: GuardarEscalamiento): string[] {
   const m: string[] = [];
