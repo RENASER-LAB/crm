@@ -50,9 +50,7 @@ def test_un_pedido_de_testimonio_por_persona_y_referencia(almacen, cuenta):
     with pytest.raises(psycopg.errors.UniqueViolation), almacen.conexion() as conn:
         conn.execute(sql, (nuevo_id(), cuenta["ambito"], cuenta["id"], cid, "leccion:3"))
     with pytest.raises(psycopg.errors.CheckViolation), almacen.conexion() as conn:
-        conn.execute(
-            "UPDATE testimonio_pedido SET permiso = 'TAL_VEZ' WHERE conversacion_id = %s", (cid,)
-        )
+        conn.execute("UPDATE testimonio_pedido SET permiso = 'TAL_VEZ' WHERE conversacion_id = %s", (cid,))
 
 
 def test_una_entrega_de_testimonio_por_pedido_y_tipo(almacen, cuenta):
