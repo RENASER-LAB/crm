@@ -373,3 +373,11 @@ Se preguntan a Ricardo con el diálogo de opciones del arnés.
    Encargo dice que cada playbook trae su calendario y las fechas cambian en cada campaña.
 2. Calendario solo manual por campaña. Menos código, pero cada campaña parte de cero.
 3. Plantillas de calendario independientes de los playbooks. Más flexible, pero otra cosa que mantener.
+
+## Aclaraciones de Ricardo (27/11/2026, nodo aclarar)
+
+- **A-01 (G4 y G10–G14):** quedan **para el final**, fuera de esta entrega. Mientras tanto se investigan proveedores de grupos de WhatsApp, oficiales (Groups API, que exige OBA y no admite coexistencia) y no oficiales (con riesgo de bloqueo). G3 se mantiene como regla y prueba: ningún número se conecta a herramientas no oficiales.
+- **A-02 (Q-G6):** la transcripción de audio queda **apagada hasta el OK de Ricardo** y se prueba con un transcriptor falso. Sin ella, el bot pide el resumen por texto. Cero gasto.
+- **A-03 (Q-G4):** la lección siguiente sale **cuando la persona responde** la pregunta de la anterior. Si no responde, se le recuerda y luego se sigue (prueba literal de G5).
+- **A-04 (Q-G7 y Q-G9):** los videos de testimonio (hasta 16 MB) se guardan privados **mientras haya permiso**. Si se revoca, se borran a los 7 días.
+- **Resto (Q-G2, Q-G3, Q-G5, Q-G8, Q-G10, Q-G11 y Q-G12):** la opción recomendada de cada una.
