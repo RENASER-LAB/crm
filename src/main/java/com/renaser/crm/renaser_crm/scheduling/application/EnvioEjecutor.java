@@ -503,10 +503,20 @@ public class EnvioEjecutor {
      * {@code providerMessageId} se copia a la fila de agenda porque {@code ContactoLookup} de P2
      * resuelve el asistente por el. Sin eso, su consulta no encuentra nada.
      */
-    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId) {
+    /** @param reintentarEn solo en {@code DIFERIDO}: la hora exacta a la que vuelve a despertar (sin contar como intento); {@code null} = el diferimiento de siempre */
+    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId, java.time.Instant reintentarEn) {
+
+        public Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId) {
+            this(estado, motivo, outboxId, providerMessageId, null);
+        }
 
         public Resultado(EstadoEnvio estado, String motivo, UUID outboxId) {
-            this(estado, motivo, outboxId, null);
+            this(estado, motivo, outboxId, null, null);
+        }
+
+        /** La fila duerme hasta ese momento: no es un fallo ni un intento, es esperar (p. ej. la respuesta a una lección). */
+        public static Resultado esperarHasta(String motivo, java.time.Instant cuando) {
+            return new Resultado(EstadoEnvio.DIFERIDO, motivo, null, null, cuando);
         }
     }
 

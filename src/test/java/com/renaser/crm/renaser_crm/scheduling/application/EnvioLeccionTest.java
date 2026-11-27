@@ -22,6 +22,8 @@ import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
 import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
+import com.renaser.crm.renaser_crm.shared.ports.AvanceDeLecciones;
+import com.renaser.crm.renaser_crm.shared.ports.AvanceDeLecciones.Avance;
 import com.renaser.crm.renaser_crm.shared.ports.EnlacesDeArchivos;
 import com.renaser.crm.renaser_crm.shared.ports.LeccionesDe;
 import com.renaser.crm.renaser_crm.shared.ports.PendientesDeLeccion;
@@ -39,6 +41,8 @@ class EnvioLeccionTest {
 
     private LeccionesDe lecciones;
     private PendientesDeLeccion pendientes;
+    private AvanceDeLecciones avance;
+    private Instant ahora = MOMENTO;
     private MensajeriaSaliente mensajeria;
     private EnvioLeccion envio;
 
@@ -46,15 +50,22 @@ class EnvioLeccionTest {
     void preparar() {
         lecciones = mock(LeccionesDe.class);
         pendientes = mock(PendientesDeLeccion.class);
+        avance = mock(AvanceDeLecciones.class);
         mensajeria = mock(MensajeriaSaliente.class);
         EnlacesDeArchivos enlaces = (clave, mime, vence) -> "https://crm.example/archivo?clave=" + clave;
         StaticListableBeanFactory fabrica = new StaticListableBeanFactory();
         fabrica.addBean("lecciones", lecciones);
         fabrica.addBean("pendientes", pendientes);
+        fabrica.addBean("avance", avance);
         fabrica.addBean("enlaces", enlaces);
         var propiedades = new SchedulingProperties(30, 3, new SchedulingProperties.Supresion(true, true));
         envio = new EnvioLeccion(fabrica.getBeanProvider(LeccionesDe.class), fabrica.getBeanProvider(PendientesDeLeccion.class),
-                new EnvioDePasoConRespaldo(fabrica.getBeanProvider(EnlacesDeArchivos.class), mensajeria, propiedades), mensajeria);
+                new EnvioDePasoConRespaldo(fabrica.getBeanProvider(EnlacesDeArchivos.class), mensajeria, propiedades), mensajeria,
+                fabrica.getBeanProvider(AvanceDeLecciones.class), new java.time.Clock() {
+                    public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+                    public java.time.Clock withZone(java.time.ZoneId z) { return this; }
+                    public Instant instant() { return ahora; }
+                });
     }
 
     private static EnvioProgramadoEntity fila() {
@@ -176,5 +187,75 @@ class EnvioLeccionTest {
         assertThat(r.estado()).isEqualTo(EstadoEnvio.SUPRIMIDO);
         assertThat(r.motivo()).startsWith("LECCION_SIN_PASO");
         verify(mensajeria, times(0)).enviar(any());
+    }
+
+    // ---- A-03: la lección siguiente sale cuando la persona responde la anterior; sin respuesta, recordatorio y luego se sigue ----
+
+    private void conLeccionAnterior() {
+        var uno = new LeccionesDe.Paso(1, 0, LocalTime.of(9, 0), "LECCION", "Clase uno\n\n¿Qué te llevas de la uno?", null, null, null, null, "leccion_aviso");
+        var dos = new LeccionesDe.Paso(2, 1, LocalTime.of(9, 0), "LECCION", "Aquí va la clase\n\n¿Qué aprendiste?", null, null, null, null, "leccion_aviso");
+        given(lecciones.para(any(), any())).willReturn(Optional.of(new LeccionesDe.Plan(UUID.randomUUID(), List.of(uno, dos))));
+        given(lecciones.paso(any(), any(), org.mockito.ArgumentMatchers.eq(2))).willReturn(Optional.of(dos));
+    }
+
+    @Test
+    @DisplayName("A-03: si la persona respondió la anterior, la siguiente sale como mensaje normal y queda anotada como enviada")
+    void sigueAlResponder() {
+        conLeccionAnterior();
+        given(avance.de(Fixtures.ASISTENTE, 1)).willReturn(Optional.of(new Avance(MOMENTO.minusSeconds(600), MOMENTO.minusSeconds(60), null)));
+        given(mensajeria.enviar(any())).willReturn(salio());
+
+        assertThat(enviar().estado()).isEqualTo(EstadoEnvio.ENVIADO);
+
+        assertThat(peticiones(1).get(0).tipo()).isEqualTo(PeticionEnvio.Tipo.TEXTO);
+        verify(avance).enviada(Fixtures.ASISTENTE, 2, MOMENTO);
+    }
+
+    @Test
+    @DisplayName("A-03: sin respuesta y antes del plazo no sale nada; la fila espera hasta el momento de recordar")
+    void esperaSinRespuesta() {
+        conLeccionAnterior();
+        Instant enviadaUno = MOMENTO.minusSeconds(3600);
+        given(avance.de(Fixtures.ASISTENTE, 1)).willReturn(Optional.of(new Avance(enviadaUno, null, null)));
+
+        EnvioEjecutor.Resultado r = enviar();
+
+        assertThat(r.estado()).isEqualTo(EstadoEnvio.DIFERIDO);
+        assertThat(r.reintentarEn()).isEqualTo(enviadaUno.plus(RitmoDeLecciones.PARA_RECORDAR));
+        verify(mensajeria, times(0)).enviar(any());
+    }
+
+    @Test
+    @DisplayName("A-03: sin respuesta pasado el plazo se le recuerda la pregunta (una vez) y la fila duerme hasta seguir")
+    void recuerdaLaPregunta() {
+        conLeccionAnterior();
+        ahora = MOMENTO.plus(RitmoDeLecciones.PARA_RECORDAR);
+        given(avance.de(Fixtures.ASISTENTE, 1)).willReturn(Optional.of(new Avance(MOMENTO, null, null)));
+        given(mensajeria.enviar(any())).willReturn(salio());
+
+        EnvioEjecutor.Resultado r = enviar();
+
+        assertThat(r.estado()).isEqualTo(EstadoEnvio.DIFERIDO);
+        assertThat(r.reintentarEn()).isEqualTo(ahora.plus(RitmoDeLecciones.PARA_SEGUIR));
+        PeticionEnvio recordatorio = peticiones(1).get(0);
+        assertThat(recordatorio.texto()).contains("¿Qué te llevas de la uno?").doesNotContain("Aquí va la clase");
+        assertThat(recordatorio.propositoRef()).isEqualTo("leccion:1");
+        verify(avance).recordada(Fixtures.ASISTENTE, 1, ahora);
+        verify(avance, times(0)).enviada(any(), org.mockito.ArgumentMatchers.anyInt(), any());
+    }
+
+    @Test
+    @DisplayName("A-03: recordada y sin respuesta, la siguiente sale igual; con la ventana cerrada, como plantilla")
+    void sigueSinRespuesta() {
+        conLeccionAnterior();
+        ahora = MOMENTO.plus(RitmoDeLecciones.PARA_SEGUIR);
+        given(avance.de(Fixtures.ASISTENTE, 1)).willReturn(Optional.of(new Avance(MOMENTO.minus(RitmoDeLecciones.PARA_RECORDAR), null, MOMENTO)));
+        given(mensajeria.enviar(any())).willReturn(ventanaCerrada()).willReturn(salio());
+
+        EnvioEjecutor.Resultado r = enviar();
+
+        assertThat(r.estado()).isEqualTo(EstadoEnvio.ENVIADO);
+        assertThat(r.motivo()).contains("plantilla de respaldo");
+        verify(avance).enviada(Fixtures.ASISTENTE, 2, ahora);
     }
 }

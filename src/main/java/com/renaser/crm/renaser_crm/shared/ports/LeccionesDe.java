@@ -27,6 +27,12 @@ public interface LeccionesDe {
      */
     record Paso(int orden, int diasDespues, LocalTime hora, String tipo, String texto, String tipoPieza, String archivoClave,
                 String archivoNombre, String archivoMime, String plantillaRespaldo) {
+        /** La pregunta de cierre: el último párrafo del texto (la agenda la arma siempre al final). */
+        public String pregunta() {
+            int corte = texto.lastIndexOf("\n\n");
+            return corte < 0 ? texto : texto.substring(corte + 2);
+        }
+
         public boolean esAudio() {
             return "AUDIO".equals(tipoPieza);
         }

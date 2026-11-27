@@ -26,6 +26,9 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
  * <ul>
  *   <li><b>Una sola vez por persona</b>: si ya tiene alguna fila {@code leccion:}, no se programa otra aunque el aviso llegue dos veces.</li>
  *   <li><b>Apagado por defecto</b>: sin {@code campana.lecciones_activas}, el puerto no devuelve nada y no se programa nada.</li>
+ *   <li><b>A-03, el ritmo</b>: solo la primera lección sale a su día y hora. Las siguientes salen <b>cuando la persona responde</b> la pregunta de la
+ *   anterior ({@link LiberarLeccionSiguiente}); su día y hora hacen de piso del plazo: sin respuesta, {@link EnvioLeccion} recuerda la pregunta y
+ *   después sigue ({@link RitmoDeLecciones}). La hora local es la zona del evento (D-12).</li>
  *   <li>Una lección cuya hora ya pasó sale ya, <b>en orden y una por vez</b> (un segundo entre una y otra).</li>
  *   <li>Un {@code PEDIDO_RESUMEN} sale {@value #HORAS_TRAS_EL_FIN} horas después del fin del último día (más sus días), <b>una vez</b> por persona;
  *   el calendario de contacto del bot lo difiere si cae fuera de horario. Un evento que ya terminó antes de inscribirse no genera nada.</li>
