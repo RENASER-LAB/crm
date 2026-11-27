@@ -117,6 +117,16 @@ class EntregarLeccionesPendientesTest {
     }
 
     @Test
+    @DisplayName("si el bot lo acepta y lo deja en su cola (delegado), el audio ya salió de aquí: se marca entregado y no se vuelve a pedir")
+    void aceptadoPorElBotEsEntregado() {
+        pendiente(2);
+        given(mensajeria.enviar(any())).willReturn(
+                new ResultadoEnvio(ResultadoEnvio.Estado.DIFERIDO, null, "delegado_pendiente:" + UUID.randomUUID(), UUID.randomUUID()));
+        assertThat(entrega.entregar(CUENTA, TELEFONO)).isEqualTo(1);
+        assertThat(pendientes).as("nadie más vuelve a preguntar por un envío delegado: queda marcado").isEmpty();
+    }
+
+    @Test
     @DisplayName("varios pendientes salen en orden, uno por lección")
     void variosEnOrden() {
         pendiente(1);

@@ -9,6 +9,7 @@ import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.PendientesDeLeccion;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -81,11 +82,20 @@ public class EntregarLeccionesPendientes implements PendientesDeLeccion {
                     .conClave("leccion-pendiente:" + asistenteId + ":" + l.id(), ahora).conCuenta(cuentaId)
                     .conProposito("LECCION", "leccion:" + l.orden()));
             log.info("leccion.pendiente asistenteId={} orden={} estado={} motivo={}", asistenteId, l.orden(), resultado.estado(), resultado.motivo());
-            if (resultado.salio()) {
+            if (resultado.salio() || delegadoAlBot(resultado)) {
                 repositorio.marcarEntregada(asistenteId, l.id(), ahora);
                 entregadas++;
             }
         }
         return entregadas;
+    }
+
+    /**
+     * El bot lo aceptó y lo dejó en su cola (202: «nunca confirma entrega»). En la agenda otra vuelta vuelve a preguntar con la misma clave; aquí nadie
+     * vuelve a preguntar, así que un envío delegado cuenta como entregado: si no, el audio quedaría pendiente para siempre y cada mensaje de la persona
+     * lo pediría de nuevo al bot.
+     */
+    private static boolean delegadoAlBot(ResultadoEnvio r) {
+        return r.estado() == ResultadoEnvio.Estado.DIFERIDO && r.motivo() != null && r.motivo().startsWith("delegado_");
     }
 }
