@@ -91,8 +91,8 @@ def test_sin_secreto_configurado_responde_503(almacen, cuenta_ycloud):
 
 
 def test_mensaje_entrante_se_guarda_y_el_duplicado_no(client, almacen, cuenta_ycloud):
-    # El mismo evento dos veces: con dos `evento()` la hora (a segundos) podía cambiar entre uno y otro y era otro contenido
-    # con el mismo wamid (idempotencia_conflicto), no un duplicado.
+    # El mismo evento dos veces: con dos `evento()` la hora (a segundos) podía cambiar entre uno y otro
+    # y era otro contenido con el mismo wamid (idempotencia_conflicto), no un duplicado.
     entrante = evento()
     assert publicar(client, entrante).json() == {"aceptados": 1, "duplicados": 0}
     assert publicar(client, entrante).json()["duplicados"] == 1

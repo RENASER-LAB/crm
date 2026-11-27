@@ -5,6 +5,7 @@ import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
 from renaser_conversacion.dominio.captura_pago import CapturasDePago
+from renaser_conversacion.dominio.dialogo_testimonio import DialogoDeTestimonio
 from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
@@ -14,6 +15,9 @@ from renaser_conversacion.infraestructura.agente_modelo import modelo_configurad
 from renaser_conversacion.infraestructura.coach_modelo import modelo_coach
 from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
+from renaser_conversacion.infraestructura.crm_grupos import CrmGrupos
+from renaser_conversacion.infraestructura.crm_lecciones import CrmLecciones
+from renaser_conversacion.infraestructura.crm_testimonios import CrmTestimonios
 from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
     CanalMediosFake,
@@ -37,15 +41,19 @@ from renaser_conversacion.workers.coach import Coach
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.experimentos import Experimentos
+from renaser_conversacion.workers.lecciones import AvisoDeRespuesta
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
+from renaser_conversacion.workers.publicador import Publicador
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
+from renaser_conversacion.workers.testimonios import EntregaTestimonios
 from renaser_conversacion.workers.turnos import Turnos
 
 INTERVALO_ALERTAS_S = 15
+INTERVALO_PUBLICADOR_S = 15
 
 logger = logging.getLogger("renaser.worker")
 
@@ -83,6 +91,12 @@ async def main():
     pagos = Pagos(almacen, crm)
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
+    testimonios = DialogoDeTestimonio(
+        almacen,
+        modelo_configurado(settings),  # con el agente apagado no hay modelo: respuesta fija
+        None,  # el canal de medios se conecta abajo, junto a las capturas de pago
+        CrmTestimonios(crm) if crm else None,
+    )
     turnos = Turnos(
         almacen,
         coordinador,
@@ -90,6 +104,7 @@ async def main():
         PasoPostulantes(almacen, ex) if ex else None,
         # Spec 041: solo para el respaldo si el trabajador del agente no atiende; con el modo apagado, None.
         agente_modelo=modelo_configurado(settings),
+        testimonios=testimonios,
     )
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
     privado = almacen_privado_configurado(settings)
@@ -103,6 +118,7 @@ async def main():
         canal_medios = CanalMediosFake()
     # Spec 042: la captura de un pago pendiente se descarga y se guarda privada (solo esas imágenes).
     turnos.pagos.capturas = CapturasDePago(almacen, canal_medios, privado)
+    testimonios.canal = canal_medios  # Spec 044: el video de un testimonio se descarga por el mismo canal
     medios = ProcesadorMedios(
         almacen,
         canal_medios,
@@ -119,9 +135,16 @@ async def main():
     alertas = Alertas(almacen)
     # Coach de conversaciones (spec 043): apagado por defecto; con otro modo corre en su propio ciclo.
     coach = Coach(almacen, modelo_coach(settings))
+    # Publicador asistido de grupos (spec 044): apagado por defecto; sin CRM no hace nada.
+    publicador = Publicador(almacen, CrmGrupos(crm) if crm else None)
+    # Entrega al CRM del resumen, el permiso y la revocación de un testimonio (spec 044); apagada por defecto.
+    entrega_testimonios = EntregaTestimonios(almacen, CrmTestimonios(crm) if crm else None)
+    # Aviso al CRM de que la persona respondió, para que entregue su lección pendiente (spec 044, G5).
+    aviso_de_respuesta = AvisoDeRespuesta(almacen, CrmLecciones(crm) if crm else None)
     tarea_coach = asyncio.create_task(coach.correr()) if settings.coach_modo != "apagado" else None
     mantenimiento = 0.0
     ultima_alerta = 0.0
+    ultimo_publicador = 0.0
     envios = Despachador(almacen, canal_configurado(settings))
     # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
     # recordatorio del CRM).
@@ -142,6 +165,7 @@ async def main():
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
                 ocupado = await experimentos.una_vez() or ocupado
+                ocupado = await entrega_testimonios.una_vez() or ocupado
                 ocupado = await hechos.una_vez() or ocupado
                 ocupado = await pagos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
@@ -151,6 +175,10 @@ async def main():
                 if reloj - ultima_alerta > INTERVALO_ALERTAS_S:
                     ultima_alerta = reloj
                     ocupado = await asyncio.to_thread(alertas.una_vez) or ocupado
+                if reloj - ultimo_publicador > INTERVALO_PUBLICADOR_S:
+                    ultimo_publicador = reloj
+                    ocupado = await publicador.una_vez() or ocupado
+                    ocupado = await aviso_de_respuesta.una_vez() or ocupado
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).

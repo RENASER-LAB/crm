@@ -17,6 +17,7 @@ from pydantic import (
     JsonValue,
     SerializerFunctionWrapHandler,
     WithJsonSchema,
+    field_validator,
     model_serializer,
     model_validator,
 )
@@ -24,6 +25,7 @@ from pydantic import (
 from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido, validar_flujos
 from renaser_conversacion.dominio.contrato_material import validar_audio
 from renaser_conversacion.dominio.modelos import digest
+from renaser_conversacion.dominio.proposito import MAXIMO_REFERENCIA, es_proposito
 
 MAX_IMAGEN = 524288  # Mismo tope que medio_saliente: una entrada QR pesa unos pocos KiB.
 
@@ -276,6 +278,16 @@ class SolicitudEnvio(Contrato):
     # Spec 012: para registrar la decisión del calendario de contacto por campaña y evento.
     campaign_id: UUID | None = None
     event_id: UUID | None = None
+    # Spec 044 (D-05): para qué es este envío, así el bot sabe a qué responde la persona. Opcionales.
+    purpose: str | None = None
+    purpose_ref: Annotated[str, Field(max_length=MAXIMO_REFERENCIA)] | None = None
+
+    @field_validator("purpose")
+    @classmethod
+    def proposito_conocido(cls, valor):
+        if not es_proposito(valor):
+            raise ValueError("Propósito de envío desconocido")
+        return valor
 
     @model_validator(mode="after")
     def sujeto_coherente(self):

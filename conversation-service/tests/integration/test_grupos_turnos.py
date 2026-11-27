@@ -83,7 +83,7 @@ async def test_sin_catalogo_se_usa_el_unico_enlace_general(almacen, cuenta):
 async def test_campana_con_grupo_arequipa_pregunta_la_ciudad_y_manda_arequipa(charla):
     charla.campana(CODIGO_A, "Arequipa", G_AQP)
     pregunta = await charla.decir(f"Hola, quiero información (c:{CODIGO_A})")
-    assert texto_de(pregunta).endswith(grupos.PIDE_CIUDAD)
+    assert texto_de(pregunta).endswith(grupos.PIDE_CIUDAD_VARIANTES)
     ids = [t for _, t in opciones_de(pregunta)]
     assert ids == ["Arequipa", "Cusco", "Otra ciudad", "Fuera del Perú"]
     assert enlaces_en(pregunta) == []
@@ -99,13 +99,13 @@ async def test_ciudad_conocida_no_pregunta_y_manda_directo(charla):
     await charla.decir(boton=f"grupo:ciudad:{G_AQP}", titulo="Arequipa")
     # Después la persona lo pide de nuevo con otras palabras: no se le vuelve a preguntar la ciudad.
     enviado = await charla.decir("quiero unirme al grupo")
-    assert grupos.PIDE_CIUDAD not in texto_de(enviado)
+    assert not texto_de(enviado).endswith(grupos.PREGUNTAS)
     assert "Ya te pasé el enlace del grupo de Arequipa" in texto_de(enviado)
 
 
 async def test_ciudad_desconocida_pregunta_y_despues_manda(charla):
     enviado = await charla.decir("quiero unirme al grupo")
-    assert texto_de(enviado).endswith(grupos.PIDE_CIUDAD)
+    assert texto_de(enviado).endswith(grupos.PIDE_CIUDAD_VARIANTES)
     enviado = await charla.decir("Cusco")
     assert enlaces_en(enviado) == [CUSCO]
     assert charla.ciudades() == ["Cusco"]
@@ -225,7 +225,7 @@ async def test_el_mismo_enlace_no_se_reenvia_sin_que_lo_pida(charla):
 async def test_reenviame_el_enlace_sin_haber_recibido_ninguno_no_es_de_los_grupos(charla):
     enviado = await charla.decir("envíame el link de pago")
     assert enlaces_en(enviado) == []
-    assert grupos.PIDE_CIUDAD not in texto_de(enviado)
+    assert not texto_de(enviado).endswith(grupos.PREGUNTAS)
 
 
 async def test_ningun_enlace_fuera_del_catalogo_y_el_general(charla):
