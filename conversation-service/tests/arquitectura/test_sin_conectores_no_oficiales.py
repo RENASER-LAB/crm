@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 
 from renaser_conversacion.dominio.conectores import (
+    ARCHIVO_DE_LA_LISTA,
     PROHIBIDOS,
     VIAS_PERMITIDAS,
+    cargar_lista,
     prohibidos_en,
     vias_fuera_de_lista,
 )
@@ -28,6 +30,14 @@ def _archivos_del_proyecto():
 
 def test_las_vias_permitidas_son_solo_meta_y_ycloud():
     assert VIAS_PERMITIDAS == ("meta", "ycloud")
+
+
+def test_la_lista_es_la_unica_del_crm_y_del_bot():
+    """El CRM (SinConectoresNoOficialesTest) lee este mismo archivo: no hay dos listas que se desfasen."""
+    archivo = RAIZ.parent / "contracts" / ARCHIVO_DE_LA_LISTA
+    assert archivo.is_file()
+    assert cargar_lista(archivo) == (VIAS_PERMITIDAS, PROHIBIDOS)
+    assert {"baileys", "whatsapp-web.js", "evolution"} <= set(PROHIBIDOS)
 
 
 def test_el_proyecto_no_nombra_conectores_no_oficiales():

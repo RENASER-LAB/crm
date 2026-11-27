@@ -2,26 +2,29 @@
 
 Un número solo se conecta por la API oficial de Meta, directa o por un proveedor de tecnología (YCloud).
 Las herramientas no oficiales (automatizan WhatsApp Web o ingeniería inversa) arriesgan el bloqueo del número:
-no entran al proyecto. La lista es un dato en un solo lugar; la prueba de arquitectura la lee.
+no entran al proyecto. La lista es un dato en un solo lugar (`contracts/conectores-no-oficiales.txt`, la misma del CRM); la prueba de arquitectura la lee.
 """
 
 import re
+from pathlib import Path
 
-VIAS_PERMITIDAS = ("meta", "ycloud")
+ARCHIVO_DE_LA_LISTA = "conectores-no-oficiales.txt"
 
-PROHIBIDOS = (
-    "baileys",
-    "whatsapp-web.js",
-    "whatsmeow",
-    "evolution",
-    "venom",
-    "wppconnect",
-    "pywhatkit",
-    "open-wa",
-    "wa-automate",
-    "yowsup",
-    "mudslide",
-)
+
+def cargar_lista(ruta: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """(vías permitidas, nombres prohibidos) del archivo único de `contracts/`, que el CRM también lee."""
+    vias: list[str] = []
+    prohibidos: list[str] = []
+    for linea in ruta.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        clase, _, nombre = linea.partition(" ")
+        {"via": vias, "prohibido": prohibidos}[clase].append(nombre.strip())
+    return tuple(vias), tuple(prohibidos)
+
+
+VIAS_PERMITIDAS, PROHIBIDOS = cargar_lista(Path(__file__).resolve().parents[4] / "contracts" / ARCHIVO_DE_LA_LISTA)
 
 _NOMBRES = re.compile("|".join(f"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])" for n in PROHIBIDOS))
 _VIA_EN_LISTA = re.compile(r"\bvia\s+in\s*\(([^)]*)\)", re.IGNORECASE)

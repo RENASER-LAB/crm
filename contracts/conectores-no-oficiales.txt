@@ -1,0 +1,20 @@
+# Conectores de WhatsApp (spec 044, G3, FR-13 y FR-14). Una sola fuente para el CRM (Java) y el bot (Python):
+# las dos pruebas de arquitectura leen este archivo y recorren sus proyectos (pom/pyproject, código, configuración, despliegue y consola).
+# Un número solo se conecta por la API oficial de Meta, directa o por un proveedor de tecnología (YCloud).
+# Las herramientas no oficiales (automatizan WhatsApp Web o ingeniería inversa) arriesgan el bloqueo del número y no entran al proyecto.
+# Formato: «via <nombre>» = vía permitida; «prohibido <nombre>» = paquete que no puede aparecer (se busca como palabra entera).
+via meta
+via ycloud
+prohibido baileys
+prohibido whatsapp-web.js
+prohibido whatsapp-web
+prohibido whatsmeow
+prohibido evolution
+prohibido venom
+prohibido wppconnect
+prohibido pywhatkit
+prohibido open-wa
+prohibido wa-automate
+prohibido yowsup
+prohibido mudslide
+prohibido go-whatsapp

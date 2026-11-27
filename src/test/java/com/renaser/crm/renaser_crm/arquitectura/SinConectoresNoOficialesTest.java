@@ -23,9 +23,32 @@ import org.junit.jupiter.api.Test;
  */
 class SinConectoresNoOficialesTest {
 
-    static final Set<String> VIAS_PERMITIDAS = Set.of("meta", "ycloud");
-    static final List<String> PROHIBIDOS = List.of("baileys", "whatsapp-web.js", "whatsapp-web", "evolution-api", "evolution_api",
-            "venom-bot", "wppconnect", "pywhatkit", "whatsmeow", "yowsup", "open-wa", "mudslide", "go-whatsapp");
+    /** La lista única de {@code contracts/conectores-no-oficiales.txt}: el bot lee la misma. */
+    static final Path LISTA = Path.of("").toAbsolutePath().resolve("contracts/conectores-no-oficiales.txt");
+    static final Set<String> VIAS_PERMITIDAS = leer("via");
+    static final List<String> PROHIBIDOS = List.copyOf(leer("prohibido"));
+    private static final Pattern NOMBRES;
+
+    static {
+        NOMBRES = Pattern.compile(PROHIBIDOS.stream().map(n -> "(?<![a-z0-9])" + Pattern.quote(n) + "(?![a-z0-9])")
+                .collect(java.util.stream.Collectors.joining("|")));
+    }
+
+    private static Set<String> leer(String clase) {
+        try {
+            Set<String> nombres = new java.util.LinkedHashSet<>();
+            for (String linea : Files.readAllLines(LISTA)) {
+                String l = linea.strip();
+                if (l.startsWith(clase + " ")) {
+                    nombres.add(l.substring(clase.length() + 1).strip());
+                }
+            }
+            return nombres;
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException("No se pudo leer " + LISTA, e);
+        }
+    }
+
     private static final Pattern VIA = Pattern.compile(
             "(?im)(?:\\bvia\\b\\s*[:=]\\s*[\"']([A-Za-z0-9_-]+)[\"']|^\\s*via\\s*:\\s*([A-Za-z0-9_-]+)\\s*$)");
 
@@ -33,9 +56,11 @@ class SinConectoresNoOficialesTest {
     static List<String> infracciones(String origen, String texto) {
         List<String> encontradas = new ArrayList<>();
         String minusculas = texto.toLowerCase(Locale.ROOT);
-        for (String nombre : PROHIBIDOS) {
-            if (minusculas.contains(nombre)) {
-                encontradas.add(origen + ": usa «" + nombre + "», una herramienta no oficial");
+        Matcher nombres = NOMBRES.matcher(minusculas);
+        Set<String> vistos = new java.util.LinkedHashSet<>();
+        while (nombres.find()) {
+            if (vistos.add(nombres.group())) {
+                encontradas.add(origen + ": usa «" + nombres.group() + "», una herramienta no oficial");
             }
         }
         Matcher m = VIA.matcher(texto);
@@ -65,13 +90,30 @@ class SinConectoresNoOficialesTest {
     }
 
     @Test
-    @DisplayName("el pom, el código, la configuración y el despliegue del repositorio no usan herramientas no oficiales")
+    @DisplayName("la lista única existe y trae las dos vías oficiales y los paquetes conocidos")
+    void laListaEsLaUnica() {
+        assertThat(VIAS_PERMITIDAS).containsExactlyInAnyOrder("meta", "ycloud");
+        assertThat(PROHIBIDOS).contains("baileys", "whatsapp-web.js", "evolution", "wppconnect");
+    }
+
+    @Test
+    @DisplayName("un package.json de la consola con una librería no oficial hace fallar la regla")
+    void unPackageJsonConBaileysFalla() {
+        assertThat(infracciones("crm-ui/package.json", "{\"dependencies\": {\"@whiskeysockets/baileys\": \"^6\"}}")).hasSize(1);
+        assertThat(infracciones("crm-ui/package.json", "{\"dependencies\": {\"@angular/core\": \"^21\"}}")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("el pom, el código, la configuración, el despliegue y la consola del repositorio no usan herramientas no oficiales")
     void elRepositorioCumple() throws IOException {
         Path raiz = Path.of("").toAbsolutePath();
         List<Path> archivos = new ArrayList<>(List.of(raiz.resolve("pom.xml"), raiz.resolve("docker-compose.yml"), raiz.resolve("Dockerfile")));
         archivos.addAll(listar(raiz.resolve("src/main/java"), ".java"));
         archivos.addAll(listar(raiz.resolve("src/main/resources"), ".yaml", ".yml", ".properties", ".xml"));
         archivos.addAll(listar(raiz.resolve("deploy"), ".yaml", ".yml", ".sh", ".env", ".example"));
+        // La consola también: ni en sus dependencias ni en su código.
+        archivos.add(raiz.resolve("crm-ui/package.json"));
+        archivos.addAll(listar(raiz.resolve("crm-ui/src"), ".ts", ".html", ".json"));
         List<String> todas = new ArrayList<>();
         for (Path archivo : archivos) {
             if (Files.isRegularFile(archivo)) {
