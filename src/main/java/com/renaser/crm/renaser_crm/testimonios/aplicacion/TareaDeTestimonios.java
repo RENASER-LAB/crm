@@ -53,7 +53,7 @@ public class TareaDeTestimonios {
                     borrados++;
                 }
             } catch (RuntimeException e) {
-                log.warn("testimonios.borrado_fallo id={} causa={}", t.id(), e.toString());
+                log.error("testimonios.borrado_fallo id={} causa={} - el archivo de un testimonio retirado sigue guardado: revisa el permiso s3:DeleteObject del IAM", t.id(), e.toString(), e);
             }
         }
         return borrados;

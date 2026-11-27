@@ -193,6 +193,33 @@ class TestimoniosIT extends BaseConversacionUS4 {
     }
 
     @Test
+    @DisplayName("si quien dio permiso y subió su video dice después «no», el video se borra a los 7 días como en una revocación")
+    void sinPermisoConVideoGuardado() throws Exception {
+        UUID id = conPermiso("c-1", RENASER, "CON_NOMBRE", "Ana");
+        subir(id, "video/mp4", new byte[]{1, 2, 3}).andExpect(status().isOk());
+        String clave = jdbc.sql("select archivo_clave from crm.testimonio where id = ?").param(id).query(String.class).single();
+
+        entregar(permiso("c-1", RENASER, "SIN_PERMISO", null)).andExpect(status().isOk());
+
+        var fila = jdbc.sql("select estado, nombre_publico, revoca_en, borrar_archivo_antes_de from crm.testimonio where id = ?").param(id)
+                .query((rs, i) -> new Object[]{rs.getString(1), rs.getString(2), rs.getTimestamp(3), rs.getTimestamp(4)}).single();
+        assertThat(fila[0]).isEqualTo("REVOCADO");
+        assertThat(fila[1]).isNull();
+        assertThat(((java.sql.Timestamp) fila[3]).toInstant()).isEqualTo(((java.sql.Timestamp) fila[2]).toInstant().plusSeconds(7 * 86400));
+        assertThat(banco("").path("items")).isEmpty();
+        assertThat(tarea.borrarVencidos(Instant.now().plusSeconds(8 * 86400))).isEqualTo(1);
+        assertThatThrownBy(() -> almacen.leer(clave)).isInstanceOf(AlmacenDeArchivos.AlmacenNoDisponibleException.class);
+    }
+
+    @Test
+    @DisplayName("un permiso sin la versión de la pregunta en su evidencia se rechaza")
+    void permisoSinVersionDePregunta() throws Exception {
+        entregar(resumen("c-1", RENASER, "Me sirvió")).andExpect(status().isCreated());
+        entregar(permiso("c-1", RENASER, "ANONIMO", null).replace("\"version_pregunta\":\"v1\",", ""))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
     @DisplayName("el archivo de un revocado se borra al cumplirse los 7 días, una sola vez; los demás no se tocan")
     void borradoTrasRevocar() throws Exception {
         UUID revocado = conPermiso("c-1", RENASER, "CON_NOMBRE", "Ana");

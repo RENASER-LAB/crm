@@ -77,6 +77,10 @@ public class GestionTestimonios implements TestimoniosDelBot {
         Testimonio nuevoEstado = "RESUMEN".equals(e.tipo()) ? conResumen(actual, e, ahora) : conPermiso(actual, e, ahora);
         if (!nuevoEstado.equals(actual)) {
             repositorio.actualizar(nuevoEstado, actual.revision());
+            if (nuevoEstado.estado() == EstadoDeTestimonio.REVOCADO) {
+                auditoria.registrar(ACTOR, Acciones.TESTIMONIO_REVOCADO, "TESTIMONIO", actual.id(), null,
+                        "{\"borrarArchivoAntesDe\":\"" + nuevoEstado.borrarArchivoAntesDe() + "\"}");
+            }
             if ("PERMISO".equals(e.tipo()) && nuevoEstado.permiso() != null && nuevoEstado.permiso().otorga()) {
                 auditoria.registrar(ACTOR, Acciones.TESTIMONIO_PERMISO_OTORGADO, "TESTIMONIO", actual.id(), null,
                         "{\"permiso\":\"" + nuevoEstado.permiso() + "\"}");
@@ -107,10 +111,13 @@ public class GestionTestimonios implements TestimoniosDelBot {
             return t;
         }
         String nombre = permiso == PermisoDeTestimonio.CON_NOMBRE ? e.nombrePublico().strip() : null;
-        EstadoDeTestimonio estado = !permiso.otorga() ? EstadoDeTestimonio.RESUMEN
+        // Quien dio permiso, subió su video y ahora dice «no» retira su testimonio: es una revocación y el video se borra a los 7 días.
+        boolean retira = !permiso.otorga() && t.tieneArchivo();
+        EstadoDeTestimonio estado = retira ? EstadoDeTestimonio.REVOCADO : !permiso.otorga() ? EstadoDeTestimonio.RESUMEN
                 : t.tieneArchivo() ? EstadoDeTestimonio.CON_ARCHIVO : EstadoDeTestimonio.CON_PERMISO;
         return copia(t, nombre, permiso, e.evidenciaJson(), ahora, estado, t.resumen(), t.archivoClave(),
-                t.archivoMime(), t.archivoBytes(), t.transcripcion(), t.transcripcionOrigen(), ahora, t.revocaEn(), t.borrarArchivoAntesDe());
+                t.archivoMime(), t.archivoBytes(), t.transcripcion(), t.transcripcionOrigen(), ahora, retira ? ahora : t.revocaEn(),
+                retira ? ahora.plus(DIAS_PARA_BORRAR) : t.borrarArchivoAntesDe());
     }
 
     /** Revocar oculta ya el testimonio y deja el archivo para borrarse a los 7 días. Repetirlo no cambia nada. */
@@ -202,6 +209,8 @@ public class GestionTestimonios implements TestimoniosDelBot {
             }
             if (permiso != null && permiso.otorga() && (e.evidenciaJson() == null || e.evidenciaJson().isBlank())) {
                 errores.put("evidencia", "Un permiso se guarda con su evidencia: qué dijo, cuándo y qué pregunta se le hizo.");
+            } else if (permiso != null && permiso.otorga() && !tieneVersionDePregunta(e.evidenciaJson())) {
+                errores.put("evidencia", "La evidencia del permiso lleva la versión de la pregunta que se hizo (version_pregunta).");
             }
         } else if ("RESUMEN".equals(e.tipo())) {
             if (e.resumen() == null || e.resumen().isBlank() || e.resumen().length() > 4000) {
@@ -212,6 +221,16 @@ public class GestionTestimonios implements TestimoniosDelBot {
         }
         if (!errores.isEmpty()) {
             throw new ErroresPorCampoException(errores);
+        }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
+    private static boolean tieneVersionDePregunta(String evidenciaJson) {
+        try {
+            return !JSON.readTree(evidenciaJson).path("version_pregunta").asString("").isBlank();
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 
