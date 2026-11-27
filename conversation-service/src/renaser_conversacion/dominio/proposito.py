@@ -16,7 +16,8 @@ def es_proposito(valor: str | None) -> bool:
 def pedido_abierto(conn, conversacion_id) -> dict | None:
     """El último envío con propósito de esa conversación si la persona no ha escrito después; si no, None."""
     envio = conn.execute(
-        """SELECT e.id, e.proposito, e.proposito_ref, m.secuencia FROM envio e JOIN mensaje m ON m.id=e.mensaje_id
+        """SELECT e.id, e.proposito, e.proposito_ref, m.secuencia
+        FROM envio e JOIN mensaje m ON m.id=e.mensaje_id
         WHERE e.conversacion_id=%s AND e.proposito IS NOT NULL AND e.estado = ANY(%s)
         ORDER BY m.secuencia DESC LIMIT 1""",
         (conversacion_id, list(_ENVIADO)),
