@@ -60,6 +60,14 @@ public class EnvioEjecutor {
     private final MensajesLibres libres;
     /** {@code null}: sin bienvenidas (specs/019); una fila {@code bienvenida:<n>} queda suprimida. */
     private final EnvioBienvenida bienvenida;
+    /** Las lecciones (spec 044): se inyecta aparte para no cambiar el constructor; sin ella, una fila {@code leccion:<n>} queda suprimida. */
+    private EnvioLeccion leccion;
+
+    @Autowired(required = false)
+    void conLecciones(EnvioLeccion leccion) {
+        this.leccion = leccion;
+    }
+
     /** Quién envía el número: los botones con payload de {@code entrada_dia} solo los sabe poner el bot (NUEVO). */
     private final ObjectProvider<RutaDeSalida> rutas;
 
@@ -169,6 +177,13 @@ public class EnvioEjecutor {
             return bienvenida == null
                     ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioBienvenida.SIN_PASO, null)
                     : bienvenida.enviar(fila, contexto.get(), config);
+        }
+
+        if (AgendaLecciones.orden(fila.getPlantilla()).isPresent()) {
+            // Una lección (spec 044): libre con la ventana abierta, plantilla de respaldo si no; el audio, aparte.
+            return leccion == null
+                    ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioLeccion.SIN_LECCION, null)
+                    : leccion.enviar(fila, contexto.get(), config);
         }
 
         PeticionEnvio peticion;

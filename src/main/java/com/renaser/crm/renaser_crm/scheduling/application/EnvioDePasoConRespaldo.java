@@ -67,11 +67,18 @@ public class EnvioDePasoConRespaldo {
     }
 
     public EnvioEjecutor.Resultado enviar(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config, Paso paso) {
-        PeticionEnvio libre = (paso.medio() == null
+        return enviar(fila, contexto, config, paso, null, null);
+    }
+
+    /** Con el propósito del envío (spec 044, D-05); {@code null} = sin propósito, como la bienvenida. */
+    public EnvioEjecutor.Resultado enviar(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config, Paso paso,
+                                          String proposito, String propositoRef) {
+        PeticionEnvio libre = conProposito( (paso.medio() == null
                 ? PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), paso.texto(), OrigenEnvio.AGENDA)
                 : PeticionEnvio.medio(contexto.asistenteId(), contexto.telefonoE164(), paso.medio(), paso.texto(),
                         OrigenEnvio.AGENDA))
-                .conClave(EnvioEjecutor.clave(fila, ""), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp());
+                .conClave(EnvioEjecutor.clave(fila, ""), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp()),
+                proposito, propositoRef);
         ResultadoEnvio resultado = mensajeria.enviar(libre);
         log.info("{}.libre asistenteId={} paso={} tipo={} estado={} motivo={}", paso.etiqueta(), contexto.asistenteId(),
                 paso.posicion(), paso.tipo(), resultado.estado(), resultado.motivo());
@@ -79,23 +86,25 @@ public class EnvioDePasoConRespaldo {
             return new EnvioEjecutor.Resultado(EstadoEnvio.ENVIADO, paso.etiqueta() + ": mensaje libre (ventana de 24 h abierta)",
                     resultado.outboxId(), resultado.providerMessageId());
         }
-        return desenlace(fila, resultado, () -> conRespaldo(fila, contexto, config, paso, resultado), true);
+        return desenlace(fila, resultado, () -> conRespaldo(fila, contexto, config, paso, resultado, proposito, propositoRef), true);
     }
 
     private EnvioEjecutor.Resultado conRespaldo(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config,
-                                                Paso paso, ResultadoEnvio libre) {
+                                                Paso paso, ResultadoEnvio libre, String proposito,
+                                                String propositoRef) {
         if (paso.plantillaRespaldo() == null) {
             log.info("{}.sin_respaldo asistenteId={} paso={}", paso.etiqueta(), contexto.asistenteId(), paso.posicion());
             return new EnvioEjecutor.Resultado(EstadoEnvio.SUPRIMIDO,
                     VENTANA_CERRADA_SIN_PLANTILLA + " (" + libre.motivo() + ")", libre.outboxId());
         }
         var params = ParametrosPlantilla.nombreYEvento(contexto, config);
-        PeticionEnvio plantilla = (paso.medio() == null
+        PeticionEnvio plantilla = conProposito((paso.medio() == null
                 ? PeticionEnvio.plantilla(contexto.asistenteId(), contexto.telefonoE164(), paso.plantillaRespaldo(), params,
                         OrigenEnvio.AGENDA)
                 : PeticionEnvio.plantillaConMedio(contexto.asistenteId(), contexto.telefonoE164(), paso.plantillaRespaldo(),
                         params, paso.medio(), OrigenEnvio.AGENDA))
-                .conClave(EnvioEjecutor.clave(fila, ":respaldo"), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp());
+                .conClave(EnvioEjecutor.clave(fila, ":respaldo"), fila.getMomentoLogico()).conCuenta(contexto.cuentaWhatsapp()),
+                proposito, propositoRef);
         ResultadoEnvio resultado = mensajeria.enviar(plantilla);
         log.info("{}.respaldo asistenteId={} paso={} plantilla={} estado={} motivo={}", paso.etiqueta(), contexto.asistenteId(),
                 paso.posicion(), paso.plantillaRespaldo(), resultado.estado(), resultado.motivo());
@@ -105,6 +114,10 @@ public class EnvioDePasoConRespaldo {
                     resultado.providerMessageId());
         }
         return desenlace(fila, resultado, null, false);
+    }
+
+    private static PeticionEnvio conProposito(PeticionEnvio peticion, String proposito, String propositoRef) {
+        return proposito == null ? peticion : peticion.conProposito(proposito, propositoRef);
     }
 
     /**
