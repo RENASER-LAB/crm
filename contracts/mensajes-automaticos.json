@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "descripcion": "Inventario de cada mensaje automático (spec 044, G9, FR-36). Un mensaje de texto libre lleva de 1 a 3 variantes o la marca variantes_no_aplica con su motivo. Lo lee la prueba contracts/MensajesAutomaticosTest. Vacío hasta C-15.",
+  "esquema": {
+    "tipo": "bienvenida | leccion | publicacion | texto_fijo_bot | plantilla",
+    "campos": ["id", "origen", "tipo", "variantes", "variantes_no_aplica"],
+    "regla": "un mensaje de texto libre debe declarar variantes (1 a 3) o variantes_no_aplica; una plantilla aprobada por Meta no lleva variantes"
+  },
+  "mensajes": []
+}
