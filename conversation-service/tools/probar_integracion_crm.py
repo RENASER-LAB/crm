@@ -11946,6 +11946,10 @@ async def probar_coach(salida):
                 )  # fmt: skip
 
                 # ---------------------------------------------------------------- R24: conversación cerrada → puntaje en el panel
+                # Las instrucciones van antes de encender el coach: el primer informe ya las trae (con ellas son 3 cambios).
+                r = admin("put", f"marcas/{marca}/agente", json={"versionBase": None, "instrucciones": INSTRUCCIONES_043, "textos": {}})
+                assert r.status_code == 200, r.text
+                version_inicial = r.json()["version"]
                 r = admin("put", f"marcas/{marca}/coach", json={"califica": True, "informe": True})
                 assert r.status_code == 200, r.text
                 await sincronizar()
@@ -12055,10 +12059,6 @@ async def probar_coach(salida):
                     )  # fmt: skip
 
                 # ---------------------------------------------------------------- R26: el informe trae 3 cambios y aprobar uno crea una versión nueva
-                r = admin("put", f"marcas/{marca}/agente", json={"versionBase": None, "instrucciones": INSTRUCCIONES_043, "textos": {}})
-                assert r.status_code == 200, r.text
-                version_inicial = r.json()["version"]
-                await sincronizar()
                 antes_bot = (publicada().get("agente") or {}).get("instrucciones")
 
                 def informe_listo():
