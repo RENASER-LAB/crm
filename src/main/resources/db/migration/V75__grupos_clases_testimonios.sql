@@ -106,5 +106,5 @@ CREATE TABLE testimonio (
 CREATE INDEX ix_testimonio_banco ON testimonio (marca_id, permiso, estado);
 
 -- G9 · la bienvenida admite de 1 a 3 redacciones del texto (la columna «texto» sigue siendo la primera: compatibilidad)
-ALTER TABLE bienvenida_paso ADD COLUMN redacciones_extra text ARRAY NOT NULL DEFAULT ARRAY[]
+ALTER TABLE bienvenida_paso ADD COLUMN redacciones_extra text ARRAY NOT NULL DEFAULT CAST(ARRAY[] AS text ARRAY)
     CHECK (cardinality(redacciones_extra) <= 2);
