@@ -69,7 +69,8 @@ def test_sin_permiso(texto):
         "¿para qué lo van a usar?",
         "",
         "   ",
-        "cuéntame primero dónde lo van a publicar y si me van a pagar por eso porque no lo tengo claro todavía",
+        "cuéntame primero dónde lo van a publicar y si me van a pagar por eso "
+        "porque no lo tengo claro todavía",
     ],
 )
 def test_dudoso(texto):
