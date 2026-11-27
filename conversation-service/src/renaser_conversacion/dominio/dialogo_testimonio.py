@@ -169,15 +169,17 @@ class DialogoDeTestimonio:
             self.repo.actualizar(conn, pedido_id, estado, **campos)
 
     def _guardar_resumen(self, turno, pedido, texto: str, tipo: str) -> None:
-        via = "AUDIO" if tipo == "AUDIO" else "TEXTO"
+        canal_del_resumen = "AUDIO" if tipo == "AUDIO" else "TEXTO"
         with self.almacen.conexion() as conn:
-            self.repo.actualizar(conn, pedido["id"], t.RESUMEN_RECIBIDO, resumen=texto, resumen_via=via)
+            self.repo.actualizar(
+                conn, pedido["id"], t.RESUMEN_RECIBIDO, resumen=texto, resumen_via=canal_del_resumen
+            )
             self.repo.encolar_entrega(
                 conn,
                 pedido["id"],
                 "RESUMEN",
                 self._base(turno, pedido)
-                | {"resumen": texto, "via": via, "nombre": self.repo.nombre_de(conn, turno)},
+                | {"resumen": texto, "canal": canal_del_resumen, "nombre": self.repo.nombre_de(conn, turno)},
             )
 
     @staticmethod
@@ -187,7 +189,7 @@ class DialogoDeTestimonio:
             "texto": entrada.boton or entrada.texto[:500],
             "hora": datetime.now(UTC).isoformat(),
             "version_pregunta": VERSION_PREGUNTA,
-            "via": "boton" if entrada.boton else "texto",
+            "forma": "boton" if entrada.boton else "texto",
         }
 
     def _otorgar(self, turno, pedido, entrada, orden) -> None:

@@ -217,7 +217,7 @@ async def test_si_con_mi_nombre_otorga_el_permiso_con_evidencia_y_pide_las_tres_
     assert (fila["estado"], fila["permiso"]) == (t.VIDEO_PEDIDO, "CON_NOMBRE")
     evidencia = fila["permiso_evidencia"]
     assert evidencia["texto"] == "sí, con mi nombre" and evidencia["version_pregunta"] == "permiso-v1"
-    assert evidencia["via"] == "texto" and evidencia["hora"]
+    assert evidencia["forma"] == "texto" and evidencia["hora"]
     ultimo = enviados(almacen)[-1]["body"]
     assert all(pregunta in ultimo for pregunta in t.PREGUNTAS_VIDEO)
     assert [e["tipo"] for e in entregas(almacen)] == ["RESUMEN", "PERMISO"]
