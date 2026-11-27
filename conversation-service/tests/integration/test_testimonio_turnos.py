@@ -316,3 +316,17 @@ async def test_la_entrega_al_crm_se_reintenta_en_orden_y_sin_duplicar(almacen, c
 def test_la_propuesta_del_dialogo_es_una_propuesta_normal_del_turno():
     p = PropuestaTestimonio(respuesta="hola", burbujas=["hola"])
     assert p.derivar is False and p.burbujas == ["hola"]
+
+
+async def test_con_mi_nombre_usa_el_nombre_del_perfil_si_la_persona_no_dio_otro(almacen, cuenta, api, token):
+    """Sin un nombre dicho al bot, «con mi nombre» no puede perderse: el CRM rechaza el permiso sin nombre."""
+    turnos, *_ = preparar(almacen, cuenta)
+    almacen.ingresar([entrada("m0", "hola").model_copy(update={"nombre_perfil": "Ana Perfil"})])
+    assert await turnos.una_vez() is True
+    cuerpo = solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN", "purpose_ref": "evento:2026-11-27"}
+    assert enviar(api, token, cuerpo).status_code == 202
+    responder(almacen, RESUMEN)
+    await turno(turnos)
+    tocar(almacen, "permiso:con_nombre", "Sí, con mi nombre")
+    await turno(turnos)
+    assert entregas(almacen)[-1]["carga"]["nombre_publico"] == "Ana Perfil"

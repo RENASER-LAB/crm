@@ -86,7 +86,9 @@ class TestimoniosPostgres:
 
     @staticmethod
     def nombre_de(conn, turno: dict) -> str | None:
-        """El nombre que la persona dijo al bot (observación), si lo hay."""
+        """El nombre que la persona dijo al bot (observación) o, si no dijo ninguno, el de su perfil.
+
+        «Con mi nombre» exige un nombre: sin él, el CRM rechaza el permiso y se perdería en silencio."""
         fila = conn.execute(
             """SELECT o.valor FROM observacion o JOIN conversacion c ON c.id=o.conversacion_id
             JOIN identidad_canal i ON i.id=c.identidad_id
@@ -94,4 +96,11 @@ class TestimoniosPostgres:
             ORDER BY o.created_at DESC LIMIT 1""",
             (turno["ambito"], turno["interlocutor"]),
         ).fetchone()
-        return fila["valor"] if fila else None
+        if fila:
+            return fila["valor"]
+        perfil = conn.execute(
+            """SELECT evidencia->>'nombre' AS nombre FROM identidad_canal WHERE ambito=%s AND interlocutor=%s
+            AND cuenta_id=%s""",
+            (turno["ambito"], turno["interlocutor"], turno["cuenta_id"]),
+        ).fetchone()
+        return (perfil or {}).get("nombre") or None
