@@ -48,4 +48,13 @@ public class AlmacenLandingsS3 implements AlmacenLandings {
             throw new AlmacenNoDisponibleException("S3 no devolvió " + clave, e);
         }
     }
+
+    @Override
+    public void borrar(String clave) {
+        try {
+            s3.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder().bucket(bucket).key(clave).build());
+        } catch (SdkException e) {
+            throw new AlmacenNoDisponibleException("S3 no borró " + clave, e);
+        }
+    }
 }
