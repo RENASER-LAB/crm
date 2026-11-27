@@ -20,7 +20,7 @@ describe('navegación agrupada', () => {
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones', '/pagos']);
     expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas', '/playbooks']);
-    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades']);
+    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades', '/testimonios']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
     expect(porSeccion['resultados']).toEqual(['/kpis', '/tablero', '/experimentos', '/coach', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
     // El informe del coach se avisa solo en la consola (spec 043, A-08): la insignia cuenta los informes sin abrir.

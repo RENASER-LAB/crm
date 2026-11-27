@@ -14,6 +14,7 @@ export interface Testimonio {
   id: string;
   marcaId: string;
   marcaNombre: string;
+  campanaId: string | null;
   campanaNombre: string | null;
   programa: string | null;
   permiso: PermisoTestimonio;
