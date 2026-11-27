@@ -71,10 +71,10 @@ public class PublicacionesAdminController {
     }
 
     @GetMapping("/campanas/{campanaId}/publicaciones-grupo")
-    public Calendario listar(@PathVariable UUID campanaId, @RequestParam(required = false) Instant desde,
-                             @RequestParam(required = false) Instant hasta, @RequestParam(required = false) UUID grupoId) {
+    public Calendario listar(@PathVariable UUID campanaId, @RequestParam(required = false) String desde,
+                             @RequestParam(required = false) String hasta, @RequestParam(required = false) UUID grupoId) {
         return new Calendario(publicaciones.publicadorActivo(campanaId),
-                publicaciones.listar(campanaId, desde, hasta, grupoId).stream().map(this::vista).toList());
+                publicaciones.listar(campanaId, limite(desde, false), limite(hasta, true), grupoId).stream().map(this::vista).toList());
     }
 
     @PostMapping("/campanas/{campanaId}/publicaciones-grupo")
@@ -102,6 +102,25 @@ public class PublicacionesAdminController {
     @PutMapping("/campanas/{campanaId}/publicador")
     public GestionPublicaciones.EstadoDelPublicador publicador(@PathVariable UUID campanaId, @RequestBody Activo cuerpo) {
         return publicaciones.fijarPublicador(campanaId, cuerpo.activo());
+    }
+
+    /**
+     * Un instante ({@code 2026-12-07T14:00:00Z}) o un día suelto ({@code 2026-12-07}), que es lo que manda la consola: el día se lee en la zona del CRM
+     * y, como {@code hasta}, incluye todo ese día.
+     */
+    private Instant limite(String valor, boolean finDelDia) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        try {
+            if (valor.strip().length() == 10) {
+                java.time.LocalDate dia = java.time.LocalDate.parse(valor.strip());
+                return (finDelDia ? dia.plusDays(1) : dia).atStartOfDay(zona).toInstant();
+            }
+            return Instant.parse(valor.strip());
+        } catch (DateTimeParseException e) {
+            throw new ErroresPorCampoException(Map.of(finDelDia ? "hasta" : "desde", "Escribe el día así: 2026-12-07."));
+        }
     }
 
     private GestionPublicaciones.Cuerpo cuerpo(Entrada e) {

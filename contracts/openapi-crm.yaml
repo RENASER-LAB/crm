@@ -2878,8 +2878,8 @@ paths:
     get:
       summary: Horarios libres con hora local y UTC, en orden y paginados. Sin tramos, lista vacía
       parameters:
-        - { name: desde, in: query, required: false, schema: { type: string, format: date-time } }
-        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: desde, in: query, required: false, description: "Un instante o un día (YYYY-MM-DD, en la zona del CRM)", schema: { type: string } }
+        - { name: hasta, in: query, required: false, description: "Un instante o un día (YYYY-MM-DD, inclusive)", schema: { type: string } }
         - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosLibres' } } } }

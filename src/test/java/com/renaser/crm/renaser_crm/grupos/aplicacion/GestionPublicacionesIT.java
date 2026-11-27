@@ -120,6 +120,11 @@ class GestionPublicacionesIT extends PruebaDeIntegracion {
                 .param("desde", LUNES.toString()).param("hasta", LUNES.plusSeconds(3600).toString())).andExpect(status().isOk()))
                 .path("publicaciones");
         assertThat(delDia).hasSize(1);
+        // La consola pide la semana con días «YYYY-MM-DD» (el último inclusive), en la zona del CRM.
+        String diaLocal = LUNES.atZone(zona).toLocalDate().toString();
+        JsonNode porDia = leer(mvc.perform(get("/api/admin/campanas/" + campana + "/publicaciones-grupo")
+                .param("desde", diaLocal).param("hasta", diaLocal)).andExpect(status().isOk())).path("publicaciones");
+        assertThat(porDia).as("un día suelto trae lo de ese día").isNotEmpty();
     }
 
     @Test
