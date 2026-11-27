@@ -167,7 +167,7 @@ class TestimoniosIT extends BaseConversacionUS4 {
         assertThat(Instant.parse(r.path("venceEn").asString())).isBetween(Instant.now().plusSeconds(14 * 60), Instant.now().plusSeconds(16 * 60));
         String ruta = url.substring(url.indexOf("/archivos/"));
         mvc.perform(get(java.net.URI.create(ruta))).andExpect(status().isOk());
-        mvc.perform(get(java.net.URI.create(ruta.replaceAll("firma=[0-9a-f]", "firma=0")))).andExpect(status().isNotFound());
+        mvc.perform(get(java.net.URI.create(ruta.replaceAll("firma=[0-9a-f]", "firma=z")))).andExpect(status().isNotFound());
         mvc.perform(get(java.net.URI.create(ruta.replace("video%2Fmp4", "video%2F3gpp")))).andExpect(status().isNotFound());
     }
 
