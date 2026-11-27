@@ -8698,6 +8698,17 @@ components:
             format: uuid
           - type: 'null'
           title: Event Id
+        purpose:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Purpose
+        purpose_ref:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Purpose Ref
       additionalProperties: false
       type: object
       required:
