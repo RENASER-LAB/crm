@@ -2715,9 +2715,9 @@ paths:
       - ServiceBearer: []
       responses:
         '204':
-          description: Sin lecciones pendientes
+          description: Sin lecciones pendientes ni lección que liberar
         '200':
-          description: Cuántas lecciones se entregaron
+          description: Cuántas lecciones de audio se entregaron (entregadas) y cuántas lecciones siguientes se liberaron (liberadas)
         '401':
           description: Error 401
         '404':
@@ -2743,7 +2743,7 @@ paths:
                 account_id: { type: string, format: uuid }
                 telefono: { type: string, description: 'Con o sin «+»; el CRM no lo guarda' }
                 mensaje_id: { type: string }
-      description: "Spec 044, G5, FR-21. El bot avisa que la persona respondió: el CRM entrega ya, como mensaje libre y una sola vez, las lecciones de audio que esperaban. 204 si no había pendientes"
+      description: "Spec 044, G5, FR-21. El bot avisa que la persona respondió: el CRM entrega ya, como mensaje libre y una sola vez, las lecciones de audio que esperaban y libera la lección siguiente, que sale cuando la persona responde la pregunta de la anterior (A-03; sin respuesta, el CRM recuerda y luego sigue). 204 si no había nada"
   /api/integraciones/conversacion/v1/testimonios:
     post:
       operationId: post__api_integraciones_conversacion_v1_testimonios

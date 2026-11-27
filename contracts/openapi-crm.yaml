@@ -3448,7 +3448,7 @@ paths:
       summary: 'Spec 044, G8. El enlace firmado del video, vigente 15 minutos. Solo con permiso y sin revocar'
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { url: { type: string }, venceEn: { type: string, format: date-time } } } } } }
-        '404': { description: Sin archivo, sin permiso o revocado }
+        '404': { description: "Sin archivo, sin permiso o revocado" }
   /api/admin/testimonios/{id}/transcripcion:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     put:
