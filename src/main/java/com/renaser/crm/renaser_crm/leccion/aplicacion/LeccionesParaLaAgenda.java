@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.leccion.aplicacion;
 
 import com.renaser.crm.renaser_crm.leccion.dominio.Leccion;
+import com.renaser.crm.renaser_crm.leccion.dominio.TipoDeLeccion;
 import com.renaser.crm.renaser_crm.leccion.infraestructura.LeccionesJdbc;
 import com.renaser.crm.renaser_crm.shared.Variantes;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
@@ -49,7 +50,7 @@ public class LeccionesParaLaAgenda implements LeccionesDe {
     private Paso paso(UUID asistenteId, UUID marcaId, Leccion l) {
         String redaccion = Variantes.elegir(l.redacciones(), asistenteId + ":leccion:" + l.orden());
         var pieza = l.materialId() == null ? null : repositorio.pieza(l.materialId(), marcaId).orElse(null);
-        return new Paso(l.orden(), l.diasDespues(), l.hora(), l.tipo().name(), redaccion + "\n\n" + l.pregunta(),
+        return new Paso(l.orden(), l.diasDespues(), l.hora(), l.tipo().name(), l.tipo() == TipoDeLeccion.PEDIDO_RESUMEN ? redaccion : redaccion + "\n\n" + l.pregunta(),
                 pieza == null ? null : TIPO_DE_PIEZA.get(pieza.tipo()), pieza == null ? null : pieza.archivoClave(),
                 pieza == null ? null : pieza.archivoNombre(), pieza == null ? null : pieza.archivoMime(), l.plantillaRespaldo());
     }

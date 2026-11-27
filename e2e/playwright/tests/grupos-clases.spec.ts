@@ -120,9 +120,9 @@ test('grupos y clases: administradoras, calendario, lecciones y banco de testimo
       await expect(formulario.getByRole('button', { name: 'Guardar' })).toBeEnabled();
       await formulario.getByRole('button', { name: 'Guardar' }).click();
 
-      // La semana que se ve es la de hoy; si mañana cae en la siguiente, se avanza.
+      // La semana que se ve es la de hoy (lunes a domingo); si mañana es lunes, cae en la siguiente.
       const publicacion = calendario.locator('[data-publicacion]');
-      if (!(await publicacion.first().isVisible({ timeout: 5_000 }).catch(() => false))) {
+      if (new Date(`${fecha}T12:00:00`).getDay() === 1) {
         await calendario.getByRole('button', { name: 'Semana siguiente ›' }).click();
       }
       await expect(publicacion).toHaveCount(1, { timeout: 20_000 });

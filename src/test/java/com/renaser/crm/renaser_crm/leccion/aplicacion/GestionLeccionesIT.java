@@ -130,4 +130,16 @@ class GestionLeccionesIT extends PruebaDeIntegracion {
         mvc.perform(put("/api/admin/campanas/" + UUID.randomUUID() + "/lecciones/activas").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"activas\":true}")).andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("el pedido de resumen se guarda sin pregunta (la consola no la pide): lleva la suya fija y el texto va tal cual")
+    void pedidoDeResumenSinPregunta() throws Exception {
+        UUID campana = campana();
+        String cuerpo = cuerpo(1, null, null).replace("\"tipo\":\"LECCION\"", "\"tipo\":\"PEDIDO_RESUMEN\"").replace("\"pregunta\":null", "\"pregunta\":\"\"");
+        String clave = Uuid7.nuevo().toString();
+        crear(campana, clave, cuerpo).andExpect(status().isCreated());
+        crear(campana, clave, cuerpo).andExpect(status().is2xxSuccessful());   // repetir la misma clave no choca
+        JsonNode lista = leer(mvc.perform(get("/api/admin/campanas/" + campana + "/lecciones")).andExpect(status().isOk()));
+        assertThat(lista.toString()).contains("PEDIDO_RESUMEN");
+    }
 }

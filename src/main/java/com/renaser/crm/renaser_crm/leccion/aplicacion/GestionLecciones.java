@@ -69,7 +69,19 @@ public class GestionLecciones {
         });
     }
 
-    public Leccion crear(UUID campanaId, String clave, Cuerpo c) {
+    /** La pregunta que lleva guardado un pedido de resumen: la consola no la pide, porque el texto del pedido ya es la pregunta. */
+    public static final String PREGUNTA_DEL_PEDIDO = "¿Qué fue lo que más te movió hoy?";
+
+    private static Cuerpo conPreguntaDelPedido(Cuerpo c) {
+        if (c.tipo() != TipoDeLeccion.PEDIDO_RESUMEN) {
+            return c;
+        }
+        return new Cuerpo(c.orden(), c.dia(), c.hora(), c.tipo(), c.titulo(), c.redacciones(), PREGUNTA_DEL_PEDIDO, c.materialId(),
+                c.plantillaRespaldo(), c.activa());
+    }
+
+    public Leccion crear(UUID campanaId, String clave, Cuerpo cuerpo) {
+        Cuerpo c = conPreguntaDelPedido(cuerpo);
         UUID id = idDesdeClave(clave);
         try {
             return tx.execute(t -> {
@@ -89,7 +101,8 @@ public class GestionLecciones {
         }
     }
 
-    public Leccion cambiar(UUID id, Cuerpo c, Long revisionVista) {
+    public Leccion cambiar(UUID id, Cuerpo cuerpo, Long revisionVista) {
+        Cuerpo c = conPreguntaDelPedido(cuerpo);
         if (revisionVista == null || revisionVista < 1) {
             throw new ErroresPorCampoException(Map.of("expectedRevision", "Falta la revisión que se estaba viendo. Recarga la página."));
         }
