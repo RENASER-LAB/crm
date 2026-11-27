@@ -10,6 +10,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
+import com.renaser.crm.renaser_crm.shared.Variantes;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.shared.ports.AvanceDeLecciones;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
@@ -33,6 +34,12 @@ import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
  */
 @Component
 public class EnvioLeccion {
+
+    /** G9: de 1 a 3 redacciones del recordatorio; a cada persona le toca siempre la misma. Detrás va la pregunta. */
+    static final java.util.List<String> RECORDATORIOS = java.util.List.of(
+            "Hola, te dejé una pregunta en la lección anterior y me encantaría saber tu respuesta para enviarte la siguiente.",
+            "¿Pudiste ver la lección anterior? Cuéntame tu respuesta a esta pregunta y te mando la que sigue.",
+            "Te escribo para recordarte la pregunta de la lección anterior: con tu respuesta te envío la siguiente clase.");
 
     static final String SIN_LECCION = "LECCION_SIN_PASO: la lección cambió o se borró después de programarse";
 
@@ -121,8 +128,7 @@ public class EnvioLeccion {
 
     /** El recordatorio es la pregunta de la lección anterior, como mensaje libre o con la plantilla de esa lección si la ventana cerró. */
     private EnvioEjecutor.Resultado recordar(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config, LeccionesDe.Paso anterior) {
-        String texto = "Hola, te dejé una pregunta en la lección anterior y me encantaría saber tu respuesta para enviarte la siguiente.\n\n"
-                + anterior.pregunta();
+        String texto = Variantes.elegir(RECORDATORIOS, contexto.asistenteId() + ":recordatorio:" + anterior.orden()) + "\n\n" + anterior.pregunta();
         return pasoConRespaldo.enviar(fila, contexto, config,
                 new EnvioDePasoConRespaldo.Paso("leccion_recordatorio", anterior.orden(), anterior.tipo(), texto, null, anterior.plantillaRespaldo()),
                 "LECCION", "leccion:" + anterior.orden());

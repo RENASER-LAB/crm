@@ -36,9 +36,9 @@ PROPONER_TESTIMONIO = (
 )
 ID_REVOCAR = "permiso:revocar"
 PREGUNTAS_VIDEO = (
-    "¿Cómo estabas antes del taller?",
-    "¿Qué cambió después?",
-    "¿Qué le dirías a alguien que duda en venir?",
+    "¿Cómo estabas antes de empezar?",
+    "¿Qué hiciste?",
+    "¿Cómo estás hoy?",
 )
 _REVOCA = re.compile(
     r"\b(?:revoco|retiro mi (?:permiso|testimonio|video)|borren|eliminen|quiten|"
@@ -67,10 +67,8 @@ TEXTOS = {
         "Tuve un problema para guardar tu video. ¿Me lo reenvías en unos minutos?",
     ),
     "PEDIR_PERMISO": (
-        "Qué bonito lo que cuentas 🙌. ¿Nos permites usar tu testimonio para animar a otras personas? "
-        "Tú eliges cómo.",
-        "Gracias por contarlo 🙌. ¿Podemos compartir tu testimonio para inspirar a otras personas? "
-        "Elige cómo prefieres.",
+        "¿Me dejas compartir esto con otros empresarios? Puede ser con tu nombre o anónimo.",
+        "¿Me permites compartir lo que contaste con otros empresarios? Puede ser con tu nombre o anónimo.",
     ),
     "REPREGUNTAR": (
         "Para estar seguros, elige una opción: ¿puedo usar tu testimonio con tu nombre, "

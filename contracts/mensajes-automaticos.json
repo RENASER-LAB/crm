@@ -61,6 +61,27 @@
       "nota": "carril del bot (B-03)"
     },
     {
+      "id": "leccion_recordatorio",
+      "origen": "crm:scheduling/EnvioLeccion",
+      "tipo": "leccion",
+      "variantes": 3,
+      "nota": "A-03: el recordatorio de la pregunta de la lección anterior; 3 redacciones, estable por persona y lección"
+    },
+    {
+      "id": "bot_testimonio",
+      "origen": "conversation-service:dominio/testimonio.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 2,
+      "nota": "gracias del resumen, pedido de permiso, repregunta, pedido de video y sus avisos; 2 redacciones por texto"
+    },
+    {
+      "id": "bot_resumen_audio_por_escrito",
+      "origen": "conversation-service:infraestructura/medios.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 2,
+      "nota": "audio de un pedido de resumen con la transcripción apagada: se pide por escrito"
+    },
+    {
       "id": "plantilla_alerta_pase_humano",
       "origen": "meta/plantillas/alerta_pase_humano.json",
       "tipo": "plantilla",

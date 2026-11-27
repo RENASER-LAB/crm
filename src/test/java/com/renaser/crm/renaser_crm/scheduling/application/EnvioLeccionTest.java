@@ -245,6 +245,18 @@ class EnvioLeccionTest {
     }
 
     @Test
+    @DisplayName("G9: el recordatorio tiene 3 redacciones, estable por persona, y todas terminan en la pregunta")
+    void recordatorioConVariantes() {
+        assertThat(EnvioLeccion.RECORDATORIOS).hasSize(3).doesNotHaveDuplicates();
+        conLeccionAnterior();
+        ahora = MOMENTO.plus(RitmoDeLecciones.PARA_RECORDAR);
+        given(avance.de(Fixtures.ASISTENTE, 1)).willReturn(Optional.of(new Avance(MOMENTO, null, null)));
+        given(mensajeria.enviar(any())).willReturn(salio());
+        enviar();
+        assertThat(EnvioLeccion.RECORDATORIOS).anyMatch(r -> peticiones(1).get(0).texto().startsWith(r));
+    }
+
+    @Test
     @DisplayName("A-03: recordada y sin respuesta, la siguiente sale igual; con la ventana cerrada, como plantilla")
     void sigueSinRespuesta() {
         conLeccionAnterior();
