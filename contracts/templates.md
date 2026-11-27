@@ -66,3 +66,13 @@ Los **nombres no están en el código**: cada agenda guarda el nombre de la plan
 | `reagendar` | al marcar «No asistió» o al cancelar con aviso | `{{1}}` nombre · `{{2}}` fecha de la cita | «Reagendar» |
 
 Los parámetros se arman **al enviar**: cambiar el enlace de la agenda llega a los avisos que aún no salieron.
+
+## Publicador asistido de grupos (spec 044, G2)
+
+Tres plantillas internas, `UTILITY`, para avisar a la administradora (y al jefe) fuera de la ventana de 24 h. Cada una lleva un botón de respuesta rápida «Ver mensaje» cuyo payload pone el bot al enviar: `gpub:ver:<id de la publicación>`; al tocarlo, el bot entrega el mensaje listo con el botón «Publicado» (`gpub:ok:<id>`). **No se envían a Meta sin el OK de Ricardo.**
+
+| Plantilla | A quién y cuándo | Variables | Botón |
+|---|---|---|---|
+| `grupo_publicar_aviso` | administradora, a la hora de la publicación (nivel 1) | `{{1}}` nombre · `{{2}}` grupo | «Ver mensaje» (`gpub:ver:<id>`) |
+| `grupo_publicar_recordatorio` | administradora y segundo administrador, a los 30 min sin marcar (nivel 2) | `{{1}}` nombre · `{{2}}` grupo | «Ver mensaje» (`gpub:ver:<id>`) |
+| `grupo_publicar_sin_marcar` | responsable `JEFE`, a los 60 min sin marcar (nivel 3) | `{{1}}` nombre · `{{2}}` grupo · `{{3}}` administradora · `{{4}}` hora | «Ver mensaje» (`gpub:ver:<id>`) |

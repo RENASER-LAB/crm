@@ -2738,10 +2738,11 @@ paths:
           application/json:
             schema:
               type: object
-              required: [account_id, subject_ref]
+              required: [account_id, telefono]
               properties:
                 account_id: { type: string, format: uuid }
-                subject_ref: { type: string }
+                telefono: { type: string, description: 'Con o sin «+»; el CRM no lo guarda' }
+                mensaje_id: { type: string }
       description: "Spec 044, G5, FR-21. El bot avisa que la persona respondió: el CRM entrega ya, como mensaje libre y una sola vez, las lecciones de audio que esperaban. 204 si no había pendientes"
   /api/integraciones/conversacion/v1/testimonios:
     post:
@@ -2773,12 +2774,17 @@ paths:
           application/json:
             schema:
               type: object
-              required: [tipo, conversacion_ref, referencia, marca_id]
+              required: [tipo, conversacion_ref, referencia, account_id]
               properties:
                 tipo: { type: string, enum: [RESUMEN, PERMISO, REVOCACION] }
                 conversacion_ref: { type: string }
                 referencia: { type: string, maxLength: 64 }
-                marca_id: { type: string, format: uuid }
+                account_id: { type: string, format: uuid, description: 'La marca sale del número (cuenta_marca)' }
+                marca_id: { type: string, format: uuid, description: 'Opcional; si falta, la de la cuenta' }
+                telefono: { type: string, description: 'Llega pero no se guarda: el banco nunca lleva teléfonos' }
+                pedido: { type: string }
+                canal: { type: string, enum: [TEXTO, AUDIO] }
+                nombre: { type: string }
                 campana_id: { type: string, format: uuid }
                 programa: { type: string, maxLength: 120 }
                 resumen: { type: string, maxLength: 4000 }
