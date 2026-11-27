@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from renaser_conversacion.dominio.atencion import auditar
+from renaser_conversacion.dominio.boton_publicado import MARCAR, VER, agradecimiento, boton_de, reconocer
 from renaser_conversacion.dominio.conversacion_equipo import CuartoDelEquipo
 from renaser_conversacion.dominio.escalamiento import ReglaDeEscalamiento, Responsable, programadas
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
@@ -42,6 +43,8 @@ PLANTILLA_SIN_MARCAR = "grupo_publicar_sin_marcar"
 PLANTILLAS = {1: PLANTILLA_AVISO, 2: PLANTILLA_RECORDATORIO, 3: PLANTILLA_SIN_MARCAR}
 VIGENCIA_PERMISO = timedelta(minutes=30)
 PLAZO_DE_RECLAMO = timedelta(minutes=1)
+VENTANA_DE_RESPUESTAS = timedelta(hours=6)  # cuánto atrás se leen los botones y palabras del equipo
+SIN_NOMBRE = "equipo"
 ESTADO_DEL_NIVEL = {1: "ENTREGADA", 2: "RECORDADA", 3: "AVISADA_JEFE"}
 MAX_ESTADOS_POR_VUELTA = 20
 ID_VER, ID_PUBLICADO = "gpub:ver:", "gpub:ok:"
@@ -124,6 +127,7 @@ class Publicador:
             vencidas = []
         for pub in vencidas:
             hubo = await asyncio.to_thread(self._revisar, pub, t, modo) or hubo
+        hubo = await asyncio.to_thread(self._atender_respuestas, t, {p.id: p for p in vencidas}) or hubo
         for _ in range(MAX_ESTADOS_POR_VUELTA):
             if not await self._informar_un_estado(t):
                 break
@@ -149,6 +153,7 @@ class Publicador:
             conocidos = [r for r in (admins.administradora, admins.segundo, *equipo) if r]
             bajas = {r.telefono for r in conocidos if suprimida(conn, cuenta["ambito"], r.telefono)}
             resueltos = self.avisos.resueltos(conn, pub.id)
+            marcada = self.avisos.marcada(conn, pub.id)
         decisiones = PlanDePublicacion.siguientes(
             vence=pub.programada_para,
             regla=regla,
@@ -156,7 +161,7 @@ class Publicador:
             equipo=equipo,
             resueltos=resueltos,
             bajas=bajas,
-            marcada=False,
+            marcada=marcada,
             ahora=t,
             zona=zona,
         )
@@ -215,13 +220,16 @@ class Publicador:
         self.avisos.estado_por_informar(conn, pub.id, ESTADO_DEL_NIVEL[nivel], t)
         return True
 
-    def _entregar(self, conn, pub, nivel: int, r: Responsable, cuenta, t, hora: str, admin: str) -> bool:
+    def _entregar(
+        self, conn, pub, nivel: int, r: Responsable, cuenta, t, hora: str, admin: str, base: str | None = None
+    ) -> bool:
         """Un destinatario: libre con la ventana abierta; si no, la plantilla. True si salió."""
         libres = contenidos_libres(pub, nivel, r, hora, admin)
         permiso = self._permiso(pub, t)
+        base = base or f"gpub:{pub.id}:{nivel}:{r.telefono}"
         for i, contenido in enumerate(libres):
             sala = CuartoDelEquipo().de(conn, cuenta, r.telefono)  # se relee: cada envío avanza la secuencia
-            clave = f"gpub:{pub.id}:{nivel}:{r.telefono}:{i}"
+            clave = f"{base}:{i}"
             salida = self.base.encolar(
                 conn, sala, cuenta, (contenido, None, permiso), t,
                 origen=ORIGEN, clave=clave, proposito=PROPOSITO, proposito_ref=pub.id,
@@ -265,6 +273,10 @@ class Publicador:
 
     @staticmethod
     def _permiso(pub, t) -> dict:
+        return Publicador._permiso_de(pub.id, t)
+
+    @staticmethod
+    def _permiso_de(publicacion_id: str, t) -> dict:
         return {
             "finalidad": "TRAMITE",
             "valid_until": t + VIGENCIA_PERMISO,
@@ -272,9 +284,58 @@ class Publicador:
                 "texto": "Aviso interno a la administradora de un grupo para publicar su mensaje",
                 "version": "publicador-v1",
                 "origen": "publicador_grupo",
-                "publicacion": pub.id,
+                "publicacion": publicacion_id,
             },
         }
+
+    # ---- lo que contesta el equipo: «Publicado», «Ver mensaje» o la palabra
+    def _atender_respuestas(self, t: datetime, vencidas: dict) -> bool:
+        with self.almacen.conexion() as conn:
+            mensajes = self.avisos.respuestas_del_equipo(conn, t - VENTANA_DE_RESPUESTAS)
+        return any([self._atender(m, t, vencidas) for m in mensajes])
+
+    def _atender(self, m: dict, t: datetime, vencidas: dict) -> bool:
+        orden = reconocer(boton=boton_de(m["contenido"]), texto=m["texto"] or "", pedido_ref=m["pedido_ref"])
+        if orden is None:
+            return False
+        telefono, pub = m["interlocutor"], vencidas.get(orden.publicacion_id)
+        with self.almacen.conexion() as conn:
+            # Solo quien recibió el aviso lo puede marcar o pedir; un `gpub:` ajeno no cuenta.
+            if not self.avisos.es_destinatario(conn, orden.publicacion_id, telefono):
+                return False
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (m["cuenta_id"],)).fetchone()
+            bloquear_sujeto(conn, cuenta["ambito"], telefono)
+            nombre = _nombre_de(pub, telefono)
+            if orden.accion == MARCAR:
+                return self._marcar(conn, orden.publicacion_id, telefono, nombre, cuenta, t)
+            assert orden.accion == VER
+            return pub is not None and self._ver(conn, pub, telefono, nombre, cuenta, m["id"], t)
+
+    def _marcar(self, conn, publicacion_id: str, telefono: str, nombre: str, cuenta, t) -> bool:
+        if not self.avisos.estado_por_informar(conn, publicacion_id, "PUBLICADA", t):
+            return False  # ya estaba marcada: ni otro estado ni otro «gracias»
+        self.avisos.omitir_los_que_faltan(conn, publicacion_id, "publicada")
+        sala = CuartoDelEquipo().de(conn, cuenta, telefono)
+        gracias = (
+            {"type": "text", "body": agradecimiento(nombre, telefono)},
+            None,
+            self._permiso_de(publicacion_id, t),
+        )
+        self.base.encolar(
+            conn, sala, cuenta, gracias, t, origen=ORIGEN, clave=f"gpub:{publicacion_id}:gracias:{telefono}"
+        )
+        return True
+
+    def _ver(self, conn, pub, telefono: str, nombre: str, cuenta, mensaje_id, t) -> bool:
+        base = f"gpub:{pub.id}:ver:{mensaje_id}"
+        if conn.execute(
+            "SELECT 1 FROM envio WHERE ambito=%s AND idempotency_key=%s", (cuenta["ambito"], f"{base}:0")
+        ).fetchone():
+            return False  # ya se le entregó por este toque
+        try:
+            return self._entregar(conn, pub, 1, Responsable(nombre, telefono), cuenta, t, "", nombre, base)
+        except Omitir:
+            return False
 
     # ---- el estado hacia el CRM
     async def _informar_un_estado(self, t: datetime) -> bool:
@@ -303,6 +364,14 @@ class Publicador:
     def _cerrar_estado(self, fila, entrega, siguiente) -> None:
         with self.almacen.conexion() as conn:
             self.avisos.cerrar_estado(conn, fila, entrega, siguiente)
+
+
+def _nombre_de(pub, telefono: str) -> str:
+    """El nombre con que la administradora figura en la publicación; sin ella, «equipo»."""
+    for persona in (pub.administradora, pub.segundo_administrador) if pub else ():
+        if persona and persona.telefono == telefono:
+            return persona.nombre
+    return SIN_NOMBRE
 
 
 def _como_responsable(persona) -> Responsable | None:

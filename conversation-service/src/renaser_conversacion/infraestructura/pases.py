@@ -206,12 +206,65 @@ class AvisosPublicacionPostgres:
         )
 
     @staticmethod
-    def estado_por_informar(conn, publicacion_id, estado: str, t) -> None:
-        conn.execute(
-            """INSERT INTO estado_publicacion_envio(id,publicacion_id,estado,ocurrio_en,siguiente_en)
-            VALUES(%s,%s,%s,%s,%s) ON CONFLICT(publicacion_id,estado) DO NOTHING""",
-            (nuevo_id(), publicacion_id, estado, t, t),
+    def estado_por_informar(conn, publicacion_id, estado: str, t) -> bool:
+        """Deja el estado en la bandeja de salida; False si ese estado ya estaba (nada se repite)."""
+        return (
+            conn.execute(
+                """INSERT INTO estado_publicacion_envio(id,publicacion_id,estado,ocurrio_en,siguiente_en)
+                VALUES(%s,%s,%s,%s,%s) ON CONFLICT(publicacion_id,estado) DO NOTHING RETURNING id""",
+                (nuevo_id(), publicacion_id, estado, t, t),
+            ).fetchone()
+            is not None
         )
+
+    @staticmethod
+    def marcada(conn, publicacion_id) -> bool:
+        return (
+            conn.execute(
+                "SELECT 1 FROM estado_publicacion_envio WHERE publicacion_id=%s AND estado='PUBLICADA'",
+                (publicacion_id,),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def omitir_los_que_faltan(conn, publicacion_id, motivo: str) -> None:
+        conn.execute(
+            """UPDATE aviso_publicacion_grupo SET estado='OMITIDA',motivo=%s
+            WHERE publicacion_id=%s AND estado='PROGRAMADA'""",
+            (motivo, publicacion_id),
+        )
+
+    @staticmethod
+    def es_destinatario(conn, publicacion_id, telefono: str) -> bool:
+        """¿Ese teléfono recibió algún aviso de esa publicación? Solo quien la recibió puede marcarla."""
+        return (
+            conn.execute(
+                """SELECT 1 FROM aviso_publicacion_grupo WHERE publicacion_id=%s AND estado='ENVIADA'
+                AND %s = ANY(string_to_array(destino, ','))""",
+                (publicacion_id, telefono),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def respuestas_del_equipo(conn, desde) -> list[dict]:
+        """Lo que escribieron o tocaron los cuartos del equipo desde `desde`, con la publicación del
+        último aviso que esa persona aún no había contestado (`pedido_ref`)."""
+        return conn.execute(
+            """SELECT m.id, m.cuenta_id, m.texto, m.contenido, i.interlocutor, (
+                SELECT e.proposito_ref FROM envio e JOIN mensaje o ON o.id=e.mensaje_id
+                WHERE e.conversacion_id=m.conversacion_id AND e.proposito='PUBLICACION_GRUPO'
+                AND o.secuencia<m.secuencia AND NOT EXISTS (
+                    SELECT 1 FROM mensaje x WHERE x.conversacion_id=m.conversacion_id
+                    AND x.direccion='ENTRANTE' AND x.secuencia>o.secuencia AND x.secuencia<m.secuencia)
+                ORDER BY o.secuencia DESC LIMIT 1) AS pedido_ref
+            FROM mensaje m JOIN conversacion c ON c.id=m.conversacion_id
+            JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.equipo AND m.direccion='ENTRANTE' AND m.occurred_at>%s
+            ORDER BY m.occurred_at LIMIT 200""",
+            (desde,),
+        ).fetchall()
 
     @staticmethod
     def reclamar_estado(conn, t, plazo) -> dict | None:
