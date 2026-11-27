@@ -173,6 +173,7 @@ test('grupos y clases: administradoras, calendario, lecciones y banco de testimo
 
       await lecciones.getByRole('button', { name: 'Agregar pedido de resumen' }).click();
       const pedido = lecciones.getByRole('form', { name: 'Nueva lección' });
+      await expect(pedido.getByLabel('Pregunta de cierre'), 'el pedido de resumen no lleva pregunta aparte').toHaveCount(0);
       await pedido.getByLabel('Título').fill('Cuéntame cómo te fue');
       await pedido.getByLabel('Lo que se le pide').fill('¿Qué fue lo que más te movió hoy? Cuéntamelo en un audio o un mensaje.');
       await pedido.getByRole('button', { name: 'Guardar' }).click();
@@ -216,6 +217,7 @@ test('grupos y clases: administradoras, calendario, lecciones y banco de testimo
       await captura(page, 'grupos-clases-04-banco');
 
       await tarjetas.first().getByRole('button', { name: 'Retirar' }).click();
+      await expect(tarjetas.first()).toContainText('Se borra el video a los 7 días');
       await tarjetas.first().getByRole('button', { name: 'Sí, retirar' }).click();
       await expect(tarjetas).toHaveCount(0, { timeout: 20_000 });
       await captura(page, 'grupos-clases-05-banco-tras-retirar');
