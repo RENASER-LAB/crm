@@ -222,3 +222,25 @@ def test_en_modo_falso_se_registra_pero_no_se_envia_nada(almacen, cuenta, mundo)
     correr(almacen, CrmGruposFalso([publicacion(mundo)]), mundo, 0)
     assert salidas(almacen) == []
     assert avisos(almacen)[0] == (1, "ENVIADA", "canal_falso")
+
+
+def test_lo_que_espera_en_la_cola_no_se_invalida_cuando_sale_otro_mensaje_a_la_misma_administradora(
+    almacen, cuenta, mundo
+):
+    """El mensaje, su botón y la segunda publicación se encolan uno tras otro: ninguno debe quedar con la
+    revisión de la conversación vieja, o el despachador lo rechaza (`revision_obsoleta`) y no sale."""
+    abrir_ventana(almacen, ROSA)
+    correr(almacen, CrmGruposFalso([publicacion(mundo), publicacion(mundo)]), mundo, 0)
+    with almacen.conexion() as conn:
+        revision = conn.execute(
+            """SELECT c.revision FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE i.interlocutor=%s""",
+            (ROSA,),
+        ).fetchone()["revision"]
+        viejas = conn.execute(
+            """SELECT count(*) AS n FROM envio WHERE origen='EQUIPO' AND estado='PENDIENTE'
+            AND expected_revision<>%s""",
+            (revision,),
+        ).fetchone()["n"]
+    assert len(salidas(almacen)) == 4  # dos mensajes y dos botones
+    assert viejas == 0
