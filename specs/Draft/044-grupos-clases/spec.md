@@ -105,7 +105,7 @@ Fuente: «Groups API» de Meta (developers.facebook.com/documentation/business-m
 
 - **FR-01 Publicación.** Una publicación tiene campaña, grupo (del catálogo de la 013), fecha y hora (zona del evento), tipo `TEXTO`,
   `IMAGEN` o `AUDIO`, texto (≤ 1 024 caracteres; la imagen lleva el texto como pie; el audio no lleva pie), pieza de la biblioteca (040) si
-  es imagen o audio, y de 1 a 3 redacciones (G9). Un grupo solo se puede usar en campañas de su marca.
+  es imagen o audio, y de 1 a 3 redacciones (G9). **Limitación (integración, 27/11):** el catálogo de grupos de la 013 (`grupo_whatsapp`) no tiene marca, así que el CRM no puede rechazar «un grupo de otra marca»; sí rechaza una **pieza** de otra marca. Si se quiere esa regla hace falta una marca en el grupo (migración y pantalla de la 013), fuera de esta entrega.
 - **FR-02 Editable en el panel.** En la campaña, la sección «Calendario de grupos»: lista por día, crear, editar, mover de hora, cancelar y
   duplicar. Cambios con revisión esperada y `Idempotency-Key` (409 `revision_obsoleta`, como los grupos de la 013). No se edita una
   publicación ya `ENTREGADA` (se cancela y se crea otra).
@@ -381,3 +381,15 @@ Se preguntan a Ricardo con el diálogo de opciones del arnés.
 - **A-03 (Q-G4):** la lección siguiente sale **cuando la persona responde** la pregunta de la anterior. Si no responde, se le recuerda y luego se sigue (prueba literal de G5).
 - **A-04 (Q-G7 y Q-G9):** los videos de testimonio (hasta 16 MB) se guardan privados **mientras haya permiso**. Si se revoca, se borran a los 7 días.
 - **Resto (Q-G2, Q-G3, Q-G5, Q-G8, Q-G10, Q-G11 y Q-G12):** la opción recomendada de cada una.
+
+## Decisiones de integración (27/11/2026, nodo integrar)
+
+- **A-03 hecha (V76 `leccion_avance`).** La lección 1 sale a su día y hora. Las siguientes salen **cuando la persona responde** la pregunta de la anterior
+  (el aviso del bot `lecciones/pendientes/entregar` libera la fila siguiente); si no responde, a las 24 h de enviada la anterior se le recuerda la
+  pregunta (una vez, libre o con la plantilla de respaldo de esa lección) y a las 24 h del recordatorio sale la siguiente (libre o con plantilla). El
+  día y hora de las lecciones 2 en adelante hacen de piso del plazo de espera. El pedido de resumen no espera respuestas: sale por la hora del evento.
+- **Zona horaria.** Ni el evento ni la campaña guardan zona propia: toda la plataforma usa `renaser.zona-horaria` (America/Lima). La hora local del
+  calendario de grupos, del calendario de los playbooks y de las lecciones se lee en esa zona (el bean `ZoneId`, un único lugar). Si algún día un evento
+  trae su zona, se cambia ahí.
+- **Grupo de otra marca:** ver la limitación de FR-01.
+- **Retiro con video:** quien dio permiso, subió su video y después dice «no» pasa a `REVOCADO` y su video se borra a los 7 días.
