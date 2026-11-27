@@ -2644,7 +2644,7 @@ paths:
     get:
       operationId: get__api_integraciones_conversacion_v1_grupos_publicaciones_vencidas
       x-implementation-status: planned
-      x-required-scope: crm:read
+      x-required-scope: crm:capture:read
       security:
       - ServiceBearer: []
       responses:

@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = {IntegracionConversacionController.class, IntegracionMaterialController.class, IntegracionAgendaController.class, IntegracionAgenteController.class})
+@RestControllerAdvice(assignableTypes = {IntegracionConversacionController.class, IntegracionMaterialController.class, IntegracionAgendaController.class, IntegracionAgenteController.class,
+        IntegracionGruposController.class})
 public class IntegracionConversacionErrores {
     @ExceptionHandler(ErrorIntegracion.class)
     public ResponseEntity<?> error(ErrorIntegracion e) {
