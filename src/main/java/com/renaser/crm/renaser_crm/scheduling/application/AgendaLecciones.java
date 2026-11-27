@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.LeccionesDe;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
@@ -43,14 +44,14 @@ public class AgendaLecciones {
     static final int HORAS_TRAS_EL_FIN = 3;
 
     private final ProgramacionEscritor escritor;
-    private final com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository agenda;
+    private final EnvioProgramadoRepository agenda;
     private final MessagingContextSource contextos;
     private final ObjectProvider<LeccionesDe> lecciones;
     private final ZoneId zonaEvento;
     private final Clock reloj;
 
     public AgendaLecciones(ProgramacionEscritor escritor,
-                           com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository agenda,
+                           EnvioProgramadoRepository agenda,
                            MessagingContextSource contextos, ObjectProvider<LeccionesDe> lecciones, ZoneId zonaEvento, Clock reloj) {
         this.escritor = escritor;
         this.agenda = agenda;
