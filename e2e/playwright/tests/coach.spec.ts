@@ -72,15 +72,21 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
   });
   expect([201, 409], await cuentaCobro.text()).toContain(cuentaCobro.status());
 
+  const playbooks = (await (await crm.get('/api/admin/playbooks')).json()) as { tipo: string; modeloId: string }[];
+  const modelo = (tipo: string) => playbooks.find((p) => p.tipo === tipo)!.modeloId;
   const eventos: Record<'g' | 'p', { eventoId: string; campanaId: string; codigo: string; nombre: string }> = {} as never;
   for (const [k, etiqueta, pago] of [['g', 'gratuita', false], ['p', 'VIP', true]] as const) {
     const nombre = `Masterclass ${etiqueta} 043 ${sufijo}`;
-    const campana = { dias: [{ fecha, inicio: '18:00', fin: '21:00' }], ciudad: 'Lima', sede: 'Hotel Ficticio', cupos: 80 };
+    const campana = {
+      dias: [{ fecha, inicio: '18:00', fin: '21:00' }], ciudad: 'Lima', sede: 'Hotel Ficticio', direccion: 'Av. Ejército 101', cupos: 80,
+      modalidad: 'VIRTUAL', enlaceVirtual: 'https://meet.ejemplo.test/coach',
+    };
     const alta = await crm.post('/api/admin/altas', {
       headers: admin(),
       data: {
         evento: { nombre, quienDirige: 'Ana Torres', marcaId },
-        campana: pago ? { ...campana, acceso: 'PAGO', precio: 30, moneda: 'PEN', modoCobro: 'CRM' } : campana,
+        copiarDe: modelo(pago ? 'EVENTO_PAGADO' : 'EVENTO_GRATUITO'),
+        campana: pago ? { ...campana, precio: 30, modoCobro: 'CRM' } : campana,
         prepararConIA: false,
       },
     });

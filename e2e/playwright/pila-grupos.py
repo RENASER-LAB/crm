@@ -144,7 +144,8 @@ def main() -> None:
          f"--renaser.conversacion.envios.token={token_consola}",
          # Coach (spec 043, coach.spec.ts): habilitado, pero cada marca nace con sus interruptores apagados. El informe se programa y
          # la medición de las 48 h corre cada minuto (en producción: lunes a las 7:00 y cada hora).
-         "--renaser.coach.habilitado=true", "--renaser.coach.cron-informe=0 * * * * *", "--renaser.coach.intervalo=2s",
+         # El código (c:…) de una campaña solo se reconoce con renaser.campanas.bot, como en producción.
+         "--renaser.campanas.bot=true", "--renaser.coach.habilitado=true", "--renaser.coach.cron-informe=0 * * * * *", "--renaser.coach.intervalo=2s",
          "--renaser.experimentos.cron-medicion=0 * * * * *",
          # Propiedades extra del CRM que pide una prueba (p. ej. E2E_CRM_EXTRA="--renaser.campanas.bot=true").
          *propiedades_seguimiento(cuenta),

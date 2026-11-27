@@ -131,6 +131,16 @@ class ExperimentosIT extends BaseConversacionUS4 {
     }
 
     @Test
+    @DisplayName("la pantalla /experimentos no manda marca: sin marcaId lista los de todas las marcas")
+    void sinMarcaListaTodos() throws Exception {
+        sembrar("exp-7", 0, 0, false);
+        sembrar("exp-7", 1, 1, false);
+        JsonNode lista = json.readTree(mvc.perform(get("/api/admin/experimentos")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(lista.path("total").asInt()).isEqualTo(1);
+        assertThat(lista.path("items").get(0).path("marcaId").asString()).isEqualTo(MARCA.toString());
+    }
+
+    @Test
     @DisplayName("sin experimentos el panel está vacío (todo apagado = como antes)")
     void vacio() throws Exception {
         JsonNode lista = json.readTree(mvc.perform(get("/api/admin/experimentos").param("marcaId", MARCA.toString())).andExpect(status().isOk())

@@ -24,6 +24,13 @@ class ConsultarExperimentos implements ExperimentosDeLaMarca {
         return repositorio.deLaMarca(marcaId).stream().map(ConsultarExperimentos::conVeredicto).toList();
     }
 
+    /** La pantalla de pruebas A/B no elige marca. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<Resumen> todos() {
+        return repositorio.todos().stream().map(ConsultarExperimentos::conVeredicto).toList();
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Optional<Resumen> experimento(UUID id) {

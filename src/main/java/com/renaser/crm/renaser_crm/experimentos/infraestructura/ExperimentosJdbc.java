@@ -104,6 +104,11 @@ class ExperimentosJdbc implements RepositorioDeExperimentos {
     }
 
     @Override
+    public List<Resumen> todos() {
+        return jdbc.sql(RESUMEN + AGRUPADO + " order by e.creado_en desc, e.id").query(ExperimentosJdbc::resumen).list();
+    }
+
+    @Override
     public Optional<Resumen> experimento(UUID id) {
         return jdbc.sql(RESUMEN + " where e.id = ?" + AGRUPADO).param(id).query(ExperimentosJdbc::resumen).optional();
     }

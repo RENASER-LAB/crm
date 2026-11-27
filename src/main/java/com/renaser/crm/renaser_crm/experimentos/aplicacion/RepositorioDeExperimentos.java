@@ -34,5 +34,7 @@ public interface RepositorioDeExperimentos {
 
     List<Resumen> deLaMarca(UUID marcaId);
 
+    List<Resumen> todos();
+
     Optional<Resumen> experimento(UUID id);
 }

@@ -29,7 +29,7 @@ def main() -> None:
     orden, args = sys.argv[1], sys.argv[2:]
     if orden == "envejecer-conversacion":
         n = bot(
-            """UPDATE mensaje SET occurred_at=occurred_at-interval '3 hours' WHERE conversacion_id IN (
+            """UPDATE mensaje SET occurred_at=occurred_at-interval '3 hours',revision=revision+1 WHERE conversacion_id IN (
             SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s)""",
             args[0],
         )

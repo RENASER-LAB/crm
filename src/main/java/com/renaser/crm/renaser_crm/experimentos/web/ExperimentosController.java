@@ -51,8 +51,8 @@ public class ExperimentosController {
     }
 
     @GetMapping
-    public ListaJson listar(@RequestParam UUID marcaId) {
-        var items = experimentos.deLaMarca(marcaId).stream().map(ExperimentoJson::de).toList();
+    public ListaJson listar(@RequestParam(required = false) UUID marcaId) {
+        var items = (marcaId == null ? experimentos.todos() : experimentos.deLaMarca(marcaId)).stream().map(ExperimentoJson::de).toList();
         return new ListaJson(items, items.size());
     }
 

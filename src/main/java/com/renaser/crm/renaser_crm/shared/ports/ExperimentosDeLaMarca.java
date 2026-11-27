@@ -22,5 +22,8 @@ public interface ExperimentosDeLaMarca {
 
     List<Resumen> deLaMarca(UUID marcaId);
 
+    /** Los de todas las marcas. */
+    List<Resumen> todos();
+
     Optional<Resumen> experimento(UUID id);
 }
