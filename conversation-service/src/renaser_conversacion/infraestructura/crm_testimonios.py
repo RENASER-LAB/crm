@@ -21,7 +21,9 @@ class CrmTestimonios:
     async def registrar(self, cuerpo: dict, clave: str) -> str | None:
         """Una entrega (`RESUMEN`, `PERMISO`, `REVOCACION`); devuelve el id del testimonio en el CRM."""
         self.crm.exigir_cuenta(UUID(cuerpo["account_id"]))
-        respuesta = await self.crm._request("POST", RUTA, json=cuerpo, headers={"Idempotency-Key": clave})
+        # El contrato no admite claves nulas (`campana_id`, `nombre_publico`): lo que no hay, no se manda.
+        sin_nulos = {campo: valor for campo, valor in cuerpo.items() if valor is not None}
+        respuesta = await self.crm._request("POST", RUTA, json=sin_nulos, headers={"Idempotency-Key": clave})
         if respuesta.status_code == 404:
             raise ErrorDominio("crm_adaptador_ausente", "Adaptador CRM todavía no disponible", 503, True)
         datos = self.crm._json(respuesta)
