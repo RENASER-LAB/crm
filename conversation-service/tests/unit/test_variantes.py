@@ -1,4 +1,4 @@
-"""G9 (spec 044, FR-36 a FR-38): de 1 a 3 redacciones por mensaje; la misma persona recibe siempre la misma."""
+"""G9 (spec 044, FR-36 a FR-38): de 1 a 3 redacciones; cada persona recibe siempre la misma."""
 
 import pytest
 

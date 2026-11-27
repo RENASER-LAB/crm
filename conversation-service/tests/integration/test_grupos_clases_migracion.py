@@ -58,7 +58,8 @@ def test_una_entrega_de_testimonio_por_pedido_y_tipo(almacen, cuenta):
     pedido = nuevo_id()
     with almacen.conexion() as conn:
         conn.execute(
-            "INSERT INTO testimonio_pedido(id,ambito,cuenta_id,conversacion_id,referencia) VALUES(%s,%s,%s,%s,'evento:1')",
+            "INSERT INTO testimonio_pedido(id,ambito,cuenta_id,conversacion_id,referencia) "
+            "VALUES(%s,%s,%s,%s,'evento:1')",
             (pedido, cuenta["ambito"], cuenta["id"], cid),
         )
         sql = "INSERT INTO testimonio_entrega(id,pedido_id,tipo,carga) VALUES(%s,%s,%s,'{}'::jsonb)"
@@ -68,7 +69,10 @@ def test_una_entrega_de_testimonio_por_pedido_y_tipo(almacen, cuenta):
 
 
 def test_un_estado_de_publicacion_por_publicacion_y_estado(almacen):
-    sql = "INSERT INTO estado_publicacion_envio(id,publicacion_id,estado,ocurrio_en) VALUES(%s,%s,'ENTREGADA',now())"
+    sql = (
+        "INSERT INTO estado_publicacion_envio(id,publicacion_id,estado,ocurrio_en) "
+        "VALUES(%s,%s,'ENTREGADA',now())"
+    )
     pub = nuevo_id()
     with almacen.conexion() as conn:
         conn.execute(sql, (nuevo_id(), pub))
