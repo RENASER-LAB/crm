@@ -10,7 +10,7 @@ import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
 
-from event_agent.agents.conversacion.schemas import ConversacionRequest, SalidaConversacion
+from event_agent.agents.conversacion.schemas import TESTIMONIO, ConversacionRequest, SalidaConversacion
 
 
 def normalizar(texto: str) -> str:
@@ -70,10 +70,44 @@ def _numeros(texto: str) -> set[str]:
     return {c for n in _NUMERO.findall(texto) if (c := _canonico(n)) is not None}
 
 
+MAX_PALABRAS_CITA = 15
+_CITA = re.compile(r"«([^«»]*)»")
+_PARAMETROS_DEL_TESTIMONIO = frozenset({"cambio"})
+
+
+def _palabras(texto: str) -> str:
+    """Solo las palabras, sin tildes ni signos: «gano.» y «gano» son lo mismo al comparar una cita."""
+    return " ".join(re.findall(r"\w+", normalizar(texto)))
+
+
+def _cita_inventada(salida: SalidaConversacion, peticion: ConversacionRequest) -> bool:
+    """En el modo resumen, todo lo que va entre « » debe ser subcadena normalizada del resumen y de a lo más 15 palabras."""
+    base = f" {_palabras(peticion.resumen.texto)} "
+    for burbuja in salida.burbujas:
+        if burbuja.count("«") != burbuja.count("»"):
+            return True
+        for cita in map(_palabras, _CITA.findall(burbuja)):
+            if not cita or len(cita.split()) > MAX_PALABRAS_CITA or f" {cita} " not in base:
+                return True
+    return False
+
+
+def _testimonio_indebido(salida: SalidaConversacion, peticion: ConversacionRequest) -> bool:
+    """`proponer_testimonio` nunca trae permiso ni nombre, no se propone con un tema delicado y solo vale en su modo."""
+    for a in salida.acciones:
+        if a.herramienta != TESTIMONIO:
+            continue
+        if peticion.modo != "resumen_clase" or salida.tema_delicado:
+            return True
+        if set(a.parametros) - _PARAMETROS_DEL_TESTIMONIO or any(len(str(v)) > 200 for v in a.parametros.values()):
+            return True
+    return False
+
+
 def _contexto(peticion: ConversacionRequest) -> str:
     """Todo lo que el modelo pudo leer, como un solo texto normalizado."""
     p = peticion
-    trozos = [p.instrucciones, p.voz, json.dumps(p.hechos, ensure_ascii=False), *(c.texto for c in p.cerebro),
+    trozos = [*([p.resumen.texto] if p.resumen else []), p.instrucciones, p.voz, json.dumps(p.hechos, ensure_ascii=False), *(c.texto for c in p.cerebro),
               json.dumps(p.perfil.model_dump(), ensure_ascii=False), *(f"{h.cuando} {h.texto}" for h in p.historial),
               *(m.texto for m in p.mensajes_nuevos), *p.textos.model_dump().values()]
     return normalizar("\n".join(trozos))
@@ -108,6 +142,10 @@ def revisar(salida: SalidaConversacion, peticion: ConversacionRequest, canario: 
             return "precio_programa"
     if salida.tipo == "informativa" and not salida.fuentes and not salida.sin_dato:
         return "sin_fuente"
+    if _testimonio_indebido(salida, peticion):
+        return "testimonio"
+    if peticion.modo == "resumen_clase" and _cita_inventada(salida, peticion):
+        return "cita"
     contexto = _contexto(peticion)
     horas_ctx, resto_ctx = _horas(contexto)
     numeros_ctx = _numeros(resto_ctx) | _numeros(contexto)

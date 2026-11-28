@@ -44,6 +44,16 @@ public class FactsDeMarca {
         agente(marcaId, facts);
         escalamiento(marcaId, facts);
         coach(marcaId, facts);
+        testimonios(marcaId, facts);
+    }
+
+    /**
+     * Spec 044, D-10: {@code facts.testimonios = {pedir: true}} solo si la marca encendió {@code pedir_testimonios} (nace apagado: una marca que no lo
+     * usó publica exactamente lo de antes y su hash no cambia). Sin teléfonos ni textos de personas.
+     */
+    private void testimonios(UUID marcaId, ObjectNode facts) {
+        boolean pedir = jdbc.sql("select pedir_testimonios from crm.marca where id = ?").param(marcaId).query(Boolean.class).optional().orElse(false);
+        if (pedir) facts.putObject("testimonios").put("pedir", true);
     }
 
     private void material(UUID marcaId, ObjectNode facts) {

@@ -73,6 +73,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/playbooks/playbooks-page').then((m) => m.PlaybooksPage),
   },
   {
+    // El banco de testimonios con permiso (spec 044).
+    path: 'testimonios',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/testimonios/banco-testimonios').then((m) => m.BancoTestimonios),
+  },
+  {
     // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
     path: 'variantes/:id',
     canActivate: [conSesion],

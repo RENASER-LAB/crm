@@ -2640,6 +2640,193 @@ paths:
         '403': { description: 'cuenta_no_autorizada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '409': { description: 'El experimento ya tiene otra variante para esa persona o la clave se usó con otro cuerpo (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
         '422': { description: 'contrato_invalido (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/grupos/publicaciones/vencidas:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_grupos_publicaciones_vencidas
+      x-implementation-status: planned
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      description: "Spec 044, G2. Publicaciones PROGRAMADA o ENTREGADA ya vencidas, con su administradora (el teléfono solo viaja aquí), la redacción elegida estable por publicación, el enlace firmado del archivo y los minutos de la marca. Solo de campañas con el publicador encendido"
+  /api/integraciones/conversacion/v1/grupos/publicaciones/{id}/estados:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_grupos_publicaciones_id_estados
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado, ocurrio_en]
+              properties:
+                estado: { type: string, enum: [ENTREGADA, RECORDADA, AVISADA_JEFE, PUBLICADA, FALLIDA] }
+                ocurrio_en: { type: string, format: date-time }
+                publicada_por: { type: string }
+      description: "Spec 044, G2. El bot informa ENTREGADA, RECORDADA, AVISADA_JEFE, PUBLICADA o FALLIDA. Idempotente por (id, estado); respeta las transiciones: PUBLICADA no vuelve a ENTREGADA"
+  /api/integraciones/conversacion/v1/lecciones/pendientes/entregar:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_lecciones_pendientes_entregar
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '204':
+          description: Sin lecciones pendientes ni lección que liberar
+        '200':
+          description: Cuántas lecciones de audio se entregaron (entregadas) y cuántas lecciones siguientes se liberaron (liberadas)
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, telefono]
+              properties:
+                account_id: { type: string, format: uuid }
+                telefono: { type: string, description: 'Con o sin «+»; el CRM no lo guarda' }
+                mensaje_id: { type: string }
+      description: "Spec 044, G5, FR-21. El bot avisa que la persona respondió: el CRM entrega ya, como mensaje libre y una sola vez, las lecciones de audio que esperaban y libera la lección siguiente, que sale cuando la persona responde la pregunta de la anterior (A-03; sin respuesta, el CRM recuerda y luego sigue). 204 si no había nada"
+  /api/integraciones/conversacion/v1/testimonios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_testimonios
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, conversacion_ref, referencia, account_id]
+              properties:
+                tipo: { type: string, enum: [RESUMEN, PERMISO, REVOCACION] }
+                conversacion_ref: { type: string }
+                referencia: { type: string, maxLength: 64 }
+                account_id: { type: string, format: uuid, description: 'La marca sale del número (cuenta_marca)' }
+                marca_id: { type: string, format: uuid, description: 'Opcional; si falta, la de la cuenta' }
+                telefono: { type: string, description: 'Llega pero no se guarda: el banco nunca lleva teléfonos' }
+                pedido: { type: string }
+                canal: { type: string, enum: [TEXTO, AUDIO] }
+                nombre: { type: string }
+                campana_id: { type: string, format: uuid }
+                programa: { type: string, maxLength: 120 }
+                resumen: { type: string, maxLength: 4000 }
+                permiso: { type: string, enum: [CON_NOMBRE, ANONIMO, SIN_PERMISO] }
+                nombre_publico: { type: string, maxLength: 80, description: 'Solo con CON_NOMBRE; con ANONIMO se ignora' }
+                evidencia: { type: object, description: 'texto, hora, version_pregunta, via' }
+      description: "Spec 044, G7. Entrega recuperable del bot: RESUMEN, PERMISO (con la evidencia: texto, hora, versión de la pregunta) o REVOCACION. Idempotente por (conversacion_ref, referencia, tipo). Nunca lleva teléfono"
+  /api/integraciones/conversacion/v1/testimonios/{id}/archivo:
+    put:
+      operationId: put__api_integraciones_conversacion_v1_testimonios_id_archivo
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          video/mp4:
+            schema:
+              type: string
+              format: binary
+          video/3gpp:
+            schema:
+              type: string
+              format: binary
+      description: "Spec 044, G8. El bot sube el video del testimonio (video/mp4 o video/3gpp, hasta 16 MB); el CRM lo guarda en su almacén privado y devuelve la clave. Mientras haya permiso"
 components:
   schemas:
     PerfilDePersonaRequest:
@@ -3610,6 +3797,21 @@ components:
     SolicitudEnvio:
       additionalProperties: false
       properties:
+        purpose:
+          description: 'Spec 044, D-05. Para qué es el envío; opcional: sin él, todo como antes'
+          enum:
+          - LECCION
+          - PEDIDO_RESUMEN
+          - PEDIDO_PERMISO
+          - PEDIDO_VIDEO
+          - PUBLICACION_GRUPO
+          title: Purpose
+          type: string
+        purpose_ref:
+          description: 'Spec 044, D-05. Referencia del propósito (por ejemplo leccion:3); opcional'
+          maxLength: 64
+          title: Purpose Ref
+          type: string
         request_id:
           format: uuid
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$

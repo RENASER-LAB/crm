@@ -51,10 +51,27 @@ public record PeticionEnvio(
         MedioPorEnlace medio,
         List<String> botonesRapidos,
         UUID cuenta,
-        java.time.Instant venceEn) {
+        java.time.Instant venceEn,
+        String proposito,
+        String propositoRef) {
 
     public PeticionEnvio {
         botonesRapidos = botonesRapidos == null ? List.of() : List.copyOf(botonesRapidos);
+    }
+
+    /** Sin propósito: la forma de antes de la spec 044. */
+    public PeticionEnvio(UUID asistenteId, String telefono, Tipo tipo, String plantilla, List<String> params,
+                         MediaAdjunto imagen, Ubicacion ubicacion, String texto, MensajeInteractivo interactivo,
+                         OrigenEnvio origen, String clave, java.time.Instant momento, MedioPorEnlace medio,
+                         List<String> botonesRapidos, UUID cuenta, java.time.Instant venceEn) {
+        this(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo, origen, clave,
+                momento, medio, botonesRapidos, cuenta, venceEn, null, null);
+    }
+
+    /** La misma petición con su propósito (spec 044, D-05): para qué es, así el bot sabe a qué responde la persona. */
+    public PeticionEnvio conProposito(String nuevo, String referencia) {
+        return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
+                origen, clave, momento, medio, botonesRapidos, cuenta, venceEn, nuevo, referencia);
     }
 
     /** Sin vencimiento propio: la forma de antes de la spec 040. */
@@ -69,7 +86,7 @@ public record PeticionEnvio(
     /** La misma petición que no se envía después de {@code limite}. */
     public PeticionEnvio conVencimiento(java.time.Instant limite) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, botonesRapidos, cuenta, limite);
+                origen, clave, momento, medio, botonesRapidos, cuenta, limite, proposito, propositoRef);
     }
 
     /** Sin cuenta: la forma de antes de la spec 025; sale por el número principal de siempre. */
@@ -92,19 +109,19 @@ public record PeticionEnvio(
     /** La misma petición con su clave lógica estable y el instante del que derivan sus fechas. */
     public PeticionEnvio conClave(String nueva, java.time.Instant instante) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, nueva, instante, medio, botonesRapidos, cuenta, venceEn);
+                origen, nueva, instante, medio, botonesRapidos, cuenta, venceEn, proposito, propositoRef);
     }
 
     /** La misma petición saliendo por la cuenta (el número de WhatsApp) dada; {@code null} = el principal. */
     public PeticionEnvio conCuenta(UUID nueva) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, botonesRapidos, nueva, venceEn);
+                origen, clave, momento, medio, botonesRapidos, nueva, venceEn, proposito, propositoRef);
     }
 
     /** La misma petición con el payload de cada botón de respuesta rápida de su plantilla. */
     public PeticionEnvio conBotones(List<String> payloads) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, clave, momento, medio, payloads, cuenta, venceEn);
+                origen, clave, momento, medio, payloads, cuenta, venceEn, proposito, propositoRef);
     }
 
     public enum Tipo {

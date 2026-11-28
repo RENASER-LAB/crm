@@ -70,6 +70,8 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/seguimiento', etiqueta: 'Seguimiento', icono: 'interesados' },
       { ruta: '/asistentes', etiqueta: 'Asistentes', icono: 'asistentes' },
       { ruta: '/oportunidades', etiqueta: 'Oportunidades', icono: 'oportunidades' },
+      // Lo que cuentan quienes pasaron por los eventos, con su permiso (spec 044).
+      { ruta: '/testimonios', etiqueta: 'Testimonios', icono: 'contactos' },
     ],
   },
   {

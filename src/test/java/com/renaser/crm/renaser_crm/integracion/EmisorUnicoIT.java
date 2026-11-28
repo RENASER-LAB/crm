@@ -54,7 +54,9 @@ class EmisorUnicoIT extends PruebaDeIntegracion {
     static final Set<String> EMISORES = Set.of(
             RAIZ + ".api.RespuestaConsola",                     // respuesta manual desde /conversaciones
             RAIZ + ".scheduling.application.EnvioEjecutor",     // agenda: confirmación, recordatorios, QR, encuesta
-            RAIZ + ".scheduling.application.EnvioBienvenida",   // agenda: pasos de la bienvenida (specs/019), solo vía EnvioEjecutor
+            RAIZ + ".scheduling.application.EnvioDePasoConRespaldo", // agenda: el paso libre con respaldo de la bienvenida (specs/019) y de la lección (spec 044), solo vía EnvioEjecutor
+            RAIZ + ".scheduling.application.EnvioLeccion",     // agenda: el audio de una lección, aparte del texto (spec 044), solo vía EnvioEjecutor
+            RAIZ + ".leccion.aplicacion.EntregarLeccionesPendientes", // lecciones (spec 044, FR-21): el audio pendiente cuando la persona responde, con la ventana abierta
             RAIZ + ".pagos.aplicacion.Devoluciones",            // cupos (specs/023): disculpas por el pago devuelto, solo con ventana abierta
             RAIZ + ".conversationclient.AvisosDeCupos");        // cupos (specs/023): reserva vencida y oferta de la lista de espera
 

@@ -826,6 +826,20 @@ components:
           properties:
             sospechoso: { type: boolean }
             pregunta_si_es_bot: { type: boolean }
+        modo:
+          type: string
+          enum: [normal, resumen_clase]
+          default: normal
+          description: >-
+            Spec 044. `resumen_clase` pide una respuesta personal que cita lo que la persona contó (entre « », máximo 15
+            palabras, textual) y admite proponer_testimonio. Sin este campo el servicio es el de la 041
+        resumen:
+          type: object
+          additionalProperties: false
+          required: [texto]
+          description: Obligatorio con modo resumen_clase y no admitido sin él. Lo que la persona contó, como dato
+          properties:
+            texto: { type: string, minLength: 1, maxLength: 4000 }
         herramientas:
           type: array
           description: Solo las que el código del bot dejaría ejecutar hoy; una acción fuera de esta lista es salida_invalida
@@ -838,7 +852,7 @@ components:
             max_burbujas: { type: integer, minimum: 1, maximum: 8, default: 5 }
     HerramientaConversacion:
       type: string
-      enum: [inscribir, ofrecer_vip, enviar_datos_pago, registrar_captura, enviar_grupo, calificar, cambiar_etapa, pasar_a_humano, agendar_cita, detener_mensajes]
+      enum: [inscribir, ofrecer_vip, enviar_datos_pago, registrar_captura, enviar_grupo, calificar, cambiar_etapa, pasar_a_humano, agendar_cita, detener_mensajes, proponer_testimonio]
     ConversacionResult:
       type: object
       required: [disponible]

@@ -149,3 +149,139 @@ def pases():
     from renaser_conversacion.dominio.pase import Pases
 
     return Pases(PasesPostgres())
+
+
+class AvisosPublicacionPostgres:
+    """El SQL del publicador (spec 044, G2): una fila por `(publicación, nivel)` que se reclama una vez
+    y la bandeja de salida de los estados hacia el CRM (se reintenta hasta 2xx)."""
+
+    @staticmethod
+    def programar(conn, publicacion_id, programadas: dict) -> None:
+        for nivel, cuando in programadas.items():
+            conn.execute(
+                """INSERT INTO aviso_publicacion_grupo(id,publicacion_id,nivel,estado,programada_para)
+                VALUES(%s,%s,%s,'PROGRAMADA',%s) ON CONFLICT(publicacion_id,nivel) DO NOTHING""",
+                (nuevo_id(), publicacion_id, nivel, cuando),
+            )
+
+    @staticmethod
+    def resueltos(conn, publicacion_id) -> set[int]:
+        return {
+            f["nivel"]
+            for f in conn.execute(
+                "SELECT nivel FROM aviso_publicacion_grupo WHERE publicacion_id=%s AND estado<>'PROGRAMADA'",
+                (publicacion_id,),
+            ).fetchall()
+        }
+
+    @staticmethod
+    def reclamar(
+        conn, publicacion_id, nivel: int, estado: str, motivo: str | None, destino: str | None, t
+    ) -> bool:
+        """De PROGRAMADA a `estado`; solo uno lo logra, así que ningún nivel sale dos veces."""
+        return (
+            conn.execute(
+                """UPDATE aviso_publicacion_grupo SET estado=%s,motivo=%s,destino=%s,
+                enviada_en=CASE WHEN %s='ENVIADA' THEN %s END
+                WHERE publicacion_id=%s AND nivel=%s AND estado='PROGRAMADA' RETURNING id""",
+                (estado, motivo, destino, estado, t, publicacion_id, nivel),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def corregir(conn, publicacion_id, nivel: int, estado: str, motivo: str) -> None:
+        """Un nivel reclamado que al final no pudo salir pasa a OMITIDA con su motivo."""
+        conn.execute(
+            """UPDATE aviso_publicacion_grupo SET estado=%s,motivo=%s,enviada_en=NULL
+            WHERE publicacion_id=%s AND nivel=%s""",
+            (estado, motivo, publicacion_id, nivel),
+        )
+
+    @staticmethod
+    def anotar_envio(conn, publicacion_id, nivel: int, envio_id) -> None:
+        conn.execute(
+            "UPDATE aviso_publicacion_grupo SET envio_id=%s WHERE publicacion_id=%s AND nivel=%s",
+            (envio_id, publicacion_id, nivel),
+        )
+
+    @staticmethod
+    def estado_por_informar(conn, publicacion_id, estado: str, t) -> bool:
+        """Deja el estado en la bandeja de salida; False si ese estado ya estaba (nada se repite)."""
+        return (
+            conn.execute(
+                """INSERT INTO estado_publicacion_envio(id,publicacion_id,estado,ocurrio_en,siguiente_en)
+                VALUES(%s,%s,%s,%s,%s) ON CONFLICT(publicacion_id,estado) DO NOTHING RETURNING id""",
+                (nuevo_id(), publicacion_id, estado, t, t),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def marcada(conn, publicacion_id) -> bool:
+        return (
+            conn.execute(
+                "SELECT 1 FROM estado_publicacion_envio WHERE publicacion_id=%s AND estado='PUBLICADA'",
+                (publicacion_id,),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def omitir_los_que_faltan(conn, publicacion_id, motivo: str) -> None:
+        conn.execute(
+            """UPDATE aviso_publicacion_grupo SET estado='OMITIDA',motivo=%s
+            WHERE publicacion_id=%s AND estado='PROGRAMADA'""",
+            (motivo, publicacion_id),
+        )
+
+    @staticmethod
+    def es_destinatario(conn, publicacion_id, telefono: str) -> bool:
+        """¿Ese teléfono recibió algún aviso de esa publicación? Solo quien la recibió puede marcarla."""
+        return (
+            conn.execute(
+                """SELECT 1 FROM aviso_publicacion_grupo WHERE publicacion_id=%s AND estado='ENVIADA'
+                AND %s = ANY(string_to_array(destino, ','))""",
+                (publicacion_id, telefono),
+            ).fetchone()
+            is not None
+        )
+
+    @staticmethod
+    def respuestas_del_equipo(conn, desde) -> list[dict]:
+        """Lo que escribieron o tocaron los cuartos del equipo desde `desde`, con la publicación del
+        último aviso que esa persona aún no había contestado (`pedido_ref`)."""
+        return conn.execute(
+            """SELECT m.id, m.cuenta_id, m.texto, m.contenido, i.interlocutor, (
+                SELECT e.proposito_ref FROM envio e JOIN mensaje o ON o.id=e.mensaje_id
+                WHERE e.conversacion_id=m.conversacion_id AND e.proposito='PUBLICACION_GRUPO'
+                AND o.secuencia<m.secuencia AND NOT EXISTS (
+                    SELECT 1 FROM mensaje x WHERE x.conversacion_id=m.conversacion_id
+                    AND x.direccion='ENTRANTE' AND x.secuencia>o.secuencia AND x.secuencia<m.secuencia)
+                ORDER BY o.secuencia DESC LIMIT 1) AS pedido_ref
+            FROM mensaje m JOIN conversacion c ON c.id=m.conversacion_id
+            JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.equipo AND m.direccion='ENTRANTE' AND m.occurred_at>%s
+            ORDER BY m.occurred_at LIMIT 200""",
+            (desde,),
+        ).fetchall()
+
+    @staticmethod
+    def reclamar_estado(conn, t, plazo) -> dict | None:
+        return conn.execute(
+            """UPDATE estado_publicacion_envio SET siguiente_en=%(plazo)s WHERE id=(
+            SELECT id FROM estado_publicacion_envio WHERE entrega='PENDIENTE' AND siguiente_en<=%(t)s
+            ORDER BY ocurrio_en LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *""",
+            {"t": t, "plazo": t + plazo},
+        ).fetchone()
+
+    @staticmethod
+    def cerrar_estado(conn, fila: dict, entrega: str | None, siguiente) -> None:
+        """`entrega` ENVIADA o RECHAZADA cierra la fila; `None` la deja PENDIENTE para `siguiente`."""
+        if entrega:
+            conn.execute("UPDATE estado_publicacion_envio SET entrega=%s WHERE id=%s", (entrega, fila["id"]))
+        else:
+            conn.execute(
+                "UPDATE estado_publicacion_envio SET intentos=intentos+1,siguiente_en=%s WHERE id=%s",
+                (siguiente, fila["id"]),
+            )

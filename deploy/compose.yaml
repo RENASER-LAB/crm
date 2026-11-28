@@ -135,6 +135,10 @@ services:
       RENASER_CAMPANAS_ALMACEN: ${RENASER_CAMPANAS_ALMACEN:-disco}
       RENASER_CAMPANAS_S3_BUCKET: ${RENASER_CAMPANAS_S3_BUCKET:-}
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
+      # Testimonios (spec 044, G8). El borrado de videos retirados corre cada hora; ver el banco sin permiso queda apagado.
+      # Borrar exige s3:DeleteObject en el rol de la instancia (docs/16, seccion 8).
+      RENASER_TESTIMONIOS_BORRADO_INTERVALO_MS: ${RENASER_TESTIMONIOS_BORRADO_INTERVALO_MS:-3600000}
+      RENASER_TESTIMONIOS_VER_SIN_PERMISO: ${RENASER_TESTIMONIOS_VER_SIN_PERMISO:-false}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
       # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
@@ -470,6 +474,11 @@ services:
       # nunca la clave de pago); falso es de pruebas y produccion lo rechaza. El tope cuenta calificaciones con modelo por dia de Lima.
       CONVERSATION_COACH_MODO: ${CONVERSATION_COACH_MODO:-apagado}
       CONVERSATION_COACH_TOPE_DIARIO: ${CONVERSATION_COACH_TOPE_DIARIO:-200}
+      # Grupos, clases y testimonios (spec 044). TODO apagado: `real` entrega el publicador a las administradoras, avisa al CRM que la persona
+      # respondió una lección (A-03) y pide resumen, permiso y video; `falso` es de pruebas y producción lo rechaza.
+      CONVERSATION_PUBLICADOR_MODO: ${CONVERSATION_PUBLICADOR_MODO:-apagado}
+      CONVERSATION_LECCIONES_MODO: ${CONVERSATION_LECCIONES_MODO:-apagado}
+      CONVERSATION_TESTIMONIOS_MODO: ${CONVERSATION_TESTIMONIOS_MODO:-apagado}
       # Días que se guarda la imagen de una captura de pago pendiente; al resolverla se borra antes (spec 042, A-03).
       CONVERSATION_CAPTURA_RETENCION_DIAS: ${CONVERSATION_CAPTURA_RETENCION_DIAS:-30}
       CONVERSATION_AGENTE_PAUSA_MIN_S: ${CONVERSATION_AGENTE_PAUSA_MIN_S:-2}

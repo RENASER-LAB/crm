@@ -442,7 +442,18 @@ class SeguimientoNoResponde:
         return True
 
     def encolar(
-        self, conn, c: dict, cuenta: dict, armado: tuple, t: datetime, *, origen, clave, campana_id=None
+        self,
+        conn,
+        c: dict,
+        cuenta: dict,
+        armado: tuple,
+        t: datetime,
+        *,
+        origen,
+        clave,
+        campana_id=None,
+        proposito: str | None = None,
+        proposito_ref: str | None = None,
     ) -> "Salida":
         """Pasa el contenido ya armado por la política común y, si sale, escribe el mensaje y lo encola.
 
@@ -533,19 +544,20 @@ class SeguimientoNoResponde:
         )
         # Igual que un envío del CRM: no invalida los envíos del CRM ni los pasos del propio seguimiento que
         # ya esperaban en la cola (dos pasos reprogramados a las 08:00 salen juntos: sin esto el primero
-        # se rechaza por `revision_obsoleta` en cuanto se encola el segundo).
+        # se rechaza por `revision_obsoleta` en cuanto se encola el segundo). Lo mismo el mensaje y el botón
+        # del publicador de grupos (`gpub:`, spec 044), que se encolan uno tras otro a la misma persona.
         conn.execute(
             """UPDATE envio SET expected_revision=%s,revision=revision+1
             WHERE conversacion_id=%s AND estado='PENDIENTE'
             AND (idempotency_key LIKE 'crm:%%' OR idempotency_key LIKE 'seguimiento:%%'
-                 OR idempotency_key LIKE 'flujo:%%')
+                 OR idempotency_key LIKE 'flujo:%%' OR idempotency_key LIKE 'gpub:%%')
             AND expected_revision=%s""",
             (revision, c["id"], c["revision"]),
         )
         conn.execute(
             """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
-            origen,contenido,autorizacion,expected_revision,valid_until,created_at)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            origen,contenido,autorizacion,expected_revision,valid_until,created_at,proposito,proposito_ref)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 envio_id,
                 c["ambito"],
@@ -560,6 +572,8 @@ class SeguimientoNoResponde:
                 revision,
                 t + VIGENCIA_ENVIO,
                 t,
+                proposito,
+                proposito_ref,
             ),
         )
         self._decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen)
