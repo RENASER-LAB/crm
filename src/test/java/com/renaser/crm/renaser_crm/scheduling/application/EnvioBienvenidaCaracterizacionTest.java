@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,7 +36,9 @@ import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
 class EnvioBienvenidaCaracterizacionTest {
 
     private static final int MAX_INTENTOS = 3;
-    private static final Instant MOMENTO = Instant.parse("2026-11-27T15:00:00Z");
+    // Relativo a «ahora»: con una fecha fija, pasadas 24 h el calendario da la fila por vencida (VENCE_TRAS) y la
+    // prueba falla sola al día siguiente.
+    private static final Instant MOMENTO = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
     private BienvenidaDe bienvenidas;
     private EnlacesDeArchivos enlaces;
