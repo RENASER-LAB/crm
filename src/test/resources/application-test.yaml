@@ -21,6 +21,11 @@ spring:
     clean-disabled: false
 
 renaser:
+  # Citas (spec 040): los avisos los dispara cada prueba con su reloj; Google de mentira.
+  citas:
+    avisos-programados: false
+  google:
+    modo: fake
   # Los playbooks de fábrica no se siembran al arrancar en las pruebas: cada prueba que los necesita llama al sembrador.
   playbooks:
     sembrar: false
@@ -46,6 +51,13 @@ renaser:
     intervalo: 1h
     # Sin trabajo programado (spec 032): las pruebas llaman a ProgramarReportesDeMarca y MedirResultados con su reloj.
     cron-semanal: "-"
+    cron-medicion: "-"
+  # Coach (spec 043): encendido, pero sin trabajos propios: las pruebas llaman a los casos de uso con su reloj. Medición A/B y lectura de gasto, apagadas.
+  coach:
+    habilitado: true
+    intervalo: 1h
+    cron-informe: "-"
+  experimentos:
     cron-medicion: "-"
   # Seguimiento (specs/031): encendido, pero sin trabajos propios: las pruebas llaman a los casos de uso con su reloj.
   seguimiento:

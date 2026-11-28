@@ -82,6 +82,9 @@ services:
       RENASER_PAGOS_NIUBIZ: ${RENASER_PAGOS_NIUBIZ:-false}
       RENASER_PAGOS_NIUBIZ_AMBIENTE: ${RENASER_PAGOS_NIUBIZ_AMBIENTE:-SANDBOX}
       RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA: ${RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA:-true}
+      # Validar una captura de pago (spec 042, R22): con `false` cualquier usuario de la consola valida a mano (con su nombre en la auditoría);
+      # con `true` se confirma con la pasarela por el código único de la orden y, si no lo confirma, la orden se anula y el cupo se libera.
+      RENASER_PAGOS_PASARELA_CONFIRMA: ${RENASER_PAGOS_PASARELA_CONFIRMA:-false}
       NIUBIZ_PRINCIPAL_USUARIO: ${NIUBIZ_PRINCIPAL_USUARIO:-}
       NIUBIZ_PRINCIPAL_CLAVE: ${NIUBIZ_PRINCIPAL_CLAVE:-}
       NIUBIZ_PRINCIPAL_MERCHANT_ID: ${NIUBIZ_PRINCIPAL_MERCHANT_ID:-}
@@ -107,7 +110,19 @@ services:
       # texto libre recibe el mensaje fijo de "te respondemos pronto".
       # `localhost` dentro de `app` es el propio `app`: va el nombre del servicio.
       RENASER_AGENTE_MODO: ${RENASER_AGENTE_MODO:-fake}
+      # Agente con IA del bot (spec 041): solo con `true` el panel deja ENCENDERLO o cambiar sus ajustes (apagarlo siempre se puede).
+      RENASER_AGENTE_ENCENDER_PERMITIDO: ${RENASER_AGENTE_ENCENDER_PERMITIDO:-false}
       AGENT_BASE_URL: http://agent:8000
+      # Secreto compartido con el agent-service: el informe del coach lo manda en X-Agente-Token (vacio = el agente responde 401).
+      AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+
+      # Coach (spec 043, R24 a R28). TODO APAGADO por defecto. El informe semanal solo corre con COACH_HABILITADO=true Y el interruptor
+      # de la marca en la consola; el tope diario corta los informes nuevos (USD, dia de Lima). La lectura del gasto de Meta queda en
+      # `fake` y sin cron hasta tener el permiso de Marketing API (el gasto se carga a mano en el panel). Nunca usa la clave de pago.
+      RENASER_COACH_HABILITADO: ${RENASER_COACH_HABILITADO:-false}
+      RENASER_COACH_TOPE_DIARIO_USD: ${RENASER_COACH_TOPE_DIARIO_USD:-2}
+      RENASER_TABLERO_GASTO_META_MODO: ${RENASER_TABLERO_GASTO_META_MODO:-fake}
+      RENASER_TABLERO_GASTO_META_CRON: ${RENASER_TABLERO_GASTO_META_CRON:--}
 
       # Gestion de eventos (/eventos, /api/admin/eventos). `true` SOLO despues de que el
       # Caddyfile de ESTA maquina tenga `/eventos* /api/admin*` en el basic_auth: el
@@ -120,6 +135,10 @@ services:
       RENASER_CAMPANAS_ALMACEN: ${RENASER_CAMPANAS_ALMACEN:-disco}
       RENASER_CAMPANAS_S3_BUCKET: ${RENASER_CAMPANAS_S3_BUCKET:-}
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
+      # Testimonios (spec 044, G8). El borrado de videos retirados corre cada hora; ver el banco sin permiso queda apagado.
+      # Borrar exige s3:DeleteObject en el rol de la instancia (docs/16, seccion 8).
+      RENASER_TESTIMONIOS_BORRADO_INTERVALO_MS: ${RENASER_TESTIMONIOS_BORRADO_INTERVALO_MS:-3600000}
+      RENASER_TESTIMONIOS_VER_SIN_PERMISO: ${RENASER_TESTIMONIOS_VER_SIN_PERMISO:-false}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
       # Subdominio propio de las landings («Ruta URL», como en Systeme.io): deploy/landings-subdominio.md.
@@ -271,9 +290,22 @@ services:
       AGENTES_ESFUERZO: ${AGENTES_ESFUERZO:-xhigh}
       # Tope total de una tarea, en segundos (con xhigh puede tardar minutos).
       AGENTES_TIMEOUT_S: ${AGENTES_TIMEOUT_S:-900}
+      # Chat de ventas (spec 041): sesion de ChatGPT PROPIA en /app/codex-chat (volumen agentes-codex-chat), esfuerzo low,
+      # tope de 18 s. La clave de API NO se usa en el chat salvo AGENTE_CHAT_RESPALDO_CLAVE=true. deploy/agentes-suscripcion.md.
+      AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+      AGENTES_CHAT_CODEX_HOME: /app/codex-chat
+      AGENTES_CHAT_MODELO: ${AGENTES_CHAT_MODELO:-}
+      AGENTES_CHAT_ESFUERZO: ${AGENTES_CHAT_ESFUERZO:-low}
+      AGENTE_CHAT_TIMEOUT_S: ${AGENTE_CHAT_TIMEOUT_S:-18}
+      AGENTE_CHAT_COLA_MAX: ${AGENTE_CHAT_COLA_MAX:-3}
+      AGENTE_CHAT_PAUSA_LIMITE_MIN: ${AGENTE_CHAT_PAUSA_LIMITE_MIN:-30}
+      AGENTE_CHAT_RESPALDO_SATURACION: ${AGENTE_CHAT_RESPALDO_SATURACION:-botones}
+      AGENTE_CHAT_RESPALDO_CLAVE: ${AGENTE_CHAT_RESPALDO_CLAVE:-false}
     volumes:
       # La sesion de ChatGPT del agente (Codex renueva los tokens y reescribe auth.json): sobrevive a una imagen nueva.
       - agentes-codex:/app/codex
+      # La sesion de ChatGPT del chat de ventas: aparte de la del analista (dos lugares con el mismo auth.json se quitan los tokens).
+      - agentes-codex-chat:/app/codex-chat
     # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
     # El healthcheck viene en la imagen (GET /health).
 
@@ -427,6 +459,30 @@ services:
       # El número al que lleva el botón «Seguir por WhatsApp». No se pide aparte: es el mismo de las campañas.
       # Lo pone el dueño en CONVERSATION_WHATSAPP_NUMERO o, si no, sale de RENASER_CAMPANAS_WHATSAPP_NUMERO.
       CONVERSATION_WHATSAPP_NUMERO: ${CONVERSATION_WHATSAPP_NUMERO:-${RENASER_CAMPANAS_WHATSAPP_NUMERO:-51928439930}}
+      # Agente con IA (spec 041). APAGADO por defecto: con `apagado` el bot responde exactamente como antes y el
+      # trabajador del agente no arranca. `real` llama al servicio `agent` (CONVERSATION_AGENTE_URL, red de compose)
+      # con el secreto compartido; el modo `falso` es de pruebas y producción lo rechaza.
+      CONVERSATION_AGENTE_MODO: ${CONVERSATION_AGENTE_MODO:-apagado}
+      CONVERSATION_AGENTE_URL: ${CONVERSATION_AGENTE_URL:-http://agent:8000}
+      CONVERSATION_AGENTE_TOKEN: ${AGENTE_TOKEN:-}
+      CONVERSATION_AGENTE_TIMEOUT_S: ${CONVERSATION_AGENTE_TIMEOUT_S:-20}
+      CONVERSATION_AGENTE_TRABAJADORES: ${CONVERSATION_AGENTE_TRABAJADORES:-4}
+      # Alertas al equipo de un pase sin atender (spec 042, R20). APAGADO por defecto: `real` envía por WhatsApp a los responsables de la marca;
+      # `falso` solo registra (pruebas; producción lo rechaza).
+      CONVERSATION_ALERTAS_MODO: ${CONVERSATION_ALERTAS_MODO:-apagado}
+      # Coach de conversaciones (spec 043, R24): apagado = no califica ni lee nada y no gasta; real = llama al agente (con su sesion,
+      # nunca la clave de pago); falso es de pruebas y produccion lo rechaza. El tope cuenta calificaciones con modelo por dia de Lima.
+      CONVERSATION_COACH_MODO: ${CONVERSATION_COACH_MODO:-apagado}
+      CONVERSATION_COACH_TOPE_DIARIO: ${CONVERSATION_COACH_TOPE_DIARIO:-200}
+      # Grupos, clases y testimonios (spec 044). TODO apagado: `real` entrega el publicador a las administradoras, avisa al CRM que la persona
+      # respondió una lección (A-03) y pide resumen, permiso y video; `falso` es de pruebas y producción lo rechaza.
+      CONVERSATION_PUBLICADOR_MODO: ${CONVERSATION_PUBLICADOR_MODO:-apagado}
+      CONVERSATION_LECCIONES_MODO: ${CONVERSATION_LECCIONES_MODO:-apagado}
+      CONVERSATION_TESTIMONIOS_MODO: ${CONVERSATION_TESTIMONIOS_MODO:-apagado}
+      # Días que se guarda la imagen de una captura de pago pendiente; al resolverla se borra antes (spec 042, A-03).
+      CONVERSATION_CAPTURA_RETENCION_DIAS: ${CONVERSATION_CAPTURA_RETENCION_DIAS:-30}
+      CONVERSATION_AGENTE_PAUSA_MIN_S: ${CONVERSATION_AGENTE_PAUSA_MIN_S:-2}
+      CONVERSATION_AGENTE_PAUSA_MAX_S: ${CONVERSATION_AGENTE_PAUSA_MAX_S:-6}
     restart: "no"
 
   conversation-api:
@@ -454,6 +510,21 @@ services:
     image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
     command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.workers.main"]
     restart: unless-stopped
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    environment: *conversacion
+    mem_limit: 256m
+
+  # El trabajador del agente con IA (spec 041): la misma imagen del bot con otro comando, aparte a propósito para
+  # que un modelo lento no frene los turnos de los números sin agente. Con CONVERSATION_AGENTE_MODO=apagado (lo
+  # normal) sale en 0 y no se reinicia; si cae estando encendido, los turnos pasan al respaldo de botones.
+  conversation-agente:
+    logging: *registros
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["sh", "-c", "[ \"$$CONVERSATION_AGENTE_MODO\" = apagado ] && { echo 'Agente con IA apagado; no arranca'; exit 0; }; exec /app/.venv/bin/python -m renaser_conversacion.workers.agente"]
+    restart: on-failure
     depends_on:
       conversation-migrar:
         condition: service_completed_successfully
@@ -544,3 +615,5 @@ volumes:
   landings-codex:
   # La sesion de ChatGPT del agente de reportes (spec 028): aparte de landings-codex.
   agentes-codex:
+  # La sesion de ChatGPT del chat de ventas (spec 041): aparte de agentes-codex.
+  agentes-codex-chat:

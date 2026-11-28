@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { campanaDePrueba } from '../../core/campanas/campanas-prueba';
 import { DiaDetalle } from '../../core/eventos/gestion-eventos';
-import { FormularioCampana, compartidoCon, cuerpoDe, diasSinCambios, erroresDe, formularioDe, formularioVacio, sedesDistintas } from './campana-form';
+import { FormularioCampana, compartidoCon, cuerpoDe, cuerpoEditar, diasSinCambios, erroresDe, formularioDe, formularioVacio, sedesDistintas } from './campana-form';
 
 const HOY = '2026-10-01';
 
@@ -119,5 +119,21 @@ describe('Formulario de campaña · enlace de la sesión (spec 039)', () => {
     expect(formularioDe(c).enlaceVirtual).toBe('https://zoom.us/j/9');
     expect(compartidoCon(c)).toEqual(['Lima · octubre']);
     expect(compartidoCon(campanaDePrueba())).toEqual([]);
+  });
+});
+
+describe('Formulario de campaña · marcar como cliente al pagar (spec 040)', () => {
+  it('en una campaña de pago viaja la opción, activada por defecto; en una gratuita no viaja', () => {
+    expect(formularioVacio().marcarCliente).toBe(true);
+    expect(cuerpoEditar(con({ acceso: 'PAGO', precio: '50', modoCobro: 'CRM' }), 3)).toMatchObject({ marcarClienteAlPagar: true });
+    expect(cuerpoEditar(con({ acceso: 'PAGO', precio: '50', modoCobro: 'CRM', marcarCliente: false }), 3)).toMatchObject({ marcarClienteAlPagar: false });
+    expect('marcarClienteAlPagar' in cuerpoEditar(con({ acceso: 'GRATIS' }), 3)).toBe(false);
+  });
+
+  it('editar parte de lo guardado; sin valor guardado, activada solo si es de pago', () => {
+    const base = campanaDePrueba();
+    expect(formularioDe({ ...base, acceso: 'PAGO', marcarClienteAlPagar: false }).marcarCliente).toBe(false);
+    expect(formularioDe({ ...base, acceso: 'PAGO' }).marcarCliente).toBe(true);
+    expect(formularioDe({ ...base, acceso: 'GRATIS' }).marcarCliente).toBe(false);
   });
 });

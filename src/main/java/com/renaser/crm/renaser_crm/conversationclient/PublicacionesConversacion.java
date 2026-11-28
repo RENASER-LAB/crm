@@ -63,11 +63,14 @@ public class PublicacionesConversacion {
     private final EventoInfoRepository info;
     private final EventConfigSource configuracion;
     private final Clock reloj;
+    private final FactsDeMarca factsDeMarca;
 
     public PublicacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion, EventoRepository eventos,
-            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj) {
+            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj,
+            FactsDeMarca factsDeMarca) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.eventos = eventos;
         this.dias = dias; this.info = info; this.configuracion = configuracion; this.reloj = reloj;
+        this.factsDeMarca = factsDeMarca;
     }
 
     /**
@@ -135,6 +138,8 @@ public class PublicacionesConversacion {
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         grupos().forEach(v -> vigentes.put(v.entidad(), v));
         marcas().forEach(v -> vigentes.put(v.entidad(), v));
+        // Spec 041: los documentos del segundo cerebro de las marcas con agente.
+        factsDeMarca.documentos().forEach(d -> vigentes.put(d.entidad(), new Vigente(d.entidad(), SIN_EVENTO, d.contenido(), null, "crm:agente", false)));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -295,6 +300,8 @@ public class PublicacionesConversacion {
             if (voz == null) facts.putNull("voz"); else facts.put("voz", voz);
             ArrayNode lista = facts.putArray("cuentas");
             cuentas.getOrDefault(id, List.of()).stream().sorted().forEach(lista::add);
+            // Spec 040: material, agendas y mensaje para clientes; cada campo solo si hay algo (el hash de una marca sin nada no cambia).
+            factsDeMarca.completar(id, facts);
             return new Vigente("marca:" + id, SIN_EVENTO, contenido, null, "crm:marca", false);
         }).list();
     }

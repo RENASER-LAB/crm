@@ -168,13 +168,13 @@ final class ValidadorFlujos {
                         continue;
                     }
                     e.acciones++;
-                    accion(p, t, aqui, paso, tipo, idsDePasos, etapas, datos, plantillas, recorrido, f);
+                    accion(p, t, aqui, paso, enRama, tipo, idsDePasos, etapas, datos, plantillas, recorrido, f);
                 }
             }
         }
     }
 
-    private static void accion(JsonNode p, String t, String campo, String paso, String tipo, Set<String> idsDePasos,
+    private static void accion(JsonNode p, String t, String campo, String paso, boolean enRama, String tipo, Set<String> idsDePasos,
                                Set<String> etapas, DatosDeCampana datos, PlantillasAprobadas plantillas,
                                ValidadorRecorrido recorrido, List<Falta> f) {
         switch (t) {
@@ -183,6 +183,14 @@ final class ValidadorFlujos {
                 if (v == null || !v.isArray() || v.isEmpty() || v.size() > MAX_VARIANTES) {
                     f.add(new Falta(null, campo, paso + "necesita de 1 a " + MAX_VARIANTES + " variantes de texto."));
                     return;
+                }
+                JsonNode ab = p.get("ab");
+                if (ab != null && !ab.isNull() && !ab.isBoolean()) {
+                    f.add(new Falta(null, campo, paso + "tiene mal marcado el «medir A/B»: es sí o no."));
+                } else if (ab != null && ab.isBoolean() && ab.asBoolean() && enRama) {
+                    f.add(new Falta(null, campo, paso + "no puede medir A/B dentro de una rama: el A/B va en un paso de primer nivel."));
+                } else if (ab != null && ab.isBoolean() && ab.asBoolean() && v.size() != 2) {
+                    f.add(new Falta(null, campo, paso + "con «medir A/B» necesita exactamente 2 variantes de texto."));
                 }
                 for (JsonNode texto : v) {
                     String s = texto.isString() ? texto.asString() : "";

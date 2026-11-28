@@ -57,9 +57,12 @@ class Esperar(_Base):
 class EnviarTexto(_Base):
     tipo: Literal["ENVIAR_TEXTO"]
     variantes: list[str] = Field(min_length=1, max_length=3)
+    ab: bool = False  # spec 043: «medir A/B»; exige exactamente 2 variantes
 
     @model_validator(mode="after")
     def marcadores_cerrados(self):
+        if self.ab and len(self.variantes) != 2:
+            raise ValueError("Un paso con A/B lleva exactamente 2 variantes")
         for variante in self.variantes:
             if not variante.strip() or len(variante) > 1024:
                 raise ValueError("Cada variante tiene de 1 a 1024 caracteres")

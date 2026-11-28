@@ -877,6 +877,344 @@ paths:
                 $ref: '#/components/schemas/EstadoAtencion'
           description: Accepted
       x-implementation-status: implemented
+  /v1/conversaciones/{id}/pase:
+    get:
+      summary: Pase
+      description: 'El pase vigente de la conversación: motivo, resumen de 3 líneas
+        y estado de las alertas.
+
+        404 si no espera a nadie.'
+      operationId: pase_v1_conversaciones__id__pase_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaseDeConversacion'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/capturas:
+    get:
+      summary: Listar
+      description: Las capturas de pago por estado (por defecto, las pendientes),
+        de las cuentas de la credencial.
+      operationId: listar_v1_capturas_get
+      parameters:
+      - name: estado
+        in: query
+        required: false
+        schema:
+          enum:
+          - PENDIENTE
+          - VALIDADA
+          - RECHAZADA
+          type: string
+          default: PENDIENTE
+          title: Estado
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaCapturas'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/capturas/{id}:
+    get:
+      summary: Una
+      description: Una captura con su estado; 404 si no existe.
+      operationId: una_v1_capturas__id__get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapturaPendiente'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/capturas/{id}/archivo:
+    get:
+      summary: Archivo
+      description: La imagen o el PDF de la captura; 404 si no se guardó o ya se resolvió.
+      operationId: archivo_v1_capturas__id__archivo_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+            application/pdf: {}
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/capturas/{id}/resolver:
+    post:
+      summary: Resolver
+      description: 'Cierra la captura (VALIDADA, RECHAZADA o SIN_CUPO: validada sin
+        cupo, pase abierto).
+
+        Idempotente: repetir lo mismo devuelve el mismo resultado; cambiar de idea
+        es 409. Borra la imagen.'
+      operationId: resolver_v1_capturas__id__resolver_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolverCaptura'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoCaptura'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/contactos:
     get:
       summary: Contactos
@@ -3662,6 +4000,790 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/clientes/aplicar:
+    post:
+      summary: Aplicar
+      description: Altas y bajas de clientes de un número, idempotentes por `(número,
+        persona, programa)`.
+      operationId: aplicar_v1_clientes_aplicar_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Aplicar'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicar'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/clientes/reconciliar:
+    post:
+      summary: Reconciliar
+      description: Reemplaza la lista de clientes de ESE número por la dada y conserva
+        cuándo se les saludó.
+      operationId: reconciliar_v1_clientes_reconciliar_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reconciliar'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoReconciliar'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/historial:
+    get:
+      summary: Historial
+      description: Los mensajes de la persona en esas cuentas, juntos y rotulados
+        (scope `chat:read` en cada una).
+      operationId: historial_v1_historial_get
+      parameters:
+      - name: interlocutor
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+      - name: cuentas
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          description: Las cuentas (números) de la marca; repetir el parámetro.
+          title: Cuentas
+        description: Las cuentas (números) de la marca; repetir el parámetro.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaHistorial'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/agente/acciones:
+    get:
+      summary: Lo Que Hizo El Agente
+      operationId: lo_que_hizo_el_agente_v1_agente_acciones_get
+      parameters:
+      - name: interlocutor
+        in: query
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+      - name: cuentas
+        in: query
+        required: true
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          description: Los números de la marca; repetir el parámetro.
+          title: Cuentas
+        description: Los números de la marca; repetir el parámetro.
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Hasta
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaAcciones'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/agente/estado:
+    get:
+      summary: Estado Del Agente
+      operationId: estado_del_agente_v1_agente_estado_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoDelAgente'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/agente/mediciones:
+    get:
+      summary: Mediciones Del Agente
+      operationId: mediciones_del_agente_v1_agente_mediciones_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Hasta
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicionesDelAgente'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/scorecards:
+    get:
+      summary: Lista
+      description: Calificaciones y promedios por número y por semana; por marca o
+        por número.
+      operationId: lista_v1_scorecards_get
+      parameters:
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          - type: 'null'
+          title: Account Id
+      - name: marca_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Marca Id
+      - name: semana
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          description: Cualquier día de la semana que se quiere ver
+          title: Semana
+        description: Cualquier día de la semana que se quiere ver
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaCalificaciones'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/conversaciones/{id}/scorecard:
+    get:
+      summary: De Conversacion
+      description: La última calificación de la conversación; 404 si todavía no se
+        calificó.
+      operationId: de_conversacion_v1_conversaciones__id__scorecard_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Calificacion'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/coach/resumen-semana:
+    get:
+      summary: Resumen Semana
+      description: 'Los agregados de la semana para el informe del CRM, sin teléfonos
+        ni texto de mensajes (permiso
+
+        `crm:coach`). Sin fechas, los últimos 7 días de Lima.'
+      operationId: resumen_semana_v1_coach_resumen_semana_get
+      parameters:
+      - name: marca_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Marca Id
+      - name: desde
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Desde
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Hasta
+      - name: incluir_ganadoras
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Agrega los borradores de conversaciones ganadoras
+          default: false
+          title: Incluir Ganadoras
+        description: Agrega los borradores de conversaciones ganadoras
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumenSemana'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/publicador/estado:
+    get:
+      summary: Estado
+      description: Cuántas publicaciones se entregaron, siguen sin marcar, se marcaron
+        o fallaron (scope `chat:read`).
+      operationId: estado_v1_publicador_estado_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoDelPublicador'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/envios/{id}:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
   /v1/politicas:
@@ -3670,6 +4792,56 @@ paths:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
 components:
   schemas:
+    AccionDelAgente:
+      properties:
+        action_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Action Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        tool:
+          type: string
+          title: Tool
+        status:
+          type: string
+          enum:
+          - EJECUTADA
+          - RECHAZADA
+          - PENDIENTE
+          title: Status
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        params:
+          additionalProperties: true
+          type: object
+          title: Params
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - action_id
+      - account_id
+      - conversation_id
+      - tool
+      - status
+      - params
+      - occurred_at
+      title: AccionDelAgente
     AcuseRemoto:
       properties:
         envio_id:
@@ -3722,6 +4894,64 @@ components:
       required:
       - tipo
       title: AdjuntoRed
+    AlertaDelPase:
+      properties:
+        nivel:
+          type: integer
+          maximum: 3.0
+          minimum: 1.0
+          title: Nivel
+        responsable:
+          type: string
+          maxLength: 120
+          title: Responsable
+        estado:
+          type: string
+          enum:
+          - PROGRAMADA
+          - ENVIADA
+          - OMITIDA
+          - FALLIDA
+          title: Estado
+        motivo:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Motivo
+        enviada_en:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Enviada En
+      additionalProperties: false
+      type: object
+      required:
+      - nivel
+      - responsable
+      - estado
+      title: AlertaDelPase
+    Aplicar:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        cambios:
+          items:
+            $ref: '#/components/schemas/CambioDeCliente'
+          type: array
+          maxItems: 5000
+          minItems: 1
+          title: Cambios
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - cambios
+      title: Aplicar
     ArchivoDelAsistente:
       properties:
         clave:
@@ -4000,6 +5230,124 @@ components:
       title: CalendarioContacto
       description: Horario y topes de contacto proactivo de una cuenta (lo lee y escribe
         F2 en `/v1/calendario`).
+    Calificacion:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        hasta_secuencia:
+          type: integer
+          title: Hasta Secuencia
+        total:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total
+          description: 0 a 100; nulo si ningún criterio se evaluó
+        evaluados:
+          type: integer
+          maximum: 10.0
+          minimum: 0.0
+          title: Evaluados
+          description: Cuántos de los 10 criterios se calificaron
+        criterios:
+          additionalProperties:
+            anyOf:
+            - type: integer
+            - type: 'null'
+          type: object
+          title: Criterios
+        vetos:
+          items:
+            type: string
+          type: array
+          title: Vetos
+        momento_clave:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Momento Clave
+        mejoras:
+          items:
+            type: string
+          type: array
+          title: Mejoras
+        proveedor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proveedor
+        ganadora:
+          type: boolean
+          title: Ganadora
+        calificada_en:
+          type: string
+          title: Calificada En
+      type: object
+      required:
+      - id
+      - conversation_id
+      - account_id
+      - hasta_secuencia
+      - total
+      - evaluados
+      - criterios
+      - vetos
+      - mejoras
+      - ganadora
+      - calificada_en
+      title: Calificacion
+    CambioDeCliente:
+      properties:
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        programa:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Programa
+        comprado_en:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Comprado En
+        origen:
+          anyOf:
+          - type: string
+            enum:
+            - MANUAL
+            - IMPORTACION
+            - PAGO
+          - type: 'null'
+          title: Origen
+        accion:
+          type: string
+          enum:
+          - ALTA
+          - BAJA
+          title: Accion
+      additionalProperties: false
+      type: object
+      required:
+      - interlocutor
+      - programa
+      - accion
+      title: CambioDeCliente
     CambioNumero:
       properties:
         nombre:
@@ -4067,6 +5415,32 @@ components:
             maxItems: 5
           - type: 'null'
           title: Asistente Notas Voz
+        agente_ia:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Agente Ia
+          description: Enciende o apaga el agente con IA de este número.
+        agente_espera_s:
+          anyOf:
+          - type: integer
+            maximum: 15.0
+            minimum: 3.0
+          - type: 'null'
+          title: Agente Espera S
+        agente_tope_dia:
+          anyOf:
+          - type: integer
+            maximum: 100.0
+            minimum: 1.0
+          - type: 'null'
+          title: Agente Tope Dia
+        agente_instrucciones:
+          anyOf:
+          - type: string
+            maxLength: 3000
+          - type: 'null'
+          title: Agente Instrucciones
         estado:
           anyOf:
           - type: string
@@ -4080,6 +5454,82 @@ components:
       additionalProperties: false
       type: object
       title: CambioNumero
+    CapturaPendiente:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        registro_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Registro Id
+        campana_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Campana Id
+        estado:
+          type: string
+          enum:
+          - PENDIENTE
+          - VALIDADA
+          - RECHAZADA
+          - SIN_CUPO
+          title: Estado
+        creada_en:
+          type: string
+          format: date-time
+          title: Creada En
+        con_imagen:
+          type: boolean
+          title: Con Imagen
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - estado
+      - creada_en
+      - con_imagen
+      title: CapturaPendiente
+      description: Una captura de pago que espera a quien la valide (spec 042). `registro_id`
+        es el id del asistente.
+    Cliente:
+      properties:
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        programa:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Programa
+        comprado_en:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: Comprado En
+        origen:
+          anyOf:
+          - type: string
+            enum:
+            - MANUAL
+            - IMPORTACION
+            - PAGO
+          - type: 'null'
+          title: Origen
+      additionalProperties: false
+      type: object
+      required:
+      - interlocutor
+      - programa
+      title: Cliente
     ComandoAtencion:
       properties:
         expected_revision:
@@ -4321,6 +5771,7 @@ components:
           - image
           - video
           - document
+          - audio
           title: Kind
         link:
           type: string
@@ -4827,6 +6278,50 @@ components:
       - state
       - revision
       title: EstadoAtencion
+    EstadoDelAgente:
+      properties:
+        mode:
+          type: string
+          enum:
+          - apagado
+          - real
+          - falso
+          title: Mode
+        accounts:
+          items:
+            $ref: '#/components/schemas/NumeroConAgente'
+          type: array
+          title: Accounts
+      type: object
+      required:
+      - mode
+      - accounts
+      title: EstadoDelAgente
+    EstadoDelPublicador:
+      properties:
+        modo:
+          type: string
+          title: Modo
+        entregadas:
+          type: integer
+          title: Entregadas
+        sin_marcar:
+          type: integer
+          title: Sin Marcar
+        marcadas:
+          type: integer
+          title: Marcadas
+        fallidas:
+          type: integer
+          title: Fallidas
+      type: object
+      required:
+      - modo
+      - entregadas
+      - sin_marcar
+      - marcadas
+      - fallidas
+      title: EstadoDelPublicador
     EventoAceptado:
       properties:
         eventoId:
@@ -4918,6 +6413,32 @@ components:
       required:
       - filas
       title: FlujoEjecutado
+    Ganadora:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        total:
+          type: integer
+          title: Total
+        borrador:
+          items:
+            $ref: '#/components/schemas/TurnoBorrador'
+          type: array
+          title: Borrador
+          description: 'Texto ya limpio: sin teléfonos, documentos ni correos'
+        huella:
+          type: string
+          title: Huella
+      type: object
+      required:
+      - id
+      - total
+      - borrador
+      - huella
+      title: Ganadora
     HistorialRed:
       properties:
         red:
@@ -5069,6 +6590,67 @@ components:
       - login
       - password
       title: Login
+    MedicionesDelAgente:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        since:
+          type: string
+          format: date-time
+          title: Since
+        until:
+          type: string
+          format: date-time
+          title: Until
+        turns:
+          type: integer
+          title: Turns
+        model:
+          type: integer
+          title: Model
+        fallback:
+          type: integer
+          title: Fallback
+        discarded:
+          type: integer
+          title: Discarded
+        fallback_pct:
+          type: number
+          title: Fallback Pct
+        saturated_pct:
+          type: number
+          title: Saturated Pct
+        p50_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: P50 Ms
+        p95_ms:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: P95 Ms
+        reasons:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Reasons
+      type: object
+      required:
+      - account_id
+      - since
+      - until
+      - turns
+      - model
+      - fallback
+      - discarded
+      - fallback_pct
+      - saturated_pct
+      - reasons
+      title: MedicionesDelAgente
     MedioEnlace:
       properties:
         kind:
@@ -5077,6 +6659,7 @@ components:
           - image
           - video
           - document
+          - audio
           title: Kind
         link:
           type: string
@@ -5103,6 +6686,67 @@ components:
 
         Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename`
         solo en un documento.'
+    MejoraFrecuente:
+      properties:
+        texto:
+          type: string
+          title: Texto
+        veces:
+          type: integer
+          title: Veces
+      type: object
+      required:
+      - texto
+      - veces
+      title: MejoraFrecuente
+    MensajeDeHistorial:
+      properties:
+        message_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Message Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        direction:
+          type: string
+          enum:
+          - ENTRANTE
+          - SALIENTE
+          title: Direction
+        type:
+          type: string
+          title: Type
+        text:
+          type: string
+          title: Text
+        template:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Template
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - message_id
+      - account_id
+      - conversation_id
+      - direction
+      - type
+      - text
+      - occurred_at
+      title: MensajeDeHistorial
     MensajeHistorial:
       properties:
         mensaje_id:
@@ -5489,6 +7133,23 @@ components:
           type: array
           maxItems: 5
           title: Asistente Notas Voz
+        agente_ia:
+          type: boolean
+          title: Agente Ia
+          default: false
+        agente_espera_s:
+          type: integer
+          title: Agente Espera S
+          default: 8
+        agente_tope_dia:
+          type: integer
+          title: Agente Tope Dia
+          default: 20
+        agente_instrucciones:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Agente Instrucciones
         estado:
           type: string
           enum:
@@ -5523,6 +7184,87 @@ components:
       - coexistencia
       - revision
       title: Numero
+    NumeroConAgente:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        agent_enabled:
+          type: boolean
+          title: Agent Enabled
+        wait_seconds:
+          type: integer
+          title: Wait Seconds
+        daily_limit:
+          type: integer
+          title: Daily Limit
+        last:
+          anyOf:
+          - $ref: '#/components/schemas/UltimaMedicion'
+          - type: 'null'
+      type: object
+      required:
+      - account_id
+      - agent_enabled
+      - wait_seconds
+      - daily_limit
+      title: NumeroConAgente
+    PaginaAcciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AccionDelAgente'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: PaginaAcciones
+    PaginaCalificaciones:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/Calificacion'
+          type: array
+          title: Items
+        promedios:
+          $ref: '#/components/schemas/Promedio'
+        por_numero:
+          items:
+            $ref: '#/components/schemas/PromedioPorNumero'
+          type: array
+          title: Por Numero
+        por_semana:
+          items:
+            $ref: '#/components/schemas/PromedioPorSemana'
+          type: array
+          title: Por Semana
+      type: object
+      required:
+      - items
+      - promedios
+      - por_numero
+      - por_semana
+      title: PaginaCalificaciones
+    PaginaCapturas:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/CapturaPendiente'
+          type: array
+          title: Items
+      additionalProperties: false
+      type: object
+      required:
+      - items
+      title: PaginaCapturas
     PaginaContactos:
       properties:
         items:
@@ -5620,6 +7362,22 @@ components:
       - items
       - siguiente
       title: PaginaEjecuciones
+    PaginaHistorial:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MensajeDeHistorial'
+          type: array
+          title: Items
+        next_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Next Cursor
+      type: object
+      required:
+      - items
+      title: PaginaHistorial
     PaginaMensajes:
       properties:
         items:
@@ -5674,6 +7432,51 @@ components:
       required:
       - items
       title: PaginaSeguimientos
+    PaseDeConversacion:
+      properties:
+        motivo:
+          type: string
+          maxLength: 60
+          title: Motivo
+        motivo_texto:
+          type: string
+          maxLength: 120
+          title: Motivo Texto
+        resumen:
+          items:
+            type: string
+            maxLength: 140
+          type: array
+          maxItems: 3
+          minItems: 1
+          title: Resumen
+        estado:
+          type: string
+          enum:
+          - ABIERTO
+          - ATENDIDO
+          title: Estado
+        abierto_en:
+          type: string
+          format: date-time
+          title: Abierto En
+        alertas:
+          items:
+            $ref: '#/components/schemas/AlertaDelPase'
+          type: array
+          title: Alertas
+          default: []
+      additionalProperties: false
+      type: object
+      required:
+      - motivo
+      - motivo_texto
+      - resumen
+      - estado
+      - abierto_en
+      title: PaseDeConversacion
+      description: 'Por qué la conversación espera a una persona (spec 042): motivo,
+        3 líneas y las alertas del pase.'
     PasoSimulado:
       properties:
         paso:
@@ -5990,6 +7793,60 @@ components:
       - stopped
       - alerts
       title: PresupuestoMetricas
+    Promedio:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+      type: object
+      required:
+      - calificadas
+      title: Promedio
+    PromedioPorNumero:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+      type: object
+      required:
+      - calificadas
+      - account_id
+      title: PromedioPorNumero
+    PromedioPorSemana:
+      properties:
+        calificadas:
+          type: integer
+          title: Calificadas
+        total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Total
+        semana:
+          type: string
+          format: date
+          title: Semana
+          description: El lunes de la semana (hora de Lima)
+      type: object
+      required:
+      - calificadas
+      - semana
+      title: PromedioPorSemana
     PropositoRed:
       properties:
         tipo:
@@ -6042,6 +7899,25 @@ components:
       - ok
       - detalle
       title: PuntoComprobacion
+    Reconciliar:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        clientes:
+          items:
+            $ref: '#/components/schemas/Cliente'
+          type: array
+          maxItems: 50000
+          title: Clientes
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - clientes
+      title: Reconciliar
     RecorridoConversacion:
       properties:
         recorrido_id:
@@ -6117,6 +7993,32 @@ components:
       title: RecorridoConversacion
       description: Un recorrido de la conversación, para depurar desde la consola
         (`GET /v1/recorridos`).
+    ResolverCaptura:
+      properties:
+        estado:
+          type: string
+          enum:
+          - VALIDADA
+          - RECHAZADA
+          - SIN_CUPO
+          title: Estado
+        por:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Por
+        nota:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Nota
+      additionalProperties: false
+      type: object
+      required:
+      - estado
+      - por
+      title: ResolverCaptura
     ResultadoAcuse:
       properties:
         envio_id:
@@ -6175,6 +8077,57 @@ components:
       - estado
       - revision
       title: ResultadoAplicacion
+    ResultadoAplicar:
+      properties:
+        altas:
+          type: integer
+          title: Altas
+        actualizadas:
+          type: integer
+          title: Actualizadas
+        bajas:
+          type: integer
+          title: Bajas
+        sin_efecto:
+          type: integer
+          title: Sin Efecto
+      type: object
+      required:
+      - altas
+      - actualizadas
+      - bajas
+      - sin_efecto
+      title: ResultadoAplicar
+    ResultadoCaptura:
+      properties:
+        id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Id
+        estado:
+          type: string
+          enum:
+          - VALIDADA
+          - RECHAZADA
+          - SIN_CUPO
+          title: Estado
+        resuelta_en:
+          type: string
+          format: date-time
+          title: Resuelta En
+        resuelta_por:
+          type: string
+          maxLength: 120
+          title: Resuelta Por
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - estado
+      - resuelta_en
+      - resuelta_por
+      title: ResultadoCaptura
     ResultadoComprobacion:
       properties:
         listo:
@@ -6309,6 +8262,23 @@ components:
       required:
       - resultado
       title: ResultadoInteres
+    ResultadoReconciliar:
+      properties:
+        total:
+          type: integer
+          title: Total
+        altas:
+          type: integer
+          title: Altas
+        bajas:
+          type: integer
+          title: Bajas
+      type: object
+      required:
+      - total
+      - altas
+      - bajas
+      title: ResultadoReconciliar
     ResumenConversacion:
       properties:
         conversation_id:
@@ -6397,6 +8367,10 @@ components:
             format: date-time
           - type: 'null'
           title: Celular Hasta
+        pase:
+          anyOf:
+          - $ref: '#/components/schemas/PaseDeConversacion'
+          - type: 'null'
       additionalProperties: false
       type: object
       required:
@@ -6407,6 +8381,60 @@ components:
       - pending
       - interlocutor
       title: ResumenConversacion
+    ResumenSemana:
+      properties:
+        desde:
+          type: string
+          format: date
+          title: Desde
+        hasta:
+          type: string
+          format: date
+          title: Hasta
+        calificadas:
+          type: integer
+          title: Calificadas
+        promedio_total:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Promedio Total
+        con_veto:
+          type: integer
+          title: Con Veto
+        por_criterio:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: 'null'
+          type: object
+          title: Por Criterio
+        vetos:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Vetos
+        mejoras_frecuentes:
+          items:
+            $ref: '#/components/schemas/MejoraFrecuente'
+          type: array
+          title: Mejoras Frecuentes
+        ganadoras:
+          items:
+            $ref: '#/components/schemas/Ganadora'
+          type: array
+          title: Ganadoras
+      type: object
+      required:
+      - desde
+      - hasta
+      - calificadas
+      - con_veto
+      - por_criterio
+      - vetos
+      - mejoras_frecuentes
+      - ganadoras
+      title: ResumenSemana
     Seguimiento:
       properties:
         source_operation_id:
@@ -6760,6 +8788,17 @@ components:
             format: uuid
           - type: 'null'
           title: Event Id
+        purpose:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Purpose
+        purpose_ref:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Purpose Ref
       additionalProperties: false
       type: object
       required:
@@ -6931,6 +8970,42 @@ components:
 
         Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
         numérico.'
+    TurnoBorrador:
+      properties:
+        rol:
+          type: string
+          title: Rol
+        texto:
+          type: string
+          title: Texto
+      type: object
+      required:
+      - rol
+      - texto
+      title: TurnoBorrador
+    UltimaMedicion:
+      properties:
+        result:
+          type: string
+          enum:
+          - MODELO
+          - RESPALDO
+          - DESCARTADO
+          title: Result
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - result
+      - occurred_at
+      title: UltimaMedicion
     VinculacionAceptada:
       properties:
         postulaciones:

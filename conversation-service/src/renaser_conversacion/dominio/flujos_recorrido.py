@@ -35,15 +35,16 @@ from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.dominio import recorridos
 from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido
 from renaser_conversacion.dominio.contratos import DefinicionRecorrido
+from renaser_conversacion.dominio.experimento import elegir_texto
 from renaser_conversacion.dominio.modelos import ErrorDominio, nuevo_id
 from renaser_conversacion.dominio.seguimiento_recorrido import (
     ATRASO_MAXIMO,
     SIN_NOMBRE,
     VENTANA,
     VIGENCIA_PERMISO_CAMPANA,
+    Armado,
     Omitir,
     SeguimientoNoResponde,
-    elegir_variante,
     poner_nombre,
 )
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
@@ -100,6 +101,12 @@ def posiciones(flujo: FlujoRecorrido) -> dict[int, int]:
 
     recorrer(flujo.pasos)
     return pos
+
+
+def indice_primer_nivel(flujo: FlujoRecorrido, paso) -> int | None:
+    """El lugar del paso en `flujo.pasos` (la espera cuenta): el `paso` con que el CRM ubica un experimento.
+    En una rama no hay lugar de primer nivel (None): no se mide, y el CRM no deja publicar un A/B ahí."""
+    return next((i for i, p in enumerate(flujo.pasos) if p is paso), None)
 
 
 def tramo(pasos: list, pos: dict[int, int]) -> list[Nodo]:
@@ -316,7 +323,7 @@ class FlujosRecorrido:
                 else:
                     if t - s["programado_en"] > ATRASO_MAXIMO:
                         raise Omitir("atrasado")
-                    self._enviar(conn, s, r, nodo, c, cuenta, t)
+                    self._enviar(conn, s, r, flujo, nodo, c, cuenta, t)
             except Omitir as o:
                 self.base._cerrar(conn, s, "OMITIDO", str(o), t)
             return True
@@ -382,10 +389,12 @@ class FlujosRecorrido:
             (motivo, t, s["id"]),
         )
 
-    def _enviar(self, conn, s: dict, r: dict, paso, c: dict, cuenta: dict, t: datetime) -> None:
+    def _enviar(
+        self, conn, s: dict, r: dict, flujo: FlujoRecorrido, paso, c: dict, cuenta: dict, t: datetime
+    ) -> None:
         if paso.tipo == "ENVIAR_BIENVENIDA":
             raise Omitir("bienvenida_no_disponible")
-        armado = self._armar(conn, s, r, paso, c, cuenta, t)
+        armado = self._armar(conn, s, r, flujo, paso, c, cuenta, t)
         salio = self.base.emitir(
             conn,
             s,
@@ -422,7 +431,7 @@ class FlujosRecorrido:
             conn, r["id"], "PASO", de=r["paso"], a=destino.id, accion=f"flujo:{s['flujo']}"
         )
 
-    def _armar(self, conn, s: dict, r: dict, paso, c: dict, cuenta: dict, t: datetime):
+    def _armar(self, conn, s: dict, r: dict, flujo: FlujoRecorrido, paso, c: dict, cuenta: dict, t: datetime):
         """(contenido, plantilla local, permiso nuevo) de una acción que envía. `Omitir` si no puede salir."""
         datos = recorridos.datos_de_campana(publicaciones(conn, s["ambito"]), r["campana_id"])
         if datos is None:
@@ -434,9 +443,14 @@ class FlujosRecorrido:
             return self._plantilla(conn, s, paso.plantilla, datos, nombre, entrante, cuenta, t)
         if not ventana:
             raise Omitir("ventana_cerrada")  # jamás un texto libre ni botones fuera de las 24 h (R7)
+        ab = None
         if paso.tipo == "ENVIAR_TEXTO":
             semilla = f"flujo:{s['flujo']}:{r['id']}:{s['paso']}:{c['interlocutor']}"
-            texto = recorridos.llenar(poner_nombre(elegir_variante(paso.variantes, semilla), nombre), datos)
+            primer_nivel = indice_primer_nivel(flujo, paso)
+            lugar = (str(r["campana_id"]), s["flujo"], str(primer_nivel))
+            medir = paso.ab and primer_nivel is not None
+            elegido, ab = elegir_texto(paso.variantes, medir, semilla, lugar, c["interlocutor"])
+            texto = recorridos.llenar(poner_nombre(elegido, nombre), datos)
             if texto is None or len(texto) > 1024:
                 raise Omitir("sin_dato")
             contenido = {"type": "text", "body": texto}
@@ -457,7 +471,7 @@ class FlujosRecorrido:
                 if interactivo is not None
                 else {"type": "text", "body": propuesta.respuesta}
             )
-        return (
+        return Armado(
             contenido,
             None,
             {
@@ -469,6 +483,7 @@ class FlujosRecorrido:
                     "proposito": "flujo_recorrido",
                 },
             },
+            ab,
         )
 
     @staticmethod

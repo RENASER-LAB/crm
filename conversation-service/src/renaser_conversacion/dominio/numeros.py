@@ -37,6 +37,11 @@ CAMPOS_EDITABLES = (
     "asistente_tono",
     "asistente_foto",
     "asistente_notas_voz",
+    # Spec 041: el agente con IA de este número (apagado por defecto).
+    "agente_ia",
+    "agente_espera_s",
+    "agente_tope_dia",
+    "agente_instrucciones",
 )
 # Estos propósitos responden por su guía y el cerebro de su marca: sin guía no hay qué responder (spec 038).
 PROPOSITOS_CON_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
@@ -58,6 +63,10 @@ def vista(c: dict) -> dict:
         "asistente_tono": c.get("asistente_tono"),
         "asistente_foto": c.get("asistente_foto"),
         "asistente_notas_voz": c.get("asistente_notas_voz") or [],
+        "agente_ia": c.get("agente_ia", False),
+        "agente_espera_s": c.get("agente_espera_s", 8),
+        "agente_tope_dia": c.get("agente_tope_dia", 20),
+        "agente_instrucciones": c.get("agente_instrucciones"),
         "estado": c["estado"],
         "principal": c["principal"],
         "coexistencia": c["coexistencia"],
@@ -286,7 +295,14 @@ class Numeros:
                 # Son jsonb: el valor viaja como JSON; quitar la foto es NULL de SQL, no un `null` de JSON.
                 if nuevos.get(campo) is not None:
                     nuevos[campo] = Jsonb(nuevos[campo])
-            for campo in ("nombre", "bienvenida", "guia", "asistente_nombre", "asistente_tono"):
+            for campo in (
+                "nombre",
+                "bienvenida",
+                "guia",
+                "asistente_nombre",
+                "asistente_tono",
+                "agente_instrucciones",
+            ):
                 if isinstance(nuevos.get(campo), str):
                     nuevos[campo] = nuevos[campo].strip() or None
             estado = cambios.get("estado")
@@ -310,7 +326,9 @@ class Numeros:
                 cuenta,
                 actor,
                 "numero:editar",
-                {"campos": sorted(k for k in nuevos if k != "estado"), "estado": actual["estado"]},
+                {"campos": sorted(k for k in nuevos if k != "estado"), "estado": actual["estado"]}
+                # Quién encendió o apagó el agente y cuándo queda en la auditoría (spec 041, FR-02).
+                | ({"agente_ia": actual["agente_ia"]} if "agente_ia" in nuevos else {}),
             )
             return vista(actual)
 

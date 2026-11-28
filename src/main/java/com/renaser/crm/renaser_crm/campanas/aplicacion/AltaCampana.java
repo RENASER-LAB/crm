@@ -140,6 +140,7 @@ public class AltaCampana {
     private final AuditoriaService auditoria;
     private final CatalogoDePlaybooks playbooks;
     private final RecorridosCampana recorridos;
+    private final org.springframework.beans.factory.ObjectProvider<com.renaser.crm.renaser_crm.shared.ports.CalendarioDePlaybook> calendarios;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final TransactionTemplate tx;
@@ -150,7 +151,8 @@ public class AltaCampana {
                        EventosDeCampanas eventos, CampanaRepository campanas, BorradoresIA borradores,
                        AuditoriaService auditoria, CatalogoDePlaybooks playbooks, RecorridosCampana recorridos,
                        JdbcClient jdbc, ObjectMapper json, PlatformTransactionManager transacciones, Clock reloj,
-                       ZoneId zona) {
+                       ZoneId zona, org.springframework.beans.factory.ObjectProvider<com.renaser.crm.renaser_crm.shared.ports.CalendarioDePlaybook> calendarios) {
+        this.calendarios = calendarios;
         this.playbooks = playbooks;
         this.recorridos = recorridos;
         this.gestionEventos = gestionEventos;
@@ -245,6 +247,8 @@ public class AltaCampana {
         if (plan.playbook() != null) {
             // Spec 039: desde un playbook nace además con su conversación (borrador, sin publicar y sin programar nada).
             recorridos.copiarBorrador(plan.playbook().getId(), campana.getId(), clave.toString());
+            // Spec 044: y con su calendario de grupos, con fechas reales y sin programar nada (el publicador nace apagado).
+            calendarios.ifAvailable(c -> c.copiar(plan.playbook().getId(), campana.getId()));
         }
 
         List<BorradorVista> preparados = alta.conIa()

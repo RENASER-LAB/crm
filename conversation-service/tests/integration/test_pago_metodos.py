@@ -11,7 +11,7 @@ from test_oferta_de_pago import CRMDePago
 
 from renaser_conversacion.dominio import pagos_metodos
 from renaser_conversacion.dominio.contratos import InstruccionPago, PagoMetodoCRM
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.workers.pagos import Pagos
@@ -35,6 +35,12 @@ class CRMConMetodos(CRMDePago):
         self.metodos = list(metodos)
         self.pagos, self.fallos = [], 0
         self.pendiente, self.pagado = True, False
+        self.propositos = {}  # vinculo_id -> para qué se resolvió, como el CRM real
+
+    async def resolver_identidad(self, solicitud):
+        identidad = await super().resolver_identidad(solicitud)
+        self.propositos[identidad.vinculo_id] = solicitud.proposito
+        return identidad
 
     async def aplicar(self, s):
         resultado = await super().aplicar(s)
@@ -58,6 +64,9 @@ class CRMConMetodos(CRMDePago):
         return lista
 
     async def cobro(self, identidad, registro_id, campana_id=None):
+        # El CRM real contesta 403 vinculo_no_autorizado si el vínculo no es de OPERACION (`POST /cobros`).
+        if self.propositos.get(identidad.vinculo_id) != "OPERACION":
+            raise ErrorDominio("vinculo_no_autorizado", "El vínculo no sirve para operar", 403)
         cobro = await super().cobro(identidad, registro_id, campana_id or uuid4())
         return cobro.model_copy(update={"monto": "30.00", "metodos": self.metodos})
 
@@ -492,7 +501,8 @@ async def test_una_captura_con_pago_pendiente_dice_que_se_verifica_y_nunca_confi
     assert respuesta["texto"] == pagos_metodos.CAPTURA
     assert modelo.llamadas == llamadas_ia and crm.pagos == []
     with almacen.conexion() as con:
-        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        # Spec 042 (R22): la captura ahora pasa a una persona; el bot nunca la valida ni confirma el pago.
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
         assert con.execute("SELECT estado FROM pago_eleccion").fetchone()["estado"] != "PAGADO"
 
 
@@ -500,6 +510,9 @@ async def test_una_captura_con_pago_pendiente_dice_que_se_verifica_y_nunca_confi
 async def test_las_capturas_repetidas_no_generan_mas_mensajes_hasta_pasados_unos_minutos(almacen, cuenta):
     crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
     await turno(almacen, turnos, herramientas, canal, imagen("i1"))
+    with almacen.conexion() as con:
+        # Spec 042: la primera captura pasó a una persona; aquí ya la devolvió al bot.
+        con.execute("UPDATE conversacion SET atencion='AUTOMATICA',revision=revision+1")
     antes = len(salientes_texto(almacen))
 
     await turno(almacen, turnos, herramientas, canal, imagen("i2"), imagen("i3"))

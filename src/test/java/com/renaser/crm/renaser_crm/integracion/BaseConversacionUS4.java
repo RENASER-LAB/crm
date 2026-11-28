@@ -42,7 +42,7 @@ abstract class BaseConversacionUS4 extends PruebaDeIntegracion {
         r.add("renaser.campanas.bot", () -> "true");
         r.add("renaser.conversacion.integracion.credenciales", () -> """
                 [{"token_sha256":"%s","ambito":"%s","cuentas":["%s"],"eventos":["%s"],
-                  "scopes":["crm:capture","crm:capture:read","crm:knowledge:read","crm:projection"]},
+                  "scopes":["crm:capture","crm:capture:read","crm:knowledge:read","crm:projection","crm:material:read","crm:agenda:write","crm:agente:write"]},
                  {"token_sha256":"%s","ambito":"%s","cuentas":["%s"],"eventos":["%s"],
                   "scopes":["crm:capture:read","crm:knowledge:read"]}]
                 """.formatted(sha(TOKEN), AMBITO, CUENTA, EVENTO, sha(TOKEN_LECTURA), AMBITO, CUENTA, EVENTO));

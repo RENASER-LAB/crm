@@ -161,6 +161,8 @@ export interface CondicionesCampana {
   moneda?: string | null;
   enlacePago?: string | null;
   modoCobro?: ModoCobro;
+  /** Al confirmarse el pago, la persona queda como cliente de la marca (spec 040, C8). Ausente: el CRM decide por defecto. */
+  marcarClienteAlPagar?: boolean;
   comoLlegar?: string | null;
   /** Solo si cambia para esta campaña; `null` = el del evento. */
   quienDirige?: string | null;

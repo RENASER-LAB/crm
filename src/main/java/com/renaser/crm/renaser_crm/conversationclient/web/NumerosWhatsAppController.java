@@ -60,7 +60,10 @@ public class NumerosWhatsAppController {
     private static final String ACTOR = "consola";
     /** Lo único que se puede editar de un número; lo demás lo fija el sistema. */
     private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado",
-            "asistenteNombre", "asistenteTono");
+            "asistenteNombre", "asistenteTono", "agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
+    /** Los ajustes del agente (spec 041): cambiarlos pide el permiso {@code agente:encender}, salvo apagarlo. */
+    private static final List<String> DEL_AGENTE = List.of("agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
+    private static final int AGENTE_COMPLEMENTO_MAXIMO = 3000;
     /** Los propósitos de un número (spec 038). {@code MARCA} es el nombre viejo de {@code VENTAS}. */
     private static final List<String> PROPOSITOS = List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE");
     private static final int ASISTENTE_NOMBRE_MAXIMO = 40;
@@ -167,9 +170,20 @@ public class NumerosWhatsAppController {
         }
         ResponseEntity<JsonNode> invalido = normalizar(cambio);
         if (invalido != null) return invalido;
+        boolean delAgente = campos.stream().anyMatch(DEL_AGENTE::contains);
+        if (delAgente && !puedeEncender(cuerpo)) {
+            return rechazo(403, "sin_permiso", "No tienes el permiso para encender el agente ni cambiar sus ajustes.");
+        }
         Respuesta r = numeros.cambiar(id, revision, cambio);
         if (!r.ok()) return error(r);
         ObjectNode n = numero(r.cuerpo());
+        if (delAgente) {
+            // Quién y cuándo lo tocó (la auditoría pone la hora); sin el texto del complemento.
+            String accion = !cuerpo.has("agenteIa") ? Acciones.AGENTE_NUMERO_AJUSTADO
+                    : cuerpo.path("agenteIa").asBoolean(false) ? Acciones.AGENTE_NUMERO_ENCENDIDO : Acciones.AGENTE_NUMERO_APAGADO;
+            auditoria.registrar(ACTOR, accion, "NUMERO_WHATSAPP", id, null, "{\"cuenta_id\":\"" + id + "\",\"campos\":[\""
+                    + String.join("\",\"", campos.stream().filter(DEL_AGENTE::contains).toList()) + "\"]}");
+        }
         auditoria.registrar(ACTOR, Acciones.NUMERO_WHATSAPP_ACTUALIZADO, "NUMERO_WHATSAPP", id, null,
                 "{\"cuenta_id\":\"" + id + "\",\"campos\":[\"" + String.join("\",\"", campos) + "\"],\"estado\":\""
                         + n.path("estado").asString("") + "\"}");
@@ -206,7 +220,41 @@ public class NumerosWhatsAppController {
                 cambio.put(campo, texto);
             }
         }
+        return agente(cambio);
+    }
+
+    /** Los ajustes del agente (spec 041): encendido sí o no, espera de 3 a 15 s, tope de 1 a 100 y complemento de hasta 3000 caracteres. */
+    private ResponseEntity<JsonNode> agente(ObjectNode cambio) {
+        if (cambio.has("agente_ia") && !cambio.path("agente_ia").isBoolean()) {
+            return rechazo(422, "agente_invalido", "El interruptor del agente es sí o no.");
+        }
+        for (Object[] f : new Object[][] {{"agente_espera_s", 3, 15, "La espera"}, {"agente_tope_dia", 1, 100, "El tope de respuestas por día"}}) {
+            String campo = (String) f[0];
+            if (!cambio.has(campo)) continue;
+            JsonNode v = cambio.get(campo);
+            if (!v.isIntegralNumber() || v.asInt() < (int) f[1] || v.asInt() > (int) f[2]) {
+                return rechazo(422, "agente_invalido", f[3] + " va de " + f[1] + " a " + f[2] + ".");
+            }
+        }
+        if (cambio.has("agente_instrucciones") && !cambio.get("agente_instrucciones").isNull()) {
+            JsonNode v = cambio.get("agente_instrucciones");
+            String texto = v.isString() ? v.asString().strip() : null;
+            if (texto == null || texto.codePointCount(0, texto.length()) > AGENTE_COMPLEMENTO_MAXIMO) {
+                return rechazo(422, "agente_invalido", "El complemento de instrucciones tiene hasta " + AGENTE_COMPLEMENTO_MAXIMO + " caracteres.");
+            }
+            if (texto.isEmpty()) cambio.putNull("agente_instrucciones"); else cambio.put("agente_instrucciones", texto);
+        }
         return null;
+    }
+
+    /**
+     * El permiso {@code agente:encender}. La consola entra con un solo usuario de Caddy, así que el permiso es un interruptor del servidor
+     * ({@code renaser.agente.encender-permitido}, apagado por defecto: hay que activarlo a propósito en el servidor con RENASER_AGENTE_ENCENDER_PERMITIDO=true). Apagar el agente nunca lo necesita.
+     */
+    private boolean puedeEncender(JsonNode cuerpo) {
+        boolean soloApaga = cuerpo.has("agenteIa") && !cuerpo.path("agenteIa").asBoolean(true) && DEL_AGENTE.stream()
+                .filter(cuerpo::has).allMatch("agenteIa"::equals);
+        return soloApaga || entorno.getProperty("renaser.agente.encender-permitido", Boolean.class, false);
     }
 
     private static String snake(String campo) {
@@ -214,6 +262,10 @@ public class NumerosWhatsAppController {
             case "numeroVisible" -> "numero_visible";
             case "asistenteNombre" -> "asistente_nombre";
             case "asistenteTono" -> "asistente_tono";
+            case "agenteIa" -> "agente_ia";
+            case "agenteEsperaS" -> "agente_espera_s";
+            case "agenteTopeDia" -> "agente_tope_dia";
+            case "agenteInstrucciones" -> "agente_instrucciones";
             default -> campo;
         };
     }
@@ -323,6 +375,9 @@ public class NumerosWhatsAppController {
         String proposito = b.path("proposito").asString("EVENTOS");
         n.put("proposito", "MARCA".equals(proposito) ? "VENTAS" : proposito);
         asistente(b, n);
+        agenteDelNumero(b, n);
+        // La consola deshabilita el interruptor si el servidor no permite encender (renaser.agente.encender-permitido).
+        n.put("agentePuedeEncender", entorno.getProperty("renaser.agente.encender-permitido", Boolean.class, false));
         n.put("estado", b.path("estado").asString(""));
         n.put("principal", b.path("principal").asBoolean(false));
         n.put("coexistencia", b.path("coexistencia").asBoolean(false));
@@ -342,6 +397,34 @@ public class NumerosWhatsAppController {
         if (foto.isObject()) n.set("asistenteFoto", archivo(foto, false)); else n.putNull("asistenteFoto");
         ArrayNode notas = n.putArray("asistenteNotasVoz");
         for (JsonNode nota : b.path("asistente_notas_voz")) notas.add(archivo(nota, true));
+    }
+
+    /** Lo del agente (spec 041), solo si el bot lo trae: un bot sin agente no suma nada a la respuesta. */
+    private void agenteDelNumero(JsonNode b, ObjectNode n) {
+        if (b.path("agente_ia").isBoolean()) n.put("agenteIa", b.path("agente_ia").asBoolean());
+        if (b.path("agente_espera_s").isIntegralNumber()) n.put("agenteEsperaS", b.path("agente_espera_s").asInt());
+        if (b.path("agente_tope_dia").isIntegralNumber()) n.put("agenteTopeDia", b.path("agente_tope_dia").asInt());
+        if (b.has("agente_instrucciones")) {
+            if (b.path("agente_instrucciones").isString()) n.put("agenteInstrucciones", b.path("agente_instrucciones").asString());
+            else n.putNull("agenteInstrucciones");
+        }
+        // APAGADO, ENCENDIDO, SIN_INSTRUCCIONES o RESPALDO; un bot que lo manda como objeto solo deja pasar sus valores simples.
+        if (b.path("agente_estado").isString()) n.put("agenteEstado", b.path("agente_estado").asString());
+        else if (b.path("agente_estado").isObject()) n.set("agenteEstado", escalares(b.path("agente_estado")));
+        if (b.path("agente_motivo_respaldo").isString()) n.put("agenteMotivoRespaldo", b.path("agente_motivo_respaldo").asString());
+        if (b.path("agente_ultima_respuesta").isObject()) n.set("agenteUltimaRespuesta", escalares(b.path("agente_ultima_respuesta")));
+    }
+
+    /** Solo los valores simples del objeto (texto, número, sí o no): nada anidado ni con pinta de secreto pasa a la consola. */
+    private ObjectNode escalares(JsonNode o) {
+        ObjectNode r = json.createObjectNode();
+        o.properties().forEach(e -> {
+            String clave = e.getKey().toLowerCase(java.util.Locale.ROOT);
+            if (clave.contains("token") || clave.contains("clave") || clave.contains("secret") || clave.contains("key")) return;
+            JsonNode v = e.getValue();
+            if (v.isString() || v.isNumber() || v.isBoolean() || v.isNull()) r.set(e.getKey(), v);
+        });
+        return r;
     }
 
     private ObjectNode archivo(JsonNode a, boolean conId) {

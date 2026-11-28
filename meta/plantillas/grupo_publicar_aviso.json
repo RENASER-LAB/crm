@@ -1,0 +1,32 @@
+{
+  "name": "grupo_publicar_aviso",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, toca publicar en el grupo {{2}}. Toca el botón y te enviamos el mensaje listo para copiar.",
+      "example": {
+        "body_text": [
+          [
+            "Ana",
+            "Arequipa"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Aviso interno del equipo."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Ver mensaje"
+        }
+      ]
+    }
+  ]
+}

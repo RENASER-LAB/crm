@@ -70,7 +70,16 @@ public class CampanasAdminController {
                                 CondicionesCampana.Modalidad modalidad, CondicionesCampana.Acceso acceso,
                                 BigDecimal precio, String moneda, String enlacePago, String quienDirige,
                                 @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                                CondicionesCampana.ModoCobro modoCobro) {
+                                CondicionesCampana.ModoCobro modoCobro, Boolean marcarClienteAlPagar) {
+
+        /** Sin la opción de la spec 040: la forma de antes (no la cambia). */
+        public CampanaEditar(String nombre, UUID diaEventoId, String saludoWa, List<DiaCampanaGuardar> dias, Long expectedVersion,
+                             String ciudad, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
+                             CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago, String quienDirige,
+                             LocalTime horaRegistro, CondicionesCampana.ModoCobro modoCobro) {
+            this(nombre, diaEventoId, saludoWa, dias, expectedVersion, ciudad, comoLlegar, cupos, modalidad, acceso, precio, moneda, enlacePago,
+                    quienDirige, horaRegistro, modoCobro, null);
+        }
 
         CondicionesCampana condiciones() {
             if (modalidad == null && acceso == null) {
@@ -98,6 +107,11 @@ public class CampanasAdminController {
     public record Publicar(Boolean publicarAhora) {
     }
 
+    /** La campaña con la opción de la spec 040 «Al confirmarse el pago, marcar como cliente de la marca» al lado de lo de siempre. */
+    public record ConClienteAlPagar(@com.fasterxml.jackson.annotation.JsonUnwrapped ConsultasCampanas.CampanaVista campana,
+                                    boolean marcarClienteAlPagar) {
+    }
+
     private final GestionCampanas gestion;
     private final GestionVariantes variantes;
     private final ConsultasCampanas consultas;
@@ -108,10 +122,12 @@ public class CampanasAdminController {
     private final BorradoresIA borradores;
     private final FraseDeEntrada frases;
     private final DiasDeCampana diasDeCampana;
+    private final com.renaser.crm.renaser_crm.shared.ports.MarcaClienteAlPagar clienteAlPagar;
 
-    public CampanasAdminController(DiasDeCampana diasDeCampana, GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
+    public CampanasAdminController(com.renaser.crm.renaser_crm.shared.ports.MarcaClienteAlPagar clienteAlPagar, DiasDeCampana diasDeCampana, GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
                                    EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
                                    PublicarCampana publicar, BorradoresIA borradores, FraseDeEntrada frases) {
+        this.clienteAlPagar = clienteAlPagar;
         this.frases = frases;
         this.diasDeCampana = diasDeCampana;
         this.gestion = gestion;
@@ -138,13 +154,13 @@ public class CampanasAdminController {
     }
 
     @GetMapping("/campanas/{campanaId}")
-    public ConsultasCampanas.CampanaVista detalle(@PathVariable UUID campanaId) {
-        return consultas.campana(campanaId);
+    public ConClienteAlPagar detalle(@PathVariable UUID campanaId) {
+        return new ConClienteAlPagar(consultas.campana(campanaId), clienteAlPagar.activaEn(campanaId));
     }
 
     /** 409 {@code version_obsoleta} si otra persona guardó antes; 422 {@code campos} si un dato nuevo no vale. */
     @PutMapping("/campanas/{campanaId}")
-    public ConsultasCampanas.CampanaVista editar(@PathVariable UUID campanaId, @RequestBody CampanaEditar peticion) {
+    public ConClienteAlPagar editar(@PathVariable UUID campanaId, @RequestBody CampanaEditar peticion) {
         if (peticion.expectedVersion() == null) {
             throw new IllegalArgumentException("Falta expectedVersion: recarga la campaña y vuelve a guardar");
         }
@@ -158,7 +174,8 @@ public class CampanasAdminController {
         if (!otras.isEmpty()) { // FR-02: el enlace es del día y las otras campañas lo comparten
             avisos.add("Este día también lo usan: " + String.join(", ", otras));
         }
-        return consultas.campana(campanaId).conAvisos(avisos);
+        if (peticion.marcarClienteAlPagar() != null) clienteAlPagar.fijar(campanaId, peticion.marcarClienteAlPagar());
+        return new ConClienteAlPagar(consultas.campana(campanaId).conAvisos(avisos), clienteAlPagar.activaEn(campanaId));
     }
 
     @PostMapping("/campanas/{campanaId}/archivar")

@@ -54,10 +54,19 @@ describe('MarcaDetalle', () => {
     http.expectOne('/api/admin/eventos?marcaId=m1').flush([EVENTO]);
     http.expectOne('/api/admin/cuentas-meta').flush(CUENTAS);
     http.expectOne('/api/admin/marcas/m1/atribucion').flush(ATRIBUCION);
-    await f.whenStable();
-    f.detectChanges();
-    TestBed.tick();
-    http.expectOne({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m1' }).flush(cerebro);
+    // Cerebro y la pestaña «Material» (spec 040) piden sus datos en los pases siguientes.
+    const AJUSTES = { maxImagenMb: 5, maxAudioMb: 16, maxVideoMb: 16, maxPdfMb: 100, textoEnvio: null };
+    for (let pase = 0; pase < 4; pase++) {
+      await new Promise((r) => setTimeout(r));
+      f.detectChanges();
+      TestBed.tick();
+      http.match({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m1' }).forEach((r) => r.flush(cerebro));
+      http.match('/api/admin/marcas/m1/agente').forEach((r) => r.flush({ version: null, instrucciones: '', textos: {}, versiones: [] }));
+      http.match('/api/admin/marcas/m1/coach').forEach((r) => r.flush({ califica: false, informe: false }));
+      http.match('/api/admin/marcas/m1/escalamiento').forEach((r) => r.flush(null));
+      http.match('/api/admin/marcas/m1/material?estado=ACTIVA').forEach((r) => r.flush({ items: [], total: 0 }));
+      http.match('/api/admin/marcas/m1/biblioteca/ajustes').forEach((r) => r.flush(AJUSTES));
+    }
     await f.whenStable();
     await new Promise((r) => setTimeout(r));
     f.detectChanges();

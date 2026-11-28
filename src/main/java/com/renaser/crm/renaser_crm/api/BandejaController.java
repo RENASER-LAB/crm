@@ -226,6 +226,20 @@ public class BandejaController {
         return pasar(bot.mensajes(id, cursor, limit));
     }
 
+    /** El pase a una persona de la conversación (spec 042, R19): tal cual lo da el bot; 404 si no espera a nadie. */
+    @GetMapping("/conversaciones/{id}/pase")
+    public ResponseEntity<JsonNode> pase(@PathVariable UUID id) {
+        return pasar(bot.pase(id));
+    }
+
+    /** El puntaje del coach de la conversación (spec 043, R24), en la forma que lee la consola; un 404 del bot (aún sin calificar) pasa tal cual. */
+    @GetMapping("/conversaciones/{id}/scorecard")
+    public ResponseEntity<JsonNode> scorecard(@PathVariable UUID id) {
+        Respuesta r = bot.scorecard(id);
+        if (!r.ok() || r.cuerpo() == null) return pasar(r);
+        return sinCache(200, PuntajeParaLaConsola.de(r.cuerpo(), json));
+    }
+
     /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */
     @GetMapping("/plantillas")
     public ResponseEntity<JsonNode> plantillas() {

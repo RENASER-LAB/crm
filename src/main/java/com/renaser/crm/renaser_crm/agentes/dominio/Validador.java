@@ -40,8 +40,6 @@ public final class Validador {
             "setiembre", "octubre", "noviembre", "diciembre"};
     private static final String MES = "(enero|febrero|marzo|abril|mayo|junio|julio|agosto|se[pt]iembre|octubre|noviembre|diciembre)";
 
-    private static final Pattern CORREO = Pattern.compile("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+");
-    private static final Pattern POSIBLE_TELEFONO = Pattern.compile("\\+?\\d(?:[ .-]?\\d){8,}");
     private static final Pattern INGRESOS = Pattern.compile(
             "\\bingresos\\b|\\brecaud\\w*|\\bfactur\\w*|\\bsoles\\b|\\bganancias?\\b|\\bcobrad\\w*|\\bmonto\\b|(?<![a-z])s/");
     private static final Pattern MARCA_DE_LISTA = Pattern.compile("(?m)^[ \\t]*(?:[-*][ \\t]+)?\\d{1,2}[.)][ \\t]+");
@@ -124,18 +122,7 @@ public final class Validador {
     // ----------------------------------------------------------------- datos personales
 
     public static boolean tieneDatoPersonal(String texto) {
-        if (CORREO.matcher(texto).find()) {
-            return true;
-        }
-        Matcher m = POSIBLE_TELEFONO.matcher(texto);
-        while (m.find()) {
-            long digitos = m.group().chars().filter(Character::isDigit).count();
-            // Una fecha ISO («2026-11-02») tiene 8 dígitos y no llega; un número de teléfono tiene 9 o más.
-            if (digitos >= 9) {
-                return true;
-            }
-        }
-        return false;
+        return com.renaser.crm.renaser_crm.shared.DatosPersonales.contiene(texto);
     }
 
     // ----------------------------------------------------------------- cifras

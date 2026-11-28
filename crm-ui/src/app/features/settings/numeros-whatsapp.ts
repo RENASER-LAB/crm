@@ -17,6 +17,8 @@ import {
   numeroLegible,
 } from '../../core/numeros/numeros-api';
 import { Marca, MarcasApi } from '../../core/marcas/marcas';
+import { AgenteNumero } from '../numeros/agente-numero';
+import { EstadoAgente } from '../agentes/estado-agente';
 import { AsistenteArchivos } from './asistente-archivos';
 import { esGuiaSugerida, guiaSugerida } from './guias-por-proposito';
 import { ErrorRegistro, RegistroIntegrado, queFalta } from '../../core/numeros/registro-integrado';
@@ -112,13 +114,15 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
  */
 @Component({
   selector: 'app-numeros-whatsapp',
-  imports: [Etiqueta, AsistenteArchivos],
+  imports: [Etiqueta, AsistenteArchivos, AgenteNumero, EstadoAgente],
   template: `
     <div class="card bloque">
       <p class="muted ayuda">
         Los números por los que el bot atiende. Cada evento elige por cuáles se inscribe la gente. Un número de
         <strong>eventos</strong> inscribe y vende; los demás conversan con su propia guía y el cerebro de su marca.
       </p>
+
+      <app-estado-agente />
 
       @if (mensaje(); as m) {
         <p class="aviso" [class.malo]="m.malo" [attr.role]="m.malo ? 'alert' : 'status'">{{ m.texto }}</p>
@@ -180,6 +184,8 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
                   <button type="button" (click)="cambiarEstado(n, 'ACTIVO')" [disabled]="ocupado(n.id)">Reanudar</button>
                 }
               </div>
+
+              <app-agente-numero [numero]="n" (cambiado)="cargar()" />
 
               @if (resultado(n.id); as r) {
                 <ul class="puntos" [attr.aria-label]="'Comprobación de ' + (n.nombre || 'este número')">

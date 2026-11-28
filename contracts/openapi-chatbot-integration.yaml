@@ -1222,6 +1222,50 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/integraciones/conversacion/v1/experimentos/envios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_experimentos_envios
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: "APLICADO o YA_REGISTRADO"
+        '401':
+          description: Error 401
+        '403':
+          description: Error 403
+        '404':
+          description: Error 404
+        '422':
+          description: Error 422
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, experimento, telefono, variante, enviado_en, flujo, paso, textos]
+              properties:
+                account_id: { type: string, format: uuid }
+                campana_id: { type: string, format: uuid }
+                experimento: { type: string, description: 'Clave del experimento (16 hex); cambia si cambia el texto de una variante: nace otro experimento' }
+                flujo: { type: string, description: 'seguimiento o el id del flujo' }
+                paso: { type: string, description: 'Índice del paso dentro de los pasos del flujo' }
+                textos: { type: array, minItems: 2, maxItems: 2, items: { type: string } }
+                telefono: { type: string }
+                variante: { type: integer, enum: [0, 1] }
+                enviado_en: { type: string, format: date-time }
+      description: "Spec 043: a esta persona le salió la variante X de un paso A/B. El CRM guarda su etapa de ese momento y mide a las 48 h. Idempotente por persona y experimento"
   /api/integraciones/conversacion/v1/atribuciones:
     post:
       operationId: post__api_integraciones_conversacion_v1_atribuciones
@@ -2406,8 +2450,545 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
+  /api/integraciones/conversacion/v1/material/{id}/enlace:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_material_enlace
+      summary: 'Spec 040, C6: el enlace firmado de una pieza de la biblioteca, justo antes de enviarla. Solo si la pieza está activa y la cuenta es de la misma marca; si no, 404'
+      x-implementation-status: implemented
+      x-required-scope: crm:material:read
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 'El enlace vence a los 15 minutos; un ENLACE devuelve su URL sin firmar (kind link)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnlaceDeMaterial'
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'material_no_encontrado: la pieza no existe, está inactiva o es de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '503': { description: Error 503, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/agendas/{id}/horarios:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_agendas_horarios
+      summary: 'Spec 040, C7: horarios libres de una agenda activa de la marca de la cuenta, en orden. despues es el cursor (epoch del último horario recibido)'
+      x-implementation-status: implemented
+      x-required-scope: crm:agenda:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+      - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 9 } }
+      - { name: despues, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosDeAgenda' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'agenda_no_encontrada: no existe, no está activa o es de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/citas/{id}/horarios:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_citas_horarios
+      summary: 'Spec 040, C7: los horarios libres de la agenda de una cita (el botón Reagendar solo trae la cita). Misma forma que los de la agenda; 404 si la cita no es de la marca del número'
+      x-implementation-status: implemented
+      x-required-scope: crm:agenda:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+      - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 9 } }
+      - { name: despues, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosDeAgenda' } } } }
+        '404': { description: cita_no_encontrada, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/agendas/{id}/citas:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_agendas_citas
+      summary: 'Spec 040, C7: agendar un horario por chat (origen BOT). Misma Idempotency-Key devuelve la misma cita'
+      x-implementation-status: implemented
+      x-required-scope: crm:agenda:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgendarCita' } } }
+      responses:
+        '201': { description: La cita, content: { application/json: { schema: { $ref: '#/components/schemas/CitaAgendada' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: agenda_no_encontrada, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo horario_ocupado, ya_tiene_cita (con «cita»: id, inicio_utc e inicio_local de la que ya tiene) o agenda_inactiva', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: horario_invalido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/citas/{id}/reagendar:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_citas_reagendar
+      summary: 'Spec 040, C7: reagendar una cita (botón Reagendar). La vieja pasa a REAGENDADA y sus avisos a CANCELADO; nace la nueva con los suyos'
+      x-implementation-status: implemented
+      x-required-scope: crm:agenda:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgendarCita' } } }
+      responses:
+        '201': { description: La cita nueva, content: { application/json: { schema: { $ref: '#/components/schemas/CitaAgendada' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: Error 403, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'cita_no_encontrada: no existe, es de otra persona o de otra marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo horario_ocupado, cita_no_agendada o ya_tiene_cita', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: horario_invalido, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/perfil:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_perfil
+      summary: 'Spec 041, C-05: lo que el CRM sabe de la persona en la marca de la cuenta (lo que calificar guardó, si asistió a un evento de la marca, si tiene una cita agendada y si hay un pago validado). Siempre de la persona del subject_ref, nunca de un texto del mensaje'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersonaRequest' } } }
+      responses:
+        '200': { description: El perfil, content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersona' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'marca_no_encontrada: la cuenta no es de ninguna marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/calificacion:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_calificacion
+      summary: 'Spec 041, C-05: guarda lo que el agente aprendió de la persona (upsert por marca y persona; lo que no se manda no se toca). Rechaza largos y datos delicados'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CalificacionRequest' } } }
+      responses:
+        '200': { description: Lo guardado, content: { application/json: { schema: { $ref: '#/components/schemas/PerfilDePersona' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'marca_no_encontrada: la cuenta no es de ninguna marca', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/etapa:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_etapa
+      summary: 'Spec 041, C-05: marca la etapa Cita de la persona en un evento. Solo CITA, y solo con una cita AGENDADA suya en una agenda ligada a ese evento. Nunca CLIENTE ni PERDIDO. Repetirla es inocuo'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EtapaRequest' } } }
+      responses:
+        '204': { description: Etapa marcada (o ya estaba) }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'evento_no_encontrado: el evento no es de la marca de la cuenta', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'codigo y motivo sin_cita (la persona no tiene cita agendada en el evento) o etapa_no_permitida (otra etapa, o la persona ya es CLIENTE o el equipo la dio por PERDIDA después de su cita)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/personas/entrada:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_personas_entrada
+      summary: 'Spec 041, C-05: los hechos de la entrada de un evento para ofrecer la entrada de pago o enviar los datos de pago. Solo lectura'
+      x-implementation-status: implemented
+      x-required-scope: crm:agente:write
+      security:
+      - ServiceBearer: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EntradaRequest' } } }
+      responses:
+        '200': { description: La entrada, content: { application/json: { schema: { $ref: '#/components/schemas/EntradaDeEvento' } } } }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada o evento_no_autorizado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '404': { description: 'evento_no_encontrado: el evento no es de la marca de la cuenta o no tiene campaña activa', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido o sujeto_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/experimentos/envios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_experimentos_envios
+      summary: 'Spec 043, B-10: el bot avisa qué variante de un paso A/B recibió una persona y cuándo. El CRM guarda la etapa de la persona en ese momento y la vuelve a medir a las 48 h. Repetir con la misma Idempotency-Key no duplica; una persona tiene una sola variante por experimento. El teléfono viaja solo aquí'
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      parameters:
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EnvioExperimento' } } }
+      responses:
+        '200': { description: Registrado (o ya estaba) }
+        '401': { description: Error 401, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '403': { description: 'cuenta_no_autorizada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '409': { description: 'El experimento ya tiene otra variante para esa persona o la clave se usó con otro cuerpo (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+        '422': { description: 'contrato_invalido (terminal: el bot no reintenta)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEstandar' } } } }
+  /api/integraciones/conversacion/v1/grupos/publicaciones/vencidas:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_grupos_publicaciones_vencidas
+      x-implementation-status: planned
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      description: "Spec 044, G2. Publicaciones PROGRAMADA o ENTREGADA ya vencidas, con su administradora (el teléfono solo viaja aquí), la redacción elegida estable por publicación, el enlace firmado del archivo y los minutos de la marca. Solo de campañas con el publicador encendido"
+  /api/integraciones/conversacion/v1/grupos/publicaciones/{id}/estados:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_grupos_publicaciones_id_estados
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado, ocurrio_en]
+              properties:
+                estado: { type: string, enum: [ENTREGADA, RECORDADA, AVISADA_JEFE, PUBLICADA, FALLIDA] }
+                ocurrio_en: { type: string, format: date-time }
+                publicada_por: { type: string }
+      description: "Spec 044, G2. El bot informa ENTREGADA, RECORDADA, AVISADA_JEFE, PUBLICADA o FALLIDA. Idempotente por (id, estado); respeta las transiciones: PUBLICADA no vuelve a ENTREGADA"
+  /api/integraciones/conversacion/v1/lecciones/pendientes/entregar:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_lecciones_pendientes_entregar
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '204':
+          description: Sin lecciones pendientes ni lección que liberar
+        '200':
+          description: Cuántas lecciones de audio se entregaron (entregadas) y cuántas lecciones siguientes se liberaron (liberadas)
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, telefono]
+              properties:
+                account_id: { type: string, format: uuid }
+                telefono: { type: string, description: 'Con o sin «+»; el CRM no lo guarda' }
+                mensaje_id: { type: string }
+      description: "Spec 044, G5, FR-21. El bot avisa que la persona respondió: el CRM entrega ya, como mensaje libre y una sola vez, las lecciones de audio que esperaban y libera la lección siguiente, que sale cuando la persona responde la pregunta de la anterior (A-03; sin respuesta, el CRM recuerda y luego sigue). 204 si no había nada"
+  /api/integraciones/conversacion/v1/testimonios:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_testimonios
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, conversacion_ref, referencia, account_id]
+              properties:
+                tipo: { type: string, enum: [RESUMEN, PERMISO, REVOCACION] }
+                conversacion_ref: { type: string }
+                referencia: { type: string, maxLength: 64 }
+                account_id: { type: string, format: uuid, description: 'La marca sale del número (cuenta_marca)' }
+                marca_id: { type: string, format: uuid, description: 'Opcional; si falta, la de la cuenta' }
+                telefono: { type: string, description: 'Llega pero no se guarda: el banco nunca lleva teléfonos' }
+                pedido: { type: string }
+                canal: { type: string, enum: [TEXTO, AUDIO] }
+                nombre: { type: string }
+                campana_id: { type: string, format: uuid }
+                programa: { type: string, maxLength: 120 }
+                resumen: { type: string, maxLength: 4000 }
+                permiso: { type: string, enum: [CON_NOMBRE, ANONIMO, SIN_PERMISO] }
+                nombre_publico: { type: string, maxLength: 80, description: 'Solo con CON_NOMBRE; con ANONIMO se ignora' }
+                evidencia: { type: object, description: 'texto, hora, version_pregunta, via' }
+      description: "Spec 044, G7. Entrega recuperable del bot: RESUMEN, PERMISO (con la evidencia: texto, hora, versión de la pregunta) o REVOCACION. Idempotente por (conversacion_ref, referencia, tipo). Nunca lleva teléfono"
+  /api/integraciones/conversacion/v1/testimonios/{id}/archivo:
+    put:
+      operationId: put__api_integraciones_conversacion_v1_testimonios_id_archivo
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Error 401
+        '404':
+          description: Error 404
+        '409':
+          description: Error 409
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          video/mp4:
+            schema:
+              type: string
+              format: binary
+          video/3gpp:
+            schema:
+              type: string
+              format: binary
+      description: "Spec 044, G8. El bot sube el video del testimonio (video/mp4 o video/3gpp, hasta 16 MB); el CRM lo guarda en su almacén privado y devuelve la clave. Mientras haya permiso"
 components:
   schemas:
+    PerfilDePersonaRequest:
+      additionalProperties: false
+      description: 'Spec 041, C-05. La identidad es la de /operaciones: account_id y subject_ref de la misma cuenta. La marca es la de la cuenta; marca es opcional y, si llega, debe ser esa'
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        marca: { type: string, format: uuid }
+        evento: { type: string, format: uuid, description: 'El evento de la campaña, para inscrita. Debe ser de la marca de la cuenta (404 evento_no_encontrado); sin él, inscrita vale para cualquier evento de la marca' }
+      required: [account_id, subject_ref]
+      type: object
+    PerfilDePersona:
+      additionalProperties: false
+      description: 'Spec 041, C-05. nombre, negocio, temperatura, dolor y notas son lo que calificar guardó (null si nada). asistio: asistió a un evento de la marca. tieneCita: tiene una cita AGENDADA en una agenda de la marca. pagoValidado: tiene una orden PAGADA en un evento de la marca. Sin teléfonos, sin documentos'
+      properties:
+        nombre: { type: string, nullable: true }
+        negocio: { type: string, nullable: true }
+        temperatura: { type: string, nullable: true, enum: [FRIO, TIBIO, CALIENTE] }
+        dolor: { type: string, nullable: true }
+        notas: { type: string, nullable: true }
+        asistio: { type: boolean }
+        tieneCita: { type: boolean }
+        pagoValidado: { type: boolean }
+        pago_validado: { type: boolean, description: 'Igual que pagoValidado, con el nombre que lee el bot' }
+        inscrita: { type: boolean, description: 'Tiene una inscripción vigente (no cancelada ni de baja) en el evento pedido, o en cualquiera de la marca si no se pide' }
+      required: [asistio, tieneCita, pagoValidado, pago_validado, inscrita]
+      type: object
+    CalificacionRequest:
+      additionalProperties: false
+      description: 'Spec 041, C-05. Al menos un campo. Largos: nombre 60, negocio 120, dolor 200, notas 500. Texto con un dato delicado (salud, religión, política, vida sexual, menores, documentos o tarjetas) se rechaza con 422 dato_delicado y no se guarda nada'
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        marca: { type: string, format: uuid }
+        temperatura: { type: string, enum: [FRIO, TIBIO, CALIENTE] }
+        dolor: { type: string, maxLength: 200 }
+        negocio: { type: string, maxLength: 120 }
+        nombre: { type: string, maxLength: 60 }
+        notas: { type: string, maxLength: 500 }
+      required: [account_id, subject_ref]
+      type: object
+    EtapaRequest:
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        evento: { type: string, format: uuid }
+        etapa: { type: string, enum: [CITA], description: 'Solo CITA; cualquier otro valor da 409 etapa_no_permitida' }
+      required: [account_id, subject_ref, evento, etapa]
+      type: object
+    EntradaRequest:
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        evento: { type: string, format: uuid }
+      required: [account_id, subject_ref, evento]
+      type: object
+    EntradaDeEvento:
+      additionalProperties: false
+      description: 'Spec 041, C-05. gratis: ninguna campaña activa del evento cobra. monto: el menor precio de la entrada de pago, en soles (null si es gratis). cupos: los que quedan en la campaña de la persona (la de su reserva u orden o, si no tiene, la primera de pago o la primera), null si no tiene límite. yaOfrecida: la persona ya tiene una reserva o una orden de esa entrada'
+      properties:
+        gratis: { type: boolean }
+        monto: { type: number, nullable: true }
+        cupos: { type: integer, nullable: true, minimum: 0 }
+        yaOfrecida: { type: boolean }
+      required: [gratis, monto, cupos, yaOfrecida]
+      type: object
+    AgenteDeMarca:
+      additionalProperties: false
+      description: 'Spec 041, FR-07. facts.agente de la publicación marca:<id>: solo si la marca tiene una versión de instrucciones; sin ella la publicación es idéntica a la de antes. textos trae las cinco claves (vacío = el texto neutro del bot)'
+      properties:
+        version: { type: integer, minimum: 1 }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos:
+          type: object
+          additionalProperties: false
+          properties:
+            es_asistente: { type: string }
+            pase_humano: { type: string }
+            sin_dato: { type: string }
+            captura_recibida: { type: string }
+            respaldo: { type: string }
+      required: [version, instrucciones, textos]
+      type: object
+    FactsDocumento:
+      additionalProperties: false
+      description: 'Spec 041, FR-10. facts del tipo DOCUMENTO (entidad doc:<id>, sin caducidad, para cualquier credencial; el texto del documento va en respuesta y las palabras en palabras). Solo se publican los documentos activos de marcas con agente. Un cambio sube doc_revision y cambia solo el hash de ese documento. Un documento desactivado se retira con la publicación retired'
+      properties:
+        doc_id: { type: string, format: uuid }
+        marca_id: { type: string, format: uuid }
+        tipo: { type: string, enum: [CEREBRO, OBJECION] }
+        titulo: { type: string }
+        siempre: { type: boolean }
+        doc_revision: { type: integer, minimum: 1 }
+      required: [doc_id, marca_id, tipo, titulo, siempre, doc_revision]
+      type: object
+    EnlaceDeMaterial:
+      additionalProperties: false
+      description: 'Spec 040, C6. kind es image, video, audio o document para un archivo firmado, y link para un ENLACE (la URL va tal cual, sin firmar y sin vencimiento propio).'
+      properties:
+        enlace: { type: string, maxLength: 2048 }
+        vence_en: { type: string, format: date-time }
+        kind: { type: string, enum: [image, video, audio, document, link] }
+        mime: { type: string, nullable: true }
+        nombre: { type: string }
+      required: [enlace, vence_en, kind, nombre]
+      type: object
+    HorariosDeAgenda:
+      additionalProperties: false
+      description: 'Spec 040, C7. next_cursor es el inicio del último horario entregado si hay más; el bot lo devuelve como «despues» (ISO, solo horarios posteriores). inicio_local lleva el desfase de la zona de la agenda.'
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              inicio_utc: { type: string, format: date-time }
+              inicio_local: { type: string, format: date-time }
+            required: [inicio_utc, inicio_local]
+        next_cursor: { type: string, format: date-time, nullable: true }
+      required: [items]
+      type: object
+    AgendarCita:
+      additionalProperties: false
+      description: 'Spec 040, C7. La identidad es la de /operaciones: account_id y subject_ref (de la misma cuenta, que debe ser de la marca de la agenda). Idempotency-Key «cita:<id del mensaje>». En un reagendar, la agenda es la de la cita.'
+      properties:
+        account_id: { type: string, format: uuid }
+        subject_ref: { $ref: '#/components/schemas/SujetoCita' }
+        inicio_utc: { type: string, format: date-time }
+        nombre: { type: string, maxLength: 120, nullable: true }
+      required: [account_id, subject_ref, inicio_utc]
+      type: object
+    SujetoCita:
+      additionalProperties: false
+      properties:
+        account_id: { type: string, format: uuid }
+        interlocutor: { type: string, pattern: '^[0-9]{5,20}$' }
+        conversation_id: { type: string, format: uuid }
+        message_id: { type: string, format: uuid }
+        provider_message_id: { type: string }
+        occurred_at: { type: string, format: date-time }
+        evidence_hash: { type: string, pattern: '^[a-f0-9]{64}$' }
+      required: [account_id, interlocutor, conversation_id, message_id, provider_message_id, occurred_at, evidence_hash]
+      type: object
+    CitaAgendada:
+      additionalProperties: false
+      description: 'Spec 040, C7. texto_confirmacion es el texto libre de la agenda con las variables resueltas, para enviarlo por chat.'
+      properties:
+        id: { type: string, format: uuid }
+        inicio_utc: { type: string, format: date-time }
+        inicio_local: { type: string, format: date-time }
+        agenda_id: { type: string, format: uuid }
+        fin_utc: { type: string, format: date-time }
+        hora_local: { type: string }
+        responsable: { type: string }
+        enlace_videollamada: { type: string, nullable: true }
+        texto_confirmacion: { type: string, nullable: true }
+        estado: { type: string }
+      required: [id, inicio_utc, inicio_local]
+      type: object
     CatalogoRedes:
       additionalProperties: false
       description: Cuentas y reglas vigentes; un elemento con tombstone indica que
@@ -2970,6 +3551,7 @@ components:
           enum:
           - image
           - video
+          - audio
           - document
           title: Kind
           type: string
@@ -3005,6 +3587,7 @@ components:
           enum:
           - image
           - video
+          - audio
           - document
           title: Kind
           type: string
@@ -3214,6 +3797,21 @@ components:
     SolicitudEnvio:
       additionalProperties: false
       properties:
+        purpose:
+          description: 'Spec 044, D-05. Para qué es el envío; opcional: sin él, todo como antes'
+          enum:
+          - LECCION
+          - PEDIDO_RESUMEN
+          - PEDIDO_PERMISO
+          - PEDIDO_VIDEO
+          - PUBLICACION_GRUPO
+          title: Purpose
+          type: string
+        purpose_ref:
+          description: 'Spec 044, D-05. Referencia del propósito (por ejemplo leccion:3); opcional'
+          maxLength: 64
+          title: Purpose Ref
+          type: string
         request_id:
           format: uuid
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
@@ -4259,9 +4857,10 @@ components:
           - RECORRIDO
           - GRUPOS
           - MARCA
+          - DOCUMENTO
           title: Type
           type: string
-          description: 'Spec 038: MARCA es la marca de un número (facts: marca_id, marca_revision, nombre, slug, voz, cuentas), entidad marca:<id>, sin caducidad y para cualquier credencial. Una FAQ con facts.marca_id solo llega a los números de esa marca (las generales no llevan marca_id).'
+          description: 'Spec 041: DOCUMENTO es un documento del segundo cerebro de una marca con agente (ver FactsDocumento); un lector que no lo conoce lo ignora. En MARCA, facts.agente (ver AgenteDeMarca) y facts.agendas[].agente_solo_tras_evento solo aparecen si la marca tiene agente o la agenda lo cambió de su valor por defecto true. Spec 038: MARCA es la marca de un número (facts: marca_id, marca_revision, nombre, slug, voz, cuentas y, solo si la marca los tiene, material, agendas y mensaje_cliente de la spec 040), entidad marca:<id>, sin caducidad y para cualquier credencial. Una FAQ con facts.marca_id solo llega a los números de esa marca (las generales no llevan marca_id).'
         palabras:
           items:
             type: string
@@ -5469,6 +6068,20 @@ components:
       - payload_hash
       title: SobrePolitica
       type: object
+    EnvioExperimento:
+      type: object
+      additionalProperties: false
+      required: [experimento, variante, telefono, enviado_en, account_id, textos]
+      properties:
+        experimento: { type: string, minLength: 1, maxLength: 64, description: 'Clave estable: sha256(campaña, flujo, paso y los dos textos)[:16]; cambia si cambia un texto' }
+        variante: { type: integer, enum: [0, 1], description: La que recibió la persona }
+        telefono: { type: string, description: 'Teléfono E.164 de la persona; solo viaja en esta llamada' }
+        enviado_en: { type: string, format: date-time }
+        account_id: { type: string, format: uuid, description: El número del bot desde el que salió }
+        campana_id: { type: string, format: uuid, nullable: true }
+        flujo: { type: string, nullable: true, description: 'Id del flujo, o «seguimiento» si es un paso del seguimiento (036)' }
+        paso: { type: string, nullable: true }
+        textos: { type: array, minItems: 2, maxItems: 2, items: { type: string }, description: 'Las dos variantes, en orden' }
   securitySchemes:
     ServiceBearer:
       type: http

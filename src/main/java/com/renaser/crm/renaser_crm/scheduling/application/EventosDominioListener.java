@@ -33,10 +33,12 @@ public class EventosDominioListener {
 
     private final AgendaService agenda;
     private final AgendaBienvenida bienvenida;
+    private final AgendaLecciones lecciones;
 
-    public EventosDominioListener(AgendaService agenda, AgendaBienvenida bienvenida) {
+    public EventosDominioListener(AgendaService agenda, AgendaBienvenida bienvenida, AgendaLecciones lecciones) {
         this.agenda = agenda;
         this.bienvenida = bienvenida;
+        this.lecciones = lecciones;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -54,6 +56,8 @@ public class EventosDominioListener {
                 evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
         agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
         bienvenida.alConfirmar(evento.asistenteId(), evento.diaEventoIds());
+        // Spec 044: las lecciones de la campaña, si las tiene encendidas. Sin ellas, no hace nada.
+        lecciones.alConfirmar(evento.asistenteId(), evento.diaEventoIds());
     }
 
     /** Sumó o quitó días por chat: lo quitado deja de recordarse y, si ya está confirmado, lo sumado se programa. */

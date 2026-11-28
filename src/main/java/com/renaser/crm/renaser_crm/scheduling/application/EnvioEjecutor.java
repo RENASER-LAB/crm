@@ -60,6 +60,14 @@ public class EnvioEjecutor {
     private final MensajesLibres libres;
     /** {@code null}: sin bienvenidas (specs/019); una fila {@code bienvenida:<n>} queda suprimida. */
     private final EnvioBienvenida bienvenida;
+    /** Las lecciones (spec 044): se inyecta aparte para no cambiar el constructor; sin ella, una fila {@code leccion:<n>} queda suprimida. */
+    private EnvioLeccion leccion;
+
+    @Autowired(required = false)
+    void conLecciones(EnvioLeccion leccion) {
+        this.leccion = leccion;
+    }
+
     /** Quién envía el número: los botones con payload de {@code entrada_dia} solo los sabe poner el bot (NUEVO). */
     private final ObjectProvider<RutaDeSalida> rutas;
 
@@ -169,6 +177,13 @@ public class EnvioEjecutor {
             return bienvenida == null
                     ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioBienvenida.SIN_PASO, null)
                     : bienvenida.enviar(fila, contexto.get(), config);
+        }
+
+        if (AgendaLecciones.orden(fila.getPlantilla()).isPresent()) {
+            // Una lección (spec 044): libre con la ventana abierta, plantilla de respaldo si no; el audio, aparte.
+            return leccion == null
+                    ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioLeccion.SIN_LECCION, null)
+                    : leccion.enviar(fila, contexto.get(), config);
         }
 
         PeticionEnvio peticion;
@@ -488,10 +503,20 @@ public class EnvioEjecutor {
      * {@code providerMessageId} se copia a la fila de agenda porque {@code ContactoLookup} de P2
      * resuelve el asistente por el. Sin eso, su consulta no encuentra nada.
      */
-    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId) {
+    /** @param reintentarEn solo en {@code DIFERIDO}: la hora exacta a la que vuelve a despertar (sin contar como intento); {@code null} = el diferimiento de siempre */
+    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId, java.time.Instant reintentarEn) {
+
+        public Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId) {
+            this(estado, motivo, outboxId, providerMessageId, null);
+        }
 
         public Resultado(EstadoEnvio estado, String motivo, UUID outboxId) {
-            this(estado, motivo, outboxId, null);
+            this(estado, motivo, outboxId, null, null);
+        }
+
+        /** La fila duerme hasta ese momento: no es un fallo ni un intento, es esperar (p. ej. la respuesta a una lección). */
+        public static Resultado esperarHasta(String motivo, java.time.Instant cuando) {
+            return new Resultado(EstadoEnvio.DIFERIDO, motivo, null, null, cuando);
         }
     }
 
