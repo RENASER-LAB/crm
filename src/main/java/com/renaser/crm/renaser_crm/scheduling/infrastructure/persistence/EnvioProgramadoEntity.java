@@ -218,6 +218,19 @@ public class EnvioProgramadoEntity {
         this.reclamadoPor = null;
     }
 
+    /**
+     * Vuelve a la cola a una hora exacta sin contar como intento: la fila espera algo (la respuesta a una lección), no falló. También
+     * mueve la hora planificada, para que lo que salga después tenga otra clave lógica que lo ya enviado en este despertar.
+     */
+    public void esperarHasta(String motivo, Instant cuando) {
+        this.estado = EstadoEnvio.PENDIENTE;
+        this.motivo = recortar(motivo);
+        this.sendAt = cuando;
+        this.momentoLogico = cuando;
+        this.reclamadoEn = null;
+        this.reclamadoPor = null;
+    }
+
     private static String recortar(String texto) {
         return texto == null ? null : texto.substring(0, Math.min(texto.length(), 500));
     }

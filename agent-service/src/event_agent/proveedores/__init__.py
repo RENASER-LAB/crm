@@ -3,10 +3,11 @@ from event_agent.proveedores.base import ErrorIA, Motivo, Proveedor, ProveedorIA
 from event_agent.proveedores.seleccion import (
     crear_proveedor,
     crear_proveedor_chat,
+    crear_proveedor_coach,
     estado_proveedor,
     estado_proveedor_chat,
     modo_auth,
 )
 
 __all__ = ["ErrorIA", "Motivo", "Proveedor", "ProveedorIA", "RespuestaIA", "crear_proveedor", "crear_proveedor_chat",
-           "estado_proveedor", "estado_proveedor_chat", "modo_auth"]
+           "crear_proveedor_coach", "estado_proveedor", "estado_proveedor_chat", "modo_auth"]

@@ -43,6 +43,17 @@ public class FactsDeMarca {
         mensajeCliente(marcaId, facts);
         agente(marcaId, facts);
         escalamiento(marcaId, facts);
+        coach(marcaId, facts);
+        testimonios(marcaId, facts);
+    }
+
+    /**
+     * Spec 044, D-10: {@code facts.testimonios = {pedir: true}} solo si la marca encendió {@code pedir_testimonios} (nace apagado: una marca que no lo
+     * usó publica exactamente lo de antes y su hash no cambia). Sin teléfonos ni textos de personas.
+     */
+    private void testimonios(UUID marcaId, ObjectNode facts) {
+        boolean pedir = jdbc.sql("select pedir_testimonios from crm.marca where id = ?").param(marcaId).query(Boolean.class).optional().orElse(false);
+        if (pedir) facts.putObject("testimonios").put("pedir", true);
     }
 
     private void material(UUID marcaId, ObjectNode facts) {
@@ -97,6 +108,15 @@ public class FactsDeMarca {
     private void mensajeCliente(UUID marcaId, ObjectNode facts) {
         jdbc.sql("select mensaje_cliente from crm.marca where id = ?").param(marcaId).query(String.class).optional()
                 .filter(m -> !m.isBlank()).ifPresent(m -> facts.put("mensaje_cliente", m));
+    }
+
+    /**
+     * Spec 043: {@code facts.coach = {califica}} solo si la marca tiene fila de interruptores del coach (la consola la crea al guardarlos). Sin fila,
+     * la publicación es exactamente la de antes y el bot toma el coach como apagado.
+     */
+    private void coach(UUID marcaId, ObjectNode facts) {
+        jdbc.sql("select califica from crm.coach_marca where marca_id = ?").param(marcaId).query(Boolean.class).optional()
+                .ifPresent(califica -> facts.putObject("coach").put("califica", califica));
     }
 
     /** {@code facts.agente = {version, instrucciones, textos}} solo si la marca tiene una versión vigente; sin ella no se escribe nada. */

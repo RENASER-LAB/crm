@@ -272,3 +272,7 @@ class Herramientas:
     # ---- 10 · detener_mensajes: baja inmediata y silencio total ----
     async def _detener_mensajes(self, turno, hechos, p, clave) -> Resultado:
         return Resultado("detener_mensajes", "EJECUTADA", None, {}, silencio=True, baja=True)
+
+    # ---- 11 · proponer_testimonio (spec 044): solo el diálogo del testimonio la usa ----
+    async def _proponer_testimonio(self, turno, hechos, p, clave) -> Resultado:
+        return Resultado("proponer_testimonio", "RECHAZADA", "solo_en_el_resumen_de_clase")

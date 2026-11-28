@@ -267,6 +267,16 @@ class ClienteCRM:
             return conocido
         raise ErrorDominio("crm_temporal", "Resultado del evento aún no disponible", 503, True)
 
+    async def registrar_experimento_envio(self, cuerpo: dict, clave: str) -> None:
+        """Un envío de un paso A/B (spec 043). El CRM guarda la etapa de la persona en ese momento; repetirlo
+        con la misma clave es inocuo. Un rechazo definitivo es un `ErrorDominio` que no se reintenta."""
+        self.exigir_cuenta(UUID(cuerpo["account_id"]))
+        response = await self._request(
+            "POST", "/experimentos/envios", json=cuerpo, headers={"Idempotency-Key": clave}
+        )
+        if response.status_code == 404:
+            raise ErrorDominio("crm_adaptador_ausente", "Adaptador CRM todavía no disponible", 503, True)
+
     @staticmethod
     def _validar_resultado(resultado: ResultadoOperacion, solicitud: SolicitudOperacion):
         if resultado.operation_id != solicitud.operation_id:

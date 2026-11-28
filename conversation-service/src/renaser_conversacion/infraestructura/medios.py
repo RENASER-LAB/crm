@@ -25,6 +25,7 @@ import httpx
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta
 from renaser_conversacion.dominio.presupuesto import Consumo, costo_audio, vigencia_reserva
+from renaser_conversacion.dominio.variantes import redactar
 from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -54,6 +55,11 @@ ADJUNTO_DERIVADO = (
 AUDIO_NO_PROCESABLE = (
     "Recibí tu nota de voz, pero no pude procesarla{detalle}. Puedes escribirme tu consulta; "
     "también la dejo pendiente para que una persona del equipo la revise."
+)
+# Spec 044 (A-02): con la transcripción apagada, el audio de un pedido de resumen se pide por escrito.
+AUDIO_POR_ESCRITO = (
+    "Gracias por tu audio 🙏. Por ahora no puedo escucharlo; ¿me lo cuentas por escrito, por favor?",
+    "Te agradezco el audio. Por ahora cuéntamelo por escrito, así no se me pasa nada. 🙏",
 )
 AUDIO_INCIERTO = "No entendí bien tu nota de voz. ¿Puedes repetirla más despacio o escribirme el dato?"
 BAJA_POR_AUDIO = (
@@ -357,11 +363,18 @@ def enriquecer_mensajes(conn, mensajes: list[dict]) -> list[dict]:
     return mensajes
 
 
-def propuesta_por_medios(entradas: list[dict]) -> Propuesta | None:
+def propuesta_por_medios(
+    entradas: list[dict], pedido_resumen: bool = False, semilla: str = ""
+) -> Propuesta | None:
+    """`pedido_resumen`: la persona contesta un pedido de resumen abierto (spec 044); sin transcripción real
+    su audio no se deriva: se le pide por escrito y el pedido sigue abierto."""
     medios = [e["medio"] for e in entradas if e.get("medio")]
     derivados = [m for m in medios if m["estado"] in ("DERIVADO", "RECHAZADO")]
     if derivados:
         m = derivados[-1]
+        if pedido_resumen and m["tipo"] == "audio" and m["motivo"] == "transcripcion_no_disponible":
+            texto = redactar(list(AUDIO_POR_ESCRITO), semilla) if semilla else AUDIO_POR_ESCRITO[0]
+            return Propuesta(respuesta=texto, motivo="resumen:audio_por_escrito")
         texto = (
             ADJUNTO_DERIVADO
             if m["tipo"] != "audio"

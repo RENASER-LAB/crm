@@ -15,7 +15,7 @@ export interface ItemNav {
   etiqueta: string;
   icono: NombreIcono;
   /** Muestra el globo de conversaciones que esperan a una persona. */
-  aviso?: 'atencion' | 'pagos';
+  aviso?: 'atencion' | 'pagos' | 'coach';
   /** Se marca distinto: sale de la consola al modo puerta. */
   puerta?: boolean;
   /** Otras rutas que también dejan marcado este item (las de siempre de los eventos viven bajo «Marcas»). */
@@ -70,6 +70,8 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/seguimiento', etiqueta: 'Seguimiento', icono: 'interesados' },
       { ruta: '/asistentes', etiqueta: 'Asistentes', icono: 'asistentes' },
       { ruta: '/oportunidades', etiqueta: 'Oportunidades', icono: 'oportunidades' },
+      // Lo que cuentan quienes pasaron por los eventos, con su permiso (spec 044).
+      { ruta: '/testimonios', etiqueta: 'Testimonios', icono: 'contactos' },
     ],
   },
   {
@@ -82,6 +84,12 @@ export const SECCIONES: readonly SeccionNav[] = [
     titulo: 'Resultados',
     items: [
       { ruta: '/kpis', etiqueta: 'KPIs', icono: 'kpis' },
+      // Por campaña y por anuncio: leads, ventas y costo por venta (specs/043).
+      { ruta: '/tablero', etiqueta: 'Tablero', icono: 'metricas' },
+      // Pruebas A/B de los pasos de texto, con su ganadora (specs/043).
+      { ruta: '/experimentos', etiqueta: 'Pruebas A/B', icono: 'chispas' },
+      // El informe del lunes con tres cambios para aprobar; la insignia cuenta los nuevos (specs/043).
+      { ruta: '/coach', etiqueta: 'Informe semanal', icono: 'chispas', aviso: 'coach' },
       // Reporte semanal de un evento redactado por IA con las cifras del CRM (specs/028).
       { ruta: '/reportes-ia', etiqueta: 'Reportes con IA', icono: 'chispas' },
       // Propuestas para atraer más gente, por marca, con el dato que las respalda (specs/032).

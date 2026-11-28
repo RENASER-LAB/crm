@@ -99,6 +99,25 @@ describe('CampanasEvento', () => {
     expect(texto).not.toMatch(/variante/i);
   });
 
+  it('«Calendario de grupos» y «Lecciones» piden sus datos solo al abrirlos (spec 044, U-01 y U-03)', async () => {
+    const { f, el } = await pintar();
+    expect(el.querySelector('app-calendario-grupos')).toBeNull();
+    expect(el.querySelector('app-lecciones-campana')).toBeNull();
+    const abrir = (clase: string) => {
+      const d = el.querySelector<HTMLDetailsElement>(`[data-campana="c1"] details.${clase}`)!;
+      d.open = true;
+      d.dispatchEvent(new Event('toggle'));
+      f.detectChanges();
+    };
+    abrir('calendario-grupos');
+    http.expectOne((r) => r.url === '/api/admin/campanas/c1/publicaciones-grupo').flush({ publicadorActivo: false, publicaciones: [] });
+    abrir('lecciones');
+    http.expectOne('/api/admin/campanas/c1/lecciones').flush({ activas: false, lecciones: [] });
+    await asentar(f);
+    expect(el.querySelectorAll('app-calendario-grupos')).toHaveLength(1);
+    expect(el.querySelectorAll('app-lecciones-campana')).toHaveLength(1);
+  });
+
   it('«Nueva campaña» y «Copiar» abren el alta con el evento elegido', async () => {
     const { el } = await pintar();
     expect(el.querySelector<HTMLAnchorElement>('a.nueva')?.getAttribute('href')).toBe('/eventos/nuevo?evento=e1');

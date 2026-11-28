@@ -30,20 +30,40 @@ from uuid import UUID
 
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.variantes import redactar
 
 MODELO = "grupos-v1"
 
 # --- Textos fijos --------------------------------------------------------------------------------------
 # Las marcas al final de cada pregunta dicen en qué paso va la persona (como en la captación).
 PIDE_CIUDAD = "Para pasarte el grupo que te corresponde, ¿de qué ciudad eres?"
+# G9 (spec 044): de 2 a 3 redacciones; la primera es la de siempre y sale cuando no hay semilla de persona.
+PIDE_CIUDAD_VARIANTES = (
+    PIDE_CIUDAD,
+    "Para darte el grupo que te toca, ¿de qué ciudad nos escribes?",
+    "Cuéntame, ¿de qué ciudad eres? Así te paso el grupo que te corresponde.",
+)
 PIDE_CIUDAD_ESCRIBE = "Escríbeme el nombre de tu ciudad."
 PIDE_CIUDAD_OTRA_VEZ = "Escríbeme solo el nombre de tu ciudad, por ejemplo: Arequipa."
 PIDE_GRUPO = "Tu ciudad es {ciudad} y este evento es en {evento}. ¿Qué grupo te paso?"
-PREGUNTAS = (PIDE_CIUDAD, PIDE_CIUDAD_ESCRIBE, PIDE_CIUDAD_OTRA_VEZ)
+PIDE_GRUPO_VARIANTES = (
+    PIDE_GRUPO,
+    "Veo que eres de {ciudad} y este evento es en {evento}. ¿Qué grupo te paso?",
+)
+PREGUNTAS = (*PIDE_CIUDAD_VARIANTES, PIDE_CIUDAD_ESCRIBE, PIDE_CIUDAD_OTRA_VEZ)
 MARCA_PIDE_GRUPO = "¿Qué grupo te paso?"
 
 ENLACE = "¡Claro! 🙌 Este es el enlace del grupo de {nombre}:\n{enlace}"
 ENLACE_GENERAL = "¡Claro! 🙌 Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
+ENLACES = (
+    ENLACE,
+    "¡Con gusto! 😊 Aquí tienes el enlace del grupo de {nombre}:\n{enlace}",
+    "¡Listo! 🙌 Entra al grupo de {nombre} con este enlace:\n{enlace}",
+)
+ENLACES_GENERAL = (
+    ENLACE_GENERAL,
+    "¡Con gusto! 😊 Aquí tienes el enlace de nuestro grupo de WhatsApp:\n{enlace}",
+)
 MUDANZA = "¡Gracias por avisar! 🙌 Actualicé tu ciudad a {ciudad}.\n\n"
 YA_LO_TIENE = (
     "Ya te pasé el enlace del grupo de {nombre} 😊. Si necesitas que te lo mande otra vez, "
@@ -425,19 +445,24 @@ def _con_opciones(cuerpo: str, opciones: list[tuple[str, str, str]], motivo: str
     return PropuestaGrupo(respuesta=cuerpo, contenido=contenido, motivo=motivo, **extra)
 
 
-def pregunta_ciudad(eleccion: Eleccion) -> Propuesta:
+def pregunta_ciudad(eleccion: Eleccion, semilla: str = "") -> Propuesta:
     """«¿De qué ciudad eres?» con un botón por zona con grupo, «Otra ciudad» y «Fuera del Perú»."""
     zonas = eleccion.opciones[:8]
     opciones = [(ID_CIUDAD + g.id, g.nombre, "") for g in zonas]
     opciones.append((ID_CIUDAD + "otra", BOTON_OTRA, ""))
     opciones.append((ID_CIUDAD + "fuera", BOTON_FUERA, ""))
-    return _con_opciones(PIDE_CIUDAD, opciones, "grupo_pregunta_ciudad")
+    return _con_opciones(_redaccion(PIDE_CIUDAD_VARIANTES, semilla), opciones, "grupo_pregunta_ciudad")
 
 
-def pregunta_grupo(eleccion: Eleccion) -> Propuesta:
+def _redaccion(textos: tuple[str, ...], semilla: str, **hechos: str) -> str:
+    """La redacción de esta persona; sin semilla, la primera (la de siempre)."""
+    return redactar(list(textos), semilla, **hechos) if semilla else textos[0].format(**hechos)
+
+
+def pregunta_grupo(eleccion: Eleccion, semilla: str = "") -> Propuesta:
     """«¿Qué grupo te paso?»: el de donde es el evento y el de su ciudad."""
     zona, suyo = eleccion.opciones
-    cuerpo = PIDE_GRUPO.format(ciudad=eleccion.ciudad, evento=eleccion.evento)
+    cuerpo = _redaccion(PIDE_GRUPO_VARIANTES, semilla, ciudad=eleccion.ciudad, evento=eleccion.evento)
     campana = eleccion.campana_id
     return _con_opciones(
         cuerpo,
@@ -453,12 +478,10 @@ def pregunta_grupo(eleccion: Eleccion) -> Propuesta:
     )
 
 
-def texto_enlace(eleccion: Eleccion) -> str:
-    return (
-        ENLACE.format(nombre=eleccion.nombre, enlace=eleccion.enlace)
-        if eleccion.nombre
-        else ENLACE_GENERAL.format(enlace=eleccion.enlace)
-    )
+def texto_enlace(eleccion: Eleccion, semilla: str = "") -> str:
+    if eleccion.nombre:
+        return _redaccion(ENLACES, semilla, nombre=eleccion.nombre, enlace=eleccion.enlace)
+    return _redaccion(ENLACES_GENERAL, semilla, enlace=eleccion.enlace)
 
 
 def propuesta_de(
@@ -468,23 +491,29 @@ def propuesta_de(
     datos: list | None = None,
     elegido: bool = False,
     motivo: str = "grupo_enlace",
+    semilla: str = "",
 ) -> Propuesta:
     """La respuesta para una elección: el enlace, la pregunta que falta o «el equipo te lo comparte»."""
     if eleccion.tipo == "CIUDAD":
-        return pregunta_ciudad(eleccion)
+        return pregunta_ciudad(eleccion, semilla)
     if eleccion.tipo == "GRUPO":
-        pregunta = pregunta_grupo(eleccion)
+        pregunta = pregunta_grupo(eleccion, semilla)
         if datos:  # la ciudad que acaba de decir se guarda aunque todavía falte elegir el grupo
             pregunta.datos = datos
         return pregunta
     if eleccion.tipo == "NADA":
         return Propuesta(respuesta=prefijo + SIN_GRUPO, datos=datos or [], motivo="grupo_sin_enlace")
     return Propuesta(
-        respuesta=prefijo + texto_enlace(eleccion),
+        respuesta=prefijo + texto_enlace(eleccion, semilla),
         datos=datos or [],
         motivo=motivo,
         efecto_grupo=eleccion.efecto(eleccion_campana=elegido),
     )
+
+
+def _semilla(turno: dict) -> str:
+    """La semilla de la persona: la misma redacción cada vez que se le escribe en este número."""
+    return f"{turno['ambito']}:{turno['interlocutor']}"
 
 
 def ya_lo_tiene(eleccion: Eleccion) -> Propuesta:
@@ -596,12 +625,13 @@ class Grupos:
         entrada = entradas[-1]
         boton = opcion_elegida(entrada.get("contenido") or {})
         selector = self.selector(turno)
+        semilla = _semilla(turno)
         if en_grupo:
-            return self._respuesta_grupo(selector, entrada, boton)
-        return self._respuesta_ciudad(selector, entrada, boton, ultimo)
+            return self._respuesta_grupo(selector, entrada, boton, semilla)
+        return self._respuesta_ciudad(selector, entrada, boton, ultimo, semilla)
 
     def _respuesta_ciudad(
-        self, selector: SelectorTurno, entrada: dict, boton: str, ultimo: str
+        self, selector: SelectorTurno, entrada: dict, boton: str, ultimo: str, semilla: str = ""
     ) -> Propuesta | None:
         texto = (entrada["texto"] or "").strip()
         if boton.startswith(ID_CIUDAD):
@@ -625,9 +655,11 @@ class Grupos:
             return None
         eleccion = selector.elegir(ciudad)
         dato = DatoCaptado(campo="ciudad", valor=ciudad, evidencia=entrada["texto"] or ciudad)
-        return propuesta_de(eleccion, datos=[dato], motivo="grupo_enlace_por_ciudad")
+        return propuesta_de(eleccion, datos=[dato], motivo="grupo_enlace_por_ciudad", semilla=semilla)
 
-    def _respuesta_grupo(self, selector: SelectorTurno, entrada: dict, boton: str) -> Propuesta | None:
+    def _respuesta_grupo(
+        self, selector: SelectorTurno, entrada: dict, boton: str, semilla: str = ""
+    ) -> Propuesta | None:
         if not boton.startswith(ID_ELEGIR):
             return None
         partes = boton[len(ID_ELEGIR) :].split(":")
@@ -640,7 +672,7 @@ class Grupos:
         zona = selector.grupo_campana
         motivo = "CAMPANA" if zona and zona.id == g.id else "CIUDAD"
         eleccion = Eleccion("ENLACE", g.enlace, g.nombre, g.id, motivo, campana_id)
-        return propuesta_de(eleccion, elegido=True, motivo="grupo_enlace_elegido")
+        return propuesta_de(eleccion, elegido=True, motivo="grupo_enlace_elegido", semilla=semilla)
 
     def atender(self, turno: dict) -> Propuesta | None:
         """Mudanza, «quiero unirme al grupo», «reenvíame el enlace» y la bienvenida de una campaña con
@@ -668,7 +700,11 @@ class Grupos:
                         motivo="grupo_mudanza",
                     )
                 return propuesta_de(
-                    eleccion, prefijo=MUDANZA.format(ciudad=nueva), datos=[dato], motivo="grupo_mudanza"
+                    eleccion,
+                    prefijo=MUDANZA.format(ciudad=nueva),
+                    datos=[dato],
+                    motivo="grupo_mudanza",
+                    semilla=_semilla(turno),
                 )
 
         pide = PIDE_GRUPO_TEXTO.search(texto) and (QUIERE_UNIRSE.search(texto) or REENVIO.search(texto))
@@ -684,7 +720,7 @@ class Grupos:
                 and not (REENVIO.search(texto) or reenvio)
             ):
                 return ya_lo_tiene(eleccion)
-            return propuesta_de(eleccion, motivo="grupo_enlace_pedido")
+            return propuesta_de(eleccion, motivo="grupo_enlace_pedido", semilla=_semilla(turno))
 
         return self._bienvenida(turno, texto)
 
@@ -702,7 +738,7 @@ class Grupos:
         eleccion = selector.elegir()
         if eleccion.tipo == "ENLACE" and selector.ya_enviado(eleccion):
             return None  # ya lo tiene: la bienvenida no se repite
-        return propuesta_de(eleccion, motivo="grupo_bienvenida_campana")
+        return propuesta_de(eleccion, motivo="grupo_bienvenida_campana", semilla=_semilla(turno))
 
     @staticmethod
     def _en_captacion(turno: dict) -> bool:

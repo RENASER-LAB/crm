@@ -93,6 +93,27 @@ public class DocumentosController {
         return DocumentoResponse.de(documentos.editar(marcaId, doc, c.aDatos(), c.revision(), ACTOR));
     }
 
+    public record VersionResponse(int version, String titulo, String texto, List<String> palabras, boolean siempre, boolean activo,
+                                  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS) Integer restauradaDe,
+                                  String creadaPor, Instant creadaEn) {
+    }
+
+    public record VersionesResponse(List<VersionResponse> items) {
+    }
+
+    /** El historial del documento (spec 043, FR-24), de la versión más nueva a la más vieja. */
+    @GetMapping("/{doc}/versiones")
+    public VersionesResponse versiones(@PathVariable UUID marcaId, @PathVariable UUID doc) {
+        return new VersionesResponse(documentos.versiones(marcaId, doc).stream().map(v -> new VersionResponse(v.version(), v.titulo(), v.texto(),
+                v.palabras(), v.siempre(), v.activo(), v.restauradaDe(), v.creadaPor(), v.creadaEn())).toList());
+    }
+
+    /** Vuelve a la versión n: crea una revisión nueva copia de la n; no borra nada. */
+    @PostMapping("/{doc}/versiones/{n}/restaurar")
+    public DocumentoResponse restaurar(@PathVariable UUID marcaId, @PathVariable UUID doc, @PathVariable int n) {
+        return DocumentoResponse.de(documentos.restaurar(marcaId, doc, n, ACTOR));
+    }
+
     @DeleteMapping("/{doc}")
     public DocumentoResponse desactivar(@PathVariable UUID marcaId, @PathVariable UUID doc) {
         return DocumentoResponse.de(documentos.desactivar(marcaId, doc, ACTOR));

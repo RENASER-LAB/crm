@@ -24,8 +24,10 @@ from renaser_conversacion.api import (
     pases,
     plantillas,
     publicaciones,
+    publicador,
     recorridos,
     salud,
+    scorecards,
     seguimientos,
     sesion,
     webhook,
@@ -129,6 +131,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(clientes.router)
     app.include_router(historial.router)
     app.include_router(agente.router)
+    app.include_router(scorecards.router)
+    app.include_router(publicador.router)
     return app
 
 

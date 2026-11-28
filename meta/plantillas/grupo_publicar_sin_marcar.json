@@ -1,0 +1,34 @@
+{
+  "name": "grupo_publicar_sin_marcar",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, en el grupo {{2}} {{3}} no marcó como publicado el mensaje de las {{4}}. Si puedes, revisa con ella o él.",
+      "example": {
+        "body_text": [
+          [
+            "Kelin",
+            "Arequipa",
+            "Ana",
+            "09:00"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Aviso interno del equipo."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Ver mensaje"
+        }
+      ]
+    }
+  ]
+}

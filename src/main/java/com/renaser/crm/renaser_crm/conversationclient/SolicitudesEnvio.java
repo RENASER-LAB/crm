@@ -113,6 +113,11 @@ public class SolicitudesEnvio {
         n.put("request_id", requestId.toString());
         n.put("account_id", cuenta.toString());
         n.put("origin", origen(p.origen()));
+        // Spec 044, D-05: para qué es el envío; ausente, como siempre.
+        if (p.proposito() != null) {
+            n.put("purpose", p.proposito());
+            if (p.propositoRef() != null) n.put("purpose_ref", p.propositoRef());
+        }
         UUID conversacion = v7(Instant.EPOCH, "conversacion:" + cuenta + ":" + p.telefono());
         ObjectNode s = n.putObject("subject_ref");
         s.put("account_id", cuenta.toString());

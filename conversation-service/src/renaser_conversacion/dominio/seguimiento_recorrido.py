@@ -16,10 +16,10 @@ paso) y el hecho de marcar ENVIADO en la misma transacción que encola el envío
   el despachador común. Ni un reinicio ni dos workers lo repiten.
 """
 
-import hashlib
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import NamedTuple
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
@@ -30,9 +30,11 @@ from renaser_conversacion.dominio import calendario, recorridos
 from renaser_conversacion.dominio.atencion import auditar
 from renaser_conversacion.dominio.contratos import PasoSeguimiento, SeguimientoRecorrido
 from renaser_conversacion.dominio.envios_crm import configuracion_calendario, conteos_calendario
+from renaser_conversacion.dominio.experimento import EnvioAB, elegir_texto
 from renaser_conversacion.dominio.modelos import ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import decision_calendario, rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
+from renaser_conversacion.infraestructura.experimentos import ExperimentosPostgres
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 ORIGEN = "SEGUIMIENTO"
@@ -54,12 +56,6 @@ SIN_NOMBRE = "amigo(a)"  # la plantilla no admite una variable vacía
 
 MOTIVO_ESTADO = """CASE WHEN r.estado_canonico IN ('PAGO_CONFIRMADO','PREPARACION') THEN 'pago'
                    ELSE 'inscrito' END"""
-
-
-def elegir_variante(variantes: list[str], semilla: str) -> str:
-    """Estable por persona: la misma semilla da siempre la misma variante (como el portero)."""
-    n = int.from_bytes(hashlib.sha256(semilla.encode()).digest()[:8], "big")
-    return variantes[n % len(variantes)]
 
 
 def primer_nombre(nombre: str | None) -> str:
@@ -86,6 +82,16 @@ def seguimiento_de(definicion: dict | None) -> SeguimientoRecorrido | None:
     except ValidationError:
         return None
     return seguimiento if seguimiento.activo and seguimiento.pasos else None
+
+
+class Armado(NamedTuple):
+    """Lo que sale de armar un envío: contenido, plantilla local, permiso nuevo y, si el paso mide A/B, su
+    experimento (el cuarto campo es opcional: las alertas del equipo arman tuplas de tres)."""
+
+    contenido: dict
+    plantilla: dict | None
+    permiso: dict | None
+    experimento: EnvioAB | None = None
 
 
 @dataclass(frozen=True)
@@ -308,8 +314,9 @@ class SeguimientoNoResponde:
 
     def _contenido(
         self, conn, s: dict, paso: PasoSeguimiento, r: dict, c: dict, cuenta: dict, t: datetime
-    ) -> tuple[dict, dict | None, dict | None]:
-        """(contenido, plantilla_local, permiso nuevo). `Omitir` si no se puede armar sin romper reglas."""
+    ) -> Armado | tuple[dict, dict | None, dict | None]:
+        """(contenido, plantilla_local, permiso nuevo, experimento). `Omitir` si no se puede armar sin romper
+        reglas."""
         datos = recorridos.datos_de_campana(publicaciones(conn, s["ambito"]), r["campana_id"])
         if datos is None:
             raise Omitir("campana_no_publicada")
@@ -319,10 +326,12 @@ class SeguimientoNoResponde:
             if not ventana:
                 raise Omitir("ventana_cerrada")  # R7: jamás texto libre fuera de las 24 h
             semilla = f"seguimiento:{r['id']}:{s['paso']}:{c['interlocutor']}"
-            texto = recorridos.llenar(poner_nombre(elegir_variante(paso.variantes, semilla), nombre), datos)
+            lugar = (str(r["campana_id"]), "seguimiento", str(s["paso"]))
+            elegido, ab = elegir_texto(paso.variantes, paso.ab, semilla, lugar, c["interlocutor"])
+            texto = recorridos.llenar(poner_nombre(elegido, nombre), datos)
             if texto is None or len(texto) > 1024:
                 raise Omitir("sin_dato")
-            return (
+            return Armado(
                 {"type": "text", "body": texto},
                 None,
                 {
@@ -334,6 +343,7 @@ class SeguimientoNoResponde:
                         "proposito": "seguimiento_sin_respuesta",
                     },
                 },
+                ab,
             )
         plantilla = conn.execute(
             """SELECT * FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id=%s AND nombre=%s
@@ -384,14 +394,13 @@ class SeguimientoNoResponde:
         if s["paso"] >= len(seguimiento.pasos):
             return self._cerrar_cancelado(conn, s, "paso_inexistente", t)
         paso = seguimiento.pasos[s["paso"]]
-        contenido, plantilla, permiso = self._contenido(conn, s, paso, r, c, cuenta, t)
         self.emitir(
             conn,
             s,
             c,
             cuenta,
             r,
-            (contenido, plantilla, permiso),
+            self._contenido(conn, s, paso, r, c, cuenta, t),
             t,
             origen=ORIGEN,
             clave=f"seguimiento:{s['recorrido_id']}:{s['ancla_mensaje_id']}:{s['paso']}",
@@ -420,6 +429,8 @@ class SeguimientoNoResponde:
         )
         if salida.razon:
             return self._rechazado(conn, s, c, cuenta, salida.razon, salida.decision, t, origen)
+        if len(armado) > 3 and armado[3] is not None:  # el paso mide A/B: se guarda con el envío (spec 043)
+            ExperimentosPostgres.registrar(conn, c, armado[3], salida.envio_id, t)
         self._cerrar(conn, s, "ENVIADO", None, t, envio_id=salida.envio_id)
         auditar(
             conn,
@@ -431,13 +442,24 @@ class SeguimientoNoResponde:
         return True
 
     def encolar(
-        self, conn, c: dict, cuenta: dict, armado: tuple, t: datetime, *, origen, clave, campana_id=None
+        self,
+        conn,
+        c: dict,
+        cuenta: dict,
+        armado: tuple,
+        t: datetime,
+        *,
+        origen,
+        clave,
+        campana_id=None,
+        proposito: str | None = None,
+        proposito_ref: str | None = None,
     ) -> "Salida":
         """Pasa el contenido ya armado por la política común y, si sale, escribe el mensaje y lo encola.
 
         No sabe de pasos: quien lo llama (el seguimiento, los flujos o las alertas del equipo, spec 042)
         decide qué hace con el resultado. `armado` es (contenido, plantilla local, permiso nuevo)."""
-        contenido, plantilla, permiso = armado
+        contenido, plantilla, permiso, *_ = armado
         permiso_id = nuevo_id()
         aut = {
             "id": permiso_id,
@@ -522,19 +544,20 @@ class SeguimientoNoResponde:
         )
         # Igual que un envío del CRM: no invalida los envíos del CRM ni los pasos del propio seguimiento que
         # ya esperaban en la cola (dos pasos reprogramados a las 08:00 salen juntos: sin esto el primero
-        # se rechaza por `revision_obsoleta` en cuanto se encola el segundo).
+        # se rechaza por `revision_obsoleta` en cuanto se encola el segundo). Lo mismo el mensaje y el botón
+        # del publicador de grupos (`gpub:`, spec 044), que se encolan uno tras otro a la misma persona.
         conn.execute(
             """UPDATE envio SET expected_revision=%s,revision=revision+1
             WHERE conversacion_id=%s AND estado='PENDIENTE'
             AND (idempotency_key LIKE 'crm:%%' OR idempotency_key LIKE 'seguimiento:%%'
-                 OR idempotency_key LIKE 'flujo:%%')
+                 OR idempotency_key LIKE 'flujo:%%' OR idempotency_key LIKE 'gpub:%%')
             AND expected_revision=%s""",
             (revision, c["id"], c["revision"]),
         )
         conn.execute(
             """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
-            origen,contenido,autorizacion,expected_revision,valid_until,created_at)
-            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            origen,contenido,autorizacion,expected_revision,valid_until,created_at,proposito,proposito_ref)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 envio_id,
                 c["ambito"],
@@ -549,6 +572,8 @@ class SeguimientoNoResponde:
                 revision,
                 t + VIGENCIA_ENVIO,
                 t,
+                proposito,
+                proposito_ref,
             ),
         )
         self._decision(conn, cuenta, c, envio_id, campana_id, decision, t, origen)

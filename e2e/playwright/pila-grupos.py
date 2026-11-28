@@ -142,6 +142,11 @@ def main() -> None:
          "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
          f"--renaser.conversacion.envios.base-url=http://127.0.0.1:{P_BOT}",
          f"--renaser.conversacion.envios.token={token_consola}",
+         # Coach (spec 043, coach.spec.ts): habilitado, pero cada marca nace con sus interruptores apagados. El informe se programa y
+         # la medición de las 48 h corre cada minuto (en producción: lunes a las 7:00 y cada hora).
+         # El código (c:…) de una campaña solo se reconoce con renaser.campanas.bot, como en producción.
+         "--renaser.campanas.bot=true", "--renaser.coach.habilitado=true", "--renaser.coach.cron-informe=0 * * * * *", "--renaser.coach.intervalo=2s",
+         "--renaser.experimentos.cron-medicion=0 * * * * *",
          # Propiedades extra del CRM que pide una prueba (p. ej. E2E_CRM_EXTRA="--renaser.campanas.bot=true").
          *propiedades_seguimiento(cuenta),
          *os.environ.get("E2E_CRM_EXTRA", "").split()],
@@ -155,6 +160,8 @@ def main() -> None:
            "CONVERSATION_CONSOLA_TOKEN": token_consola,
            # Alertas al equipo (spec 042): en modo «falso» se registran sin enviar nada a ningún teléfono.
            "CONVERSATION_ALERTAS_MODO": "falso",
+           # Coach (spec 043): el juez falso en proceso, sin red ni costo.
+           "CONVERSATION_COACH_MODO": "falso",
            # Varios números (spec 025): la clave que cifra el token de cada número que se conecta.
            "CONVERSATION_CLAVE_TOKENS": base64.b64encode(os.urandom(32)).decode(),
            "CONVERSATION_GRUPO_WHATSAPP_URL": "https://chat.whatsapp.com/PruebaLocal1234567890",
@@ -219,6 +226,7 @@ def main() -> None:
             # Para sembrar a mano lo que no se puede por HTTP (cierre.spec.ts: la elección de pago de una captura).
             f"E2E_BOT_DB_URL={BOT_DB}",
             f"E2E_BOT_ESQUEMA={esquema}",
+            f"E2E_CRM_DB_URL={CRM_DB}",
         ]) + "\n"
     )
     print("pila lista", flush=True)

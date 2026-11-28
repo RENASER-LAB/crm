@@ -88,6 +88,8 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     f?.destroy();
     // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    // El puntaje del coach (spec 043) lo piden las filas; estos tests no lo usan.
+    http.match((r) => r.url.endsWith('/scorecard')).forEach((r) => r.flush({}, { status: 404, statusText: 'sin calificar' }));
     http.verify();
   });
 

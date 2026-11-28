@@ -59,8 +59,8 @@ public class GestionBienvenidas {
     public byte[] leer(String clave) {
         // Las bienvenidas y la biblioteca de material de las marcas (spec 040): la firma del enlace ya limita a lo que el CRM firmó;
         // aquí solo se descarta cualquier otra carpeta del almacén (el logo, por ejemplo, no se sirve por esta ruta pública).
-        if (!clave.startsWith("bienvenidas/") && !clave.matches("marcas/[0-9a-f-]{36}/material/[^/]+")) {
-            throw new IllegalArgumentException("No es un archivo de bienvenida ni de material");
+        if (!clave.startsWith("bienvenidas/") && !clave.matches("marcas/[0-9a-f-]{36}/(material|testimonios)/[^/]+")) {
+            throw new IllegalArgumentException("No es un archivo de bienvenida, de material ni de testimonio");
         }
         return almacen.leer(clave);
     }

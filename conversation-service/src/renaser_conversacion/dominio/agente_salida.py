@@ -19,6 +19,7 @@ HERRAMIENTAS = (
     "pasar_a_humano",
     "agendar_cita",
     "detener_mensajes",
+    "proponer_testimonio",  # spec 044: solo en el modo resumen_clase del diálogo del testimonio
 )
 MOTIVOS_DE_PASE = (
     "pago",
