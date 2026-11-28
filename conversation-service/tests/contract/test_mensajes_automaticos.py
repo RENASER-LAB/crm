@@ -1,7 +1,9 @@
-"""G9 (spec 044, FR-36): el inventario de mensajes automáticos (`contracts/mensajes-automaticos.json`) está al día, del lado del bot.
+"""G9 (spec 044, FR-36): el inventario de mensajes automáticos (`contracts/mensajes-automaticos.json`) está al
+día, del lado del bot.
 
-El CRM lo verifica con `MensajesAutomaticosTest` (agenda y plantillas de Meta). Aquí: todo módulo del bot que redacta con variantes
-(`dominio/variantes.redactar`) figura como origen de un mensaje, y cada mensaje del bot apunta a un archivo que existe y declara de 1 a 3 variantes.
+El CRM lo verifica con `MensajesAutomaticosTest` (agenda y plantillas de Meta). Aquí: todo módulo del bot que
+redacta con variantes (`dominio/variantes.redactar`) figura como origen de un mensaje, y cada mensaje del bot
+apunta a un archivo que existe y declara de 1 a 3 variantes.
 """
 
 import json

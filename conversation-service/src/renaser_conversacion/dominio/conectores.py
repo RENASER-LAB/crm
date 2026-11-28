@@ -2,7 +2,8 @@
 
 Un número solo se conecta por la API oficial de Meta, directa o por un proveedor de tecnología (YCloud).
 Las herramientas no oficiales (automatizan WhatsApp Web o ingeniería inversa) arriesgan el bloqueo del número:
-no entran al proyecto. La lista es un dato en un solo lugar (`contracts/conectores-no-oficiales.txt`, la misma del CRM); la prueba de arquitectura la lee.
+no entran al proyecto. La lista es un dato en un solo lugar (`contracts/conectores-no-oficiales.txt`, la misma
+del CRM); la prueba de arquitectura la lee.
 """
 
 import re
@@ -24,7 +25,8 @@ def cargar_lista(ruta: Path) -> tuple[tuple[str, ...], tuple[str, ...]]:
     return tuple(vias), tuple(prohibidos)
 
 
-VIAS_PERMITIDAS, PROHIBIDOS = cargar_lista(Path(__file__).resolve().parents[4] / "contracts" / ARCHIVO_DE_LA_LISTA)
+_RAIZ_DEL_REPO = Path(__file__).resolve().parents[4]
+VIAS_PERMITIDAS, PROHIBIDOS = cargar_lista(_RAIZ_DEL_REPO / "contracts" / ARCHIVO_DE_LA_LISTA)
 
 _NOMBRES = re.compile("|".join(f"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])" for n in PROHIBIDOS))
 _VIA_EN_LISTA = re.compile(r"\bvia\s+in\s*\(([^)]*)\)", re.IGNORECASE)
