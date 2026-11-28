@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * La única etapa del pipeline que pone una persona: «Perdido», por teléfono y evento (V14,
- * {@code oportunidad_etapa}).
+ * Las etapas del pipeline que pone una persona: «Perdido», «Cita» y «Cliente», por teléfono y evento
+ * (V14 y V67, {@code oportunidad_etapa}).
  *
  * <p>Todo lo demás del pipeline se deriva de lo que ya pasa (escribió, se inscribió, confirmó,
  * asistió, pidió la baja). Guardar solo esta decisión mantiene el tablero honesto: nadie puede
@@ -20,9 +20,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EtapasManuales {
 
-    /** Una oportunidad que alguien del equipo dio por perdida. */
-    public record Perdida(String telefono, UUID eventoId, String motivo, String autor, Instant creadoEn) {
+    /**
+     * Lo que alguien del equipo puso a mano en una oportunidad: {@code PERDIDO}, {@code CITA} o
+     * {@code CLIENTE}. {@code motivo} es la nota que dejó.
+     */
+    public record Manual(String telefono, UUID eventoId, String etapa, String motivo, String autor,
+                         Instant creadoEn) {
     }
+
+    public static final String PERDIDO = "PERDIDO";
+    public static final String CITA = "CITA";
+    public static final String CLIENTE = "CLIENTE";
 
     private static final int MOTIVO_MAXIMO = 200;
 
@@ -35,16 +43,29 @@ public class EtapasManuales {
     }
 
     @Transactional(readOnly = true)
-    public List<Perdida> todas() {
-        return jdbc.sql("select telefono_normalizado, evento_id, motivo, autor, creado_en from crm.oportunidad_etapa")
-                .query((rs, n) -> new Perdida(rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3),
-                        rs.getString(4), com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 5)))
+    public List<Manual> todas() {
+        return jdbc.sql("select telefono_normalizado, evento_id, etapa, motivo, autor, creado_en from crm.oportunidad_etapa")
+                .query((rs, n) -> new Manual(rs.getString(1), rs.getObject(2, UUID.class),
+                        rs.getString(3), rs.getString(4),
+                        rs.getString(5), com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 6)))
                 .list();
     }
 
     /** Idempotente: marcarla otra vez actualiza el motivo. */
     @Transactional
-    public Perdida marcarPerdida(String telefono, UUID eventoId, String motivo, String autor) {
+    public Manual marcarPerdida(String telefono, UUID eventoId, String motivo, String autor) {
+        return marcar(telefono, eventoId, PERDIDO, motivo, autor);
+    }
+
+    /**
+     * Pone a mano {@code PERDIDO}, {@code CITA} o {@code CLIENTE}. Una sola fila por teléfono y
+     * evento: la marca nueva reemplaza a la anterior. Idempotente.
+     */
+    @Transactional
+    public Manual marcar(String telefono, UUID eventoId, String etapa, String motivo, String autor) {
+        if (!PERDIDO.equals(etapa) && !CITA.equals(etapa) && !CLIENTE.equals(etapa)) {
+            throw new IllegalArgumentException("A mano solo se marca PERDIDO, CITA o CLIENTE");
+        }
         String limpio = motivo == null || motivo.isBlank() ? null : motivo.strip();
         if (limpio != null && limpio.length() > MOTIVO_MAXIMO) {
             throw new IllegalArgumentException("El motivo puede tener hasta " + MOTIVO_MAXIMO + " caracteres");
@@ -55,10 +76,10 @@ public class EtapasManuales {
                 .param(telefono).param(eventoId).update();
         jdbc.sql("""
                         insert into crm.oportunidad_etapa (telefono_normalizado, evento_id, etapa, motivo, autor, creado_en)
-                        values (?, ?, 'PERDIDO', ?, ?, ?)""")
-                .param(telefono).param(eventoId).param(limpio).param(quien).param(java.sql.Timestamp.from(ahora))
+                        values (?, ?, ?, ?, ?, ?)""")
+                .param(telefono).param(eventoId).param(etapa).param(limpio).param(quien).param(java.sql.Timestamp.from(ahora))
                 .update();
-        return new Perdida(telefono, eventoId, limpio, quien, ahora);
+        return new Manual(telefono, eventoId, etapa, limpio, quien, ahora);
     }
 
     /** «Volver»: la etapa deja de estar puesta a mano. Sin fila, no pasa nada. */

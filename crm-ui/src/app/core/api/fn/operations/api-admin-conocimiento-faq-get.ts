@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Faq } from '../../models/faq';
 
 export interface ApiAdminConocimientoFaqGet$Params {
+
+/**
+ * Solo el cerebro de esa marca; sin él, las preguntas generales
+ */
+  marcaId?: string;
 }
 
 export function apiAdminConocimientoFaqGet(http: HttpClient, rootUrl: string, params?: ApiAdminConocimientoFaqGet$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<Faq>>> {
   const rb = new RequestBuilder(rootUrl, apiAdminConocimientoFaqGet.PATH, 'get');
   if (params) {
+    rb.query('marcaId', params.marcaId, {});
   }
 
   return http.request(

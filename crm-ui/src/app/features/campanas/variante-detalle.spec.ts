@@ -91,7 +91,7 @@ describe('VarianteDetallePage', () => {
     expect(el.querySelectorAll('iframe').length).toBeGreaterThan(0);
     expect(el.querySelector('app-hallazgos')).not.toBeNull();
     expect(el.querySelector('app-aprobar')).not.toBeNull();
-    expect(el.querySelector('.sufijo')?.textContent).toBe('+ código del anuncio');
+    expect(el.querySelector('app-enlace-whatsapp')?.textContent).toContain('Frase de entrada');
     expect(texto).toContain('879 kB');
     // Fechas, lugar y entrada son datos fijos de la campaña: se ven, pero se cambian en la campaña (FR-021).
     expect(el.querySelector('.datos-fijos')?.textContent).toContain('Hotel Libertador · Calle Bolívar 105 · Gratis');

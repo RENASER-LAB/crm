@@ -1,10 +1,12 @@
 from uuid import uuid4
 
+from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from renaser_conversacion.dominio import asistente
 from renaser_conversacion.dominio.atencion import inicio_ventana_humana
 from renaser_conversacion.dominio.contratos import AutorizacionRef
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ahora, digest
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
@@ -32,6 +34,7 @@ class Despachador:
         self.almacen, self.canal = almacen, canal
         # Redes sociales (spec 014): el portero ejecuta lo que el bot decide. Sin él, solo WhatsApp.
         self.remoto = remoto if remoto is not None else remoto_configurado()
+        self._anunciados: set = set()
 
     FALTA_PLANTILLA = "Falta la plantilla en la cuenta de {nombre}"
 
@@ -61,16 +64,61 @@ class Despachador:
         ).fetchone()
         return cls.FALTA_PLANTILLA.format(nombre=cuenta["nombre"]) if existe else None
 
+    # Cuántas conversaciones recuerda el despachador para no repetir el «escribiendo…» de una burbuja.
+    MAX_ANUNCIADOS = 500
+
+    def anunciar_escritura(self) -> None:
+        """Spec 041 (FR-23): «escribiendo…» antes de cada burbuja con hora de salida, donde el canal lo
+        ofrezca. Mejor esfuerzo: sin soporte no hace nada y un fallo jamás impide ni retrasa un envío."""
+        pedir = getattr(self.canal, "escribiendo", None)
+        if pedir is None:
+            return
+        try:
+            with self.almacen.conexion() as conn:
+                filas = conn.execute(
+                    """SELECT DISTINCT ON (e.conversacion_id) e.id,e.cuenta_id,e.conversacion_id,
+                    i.interlocutor,a.cuenta_externa,coalesce(a.via,'meta') AS via,a.token_cifrado,
+                    (SELECT m.provider_message_id FROM mensaje m
+                     WHERE m.conversacion_id=e.conversacion_id AND m.direccion='ENTRANTE'
+                     ORDER BY m.secuencia DESC LIMIT 1) AS entrante
+                    FROM envio e JOIN conversacion c ON c.id=e.conversacion_id
+                    JOIN identidad_canal i ON i.id=c.identidad_id JOIN cuenta_canal a ON a.id=e.cuenta_id
+                    WHERE e.estado='PENDIENTE' AND e.no_antes_de>now()+interval '1 second'
+                    AND c.atencion='AUTOMATICA' AND a.estado='ACTIVO' AND NOT a.bot_pausado
+                    ORDER BY e.conversacion_id,e.no_antes_de LIMIT 20"""
+                ).fetchall()
+        except Exception:
+            return
+        for fila in filas:
+            if fila["id"] in self._anunciados or not fila["entrante"]:
+                continue
+            if len(self._anunciados) >= self.MAX_ANUNCIADOS:
+                self._anunciados.clear()
+            self._anunciados.add(fila["id"])
+            try:
+                token = None
+                try:
+                    token = self._token(fila)
+                except RechazoCanal:
+                    continue
+                pedir({**fila, "token": token} if token else dict(fila))
+            except Exception:
+                continue  # el indicador es un adorno: nunca frena un envío
+
     def una_vez(self) -> bool:
+        self.anunciar_escritura()
         with self.almacen.conexion() as conn:
             conn.execute("""UPDATE envio SET estado='INCIERTO',motivo='lease_despacho_vencido',
                 revision=revision+1
                 WHERE estado='DESPACHANDO' AND lease_until<now()""")
         with self.almacen.conexion() as conn:
+            # Spec 041: una burbuja del agente sale a su hora (`no_antes_de`); sin hora (NULL) sale ya, en el
+            # orden de siempre.
             envio = conn.execute("""SELECT e.* FROM envio e WHERE e.estado='PENDIENTE'
+                AND (e.no_antes_de IS NULL OR e.no_antes_de<=now())
                 AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=e.conversacion_id
                   AND otro.estado IN ('DESPACHANDO','INCIERTO'))
-                ORDER BY e.created_at LIMIT 1""").fetchone()
+                ORDER BY coalesce(e.no_antes_de,e.created_at) LIMIT 1""").fetchone()
             if not envio:
                 return False
             operador = None
@@ -178,6 +226,23 @@ class Despachador:
                 ).fetchone()
                 if medio is None:
                     razon = "medio_no_disponible"
+            if not razon:
+                # Spec 038 (C3): `{asistente}` se resuelve con el nombre que el número tiene AHORA, antes de
+                # salir; las plantillas de Meta no se tocan. El historial guarda lo que la persona recibió.
+                contenido = asistente.aplicar(envio["contenido"], cuenta)
+                if contenido is not envio["contenido"]:
+                    envio = envio | {"contenido": contenido}
+                    conn.execute(
+                        """UPDATE mensaje SET contenido=%s,texto=%s,payload_hash=%s,revision=revision+1
+                        WHERE id=%s AND ambito=%s""",
+                        (
+                            Jsonb(contenido),
+                            contenido.get("body", contenido.get("caption", "")),
+                            digest(contenido),
+                            envio["mensaje_id"],
+                            envio["ambito"],
+                        ),
+                    )
             if razon:
                 conn.execute(
                     "UPDATE envio SET estado='RECHAZADO',motivo=%s,revision=revision+1 WHERE id=%s",

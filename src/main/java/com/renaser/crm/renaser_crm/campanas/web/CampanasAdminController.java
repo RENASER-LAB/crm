@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.BorradoresIA;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DiasDeCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EmbudoCampanas;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.FraseDeEntrada;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Preparacion;
@@ -50,7 +51,13 @@ public class CampanasAdminController {
 
     /** {@code id} ausente: día nuevo. Presente (solo al editar): uno que ya es de la campaña. */
     public record DiaCampanaGuardar(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
-                                    String direccion, String mapsUrl) {
+                                    String direccion, String mapsUrl, String enlaceVirtual) {
+
+        /** Sin enlace de la sesión: la forma de antes de la spec 039. */
+        public DiaCampanaGuardar(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
+                                 String direccion, String mapsUrl) {
+            this(id, fecha, inicio, fin, sede, direccion, mapsUrl, null);
+        }
     }
 
     /**
@@ -63,7 +70,16 @@ public class CampanasAdminController {
                                 CondicionesCampana.Modalidad modalidad, CondicionesCampana.Acceso acceso,
                                 BigDecimal precio, String moneda, String enlacePago, String quienDirige,
                                 @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
-                                CondicionesCampana.ModoCobro modoCobro) {
+                                CondicionesCampana.ModoCobro modoCobro, Boolean marcarClienteAlPagar) {
+
+        /** Sin la opción de la spec 040: la forma de antes (no la cambia). */
+        public CampanaEditar(String nombre, UUID diaEventoId, String saludoWa, List<DiaCampanaGuardar> dias, Long expectedVersion,
+                             String ciudad, String comoLlegar, Integer cupos, CondicionesCampana.Modalidad modalidad,
+                             CondicionesCampana.Acceso acceso, BigDecimal precio, String moneda, String enlacePago, String quienDirige,
+                             LocalTime horaRegistro, CondicionesCampana.ModoCobro modoCobro) {
+            this(nombre, diaEventoId, saludoWa, dias, expectedVersion, ciudad, comoLlegar, cupos, modalidad, acceso, precio, moneda, enlacePago,
+                    quienDirige, horaRegistro, modoCobro, null);
+        }
 
         CondicionesCampana condiciones() {
             if (modalidad == null && acceso == null) {
@@ -91,6 +107,11 @@ public class CampanasAdminController {
     public record Publicar(Boolean publicarAhora) {
     }
 
+    /** La campaña con la opción de la spec 040 «Al confirmarse el pago, marcar como cliente de la marca» al lado de lo de siempre. */
+    public record ConClienteAlPagar(@com.fasterxml.jackson.annotation.JsonUnwrapped ConsultasCampanas.CampanaVista campana,
+                                    boolean marcarClienteAlPagar) {
+    }
+
     private final GestionCampanas gestion;
     private final GestionVariantes variantes;
     private final ConsultasCampanas consultas;
@@ -99,10 +120,16 @@ public class CampanasAdminController {
     private final Preparacion preparacion;
     private final PublicarCampana publicar;
     private final BorradoresIA borradores;
+    private final FraseDeEntrada frases;
+    private final DiasDeCampana diasDeCampana;
+    private final com.renaser.crm.renaser_crm.shared.ports.MarcaClienteAlPagar clienteAlPagar;
 
-    public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
+    public CampanasAdminController(com.renaser.crm.renaser_crm.shared.ports.MarcaClienteAlPagar clienteAlPagar, DiasDeCampana diasDeCampana, GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
                                    EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
-                                   PublicarCampana publicar, BorradoresIA borradores) {
+                                   PublicarCampana publicar, BorradoresIA borradores, FraseDeEntrada frases) {
+        this.clienteAlPagar = clienteAlPagar;
+        this.frases = frases;
+        this.diasDeCampana = diasDeCampana;
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
@@ -121,25 +148,34 @@ public class CampanasAdminController {
     @PostMapping("/eventos/{eventoId}/campanas")
     @ResponseStatus(HttpStatus.CREATED)
     public ConsultasCampanas.CampanaVista crear(@PathVariable UUID eventoId, @RequestBody CampanaGuardar peticion) {
-        return consultas.campana(gestion.crear(eventoId, peticion.nombre(), peticion.diaEventoId(),
-                peticion.saludoWa(), dias(peticion)).getId());
+        UUID id = gestion.crear(eventoId, peticion.nombre(), peticion.diaEventoId(),
+                peticion.saludoWa(), dias(peticion)).getId();
+        return consultas.campana(id).conAvisos(frases.avisos(id, null, peticion.saludoWa()));
     }
 
     @GetMapping("/campanas/{campanaId}")
-    public ConsultasCampanas.CampanaVista detalle(@PathVariable UUID campanaId) {
-        return consultas.campana(campanaId);
+    public ConClienteAlPagar detalle(@PathVariable UUID campanaId) {
+        return new ConClienteAlPagar(consultas.campana(campanaId), clienteAlPagar.activaEn(campanaId));
     }
 
     /** 409 {@code version_obsoleta} si otra persona guardó antes; 422 {@code campos} si un dato nuevo no vale. */
     @PutMapping("/campanas/{campanaId}")
-    public ConsultasCampanas.CampanaVista editar(@PathVariable UUID campanaId, @RequestBody CampanaEditar peticion) {
+    public ConClienteAlPagar editar(@PathVariable UUID campanaId, @RequestBody CampanaEditar peticion) {
         if (peticion.expectedVersion() == null) {
             throw new IllegalArgumentException("Falta expectedVersion: recarga la campaña y vuelve a guardar");
         }
         gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(),
                 dias(new CampanaGuardar(peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), peticion.dias())),
                 peticion.expectedVersion(), peticion.condiciones());
-        return consultas.campana(campanaId);
+        List<String> avisos = new java.util.ArrayList<>(frases.avisos(campanaId, null, peticion.saludoWa()));
+        boolean traeEnlace = peticion.dias() != null && peticion.dias().stream()
+                .anyMatch(d -> d != null && d.enlaceVirtual() != null && !d.enlaceVirtual().isBlank());
+        List<String> otras = traeEnlace ? diasDeCampana.otrasCampanasDeSusDias(campanaId) : List.of();
+        if (!otras.isEmpty()) { // FR-02: el enlace es del día y las otras campañas lo comparten
+            avisos.add("Este día también lo usan: " + String.join(", ", otras));
+        }
+        if (peticion.marcarClienteAlPagar() != null) clienteAlPagar.fijar(campanaId, peticion.marcarClienteAlPagar());
+        return new ConClienteAlPagar(consultas.campana(campanaId).conAvisos(avisos), clienteAlPagar.activaEn(campanaId));
     }
 
     @PostMapping("/campanas/{campanaId}/archivar")
@@ -160,7 +196,7 @@ public class CampanasAdminController {
         if (conIa) {
             borradores.lanzarPendientes(campanaId);
         }
-        return consultas.variante(id);
+        return consultas.variante(id).conAvisos(frases.avisos(campanaId, id, p.saludoWa()));
     }
 
     /** La «Lista para publicar»: cada pieza con su estado, su motivo en llano y su acción. */
@@ -199,7 +235,7 @@ public class CampanasAdminController {
     private static List<DiasDeCampana.DiaPedido> dias(CampanaGuardar peticion) {
         return peticion.dias() == null ? null : peticion.dias().stream()
                 .map(d -> d == null ? null : new DiasDeCampana.DiaPedido(d.id(), d.fecha(), d.inicio(), d.fin(),
-                        d.sede(), d.direccion(), d.mapsUrl()))
+                        d.sede(), d.direccion(), d.mapsUrl(), d.enlaceVirtual()))
                 .toList();
     }
 }

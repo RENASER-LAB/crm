@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { campanaDePrueba } from '../../core/campanas/campanas-prueba';
 import { DiaDetalle } from '../../core/eventos/gestion-eventos';
-import { FormularioCampana, cuerpoDe, diasSinCambios, erroresDe, formularioDe, formularioVacio, sedesDistintas } from './campana-form';
+import { FormularioCampana, compartidoCon, cuerpoDe, cuerpoEditar, diasSinCambios, erroresDe, formularioDe, formularioVacio, sedesDistintas } from './campana-form';
 
 const HOY = '2026-10-01';
 
@@ -85,5 +85,55 @@ describe('Formulario de campaña · cuerpo', () => {
     const [d] = campanaDePrueba().dias!;
     expect(sedesDistintas({ dias: [d, { ...d, id: 'x' }] })).toBe(false);
     expect(sedesDistintas({ dias: [d, { ...d, id: 'x', sede: 'Cusco' }] })).toBe(true);
+  });
+});
+
+describe('Formulario de campaña · enlace de la sesión (spec 039)', () => {
+  const conFecha = (c: Partial<FormularioCampana>): FormularioCampana => {
+    const f = con(c);
+    f.fechas[0].fecha = '2026-10-02';
+    return f;
+  };
+
+  it('con Presencial no viaja ni se valida; con Virtual o Mixta viaja en cada día y vacío lo borra', () => {
+    const presencial = cuerpoDe(conFecha({ enlaceVirtual: 'https://zoom.us/j/1' }));
+    expect(presencial.dias![0]).not.toHaveProperty('enlaceVirtual');
+    expect(erroresDe(conFecha({ enlaceVirtual: 'sin https' }), HOY).enlaceVirtual).toBeNull();
+
+    const virtual = cuerpoDe(conFecha({ modalidad: 'VIRTUAL', enlaceVirtual: ' https://zoom.us/j/1 ' }));
+    expect(virtual.dias![0].enlaceVirtual).toBe('https://zoom.us/j/1');
+    expect(cuerpoDe(conFecha({ modalidad: 'MIXTA', enlaceVirtual: '' })).dias![0].enlaceVirtual).toBeNull();
+  });
+
+  it('pide https, sin espacios y hasta 500 letras', () => {
+    const virtual = (e: string) => erroresDe(conFecha({ modalidad: 'VIRTUAL', enlaceVirtual: e }), HOY);
+    expect(virtual('meet.google.com/abc').enlaceVirtual).toContain('https://');
+    expect(virtual('https://zoom.us/j/1 2').enlaceVirtual).toContain('espacios');
+    expect(virtual('https://x.pe/' + 'a'.repeat(500)).enlaceVirtual).toContain('500');
+    expect(virtual('https://zoom.us/j/1').enlaceVirtual).toBeNull();
+    expect(virtual('').total).toBe(0);
+  });
+
+  it('editar arranca con el enlace guardado y avisa de las campañas que comparten el día', () => {
+    const c = campanaDePrueba({ modalidad: 'VIRTUAL', dias: [{ ...campanaDePrueba().dias![0], enlaceVirtual: 'https://zoom.us/j/9', compartidoCon: ['Lima · octubre'] }] });
+    expect(formularioDe(c).enlaceVirtual).toBe('https://zoom.us/j/9');
+    expect(compartidoCon(c)).toEqual(['Lima · octubre']);
+    expect(compartidoCon(campanaDePrueba())).toEqual([]);
+  });
+});
+
+describe('Formulario de campaña · marcar como cliente al pagar (spec 040)', () => {
+  it('en una campaña de pago viaja la opción, activada por defecto; en una gratuita no viaja', () => {
+    expect(formularioVacio().marcarCliente).toBe(true);
+    expect(cuerpoEditar(con({ acceso: 'PAGO', precio: '50', modoCobro: 'CRM' }), 3)).toMatchObject({ marcarClienteAlPagar: true });
+    expect(cuerpoEditar(con({ acceso: 'PAGO', precio: '50', modoCobro: 'CRM', marcarCliente: false }), 3)).toMatchObject({ marcarClienteAlPagar: false });
+    expect('marcarClienteAlPagar' in cuerpoEditar(con({ acceso: 'GRATIS' }), 3)).toBe(false);
+  });
+
+  it('editar parte de lo guardado; sin valor guardado, activada solo si es de pago', () => {
+    const base = campanaDePrueba();
+    expect(formularioDe({ ...base, acceso: 'PAGO', marcarClienteAlPagar: false }).marcarCliente).toBe(false);
+    expect(formularioDe({ ...base, acceso: 'PAGO' }).marcarCliente).toBe(true);
+    expect(formularioDe({ ...base, acceso: 'GRATIS' }).marcarCliente).toBe(false);
   });
 });

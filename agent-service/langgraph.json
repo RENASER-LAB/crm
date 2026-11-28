@@ -10,7 +10,9 @@
     "redactar_flyer": "./src/event_agent/agents/registry.py:redactar_flyer_para_studio",
     "corregir_flyer": "./src/event_agent/agents/registry.py:corregir_flyer_para_studio",
     "analisis_proyecto": "./src/event_agent/agents/registry.py:analisis_proyecto_para_studio",
-    "seguimiento": "./src/event_agent/agents/registry.py:seguimiento_para_studio"
+    "seguimiento": "./src/event_agent/agents/registry.py:seguimiento_para_studio",
+    "coach_calificar": "./src/event_agent/agents/registry.py:coach_calificar_para_studio",
+    "coach_informe": "./src/event_agent/agents/registry.py:coach_informe_para_studio"
   },
   "env": ".env",
   "python_version": "3.12"

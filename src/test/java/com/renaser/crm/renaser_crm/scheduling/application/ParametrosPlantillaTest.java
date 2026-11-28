@@ -174,4 +174,46 @@ class ParametrosPlantillaTest {
     void tiempoRestanteLegible(int minutos, String esperado) {
         assertThat(ParametrosPlantilla.tiempoRestante(minutos)).isEqualTo(esperado);
     }
+
+    private static MessagingContext conLugarDelDia(Lugar lugar) {
+        MessagingContext base = Fixtures.contexto();
+        return new MessagingContext(base.asistenteId(), base.nombre(), base.telefonoE164(), base.evento(),
+                List.of(new MessagingContext.Dia(Fixtures.DIA, Fixtures.FECHA, Fixtures.INICIO, Fixtures.FIN, lugar)),
+                base.inscripcion());
+    }
+
+    @Test
+    @DisplayName("spec 039: virtual con enlace, el parametro 4 dice la sesion en linea con el enlace")
+    void recordatorioVirtualConEnlace() {
+        var params = ParametrosPlantilla.recordatorio(
+                conLugarDelDia(new Lugar(null, null, null, null, null, "https://meet.example/abc")),
+                Fixtures.eventConfig(), -120, Fixtures.DIA);
+
+        assertThat(params.get(3)).isEqualTo("la sesión en línea: https://meet.example/abc");
+    }
+
+    @Test
+    @DisplayName("spec 039: mixta con enlace, sede y direccion y luego el enlace en linea")
+    void recordatorioMixtaConEnlace() {
+        var params = ParametrosPlantilla.recordatorio(
+                conLugarDelDia(new Lugar("Auditorio Umacollo", "Av. Belaúnde 117", null, null, null,
+                        "https://meet.example/abc")),
+                Fixtures.eventConfig(), -120, Fixtures.DIA);
+
+        assertThat(params.get(3))
+                .isEqualTo("Auditorio Umacollo, Av. Belaúnde 117, o en línea: https://meet.example/abc");
+    }
+
+    @Test
+    @DisplayName("spec 039: presencial sin enlace, identico al de hoy; con saltos de linea sigue limpio")
+    void recordatorioSinEnlaceIgualQueAntesYLimpio() {
+        Lugar sinEnlace = new Lugar("Auditorio Umacollo", "Av. Belaúnde 117", null, null, null);
+        assertThat(ParametrosPlantilla.recordatorio(conLugarDelDia(sinEnlace), Fixtures.eventConfig(), -120,
+                Fixtures.DIA).get(3)).isEqualTo("Auditorio Umacollo, Av. Belaúnde 117");
+
+        var conSucio = ParametrosPlantilla.recordatorio(
+                conLugarDelDia(new Lugar(null, null, null, null, null, "https://meet.example/a\n b")),
+                Fixtures.eventConfig(), -120, Fixtures.DIA);
+        assertThat(conSucio.get(3)).doesNotContain("\n", "\r", "\t");
+    }
 }

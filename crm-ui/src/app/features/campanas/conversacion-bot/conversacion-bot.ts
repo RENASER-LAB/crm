@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { RecorridoFlujo } from '../../../core/api/models';
 import { Campana } from '../../../core/campanas/campanas-api';
 import { errorLegible } from '../../../core/eventos/gestion-eventos';
 import {
@@ -37,6 +38,7 @@ import { PlantillasApi } from '../../../core/plantillas/plantillas-api';
 import { formatoDia } from '../../../shared/fechas';
 import { nuevoId } from '../../../shared/id';
 import { Etiqueta } from '../../../shared/ui/etiqueta';
+import { Automatizaciones } from './automatizaciones';
 
 type EstadoGuardado = 'limpio' | 'pendiente' | 'guardando' | 'guardado' | 'error';
 
@@ -73,6 +75,7 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     precio: c.precio != null ? `${c.moneda === 'USD' ? 'US$' : 'S/'} ${c.precio}` : null,
     quien_dirige: c.quienDirige ?? null,
     enlace_pago: c.enlacePago ?? null,
+    enlace: dia?.enlaceVirtual?.trim() || null,
     grupo: null,
   };
 }
@@ -88,7 +91,7 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
  */
 @Component({
   selector: 'app-conversacion-bot',
-  imports: [Etiqueta],
+  imports: [Etiqueta, Automatizaciones],
   template: `
     <section class="conv" aria-labelledby="t-conv">
       <div class="cabecera">
@@ -121,6 +124,18 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
           <small class="muted">Te sugerimos la de {{ sugerido() === 'PAGADO' ? 'pago' : 'evento gratuito' }}, porque así es esta campaña.</small>
         </div>
       } @else {
+        <div class="pestanas" role="tablist" aria-label="Qué quieres editar">
+          <button type="button" role="tab" id="tab-mensajes" [attr.aria-selected]="pestana() === 'mensajes'" [class.activa]="pestana() === 'mensajes'"
+                  (click)="pestana.set('mensajes')">Mensajes</button>
+          <button type="button" role="tab" id="tab-auto" [attr.aria-selected]="pestana() === 'automatizaciones'" [class.activa]="pestana() === 'automatizaciones'"
+                  (click)="pestana.set('automatizaciones')">Automatizaciones</button>
+        </div>
+
+        @if (pestana() === 'automatizaciones') {
+          <app-automatizaciones [campanaId]="campana().id" [flujos]="def()!.flujos ?? []" [tipo]="tipo()" [pasos]="def()!.pasos"
+                                [faltas]="flujo()?.avisos ?? []" [guardando]="guardado() === 'pendiente' || guardado() === 'guardando'"
+                                (cambio)="cambiarFlujos($event)" />
+        } @else {
         <p class="muted ayuda">Estos son los mensajes que el bot manda, en orden. Cambia los textos y los botones; no se usa
           hasta que pulses «Publicar cambios».</p>
 
@@ -258,6 +273,8 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
           }
         </section>
 
+        }
+
         <div class="guardado" aria-live="polite">
           <span class="estado-guardado" [attr.data-estado]="guardado()">{{ textoGuardado() }}</span>
           @if (errorGuardado(); as e) { <span class="error">{{ e }}</span> }
@@ -265,13 +282,17 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
 
         @if (!confirmando()) {
           <div class="acciones">
-            <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
-                    (click)="confirmando.set('publicar')">Publicar cambios</button>
-            @if (anterior(); as ant) {
-              <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
-            }
-            @if (flujo()?.versionVigente != null) {
-              <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+            @if (esModelo()) {
+              <small class="muted">Es el modelo de fábrica: los cambios se guardan solos y no se publican.</small>
+            } @else {
+              <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
+                      (click)="confirmando.set('publicar')">Publicar cambios</button>
+              @if (anterior(); as ant) {
+                <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
+              }
+              @if (flujo()?.versionVigente != null) {
+                <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+              }
             }
           </div>
           @if (!hayCambios() && flujo()?.versionVigente != null) {
@@ -352,6 +373,9 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     .vacio { display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-3); border: 1px dashed var(--borde-fuerte); border-radius: var(--r-md); }
     .vacio p { margin: 0; max-width: 65ch; }
     .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+    .pestanas { display: flex; gap: var(--e-1); border-bottom: 1px solid var(--borde); }
+    .pestanas button { min-height: 2.5rem; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; font-weight: 600; color: var(--texto-sec); }
+    .pestanas button.activa { color: var(--texto); border-bottom-color: var(--tinta); }
     .conv button:not(.enlace) { min-height: 2.5rem; }
     .conv .chico { min-height: 2.5rem; padding: 0.3rem 0.7rem; font-size: var(--fs-sm); }
     .grande { min-height: 3rem; font-size: var(--fs-md); }
@@ -417,6 +441,8 @@ export class ConversacionBot {
   private readonly plantillasApi = inject(PlantillasApi);
 
   readonly campana = input.required<Campana>();
+  /** La campaña es un playbook de fábrica (spec 039): se edita su borrador, pero no se publica. */
+  readonly esModelo = input(false);
   /** Cambió lo que usa el bot: la lista para publicar debe volver a mirar. */
   readonly cambio = output<void>();
 
@@ -440,6 +466,7 @@ export class ConversacionBot {
   protected readonly creando = signal<TipoConversacion | null>(null);
   protected readonly guardado = signal<EstadoGuardado>('limpio');
   protected readonly errorGuardado = signal<string | null>(null);
+  protected readonly pestana = signal<'mensajes' | 'automatizaciones'>('mensajes');
   protected readonly confirmando = signal<'publicar' | 'volver' | 'quitar' | null>(null);
   protected readonly publicando = signal(false);
   protected readonly motivo = signal('');
@@ -666,6 +693,16 @@ export class ConversacionBot {
     this.editar((d) => {
       const q = this.paso(d, p);
       q.opciones = [...q.opciones, { id: idDeOpcion(q), texto: 'Hablar con una persona', accion: { tipo: 'DERIVAR' } }];
+    });
+  }
+
+  // ------------------------------------------------------------------ automatizaciones (spec 039)
+
+  /** Sin flujos, el bloque no existe: la definición, su huella y el bot quedan como antes. */
+  protected cambiarFlujos(flujos: RecorridoFlujo[]): void {
+    this.editar((d) => {
+      if (flujos.length) d.flujos = flujos;
+      else delete d.flujos;
     });
   }
 

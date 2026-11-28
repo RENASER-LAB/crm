@@ -13,6 +13,8 @@ import {
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Sesion } from '../core/auth/sesion';
 import { AtencionPendiente } from '../core/conversaciones/atencion-pendiente';
+import { InformesNuevos } from '../core/coach/informes-nuevos';
+import { CapturasPendientes } from '../core/pagos/capturas-pendientes';
 import { AJUSTES, PROXIMAMENTE, SECCIONES, itemsTabbar, masActivo } from '../core/navegacion/navegacion';
 import { Icono } from './icono';
 import { Contador } from './ui/contador';
@@ -35,6 +37,12 @@ import { Proximamente } from './ui/proximamente';
             <app-icono [nombre]="t.icono" />
             @if (t.aviso === 'atencion') {
               <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
+            }
+            @if (t.aviso === 'pagos') {
+              <app-contador [valor]="capturas.total()" tipo="urgente" etiqueta="pagos por validar" />
+            }
+            @if (t.aviso === 'coach') {
+              <app-contador [valor]="informesNuevos.total()" tipo="urgente" etiqueta="informes por abrir" />
             }
           </span>
           <span>{{ t.etiqueta }}</span>
@@ -67,6 +75,12 @@ import { Proximamente } from './ui/proximamente';
                   <span>{{ i.etiqueta }}</span>
                   @if (i.aviso === 'atencion') {
                     <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
+                  }
+                  @if (i.aviso === 'pagos') {
+                    <app-contador [valor]="capturas.total()" tipo="urgente" etiqueta="pagos por validar" />
+                  }
+                  @if (i.aviso === 'coach') {
+                    <app-contador [valor]="informesNuevos.total()" tipo="urgente" etiqueta="informes por abrir" />
                   }
                 </a>
               </li>
@@ -162,6 +176,8 @@ export class MenuMovil {
 
   protected readonly sesion = inject(Sesion);
   protected readonly atencion = inject(AtencionPendiente);
+  protected readonly capturas = inject(CapturasPendientes);
+  protected readonly informesNuevos = inject(InformesNuevos);
   protected readonly secciones = SECCIONES;
   protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;

@@ -1,8 +1,12 @@
 import { Component, computed, effect, inject, resource, signal } from '@angular/core';
 import { DatePipe, Location } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { CampanasApi, Campana } from '../../core/campanas/campanas-api';
 import {
   ContactosApi,
+  ETAPAS,
+  Etapa,
+  EtapaManual,
   TableroOportunidades,
   Tarjeta,
   TemperaturaContacto,
@@ -34,8 +38,16 @@ import { SettingsStore } from '../../core/settings/settings-store';
           <option [value]="e.id">{{ e.nombre }}</option>
         }
       </select>
+      <select aria-label="Campaña" [value]="campanaId() ?? ''" (change)="campanaId.set($any($event.target).value || null)">
+        <option value="">Todas las campañas</option>
+        @for (c of campanas.value() ?? []; track c.id) { <option [value]="c.id">{{ c.nombre }}</option> }
+      </select>
+      <select aria-label="Etapa" [value]="etapaFiltro() ?? ''" (change)="etapaFiltro.set($any($event.target).value || null)">
+        <option value="">Todas las etapas</option>
+        @for (e of etapas; track e.valor) { <option [value]="e.valor">{{ e.etiqueta }}</option> }
+      </select>
       @if (tablero.value(); as t) { <span class="muted num total">{{ t.total }} personas</span> }
-      <p class="muted intro">Se llena solo con lo que cada persona hace. A mano solo se marca «Perdido».</p>
+      <p class="muted intro">Se llena solo con lo que cada persona hace. A mano se marca «Cita», «Cliente» o «Perdido».</p>
     </header>
 
     @if (!eventoId()) {
@@ -66,6 +78,14 @@ import { SettingsStore } from '../../core/settings/settings-store';
                     <span class="muted peque">{{ c.desde | date: 'short' }}</span>
                     @if (c.conversacionId) {
                       <a class="peque" routerLink="/conversaciones" [queryParams]="{ id: c.conversacionId }">Chat</a>
+                    }
+                    @if (c.motivo === null) {
+                      <select class="mini etapa-mano" aria-label="Etapa a mano" [disabled]="ocupado()"
+                              [value]="etapaManual(c, col.etapa)" (change)="marcarEtapa(c, $any($event.target).value)">
+                        <option value="">Calculada</option>
+                        <option value="CITA">Cita</option>
+                        <option value="CLIENTE">Cliente</option>
+                      </select>
                     }
                     @switch (accion(c)) {
                       @case ('perder') {
@@ -141,6 +161,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
     .motivo { color: var(--mal-texto); }
     .pie { display: flex; gap: var(--e-2); align-items: center; flex-wrap: wrap; }
     .pie button { margin-left: auto; }
+    .etapa-mano { width: auto; }
     .mini { padding: 0.15rem 0.5rem; font-size: var(--fs-xs); }
     .perder { display: flex; flex-wrap: wrap; gap: var(--e-1); }
     .perder input { flex: 1 1 100%; font-size: var(--fs-sm); }
@@ -153,6 +174,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
 })
 export class OportunidadesPage {
   private readonly api = inject(ContactosApi);
+  private readonly campanasApi = inject(CampanasApi);
   private readonly gestion = inject(GestionEventos);
   private readonly settings = inject(SettingsStore);
   private readonly location = inject(Location, { optional: true });
@@ -171,9 +193,21 @@ export class OportunidadesPage {
     return lista.some((x) => x.id === e) ? e : (lista[0]?.id ?? null);
   });
 
-  protected readonly tablero = resource<TableroOportunidades, string | undefined>({
+  protected readonly etapas = ETAPAS;
+  protected readonly campanaId = signal<string | null>(null);
+  protected readonly etapaFiltro = signal<Etapa | null>(null);
+  /** Las campañas del evento elegido, para filtrar. */
+  protected readonly campanas = resource<Campana[], string | undefined>({
     params: () => this.eventoId() ?? undefined,
-    loader: ({ params }) => this.api.tablero(params),
+    loader: ({ params }) => this.campanasApi.listar(params).catch(() => []),
+  });
+
+  protected readonly tablero = resource<TableroOportunidades, { eventoId: string; etapa: Etapa | null; campanaId: string | null } | undefined>({
+    params: () => {
+      const eventoId = this.eventoId();
+      return eventoId ? { eventoId, etapa: this.etapaFiltro(), campanaId: this.campanaId() } : undefined;
+    },
+    loader: ({ params }) => this.api.tablero(params.eventoId, { etapa: params.etapa, campanaId: params.campanaId }),
   });
 
   protected readonly perdiendo = signal<string | null>(null);
@@ -190,6 +224,7 @@ export class OportunidadesPage {
 
   protected elegir(id: string): void {
     this.elegido.set(id || null);
+    this.campanaId.set(null);
     this.perdiendo.set(null);
   }
 
@@ -209,6 +244,22 @@ export class OportunidadesPage {
       this.perdiendo.set(null);
       this.motivo.set('');
     });
+  }
+
+  /** La marca a mano se reconoce por `manual` en la columna Cita o Cliente; si no, la etapa es la calculada (`''`). */
+  protected etapaManual(t: Tarjeta, columna: Etapa): '' | EtapaManual {
+    return t.manual && (columna === 'CITA' || columna === 'CLIENTE') ? columna : '';
+  }
+
+  /** `''` («Calculada») hace `DELETE .../etapa`; Cita o Cliente hacen `PUT .../etapa`. */
+  protected async marcarEtapa(t: Tarjeta, valor: string): Promise<void> {
+    const evento = this.eventoId();
+    if (!evento) return;
+    if (valor === 'CITA' || valor === 'CLIENTE') {
+      await this.hacer(() => this.api.marcarEtapa(t.contactoId, evento, valor as EtapaManual));
+    } else {
+      await this.hacer(() => this.api.volverEtapa(t.contactoId, evento));
+    }
   }
 
   protected async volver(t: Tarjeta): Promise<void> {

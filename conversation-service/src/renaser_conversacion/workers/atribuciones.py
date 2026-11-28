@@ -142,7 +142,8 @@ class Atribuciones(EntregaCRM):
         return (
             row["mensaje_tipo"] == "text"
             and row["codigo"] == payload.codigo
-            and campanas.codigo_en(row["texto"]) == payload.codigo
+            # Con código en el texto debe ser el mismo; sin código (spec 037) la atribuyó la frase de entrada.
+            and campanas.codigo_en(row["texto"]) in (None, payload.codigo)
         )
 
 

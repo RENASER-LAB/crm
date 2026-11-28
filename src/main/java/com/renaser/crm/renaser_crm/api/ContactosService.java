@@ -56,10 +56,14 @@ public class ContactosService {
 
     /** Los filtros de {@code /contactos}. Todos opcionales y combinados. */
     public record Filtro(String q, UUID eventoId, EtapaOportunidad etapa, String etiqueta,
-                         Temperatura temperatura) {
+                         Temperatura temperatura, UUID campanaId) {
+
+        public Filtro(String q, UUID eventoId, EtapaOportunidad etapa, String etiqueta, Temperatura temperatura) {
+            this(q, eventoId, etapa, etiqueta, temperatura, null);
+        }
 
         Filtro sinEtapa() {
-            return new Filtro(q, eventoId, null, etiqueta, temperatura);
+            return new Filtro(q, eventoId, null, etiqueta, temperatura, campanaId);
         }
     }
 
@@ -123,6 +127,9 @@ public class ContactosService {
         if (f.temperatura() != null && p.temperatura(f.eventoId()) != f.temperatura()) {
             return false;
         }
+        if (f.campanaId() != null && !p.vieneDeCampana(f.eventoId(), f.campanaId())) {
+            return false;
+        }
         return f.q() == null || f.q().isBlank() || coincide(p, f.q());
     }
 
@@ -145,10 +152,10 @@ public class ContactosService {
                 etapa == null ? null : etapa.name(), temperatura == null ? null : temperatura.name(),
                 p.oportunidades().stream()
                         .map(o -> new ContactoResumen.EventoEtapa(o.eventoId(), o.evento(), o.etapa().etapa().name(),
-                                o.etapa().motivo() == null ? null : o.etapa().motivo().name()))
+                                o.etapa().motivo() == null ? null : o.etapa().motivo().name(), o.origen()))
                         .toList(),
                 p.etiquetas(), p.ultimaActividad(),
-                p.conversacion() == null ? null : p.conversacion().id(), p.baja());
+                p.conversacion() == null ? null : p.conversacion().id(), p.baja(), p.origen(eventoId));
     }
 
     // ------------------------------------------------------------------ ficha
@@ -257,7 +264,23 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea, atribuciones(ids, porId, eventos), contactosRed(telefono));
+                linea, atribuciones(ids, porId, eventos), contactosRed(telefono), calificaciones(telefono), vip(ids));
+    }
+
+    /** Spec 042, A-01: quien tiene una orden de pago pagada. Leído por SQL: {@code pagos} no se importa desde aquí. */
+    private boolean vip(List<UUID> asistentes) {
+        return !asistentes.isEmpty() && jdbc.sql("select count(*) from crm.orden_pago where estado = 'PAGADA' and asistente_id in (:ids)")
+                .param("ids", asistentes).query(Long.class).single() > 0;
+    }
+
+    /** Spec 041: lo que el agente calificó de esta persona, una fila por marca. Leído por SQL: {@code agente} no se importa desde aquí. */
+    private List<ContactoFicha.Calificacion> calificaciones(String telefono) {
+        return jdbc.sql("""
+                select l.marca_id, m.nombre, l.temperatura, l.dolor_principal, l.negocio, l.notas, l.origen, l.actualizada_en
+                from crm.lead_calificacion l join crm.marca m on m.id = l.marca_id where l.telefono_normalizado = ? order by m.nombre
+                """).param(telefono).query((rs, n) -> new ContactoFicha.Calificacion(rs.getObject(1, UUID.class), rs.getString(2),
+                rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
+                com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 8))).list();
     }
 
     /** Las fichas de red vinculadas a este teléfono (y no revocadas): de dónde vino por las redes. */
@@ -409,6 +432,15 @@ public class ContactosService {
 
     @Transactional(readOnly = true)
     public TableroOportunidades tablero(UUID eventoId) {
+        return tablero(eventoId, null, null);
+    }
+
+    /**
+     * El pipeline del evento, con filtros opcionales: {@code campanaId} deja solo a quienes llegaron
+     * de esa campaña y {@code etapa} solo esa columna (las demás salen vacías, con total 0).
+     */
+    @Transactional(readOnly = true)
+    public TableroOportunidades tablero(UUID eventoId, UUID campanaId, EtapaOportunidad etapa) {
         IndiceContactos.Indice indice = indices.construir();
         String nombre = indice.eventos().get(eventoId);
         if (nombre == null) {
@@ -418,7 +450,10 @@ public class ContactosService {
         Arrays.stream(EtapaOportunidad.values()).forEach(e -> porEtapa.put(e, new ArrayList<>()));
 
         for (IndiceContactos.Persona p : indice.personas()) {
-            p.en(eventoId).ifPresent(o -> porEtapa.get(o.etapa().etapa()).add(tarjeta(p, o)));
+            p.en(eventoId)
+                    .filter(o -> campanaId == null || (o.origen() != null && campanaId.equals(o.origen().campanaId())))
+                    .filter(o -> etapa == null || o.etapa().etapa() == etapa)
+                    .ifPresent(o -> porEtapa.get(o.etapa().etapa()).add(tarjeta(p, o)));
         }
         List<TableroOportunidades.Columna> columnas = porEtapa.entrySet().stream()
                 .map(e -> new TableroOportunidades.Columna(e.getKey().name(), e.getKey().etiqueta(), e.getValue().size(),
@@ -438,13 +473,13 @@ public class ContactosService {
                 .filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
         String motivoTexto = EtapaOportunidad.motivoLegible(o.etapa().motivo());
         if (o.manual() != null && o.manual().motivo() != null) {
-            motivoTexto = motivoTexto + ": " + o.manual().motivo();
+            motivoTexto = motivoTexto == null ? o.manual().motivo() : motivoTexto + ": " + o.manual().motivo();
         }
         return new TableroOportunidades.Tarjeta(p.id(), nombre, Telefonos.enmascarar(p.telefono()),
                 o.interes() == null ? null : o.interes().temperatura(),
                 o.asistente() == null ? null : o.asistente().estado(),
                 o.etapa().motivo() == null ? null : o.etapa().motivo().name(), motivoTexto, o.manual() != null,
-                desde, p.conversacion() == null ? null : p.conversacion().id(), p.etiquetas());
+                desde, p.conversacion() == null ? null : p.conversacion().id(), p.etiquetas(), o.origen());
     }
 
     /** «Perdido» a mano. La persona tiene que estar en ese evento: no se inventan oportunidades. */
@@ -452,6 +487,18 @@ public class ContactosService {
     public void marcarPerdida(UUID clave, UUID eventoId, String motivo, String autor) {
         String telefono = telefonoEnEvento(clave, eventoId);
         manuales.marcarPerdida(telefono, eventoId, motivo, autor);
+    }
+
+    /**
+     * «Cita» o «Cliente» a mano. Idempotente; marcar una reemplaza a la otra y a «Perdido». La persona
+     * tiene que estar en ese evento. {@code volver} la deshace.
+     */
+    @Transactional
+    public void marcarEtapa(UUID clave, UUID eventoId, EtapaOportunidad etapa, String nota, String autor) {
+        if (etapa != EtapaOportunidad.CITA && etapa != EtapaOportunidad.CLIENTE) {
+            throw new IllegalArgumentException("A mano solo se marca CITA o CLIENTE (Perdido tiene su propia ruta)");
+        }
+        manuales.marcar(telefonoEnEvento(clave, eventoId), eventoId, etapa.name(), nota, autor);
     }
 
     @Transactional

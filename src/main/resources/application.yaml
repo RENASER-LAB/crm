@@ -164,6 +164,11 @@ renaser:
     lote-envio: 50
     lote-inbox: 50
 
+  # Citas uno a uno (spec 040): los avisos vencidos salen por la ruta del bot cada tanto.
+  citas:
+    avisos-programados: ${RENASER_CITAS_AVISOS:true}
+    avisos-intervalo-ms: ${RENASER_CITAS_AVISOS_INTERVALO_MS:30000}
+
   scheduling:
     # Minutos que se difiere un envio cuando el tier no alcanza o falta un dato de P2.
     diferir-min: 30
@@ -337,6 +342,8 @@ renaser:
     # fake | http
     modo: ${RENASER_AGENTE_MODO:fake}
     base-url: ${AGENT_BASE_URL:http://localhost:8000}
+    # Secreto compartido con el agent-service (AGENTE_TOKEN) para las rutas que lo exigen (informe del coach).
+    token: ${AGENTE_TOKEN:}
     # De aquí sale el tiempo de conexión (un quinto, tope 1 s). Antes era el presupuesto de
     # /agent/invoke del bot de Spring, que se quitó.
     timeout-ms: ${AGENT_TIMEOUT_MS:5000}
@@ -367,6 +374,16 @@ renaser:
 
   # Agentes del CRM, Sprint 1 (specs/028-agentes-reportes): reporte semanal por evento redactado por IA, con cifras que
   # calcula el CRM. Apagado por defecto: se enciende en dev y cuando el agente tiene su sesión de ChatGPT (AGENTES_AUTH=chatgpt).
+  # Coach (spec 043). Todo apagado por defecto: sin habilitado=true no hay informes programados ni llamadas al modelo.
+  coach:
+    habilitado: ${RENASER_COACH_HABILITADO:false}
+    # Gasto en USD de informes por día de Lima a partir del cual los nuevos quedan PAUSADO_POR_TOPE hasta mañana (con suscripción cuesta 0).
+    tope-diario-usd: ${RENASER_COACH_TOPE_DIARIO_USD:2}
+  # Tablero (spec 043): el gasto se carga a mano en la consola; la lectura desde Meta Marketing API queda lista pero apagada (modo fake, sin cron).
+  tablero:
+    gasto-meta:
+      modo: ${RENASER_TABLERO_GASTO_META_MODO:fake}
+      lectura-cron: ${RENASER_TABLERO_GASTO_META_CRON:-}
   agentes:
     habilitado: ${RENASER_AGENTES_HABILITADO:false}
     # Cuánto espera el CRM al agente por tarea (el modelo piensa con esfuerzo alto): lo corre un trabajo en segundo plano.

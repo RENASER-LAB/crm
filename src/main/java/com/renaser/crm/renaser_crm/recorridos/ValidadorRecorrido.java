@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 public class ValidadorRecorrido {
     /** Los únicos marcadores que el bot sabe llenar con los datos vigentes de la campaña. */
     public static final Set<String> MARCADORES = Set.of("evento", "fecha", "hora", "lugar", "como_llegar", "precio",
-            "enlace_pago", "grupo", "quien_dirige");
+            "enlace_pago", "grupo", "quien_dirige", "enlace");
 
     static final Set<String> ESTADOS_GRATUITO = Set.of("INTERES", "INSCRIPCION", "CONFIRMACION", "CHECKIN", "EXPERIENCIA",
             "SIGUIENTE_PASO");
@@ -80,7 +80,7 @@ public class ValidadorRecorrido {
             f.add(new Falta(null, "pasos", "La conversación no tiene la forma esperada."));
             return f;
         }
-        sobrantes(d, Set.of("tipo", "inicio", "pasos", "seguimiento"), null, f);
+        sobrantes(d, Set.of("tipo", "inicio", "pasos", "seguimiento", "flujos"), null, f);
         String tipo = texto(d, "tipo");
         if (!"GRATUITO".equals(tipo) && !"PAGADO".equals(tipo)) {
             f.add(new Falta(null, "tipo", "El tipo de conversación debe ser GRATUITO o PAGADO."));
@@ -102,6 +102,7 @@ public class ValidadorRecorrido {
         }
         for (JsonNode p : pasos) formaPaso(p, f);
         formaSeguimiento(d.get("seguimiento"), f);
+        ValidadorFlujos.forma(d.get("flujos"), f);
         return f;
     }
 
@@ -144,7 +145,7 @@ public class ValidadorRecorrido {
                 f.add(new Falta(null, campo, q + "no tiene la forma esperada."));
                 continue;
             }
-            sobrantes(p, Set.of("tras_minutos", "tipo", "variantes", "plantilla"), null, f);
+            sobrantes(p, Set.of("tras_minutos", "tipo", "variantes", "plantilla", "ab"), null, f);
             JsonNode t = p.get("tras_minutos");
             if (t == null || !t.isInt() || t.asInt() < SEGUIMIENTO_MIN_MINUTOS || t.asInt() > SEGUIMIENTO_MAX_MINUTOS) {
                 f.add(new Falta(null, campo, q + "debe escribir a los " + SEGUIMIENTO_MIN_MINUTOS + " minutos o más y hasta 7 días ("
@@ -156,6 +157,7 @@ public class ValidadorRecorrido {
                 anterior = t.asInt();
             }
             String tipo = texto(p, "tipo");
+            medirAb(p, tipo, q, campo, f);
             if ("TEXTO".equals(tipo)) {
                 if (p.has("plantilla")) f.add(new Falta(null, campo, q + "es de texto y no puede llevar plantilla."));
                 JsonNode v = p.get("variantes");
@@ -173,6 +175,17 @@ public class ValidadorRecorrido {
             } else {
                 f.add(new Falta(null, campo, q + "debe ser de tipo TEXTO o PLANTILLA."));
             }
+        }
+    }
+
+    /** «Medir A/B» (spec 043): es sí o no, y solo vale en un paso de texto con exactamente 2 variantes (la misma regla que en los flujos). */
+    private static void medirAb(JsonNode p, String tipo, String q, String campo, List<Falta> f) {
+        JsonNode ab = p.get("ab");
+        if (ab == null || ab.isNull()) return;
+        if (!ab.isBoolean()) {
+            f.add(new Falta(null, campo, q + "tiene mal marcado el «medir A/B»: es sí o no."));
+        } else if (ab.asBoolean() && (!"TEXTO".equals(tipo) || p.path("variantes").size() != 2)) {
+            f.add(new Falta(null, campo, q + "con «medir A/B» necesita ser de texto y llevar exactamente 2 variantes."));
         }
     }
 
@@ -323,6 +336,8 @@ public class ValidadorRecorrido {
         }
         alcanzables(d, pasos, f);
         plantillasDelSeguimiento(d, f);
+        // Sin `flujos` no se revisa nada: la definición se comporta exactamente como antes (spec 039, AC-03).
+        ValidadorFlujos.completo(d, tipo, pasos.keySet(), estadosDelTipo, datos, plantillas, this, f);
         return f;
     }
 
@@ -422,7 +437,7 @@ public class ValidadorRecorrido {
         }
     }
 
-    private void marcadores(String id, String n, String texto, String tipo, DatosDeCampana datos, List<Falta> f) {
+    void marcadores(String id, String n, String texto, String tipo, DatosDeCampana datos, List<Falta> f) {
         Matcher m = MARCADOR.matcher(texto);
         Set<String> usados = new LinkedHashSet<>();
         while (m.find()) {
@@ -452,6 +467,7 @@ public class ValidadorRecorrido {
                 case "como_llegar" -> hay("como_llegar", datos) ? null : "no tiene escrito cómo llegar";
                 case "quien_dirige" -> hay("quien_dirige", datos) ? null : "no tiene escrito quién dirige";
                 case "lugar" -> datos.hayLugar() ? null : "no tiene lugar";
+                case "enlace" -> datos.hayEnlace() ? null : "no tiene enlace de la sesión";
                 case "fecha", "hora" -> datos.dias().isEmpty() ? "no tiene fechas" : null;
                 default -> null;
             };

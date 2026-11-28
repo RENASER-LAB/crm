@@ -40,10 +40,10 @@ public class Bienvenidas {
             PasoBienvenida.Archivo a = p.archivo();
             jdbc.sql("""
                             insert into crm.bienvenida_paso (bienvenida_id, posicion, tipo, texto, archivo_clave, archivo_nombre,
-                              archivo_mime, archivo_bytes, plantilla_respaldo) values (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                              archivo_mime, archivo_bytes, plantilla_respaldo, redacciones_extra) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                     .params(b.id(), p.posicion(), p.tipo().name(), p.texto(), a == null ? null : a.clave(),
                             a == null ? null : a.nombre(), a == null ? null : a.mime(), a == null ? null : a.bytes(),
-                            p.plantillaRespaldo())
+                            p.plantillaRespaldo(), p.extras().toArray(String[]::new))
                     .update();
         }
     }
@@ -62,6 +62,17 @@ public class Bienvenidas {
         PasoBienvenida.Archivo archivo = clave == null ? null : new PasoBienvenida.Archivo(clave,
                 rs.getString("archivo_nombre"), rs.getString("archivo_mime"), rs.getLong("archivo_bytes"));
         return new PasoBienvenida(rs.getInt("posicion"), PasoBienvenida.Tipo.valueOf(rs.getString("tipo")),
-                rs.getString("texto"), archivo, rs.getString("plantilla_respaldo"));
+                rs.getString("texto"), archivo, rs.getString("plantilla_respaldo"), extras(rs.getArray("redacciones_extra")));
+    }
+
+    private static List<String> extras(java.sql.Array arreglo) throws SQLException {
+        if (arreglo == null) {
+            return List.of();
+        }
+        List<String> lista = new ArrayList<>();
+        for (Object o : (Object[]) arreglo.getArray()) {
+            if (o != null) lista.add(o.toString());
+        }
+        return lista;
     }
 }

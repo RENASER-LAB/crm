@@ -189,3 +189,64 @@ def test_sin_nombre_la_plantilla_inexistente_conserva_su_motivo(almacen, cuenta)
     canal = CanalQueRegistra(rechazo="plantilla_inexistente")
     assert Despachador(almacen, canal).una_vez()
     assert estado_envios(almacen) == [{"estado": "RECHAZADO", "motivo": "plantilla_inexistente"}]
+
+
+class CanalQueGuardaElTexto(MetaFake):
+    def __init__(self):
+        super().__init__()
+        self.contenidos: list[dict] = []
+
+    def enviar(self, envio: dict) -> str:
+        self.contenidos.append(envio["contenido"])
+        return super().enviar(envio)
+
+
+def contestar_con(almacen, cuenta_externa, respuesta):
+    almacen.ingresar([entrada(f"m-{cuenta_externa}-{nuevo_id()}", "hola", cuenta_externa=cuenta_externa)])
+    cola = Cola(almacen)
+    turno = cola.tomar()
+    assert turno is not None
+    assert cola.completar(turno, Propuesta(respuesta=respuesta), "fake")
+
+
+def test_asistente_se_resuelve_al_despachar_y_el_historial_lo_guarda_resuelto(almacen, cuenta):
+    con_clave(almacen)
+    numero_de_kelin(almacen, cuenta, asistente_nombre="Mía")
+    contestar_con(almacen, "222", "Soy {asistente}. ¿En qué te ayudo?")
+    canal = CanalQueGuardaElTexto()
+    assert Despachador(almacen, canal).una_vez()
+    assert canal.contenidos[0]["body"] == "Soy Mía. ¿En qué te ayudo?"
+    with almacen.conexion() as conn:
+        mensaje = conn.execute("SELECT texto, contenido FROM mensaje WHERE direccion='SALIENTE'").fetchone()
+    assert mensaje["texto"] == "Soy Mía. ¿En qué te ayudo?"
+    assert mensaje["contenido"]["body"] == "Soy Mía. ¿En qué te ayudo?"
+
+
+def test_cambiar_el_nombre_aplica_a_la_siguiente_conversacion(almacen, cuenta):
+    con_clave(almacen)
+    kelin = numero_de_kelin(almacen, cuenta, asistente_nombre="Mía")
+    contestar_con(almacen, "222", "Soy {asistente}.")
+    canal = CanalQueGuardaElTexto()
+    despachador = Despachador(almacen, canal)
+    assert despachador.una_vez()
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET asistente_nombre='Luz', revision=revision+1 WHERE id=%s", (kelin["id"],)
+        )
+    contestar_con(almacen, "222", "Soy {asistente}.")
+    assert despachador.una_vez()
+    assert [c["body"] for c in canal.contenidos] == ["Soy Mía.", "Soy Luz."]
+
+
+def test_sin_nombre_dice_el_asistente_y_sin_variable_no_cambia_nada(almacen, cuenta):
+    con_clave(almacen)
+    numero_de_kelin(almacen, cuenta)
+    contestar_con(almacen, "222", "Soy {asistente}.")
+    contestar_con(almacen, "111", "Texto de Valeria, sin variable.")
+    canal = CanalQueGuardaElTexto()
+    despachador = Despachador(almacen, canal)
+    assert despachador.una_vez() and despachador.una_vez()
+    assert sorted(c["body"] for c in canal.contenidos) == [
+        "Soy el asistente.",
+        "Texto de Valeria, sin variable.",
+    ]

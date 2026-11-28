@@ -38,6 +38,9 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     void prepararCatalogo() {
         // Las preguntas frecuentes (V37) entran en el feed de cualquier credencial: se empieza sin ninguna.
         jdbc.sql("delete from crm.conocimiento_faq").update();
+        // Las marcas (spec 038) también entran en el feed; aquí se cuentan solo eventos, campañas y preguntas.
+        // PublicacionesMarcasIT es la que prueba la publicación de las marcas.
+        jdbc.sql("update crm.marca set archivada_en = current_timestamp").update();
         evento =eventos.save(new Evento(EVENTO, "us4-publicaciones", "Congreso ficticio", "Auditorio de prueba",
                 -16.4, -71.5, 15, 10, zona.getId(), reloj.instant()));
         dia = crearDiaFuturo(evento);
@@ -137,6 +140,32 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(jdbc.sql("select count(*) from crm.conversacion_publicacion").query(Long.class).single()).isEqualTo(2);
     }
 
+    /** El ítem vigente del evento: al republicarse pasa al final del feed. */
+    JsonNode eventoDelFeed() throws Exception {
+        for (JsonNode i : feed(null, 50).path("items")) {
+            if (i.path("external_entity").asString().equals("evento:" + EVENTO)) return i;
+        }
+        throw new AssertionError("el evento no está en el feed");
+    }
+
+    @Test
+    void elEnlaceDeLaSesionViajaEnElLugarDelDiaYSinEnlaceNoHayCampoNuevo() throws Exception {
+        JsonNode antes = eventoDelFeed();
+        assertThat(antes.path("content").path("facts").path("dias").get(0).path("lugar").has("enlace_virtual")).isFalse();
+        long revisionAntes = antes.path("revision").asLong();
+
+        jdbc.sql("update crm.dia_evento set enlace_virtual = ? where id = ?")
+                .params("https://meet.ejemplo.test/sala-a", dia.getId()).update();
+        JsonNode con = eventoDelFeed();
+        assertThat(con.path("content").path("facts").path("dias").get(0).path("lugar").path("enlace_virtual").asString())
+                .isEqualTo("https://meet.ejemplo.test/sala-a");
+        assertThat(con.path("revision").asLong()).isGreaterThan(revisionAntes);
+
+        jdbc.sql("update crm.dia_evento set enlace_virtual = null where id = ?").params(dia.getId()).update();
+        JsonNode sin = eventoDelFeed();
+        assertThat(sin.path("content").path("facts").path("dias").get(0).path("lugar").has("enlace_virtual")).isFalse();
+    }
+
     @Test
     void elCursorRecuperaCambiosYRetiradasSinRepetirLoYaVisto() throws Exception {
         Recorrido inicial = recorrer(null, 1);
@@ -192,6 +221,73 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         JsonNode lista = json.readTree(mvc.perform(get(FAQ)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         for (JsonNode f : lista) if (f.path("id").asString().equals(id.toString())) return f;
         throw new AssertionError("La pregunta " + id + " no está en la lista");
+    }
+
+    /** R3 (spec 037): la frase de entrada de la campaña y la de sus variantes activas viajan al bot en los hechos. */
+    @Test
+    void laFraseDeEntradaDeLaCampanaYDeSusVariantesViajaAlBot() throws Exception {
+        JsonNode antes = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana);
+        String nombre = antes.path("content").path("facts").path("nombre").asString();
+        // Sin saludo_wa, la campaña publica la frase por defecto de la consola: «Hola, quiero info de {nombre}».
+        assertThat(antes.path("content").path("facts").path("saludo_wa").asString())
+                .isEqualTo("Hola, quiero info de " + nombre);
+        String cursor = feed(null, 50).path("next_cursor").asString();
+
+        jdbc.sql("update crm.campana set saludo_wa = 'Quiero mi entrada gratis' where id = ?").param(campana).update();
+        Timestamp t = Timestamp.from(Instant.now());
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Anuncio 1', 'us4v1', 'ACTIVA', 'Quiero ir al taller VIP', 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Anuncio viejo', 'us4v2', 'ARCHIVADA', 'Esta ya no corre', 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+
+        JsonNode items = feed(cursor, 50).path("items");
+        JsonNode r = deLaEntidad(items, "campana:" + campana);
+        assertThat(r).as("la campaña cambió y sale como revisión nueva").isNotNull();
+        assertThat(r.path("content").path("facts").path("saludo_wa").asString()).isEqualTo("Quiero mi entrada gratis");
+
+        // La variante activa sale como otra publicación CAMPANA, con su código y su frase, atada a su campaña.
+        JsonNode v = null;
+        for (JsonNode i : items) {
+            if (i.path("external_entity").asString().startsWith("variante:")) {
+                assertThat(v).as("solo la activa").isNull();
+                v = i;
+            }
+        }
+        assertThat(v).isNotNull();
+        assertThat(v.path("retired").asBoolean()).isFalse();
+        assertThat(v.path("content").path("type").asString()).isEqualTo("CAMPANA");
+        JsonNode hechos = v.path("content").path("facts");
+        assertThat(hechos.path("codigo").asString()).isEqualTo("us4v1");
+        assertThat(hechos.path("saludo_wa").asString()).isEqualTo("Quiero ir al taller VIP");
+        assertThat(hechos.path("campana_id").asString()).isEqualTo(campana.toString());
+        assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
+        assertThat(hechos.path("variante").asString()).isEqualTo("Anuncio 1");
+        assertThat(feed(cursor, 50).toString()).doesNotContain("us4v2", "Esta ya no corre");
+
+        // Una variante sin frase publica la por defecto con el nombre de la CAMPAÑA (como la consola), no el de la variante.
+        jdbc.sql("insert into crm.campana_variante (id, campana_id, nombre, codigo, estado, saludo_wa, creado_por, creado_en,"
+                + " actualizado_en) values (?, ?, 'Sin frase', 'us4v3', 'ACTIVA', null, 'test', ?, ?)")
+                .params(UUID.randomUUID(), campana, t, t).update();
+        for (JsonNode i : feed(cursor, 50).path("items")) {
+            if (i.path("content").path("facts").path("codigo").asString().equals("us4v3")) {
+                assertThat(i.path("content").path("facts").path("saludo_wa").asString())
+                        .isEqualTo("Hola, quiero info de " + nombre);
+                return;
+            }
+        }
+        org.junit.jupiter.api.Assertions.fail("la variante sin frase no salió en el feed");
+
+        // Al archivarla, se retira.
+        String cursor2 = feed(null, 50).path("next_cursor").asString();
+        jdbc.sql("update crm.campana_variante set estado = 'ARCHIVADA' where codigo = 'us4v1'").update();
+        JsonNode retirada = null;
+        for (JsonNode i : feed(cursor2, 50).path("items")) {
+            if (i.path("external_entity").asString().startsWith("variante:")) retirada = i;
+        }
+        assertThat(retirada).isNotNull();
+        assertThat(retirada.path("retired").asBoolean()).isTrue();
     }
 
     static JsonNode deLaEntidad(Iterable<JsonNode> items, String entidad) {

@@ -12,6 +12,11 @@ export interface BienvenidaPaso {
   posicion: number;
 
   /**
+   * De 1 a 3 redacciones del texto (spec 044, G9); la primera es `texto`. Sin lista, una sola
+   */
+  redacciones?: Array<string>;
+
+  /**
    * Obligatorio en TEXTO; en los demás es el pie
    */
   texto?: string | null;

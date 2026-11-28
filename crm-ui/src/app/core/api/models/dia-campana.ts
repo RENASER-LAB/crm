@@ -12,6 +12,8 @@ export interface DiaCampana {
   id?: string;
   inicio?: string;
   inscritos?: number;
+  enlaceVirtual?: string | null;
+  compartidoCon?: Array<string>;
   mapsUrl?: string | null;
 
   /**

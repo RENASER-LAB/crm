@@ -45,7 +45,7 @@ describe('MarcaDetalle', () => {
 
   afterEach(() => http.verify());
 
-  async function pintar(): Promise<ComponentFixture<MarcaDetalle>> {
+  async function pintar(cerebro: unknown[] = []): Promise<ComponentFixture<MarcaDetalle>> {
     const f = TestBed.createComponent(MarcaDetalle);
     f.componentRef.setInput('id', 'm1');
     f.detectChanges();
@@ -54,7 +54,21 @@ describe('MarcaDetalle', () => {
     http.expectOne('/api/admin/eventos?marcaId=m1').flush([EVENTO]);
     http.expectOne('/api/admin/cuentas-meta').flush(CUENTAS);
     http.expectOne('/api/admin/marcas/m1/atribucion').flush(ATRIBUCION);
+    // Cerebro y la pestaña «Material» (spec 040) piden sus datos en los pases siguientes.
+    const AJUSTES = { maxImagenMb: 5, maxAudioMb: 16, maxVideoMb: 16, maxPdfMb: 100, textoEnvio: null };
+    for (let pase = 0; pase < 4; pase++) {
+      await new Promise((r) => setTimeout(r));
+      f.detectChanges();
+      TestBed.tick();
+      http.match({ method: 'GET', url: '/api/admin/conocimiento/faq?marcaId=m1' }).forEach((r) => r.flush(cerebro));
+      http.match('/api/admin/marcas/m1/agente').forEach((r) => r.flush({ version: null, instrucciones: '', textos: {}, versiones: [] }));
+      http.match('/api/admin/marcas/m1/coach').forEach((r) => r.flush({ califica: false, informe: false }));
+      http.match('/api/admin/marcas/m1/escalamiento').forEach((r) => r.flush(null));
+      http.match('/api/admin/marcas/m1/material?estado=ACTIVA').forEach((r) => r.flush({ items: [], total: 0 }));
+      http.match('/api/admin/marcas/m1/biblioteca/ajustes').forEach((r) => r.flush(AJUSTES));
+    }
     await f.whenStable();
+    await new Promise((r) => setTimeout(r));
     f.detectChanges();
     return f;
   }
@@ -71,6 +85,13 @@ describe('MarcaDetalle', () => {
     const cuentas = el(f).querySelector('[aria-label="Cuentas de la marca"]')!;
     expect(cuentas.textContent).toContain('paraisorenaser');
     expect(cuentas.textContent).not.toContain('escuelarenaser');
+  });
+
+  it('trae las secciones Identidad y Cerebro, y el aviso «Sin cerebro» cuando no hay preguntas', async () => {
+    const f = await pintar();
+    expect(el(f).querySelector('#t-identidad')?.textContent).toContain('Identidad');
+    expect(el(f).querySelector('#t-cerebro')?.textContent).toContain('Cerebro');
+    expect(el(f).querySelector('#sin-cerebro')?.textContent).toContain('usa solo su guía');
   });
 
   it('el reporte separa las cuentas de otras marcas y suma por la marca que trajo a la gente', async () => {

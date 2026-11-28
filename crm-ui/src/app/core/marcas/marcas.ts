@@ -21,6 +21,14 @@ export interface Marca {
   cuentas: number;
   /** Eventos (activos y archivados) que organiza (spec 029, fase 2). Ausente en un CRM sin la fase 2. */
   eventos?: number;
+  /** Cómo habla la marca (≤2000). Es lo que el agente de sus números toma como voz. */
+  voz?: string | null;
+  /** Si la marca tiene logo subido: se pide en `urlLogo(id)`. */
+  tieneLogo?: boolean;
+  /** Spec 044: si el bot pide testimonios a quienes cuentan un cambio (nace apagado) y los minutos del publicador de grupos (30 y 60). */
+  pedirTestimonios?: boolean;
+  minutosRecordatorio?: number;
+  minutosAviso?: number;
 }
 
 /** Los registros de una marca por la cuenta de Meta que trajo a la gente (spec 029, reglas 16 y 17). */
@@ -38,6 +46,18 @@ export interface MarcaEntrada {
   nombre: string;
   iniciales?: string;
   color?: string;
+  voz?: string | null;
+}
+
+export const LIMITE_VOZ = 2000;
+export const LIMITE_LOGO_BYTES = 5 * 1024 * 1024;
+export const TIPOS_LOGO = ['image/png', 'image/jpeg'] as const;
+
+/** Lo que impide subir un logo, antes de molestar al servidor. */
+export function errorDeLogo(archivo: Pick<File, 'type' | 'size'>): string | null {
+  if (!(TIPOS_LOGO as readonly string[]).includes(archivo.type)) return 'El logo debe ser PNG o JPG.';
+  if (archivo.size > LIMITE_LOGO_BYTES) return 'El logo pesa más de 5 MB.';
+  return null;
 }
 
 export type TipoCuenta = 'facebook' | 'instagram' | 'whatsapp' | 'anuncios';
@@ -112,6 +132,22 @@ export class MarcasApi {
     return firstValueFrom(this.http.post<Marca>(`/api/admin/marcas/${id}/restaurar`, {}));
   }
 
+  /** Sube o reemplaza el logo (PNG o JPG, hasta 5 MB). Devuelve la marca ya con `tieneLogo`. */
+  subirLogo(id: string, archivo: File): Promise<Marca> {
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo);
+    return firstValueFrom(this.http.post<Marca>(`/api/admin/marcas/${id}/logo`, cuerpo));
+  }
+
+  quitarLogo(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/admin/marcas/${id}/logo`));
+  }
+
+  /** Dirección de la imagen. `version` (p. ej. la revisión) evita que el navegador muestre el logo viejo. */
+  urlLogo(id: string, version?: string | number): string {
+    return `/api/admin/marcas/${id}/logo${version === undefined ? '' : `?v=${encodeURIComponent(String(version))}`}`;
+  }
+
   atribucion(id: string, desde?: string, hasta?: string): Promise<AtribucionMarca> {
     const q = new URLSearchParams();
     if (desde) q.set('desde', desde);
@@ -181,10 +217,17 @@ export function avisoDePermisos(permisos: string[]): string | null {
     : `Faltan los permisos ${lista.join(', ')} en la app de Meta. ${cierre.replace('Pídelo', 'Pídelos')}`;
 }
 
+const POR_CODIGO: Record<string, string> = {
+  archivo_invalido: 'Ese archivo no sirve: sube una imagen PNG o JPG de hasta 5 MB.',
+  marca_archivada: 'La marca está archivada: restáurala para cambiarla.',
+};
+
 /** El texto de un error del CRM, en llano: usa el `message` del rechazo y, si no hay, uno general. */
 export function mensajeDeError(e: unknown): string {
   if (e instanceof HttpErrorResponse) {
     const cuerpo = e.error as { message?: unknown; detail?: unknown } | null;
+    const codigo = (e.error as { code?: unknown } | null)?.code;
+    if (typeof codigo === 'string' && POR_CODIGO[codigo]) return POR_CODIGO[codigo];
     if (typeof cuerpo?.message === 'string' && cuerpo.message) return cuerpo.message;
     if (typeof cuerpo?.detail === 'string' && cuerpo.detail) return cuerpo.detail;
     if (e.status === 404) return 'Las marcas no están encendidas en este servidor.';

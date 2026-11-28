@@ -59,6 +59,9 @@ public interface RepositorioDeMarcas {
 
     void actualizar(Marca marca);
 
+    /** Fija o quita (con {@code null}) la referencia al logo. El archivo queda en el almacén. */
+    void guardarLogo(UUID id, Marca.Logo logo, Instant ahora);
+
     /** Cuántas cuentas tiene asignadas cada marca (de los cuatro tipos). */
     Map<UUID, Integer> cuentasPorMarca();
 

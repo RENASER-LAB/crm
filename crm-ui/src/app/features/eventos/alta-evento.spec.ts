@@ -86,6 +86,8 @@ describe('AltaEvento', () => {
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
     // Lo mismo con la lista de marcas del selector «Marca» (spec 029, fase 2).
     http.match('/api/admin/marcas').forEach((r) => r.flush([]));
+    // El alta ofrece «Empezar desde un playbook» y pide el catálogo al abrirse (spec 039).
+    http.match('/api/admin/playbooks').forEach((r) => r.flush([]));
     http.verify();
     localStorage.clear();
   });
@@ -277,5 +279,86 @@ describe('AltaEvento', () => {
     f.detectChanges();
     http.expectNone('/api/admin/altas');
     expect(el.textContent).toContain('Elige al menos un número de WhatsApp');
+  });
+});
+
+describe('AltaEvento · empezar desde un playbook (spec 039)', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: GruposApi, useValue: gruposFalsos() },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { get queryParamMap() { return convertToParamMap({}); } } } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    http.match('/api/admin/marcas').forEach((r) => r.flush([]));
+    http.verify();
+    localStorage.clear();
+  });
+
+  const catalogo = [
+    { tipo: 'EVENTO_GRATUITO', nombre: 'Evento gratuito', disponible: true, modeloId: 'm1', variables: ['fecha', 'lugar'] },
+    { tipo: 'EVENTO_PAGADO', nombre: 'Evento de pago', disponible: true, modeloId: 'm2', variables: ['fecha', 'lugar', 'precio'] },
+    { tipo: 'RETIRO', nombre: 'Retiro', disponible: false, modeloId: null, variables: [] },
+    { tipo: 'CITA_UNO_A_UNO', nombre: 'Cita uno a uno', disponible: false, modeloId: null, variables: [] },
+  ];
+
+  async function abrir() {
+    const f = TestBed.createComponent(AltaEvento);
+    f.detectChanges();
+    http.expectOne('/api/admin/playbooks').flush(catalogo);
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    return { f, el: f.nativeElement as HTMLElement };
+  }
+
+  it('lista los que tienen contenido como tarjetas y los demás en una línea, sin poder elegirlos', async () => {
+    const { el } = await abrir();
+    const tarjetas = [...el.querySelectorAll<HTMLButtonElement>('button[data-playbook]')];
+    expect(tarjetas.map((t) => t.textContent?.trim())).toEqual(['Evento gratuito', 'Evento de pago']);
+    const aparte = el.querySelector('[data-sin-contenido]')!;
+    expect(aparte.textContent).toContain('Sin contenido todavía: Retiro, Cita uno a uno');
+    expect(aparte.querySelector('button, a')).toBeNull();
+  });
+
+  it('elegir uno llena las condiciones del modelo, dice qué falta y el alta manda copiarDe del modelo', async () => {
+    const { f, el } = await abrir();
+    el.querySelector<HTMLButtonElement>('button[data-playbook=EVENTO_PAGADO]')!.click();
+    http.expectOne('/api/admin/campanas/m2').flush(campanaDePrueba({ id: 'm2', ciudad: 'Lima', acceso: 'PAGO', precio: 150, modoCobro: 'CRM', cupos: 40 }));
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    expect(el.textContent).toContain('Evento de pago');
+    expect(el.textContent).toContain('Faltan: la fecha.');
+    expect(el.textContent).toContain('De pago · S/ 150');
+    expect(leerBorrador()).toMatchObject({ copiarDe: 'm2', playbook: { tipo: 'EVENTO_PAGADO', modeloId: 'm2' } });
+
+    escribir(el.querySelector('app-campana-form input[type=date]'), MANANA);
+    f.detectChanges();
+    expect(el.textContent).toContain('No se programa nada hasta que publiques');
+    expect(el.querySelector('.faltan')?.textContent).not.toContain('Faltan');
+
+    expect(cuerpoAlta(leerBorrador()!).copiarDe).toBe('m2');
+  });
+
+  it('quitar suelta el modelo y deja lo escrito', async () => {
+    const { f, el } = await abrir();
+    el.querySelector<HTMLButtonElement>('button[data-playbook=EVENTO_GRATUITO]')!.click();
+    http.expectOne('/api/admin/campanas/m1').flush(campanaDePrueba({ id: 'm1', ciudad: 'Lima' }));
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('.elegido button')!.click();
+    f.detectChanges();
+    expect(leerBorrador()).toMatchObject({ copiarDe: null, playbook: null });
+    expect(el.querySelector('button[data-playbook]')).not.toBeNull();
   });
 });

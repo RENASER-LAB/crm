@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.campanas.web;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Aprobacion;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ArreglosDeHtml;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.FraseDeEntrada;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DescarteDeHallazgos;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.PasosDeLanding;
@@ -69,10 +70,12 @@ public class VariantesAdminController {
     private final Aprobacion aprobacion;
     private final ArreglosDeHtml arreglos;
     private final PasosDeLanding pasos;
+    private final FraseDeEntrada frases;
 
     public VariantesAdminController(GestionVariantes variantes, ConsultasCampanas consultas,
                                     DescarteDeHallazgos descartes, Aprobacion aprobacion,
-                                    ArreglosDeHtml arreglos, PasosDeLanding pasos) {
+                                    ArreglosDeHtml arreglos, PasosDeLanding pasos, FraseDeEntrada frases) {
+        this.frases = frases;
         this.pasos = pasos;
         this.variantes = variantes;
         this.consultas = consultas;
@@ -90,7 +93,8 @@ public class VariantesAdminController {
     public ConsultasCampanas.VarianteDetalle editar(@PathVariable UUID varianteId,
                                                     @RequestBody VarianteEditar peticion) {
         variantes.editar(varianteId, peticion.nombre(), peticion.saludoWa());
-        return consultas.variante(varianteId);
+        ConsultasCampanas.VarianteDetalle detalle = consultas.variante(varianteId);
+        return detalle.conAvisos(frases.avisos(detalle.campanaId(), varianteId, peticion.saludoWa()));
     }
 
     /** «Ruta URL» de la landing: {@code https://<su dominio de landings>/<ruta>}. Vacía o {@code null} la quita. */

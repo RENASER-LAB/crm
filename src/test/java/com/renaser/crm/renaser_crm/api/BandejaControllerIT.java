@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -240,6 +241,21 @@ class BandejaControllerIT extends PruebaDeIntegracion {
                         .content("{\"expected_revision\":2,\"estado\":\"CANCELADA\",\"responsable\":\"" + OTRO + "\",\"vencimiento\":\"2026-10-20T15:00:00Z\"}"))
                 .andExpect(status().isOk());
         assertThat(json.readTree(ultima().cuerpo()).path("responsable").asString()).isEqualTo(OTRO.toString());
+    }
+
+    @Test
+    @DisplayName("R19 · el pase de la conversación llega tal cual lo da el bot, con la credencial del CRM; sin pase es 404 con su código")
+    void elPaseSeReenviaDesdeElBot() throws Exception {
+        responde("GET /v1/conversaciones/" + CONV + "/pase", 200,
+                "{\"motivo\":\"PIDIO_HUMANO\",\"resumen\":[\"Quiere pagar\",\"Duda del cupo\",\"Pidió hablar\"],\"alertas\":[]}");
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/pase")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.motivo").value("PIDIO_HUMANO")).andExpect(jsonPath("$.resumen[2]").value("Pidió hablar"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        assertThat(ultima().autorizacion()).isEqualTo("Bearer " + TOKEN);
+
+        responde("GET /v1/conversaciones/" + CONV + "/pase", 404, "{\"code\":\"sin_pase\",\"message\":\"No espera a nadie\"}");
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/pase")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("sin_pase"));
     }
 
     // ------------------------------------------------------------------ errores

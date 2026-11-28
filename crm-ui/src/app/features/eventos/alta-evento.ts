@@ -31,6 +31,8 @@ import {
   erroresDelServidor,
   formularioVacio,
 } from '../campanas/campana-form';
+import { EmpezarDesdePlaybook, PlaybookElegido } from './empezar-desde-playbook';
+import type { Playbook } from '../../core/playbooks/playbooks-api';
 
 /**
  * `/eventos/nuevo`: el alta en una sola pantalla (specs/011, historia 2). La persona escribe lo que sabe de
@@ -64,6 +66,8 @@ export interface BorradorAlta {
   evento: EventoNuevo;
   campana: FormularioCampana;
   copiarDe: string | null;
+  /** El playbook de fábrica con que se empezó (spec 039); `copiarDe` es su campaña modelo. Un borrador viejo no lo trae. */
+  playbook?: PlaybookElegido | null;
   conIa: boolean;
 }
 
@@ -184,7 +188,7 @@ export function borrarBorrador(): void {
 
 @Component({
   selector: 'app-alta-evento',
-  imports: [RouterLink, CampanaForm, SelectorGrupo, SelectorNumeros],
+  imports: [RouterLink, CampanaForm, SelectorGrupo, SelectorNumeros, EmpezarDesdePlaybook],
   template: `
     <header class="barra">
       <a class="volver" [routerLink]="volverA()" aria-label="Volver">‹</a>
@@ -318,6 +322,8 @@ export function borrarBorrador(): void {
             <button type="button" class="cambiar" (click)="abrirCopia()">Copiar de una campaña anterior</button>
           }
         </div>
+        <app-empezar-desde-playbook [elegido]="b().playbook ?? null" [formulario]="b().campana"
+                                    (elegir)="usarPlaybook($event)" (quitar)="quitarPlaybook()" />
         @if (copiando()) {
           <div class="copia">
             <label class="campo">
@@ -631,11 +637,33 @@ export class AltaEvento {
       const c = await this.campanas.campana(campanaId);
       const f = copiaDe(c);
       this.inicialCampana.set(f);
-      this.actualizar((b) => ({ ...b, campana: f, copiarDe: c.id }));
+      this.actualizar((b) => ({ ...b, campana: f, copiarDe: c.id, playbook: null }));
       this.copiando.set(true);
     } catch (e) {
       this.aviso.set({ texto: errorLegible(e, 'No se pudo copiar esa campaña.'), malo: true });
     }
+  }
+
+  // ------------------------------------------------------------------ playbook (spec 039)
+
+  /** Llena el formulario con las condiciones del modelo (todo menos las fechas) y deja `copiarDe` en el modelo. */
+  protected async usarPlaybook(p: Playbook): Promise<void> {
+    if (!p.modeloId) return;
+    try {
+      const c = await this.campanas.campana(p.modeloId);
+      const f = copiaDe(c);
+      this.inicialCampana.set(f);
+      const elegido: PlaybookElegido = { tipo: p.tipo, nombre: p.nombre, modeloId: p.modeloId, variables: p.variables.map((v) => v.clave) };
+      this.actualizar((b) => ({ ...b, campana: f, copiarDe: p.modeloId, playbook: elegido }));
+      this.copiando.set(false);
+    } catch (e) {
+      this.aviso.set({ texto: errorLegible(e, 'No se pudo abrir ese playbook.'), malo: true });
+    }
+  }
+
+  /** Lo escrito se queda; solo se suelta el modelo (la campaña ya no copiará su recorrido). */
+  protected quitarPlaybook(): void {
+    this.actualizar((b) => ({ ...b, copiarDe: null, playbook: null }));
   }
 
   // ------------------------------------------------------------------ crear

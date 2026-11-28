@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "descripcion": "Inventario de cada mensaje automático (spec 044, G9, FR-36). Un mensaje de texto libre lleva de 1 a 3 variantes o la marca variantes_no_aplica con su motivo. Lo lee contracts/MensajesAutomaticosTest (CRM) y el lado Python del bot.",
+  "esquema": {
+    "tipo": "bienvenida | leccion | publicacion | texto_fijo_bot | plantilla",
+    "campos": [
+      "id",
+      "origen",
+      "tipo",
+      "variantes",
+      "variantes_no_aplica",
+      "prefijo_agenda",
+      "plantilla",
+      "nota"
+    ],
+    "regla": "un mensaje de texto libre debe declarar variantes (1 a 3) o variantes_no_aplica; una plantilla aprobada por Meta no lleva variantes"
+  },
+  "mensajes": [
+    {
+      "id": "bienvenida",
+      "origen": "crm:scheduling/AgendaBienvenida",
+      "tipo": "bienvenida",
+      "prefijo_agenda": "bienvenida:",
+      "variantes": 3,
+      "nota": "hasta 3 redacciones por paso (bienvenida_paso.redacciones_extra); con una sola sale como siempre"
+    },
+    {
+      "id": "leccion",
+      "origen": "crm:scheduling/AgendaLecciones",
+      "tipo": "leccion",
+      "prefijo_agenda": "leccion:",
+      "variantes": 3,
+      "nota": "de 1 a 3 redacciones por lección; incluye el pedido de resumen (PEDIDO_RESUMEN)"
+    },
+    {
+      "id": "publicacion_grupo",
+      "origen": "crm:grupos/PublicacionesVencidas",
+      "tipo": "publicacion",
+      "variantes": 3,
+      "nota": "de 1 a 3 redacciones por publicación; la elegida es estable por publicación"
+    },
+    {
+      "id": "bot_enlace_del_grupo",
+      "origen": "conversation-service:dominio/grupos.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 3,
+      "nota": "lo implementa el carril del bot (B-03); lo verifica el lado Python del inventario"
+    },
+    {
+      "id": "bot_pedido_de_ciudad",
+      "origen": "conversation-service:dominio/grupos.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 3,
+      "nota": "carril del bot (B-03)"
+    },
+    {
+      "id": "bot_agradecimiento_publicado",
+      "origen": "conversation-service:dominio/boton_publicado.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 3,
+      "nota": "carril del bot (B-03)"
+    },
+    {
+      "id": "leccion_recordatorio",
+      "origen": "crm:scheduling/EnvioLeccion",
+      "tipo": "leccion",
+      "variantes": 3,
+      "nota": "A-03: el recordatorio de la pregunta de la lección anterior; 3 redacciones, estable por persona y lección"
+    },
+    {
+      "id": "bot_testimonio",
+      "origen": "conversation-service:dominio/testimonio.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 2,
+      "nota": "gracias del resumen, pedido de permiso, repregunta, pedido de video y sus avisos; 2 redacciones por texto"
+    },
+    {
+      "id": "bot_resumen_audio_por_escrito",
+      "origen": "conversation-service:infraestructura/medios.py",
+      "tipo": "texto_fijo_bot",
+      "variantes": 2,
+      "nota": "audio de un pedido de resumen con la transcripción apagada: se pide por escrito"
+    },
+    {
+      "id": "plantilla_alerta_pase_humano",
+      "origen": "meta/plantillas/alerta_pase_humano.json",
+      "tipo": "plantilla",
+      "plantilla": "alerta_pase_humano",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_alerta_pase_sin_atender",
+      "origen": "meta/plantillas/alerta_pase_sin_atender.json",
+      "tipo": "plantilla",
+      "plantilla": "alerta_pase_sin_atender",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_avance_postulacion",
+      "origen": "meta/plantillas/avance_postulacion.json",
+      "tipo": "plantilla",
+      "plantilla": "avance_postulacion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_avisos_activados",
+      "origen": "meta/plantillas/avisos_activados.json",
+      "tipo": "plantilla",
+      "plantilla": "avisos_activados",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cambio_evento",
+      "origen": "meta/plantillas/cambio_evento.json",
+      "tipo": "plantilla",
+      "plantilla": "cambio_evento",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cita_confirmacion",
+      "origen": "meta/plantillas/cita_confirmacion.json",
+      "tipo": "plantilla",
+      "plantilla": "cita_confirmacion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cita_preparacion",
+      "origen": "meta/plantillas/cita_preparacion.json",
+      "tipo": "plantilla",
+      "plantilla": "cita_preparacion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cita_reagendar",
+      "origen": "meta/plantillas/cita_reagendar.json",
+      "tipo": "plantilla",
+      "plantilla": "cita_reagendar",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cita_recordatorio_corto",
+      "origen": "meta/plantillas/cita_recordatorio_corto.json",
+      "tipo": "plantilla",
+      "plantilla": "cita_recordatorio_corto",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_cita_recordatorio_largo",
+      "origen": "meta/plantillas/cita_recordatorio_largo.json",
+      "tipo": "plantilla",
+      "plantilla": "cita_recordatorio_largo",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_confirmacion_inscripcion",
+      "origen": "meta/plantillas/confirmacion_inscripcion.json",
+      "tipo": "plantilla",
+      "plantilla": "confirmacion_inscripcion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_confirmacion_registro",
+      "origen": "meta/plantillas/confirmacion_registro.json",
+      "tipo": "plantilla",
+      "plantilla": "confirmacion_registro",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_encuesta_post_evento",
+      "origen": "meta/plantillas/encuesta_post_evento.json",
+      "tipo": "plantilla",
+      "plantilla": "encuesta_post_evento",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_entrada_dia",
+      "origen": "meta/plantillas/entrada_dia.json",
+      "tipo": "plantilla",
+      "plantilla": "entrada_dia",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_entrada_evento",
+      "origen": "meta/plantillas/entrada_evento.json",
+      "tipo": "plantilla",
+      "plantilla": "entrada_evento",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_evento_hoy",
+      "origen": "meta/plantillas/evento_hoy.json",
+      "tipo": "plantilla",
+      "plantilla": "evento_hoy",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_prueba_disponible_postulante",
+      "origen": "meta/plantillas/prueba_disponible_postulante.json",
+      "tipo": "plantilla",
+      "plantilla": "prueba_disponible_postulante",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_recordatorio_confirmacion",
+      "origen": "meta/plantillas/recordatorio_confirmacion.json",
+      "tipo": "plantilla",
+      "plantilla": "recordatorio_confirmacion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_recordatorio_evento",
+      "origen": "meta/plantillas/recordatorio_evento.json",
+      "tipo": "plantilla",
+      "plantilla": "recordatorio_evento",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_ubicacion_evento",
+      "origen": "meta/plantillas/ubicacion_evento.json",
+      "tipo": "plantilla",
+      "plantilla": "ubicacion_evento",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_grupo_publicar_aviso",
+      "origen": "meta/plantillas/grupo_publicar_aviso.json",
+      "tipo": "plantilla",
+      "plantilla": "grupo_publicar_aviso",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_grupo_publicar_recordatorio",
+      "origen": "meta/plantillas/grupo_publicar_recordatorio.json",
+      "tipo": "plantilla",
+      "plantilla": "grupo_publicar_recordatorio",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
+      "id": "plantilla_grupo_publicar_sin_marcar",
+      "origen": "meta/plantillas/grupo_publicar_sin_marcar.json",
+      "tipo": "plantilla",
+      "plantilla": "grupo_publicar_sin_marcar",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    }
+  ]
+}

@@ -96,6 +96,16 @@ def registrar_atribucion(
 
         iniciar_vinculo(conn, cuenta, mensaje)
     codigo = codigo_dado or (codigo_en(mensaje["texto"]) if mensaje["tipo"] == "text" else None)
+    if not codigo and mensaje["tipo"] == "text":
+        # Spec 037 (R2): sin código, manda la frase de entrada de la campaña publicada para este número, pero
+        # solo en una entrada nueva: con un recorrido abierto ya está en una campaña y no se reatribuye.
+        from renaser_conversacion.dominio.frases import codigo_de_entrada
+
+        en_campana = conn.execute(
+            "SELECT 1 FROM recorrido WHERE ambito=%s AND conversacion_id=%s AND abierto LIMIT 1",
+            (cuenta["ambito"], convo["id"]),
+        ).fetchone()
+        codigo = None if en_campana else codigo_de_entrada(conn, cuenta, mensaje["texto"])
     if not codigo:
         return False
     aid = nuevo_id()

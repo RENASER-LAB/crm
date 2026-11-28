@@ -92,7 +92,7 @@ public class EventosAdminConsulta {
     @Transactional(readOnly = true)
     public List<EventoAdminResumen> listar(boolean archivados, UUID marcaId) {
         Map<UUID, String> marcas = nombresDeMarcas();
-        return eventos.findAllByOrderByCreadoEnDesc().stream()
+        return eventos.findAllReales().stream()
                 .filter(evento -> evento.isArchivado() == archivados)
                 .filter(evento -> marcaId == null || marcaId.equals(evento.getMarcaId())).map(evento -> {
             List<DiaEvento> suyos = dias.findByEventoIdOrderByFechaAsc(evento.getId());

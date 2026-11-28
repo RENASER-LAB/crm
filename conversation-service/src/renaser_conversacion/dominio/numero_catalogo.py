@@ -9,7 +9,10 @@ Reglas:
 - un EVENTO queda si su lista incluye la cuenta del turno, o si no tiene lista y la cuenta es la principal;
 - una CAMPAÑA y sus recorridos quedan si queda su evento;
 - lo que no tiene evento (preguntas frecuentes generales, grupos) queda solo en el principal, porque es de
-  Renaser.
+  Renaser;
+- la marca (spec 038): una publicación `MARCA` y las FAQ con `facts.marca_id` quedan solo si el
+  número está en `cuentas` de esa marca. Esta regla corre siempre, también con un solo número: una pregunta de
+  una marca no llega nunca a un número de otra marca ni a uno sin marca.
 
 Antes de recortar se arma el mapa `código de campaña → número que la atiende`, para que el bot pueda redirigir
 a quien llegó con el código de otro número (AC-04) sin volver a leer la tabla.
@@ -59,11 +62,81 @@ def _eventos_atendidos(publicaciones: list[dict], cuenta: dict) -> set[str]:
     }
 
 
+def _marca_de(p: dict) -> str | None:
+    """La marca a la que pertenece la publicación: la suya si es `MARCA`; la de la pregunta si es una FAQ con
+    marca; None si es general."""
+    if _tipo(p) not in ("MARCA", "FAQ", "DOCUMENTO"):
+        return None
+    marca = _hechos(p).get("marca_id")
+    return str(marca) if marca else None
+
+
+def _cuentas_de_la_marca(p: dict) -> set[str]:
+    return {str(c) for c in _hechos(p).get("cuentas") or []}
+
+
+def _aislar_marcas(publicaciones: list[dict], cuenta: dict) -> list[dict]:
+    """Quita lo de las marcas que no son la de este número. Sin marcas publicadas devuelve la misma lista."""
+    if not any(_marca_de(p) for p in publicaciones):
+        return publicaciones
+    propias = {
+        _marca_de(p)
+        for p in publicaciones
+        if _tipo(p) == "MARCA" and _marca_de(p) and str(cuenta["id"]) in _cuentas_de_la_marca(p)
+    }
+    return [p for p in publicaciones if not _marca_de(p) or _marca_de(p) in propias]
+
+
+def documentos_de(publicaciones: list[dict]) -> tuple[list[dict], list[dict]]:
+    """`(publicaciones sin los DOCUMENTO, documentos del segundo cerebro)` (spec 041, FR-10).
+
+    Se llama después de `recortar_a_numero`, que ya aisló por marca los DOCUMENTO igual que las FAQ. No son
+    contenido para el menú ni para la IA de siempre: solo los usa el agente. Cada uno es
+    `{id, tipo, titulo, texto, palabras, siempre}`."""
+    documentos = []
+    for p in publicaciones:
+        if _tipo(p) != "DOCUMENTO":
+            continue
+        h, c = _hechos(p), _contenido(p)
+        if h.get("doc_id") and str(c.get("respuesta") or "").strip():
+            documentos.append(
+                {
+                    "id": f"doc-{h['doc_id']}"[:64],
+                    "tipo": str(h.get("tipo") or "CEREBRO"),
+                    "titulo": str(h.get("titulo") or ""),
+                    "texto": str(c["respuesta"]),
+                    "palabras": list(c.get("palabras") or []),
+                    "siempre": bool(h.get("siempre")),
+                }
+            )
+    return [p for p in publicaciones if _tipo(p) != "DOCUMENTO"], documentos
+
+
+def separar_marca(publicaciones: list[dict]) -> tuple[list[dict], dict | None, list[dict]]:
+    """`(publicaciones sin las MARCA, la marca del número o None, su cerebro)`.
+
+    Se llama después de `recortar_a_numero`, así que lo que sobra es de este número. La publicación `MARCA` no
+    es contenido para el menú ni para la IA; sus preguntas siguen en `publicaciones` (se usan en DUDA como
+    cualquier FAQ) y además se devuelven como `cerebro`: `{pregunta, respuesta, palabras}`."""
+    marca = next((_hechos(p) for p in publicaciones if _tipo(p) == "MARCA"), None)
+    cerebro = [
+        {
+            "pregunta": str(_hechos(p).get("pregunta") or ""),
+            "respuesta": str(_contenido(p).get("respuesta") or ""),
+            "palabras": list(_contenido(p).get("palabras") or []),
+        }
+        for p in publicaciones
+        if _tipo(p) == "FAQ" and _marca_de(p)
+    ]
+    return [p for p in publicaciones if _tipo(p) != "MARCA"], marca, cerebro
+
+
 def recortar_a_numero(publicaciones: list[dict], cuenta: dict) -> list[dict]:
     """Lo publicado que ve el número `cuenta` (`{"id": …, "principal": bool}`), según las reglas del módulo.
 
-    Con un solo número de WhatsApp en el ámbito (`cuentas_whatsapp` < 2) no se recorta nada: todo se comporta
-    como antes de la spec 025."""
+    Con un solo número de WhatsApp en el ámbito (`cuentas_whatsapp` < 2) no se recortan los eventos: todo se
+    comporta como antes de la spec 025. El aislamiento por marca corre siempre."""
+    publicaciones = _aislar_marcas(publicaciones, cuenta)
     if cuenta.get("cuentas_whatsapp", 2) < 2:
         return publicaciones
     eventos = _eventos_atendidos(publicaciones, cuenta)
@@ -76,6 +149,8 @@ def recortar_a_numero(publicaciones: list[dict], cuenta: dict) -> list[dict]:
 
     def queda(p: dict) -> bool:
         tipo, hechos = _tipo(p), _hechos(p)
+        if _marca_de(p):
+            return True  # ya pasó el aislamiento por marca
         if tipo == "EVENTO":
             # Sin `evento_id` no se puede cruzar con nada: se trata como un evento sin lista (del principal).
             return str(hechos.get("evento_id")) in eventos if hechos.get("evento_id") else principal

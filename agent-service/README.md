@@ -102,6 +102,14 @@ Con qué piensa lo decide el puerto `ProveedorIA` (`src/event_agent/proveedores/
 Cómo iniciar sesión en el servidor y el aviso del límite compartido con el generador de landings: `deploy/agentes-suscripcion.md`.
 Evaluación con el modelo real (no corre en CI; gasta cupo del plan): `uv run python evals/analisis_proyecto.py`.
 
+## Tiempos del chat de ventas (spec 041)
+
+El tope de 20 s (`CONVERSATION_AGENTE_TIMEOUT_S` en el bot; 18 s en el servicio, `AGENTE_CHAT_TIMEOUT_S`) cubre **solo la llamada
+al modelo**. Lo que el bot hace antes (leer perfil, entrada y agenda del CRM) y después (ejecutar herramientas y escribir) queda
+cubierto por el *lease* del turno, que el bot exige mayor que `timeout + 3 × timeout del CRM + 5 s`. En `agente_medicion`,
+`ms_modelo` es la llamada al modelo y `ms_total` el turno completo del agente (CRM incluido), así que el p50/p95 de la consola
+refleja lo que espera la persona.
+
 ## LangSmith
 
 Con `LANGSMITH_TRACING=true` y `LANGSMITH_API_KEY` en `agent-service/.env`, cada llamada aparece como un árbol en el proyecto `LANGSMITH_PROJECT`. **Los prompts llevan datos de personas** (nombres, mensajes): en producción, o se deja apagado, o se activa con `LANGSMITH_HIDE_INPUTS=true` y `LANGSMITH_HIDE_OUTPUTS=true`. Datos personales en un SaaS de terceros es tema de la Ley 29733 que citan los docs.

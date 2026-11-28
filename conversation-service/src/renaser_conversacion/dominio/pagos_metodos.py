@@ -31,6 +31,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio import grupos
+from renaser_conversacion.dominio.captura_pago import CapturasDePago, texto_editable
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
 from renaser_conversacion.dominio.dia_nombrado import sin_tildes
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
@@ -82,6 +83,14 @@ CAPTURA = (
     "te aviso por aquí."
 )
 ENTRE_CAPTURAS = timedelta(minutes=5)
+TIPOS_DE_CAPTURA = ("image", "document")
+
+
+def texto_de_captura(turno: dict) -> str:
+    """Con qué texto se contesta una captura: el editable de la marca (`captura_recibida`) o el de siempre."""
+    return texto_editable(turno.get("marca"), "captura_recibida", CAPTURA)
+
+
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
 # PAGADA).
 _SOBRE_EL_PAGO = re.compile(r"(?i)\b(pago|pagos|abono|dep[oó]sito|transferencia|yape|dinero|plata)\b")
@@ -381,9 +390,11 @@ class MetodosDePago:
 
     MODELO = "pago-metodos-v1"
 
-    def __init__(self, almacen, herramientas):
+    def __init__(self, almacen, herramientas, capturas=None):
         self.almacen = almacen
         self.herramientas = herramientas
+        # Spec 042: las capturas de pago se registran aquí; sin canal ni almacén privado, sin imagen.
+        self.capturas = capturas or CapturasDePago(almacen)
 
     async def atender(self, turno) -> Propuesta | None:
         if (
@@ -451,7 +462,7 @@ class MetodosDePago:
         return await self._estado_del_pago(turno, mensaje, fila, ya_inscrita=True)
 
     async def _pendientes(self, turno, mensaje):
-        """(identidad, registros) del CRM, o None si no se pudo saber."""
+        """Los registros de esta persona según el CRM, o None si no se pudo saber."""
         try:
             async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
                 identidad = await self.herramientas.crm.resolver_identidad(
@@ -461,7 +472,7 @@ class MetodosDePago:
                 )
                 if identidad.estado != "VINCULADA":
                     return None
-                return identidad, (await self.herramientas.crm.registros(identidad, limit=100))["items"]
+                return (await self.herramientas.crm.registros(identidad, limit=100))["items"]
         except (ErrorDominio, TimeoutError):
             return None
 
@@ -469,12 +480,12 @@ class MetodosDePago:
         sabido = await self._pendientes(turno, mensaje)
         if sabido is None:
             return None
-        identidad, registros = sabido
+        registros = sabido
         if fila is not None and fila["registro_id"] in [r.registro_id for r in registros]:
             registros = [r for r in registros if r.registro_id == fila["registro_id"]]
         pendiente = next((r for r in registros if r.pago_pendiente), None)
         if pendiente is not None:
-            return await self._todavia_no(turno, identidad, pendiente, fila, ya_inscrita)
+            return await self._todavia_no(turno, fila, ya_inscrita)
         if ya_inscrita:
             return None
         pagado = next((r for r in registros if r.pago_confirmado), None)
@@ -500,7 +511,7 @@ class MetodosDePago:
             )
         return Propuesta(respuesta=YA_PAGADO, motivo="pago_confirmado_consulta")
 
-    async def _todavia_no(self, turno, identidad, registro, fila, ya_inscrita: bool) -> Propuesta:
+    async def _todavia_no(self, turno, fila, ya_inscrita: bool) -> Propuesta:
         """Pago pendiente: «todavía no vemos tu pago» + cómo pagar (la instrucción con su vencimiento) o el
         menú si aún no eligió."""
         cabeza = ("Ya estás inscrita en el evento: solo falta tu pago. " if ya_inscrita else "") + TODAVIA_NO
@@ -512,7 +523,7 @@ class MetodosDePago:
             )
         if fila is not None:
             return await self._menu_otra_vez(
-                turno, None, fila["registro_id"], fila["campana_id"], cabeza + "\n\n", identidad=identidad
+                turno, None, fila["registro_id"], fila["campana_id"], cabeza + "\n\n"
             )
         return Propuesta(respuesta=cabeza, motivo="pago_pendiente_consulta")
 
@@ -571,7 +582,7 @@ class MetodosDePago:
                 pago = await self.herramientas.crm.cobro_metodo(identidad, registro_id, metodo, campana_id)
         except (ErrorDominio, TimeoutError):
             return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_sin_crm")
-        return await self._respuesta(turno, identidad, registro, registro_id, campana_id, pago, metodo)
+        return await self._respuesta(turno, registro, registro_id, campana_id, pago, metodo)
 
     def _esperar_yape(self, turno, registro_id: UUID, campana_id: UUID | None) -> None:
         with self.almacen.conexion() as conn:
@@ -647,12 +658,10 @@ class MetodosDePago:
             return Propuesta(respuesta=SIN_CONFIRMAR, derivar=True, motivo="pago_yape_sin_confirmar")
         finally:
             celular = codigo = None  # noqa: F841 - el código no se queda en memoria más de lo necesario
-        return await self._respuesta(turno, identidad, registro, registro_id, campana_id, pago, "YAPE")
+        return await self._respuesta(turno, registro, registro_id, campana_id, pago, "YAPE")
 
     # ---- qué se le dice según el CRM ----
-    async def _respuesta(
-        self, turno, identidad, registro, registro_id, campana_id, pago, metodo
-    ) -> Propuesta:
+    async def _respuesta(self, turno, registro, registro_id, campana_id, pago, metodo) -> Propuesta:
         sin_mensajes = bool(getattr(registro, "sin_mensajes", False))
         extra = SIN_RECORDATORIOS if sin_mensajes else ""
         if pago.estado == "PAGADO":
@@ -682,7 +691,6 @@ class MetodosDePago:
                 registro_id,
                 campana_id,
                 (pago.texto + "\n\n") if pago.texto else "",
-                identidad=identidad,
                 sin=metodo,
             )
         if pago.estado == "EN_REVISION":
@@ -714,10 +722,9 @@ class MetodosDePago:
 
     # ---- capturas de pantalla ----
     async def captura(self, turno) -> Propuesta | None:
-        """Una imagen o un documento con un pago pendiente: «estamos verificando». NUNCA confirma el
-        pago, ni amplía la
-        reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin pago pendiente:
-        flujo normal."""
+        """Una imagen o un documento con un pago pendiente: se registra y pasa a una persona. NUNCA confirma
+        el pago, ni amplía la reserva ni el vencimiento; las capturas repetidas no generan más mensajes. Sin
+        pago pendiente: flujo normal."""
         if (
             getattr(self.herramientas, "crm", None) is None
             or not turno["entradas"]
@@ -744,8 +751,11 @@ class MetodosDePago:
             return None
         if not any(r.pago_pendiente for r in registros):
             return None
+        for adjunto in (e for e in turno["entradas"] if e.get("tipo") in TIPOS_DE_CAPTURA):
+            await self.capturas.registrar(turno, adjunto)
         if await asyncio.to_thread(self._tocar_captura, turno):
-            return Propuesta(respuesta=CAPTURA, motivo="pago_captura")
+            # Spec 042 (R22): la captura siempre pasa a una persona; el bot nunca la valida.
+            return Propuesta(respuesta=texto_de_captura(turno), derivar=True, motivo="captura_pago")
         return PropuestaSilenciosa(respuesta="-", motivo="pago_captura_repetida")
 
     def _tocar_captura(self, turno) -> bool:
@@ -770,15 +780,15 @@ class MetodosDePago:
                 (Jsonb({"instruccion": instruccion} if instruccion else {}), turno["id"]),
             )
 
-    async def _menu_otra_vez(self, turno, mensaje, registro_id, campana_id, intro, identidad=None, sin=None):
+    async def _menu_otra_vez(self, turno, mensaje, registro_id, campana_id, intro, sin=None):
         """Muestra de nuevo las formas de pago (menos la que acaba de fallar) con los datos que da el
-        CRM."""
+        CRM. `POST /cobros` exige un vínculo de OPERACION: `_registro` lo resuelve; el de consulta que ya
+        tenga quien llama no sirve (el CRM lo rechaza con 403)."""
         try:
             async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
-                if identidad is None:
-                    identidad, _ = await self.herramientas._registro(
-                        self.herramientas._sujeto(turno, mensaje or turno["entradas"][-1]), registro_id
-                    )
+                identidad, _ = await self.herramientas._registro(
+                    self.herramientas._sujeto(turno, mensaje or turno["entradas"][-1]), registro_id
+                )
                 cobro = await self.herramientas.crm.cobro(identidad, registro_id, campana_id)
         except (ErrorDominio, TimeoutError):
             return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_sin_crm")
