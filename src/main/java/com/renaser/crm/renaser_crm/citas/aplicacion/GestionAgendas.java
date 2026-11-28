@@ -35,7 +35,16 @@ public class GestionAgendas {
     public record Datos(String nombre, String responsable, Integer duracionMin, String enlaceVideollamada, UUID eventoId, UUID cuentaId,
                         String zona, Integer anticipacionHoras, Integer diasAdelante, Integer avisoLargoMin, Integer avisoCortoMin,
                         String textoPreparacion, Integer preparacionMinAntes, List<String> frases, Map<String, String> plantillas,
-                        Map<String, String> textos, ModoDeCobro cobro, BigDecimal precio, UUID cobroCampanaId) {
+                        Map<String, String> textos, ModoDeCobro cobro, BigDecimal precio, UUID cobroCampanaId, Boolean agenteSoloTrasEvento) {
+
+        /** Sin el ajuste del agente: al crear vale el valor por defecto (sí) y al editar no cambia. */
+        public Datos(String nombre, String responsable, Integer duracionMin, String enlaceVideollamada, UUID eventoId, UUID cuentaId, String zona,
+                     Integer anticipacionHoras, Integer diasAdelante, Integer avisoLargoMin, Integer avisoCortoMin, String textoPreparacion,
+                     Integer preparacionMinAntes, List<String> frases, Map<String, String> plantillas, Map<String, String> textos,
+                     ModoDeCobro cobro, BigDecimal precio, UUID cobroCampanaId) {
+            this(nombre, responsable, duracionMin, enlaceVideollamada, eventoId, cuentaId, zona, anticipacionHoras, diasAdelante, avisoLargoMin,
+                    avisoCortoMin, textoPreparacion, preparacionMinAntes, frases, plantillas, textos, cobro, precio, cobroCampanaId, null);
+        }
     }
 
     /** La agenda con lo que cuelga de ella. */
@@ -73,7 +82,7 @@ public class GestionAgendas {
     public Detalle crear(UUID marcaId, Datos d, String actor) {
         if (marca(marcaId).archivada()) throw marcaArchivada();
         Instant ahora = reloj.instant();
-        Agenda nueva = armar(Uuid7.nuevo(), marcaId, d, null, null, false, null, ahora, ahora);
+        Agenda nueva = armar(Uuid7.nuevo(), marcaId, d, null, null, false, null, ahora, ahora, true);
         repositorio.insertarAgenda(nueva);
         auditoria.registrar(actor, Acciones.AGENDA_CREADA, "agenda", nueva.id(), null, "marca=" + marcaId + "; nombre=" + nueva.nombre());
         return detalle(nueva.id());
@@ -83,7 +92,7 @@ public class GestionAgendas {
     public Detalle editar(UUID id, Datos d, String actor) {
         Agenda actual = modificable(id);
         Agenda editada = armar(id, actual.marcaId(), d, actual.googleCalendarioId(), null, actual.activa(), actual.archivadaEn(),
-                actual.creadaEn(), reloj.instant());
+                actual.creadaEn(), reloj.instant(), actual.agenteSoloTrasEvento());
         repositorio.actualizarAgenda(editada);
         auditoria.registrar(actor, Acciones.AGENDA_ACTUALIZADA, "agenda", id, null, "nombre=" + editada.nombre());
         return detalle(id);
@@ -152,7 +161,7 @@ public class GestionAgendas {
     // ------------------------------------------------------------------ reglas
 
     private Agenda armar(UUID id, UUID marcaId, Datos d, String google, UUID noUsado, boolean activa, Instant archivadaEn, Instant creada,
-                         Instant ahora) {
+                         Instant ahora, boolean soloTrasEventoActual) {
         String nombre = d.nombre() == null ? "" : d.nombre().strip();
         String responsable = d.responsable() == null ? "" : d.responsable().strip();
         if (nombre.isEmpty() || nombre.length() > 80) throw invalida("El nombre es obligatorio y tiene hasta 80 caracteres.");
@@ -194,7 +203,8 @@ public class GestionAgendas {
         }
         return new Agenda(id, marcaId, d.eventoId(), nombre, responsable, duracion, enlace, d.cuentaId(), zona, anticipacion, dias, largo,
                 corto, preparacion, d.preparacionMinAntes(), frases, claves(d.plantillas(), 120), claves(d.textos(), 1000), cobro, precio,
-                d.cobroCampanaId(), google, activa, archivadaEn, creada, ahora);
+                d.cobroCampanaId(), google, activa, archivadaEn, creada, ahora,
+                d.agenteSoloTrasEvento() == null ? soloTrasEventoActual : d.agenteSoloTrasEvento());
     }
 
     /** Solo las claves de los cinco avisos; lo demás se descarta. */

@@ -50,7 +50,7 @@ public class AgendasController {
                                 UUID cuentaId, String zona, Integer anticipacionHoras, Integer diasAdelante, Integer avisoLargoMin,
                                 Integer avisoCortoMin, String textoPreparacion, Integer preparacionMinAntes, List<String> frases,
                                 Map<String, String> plantillas, Map<String, String> textos, String cobro, BigDecimal precio,
-                                UUID cobroCampanaId) {
+                                UUID cobroCampanaId, Boolean agenteSoloTrasEvento) {
         Datos aDatos() {
             ModoDeCobro modo;
             try {
@@ -59,7 +59,7 @@ public class AgendasController {
                 throw new RechazoConCodigoException(422, "agenda_invalida", "El cobro es SIN_COBRO, PAGAR_ANTES_DE_ELEGIR o RESERVAR_Y_PAGAR.");
             }
             return new Datos(nombre, responsable, duracionMin, enlaceVideollamada, eventoId, cuentaId, zona, anticipacionHoras, diasAdelante,
-                    avisoLargoMin, avisoCortoMin, textoPreparacion, preparacionMinAntes, frases, plantillas, textos, modo, precio, cobroCampanaId);
+                    avisoLargoMin, avisoCortoMin, textoPreparacion, preparacionMinAntes, frases, plantillas, textos, modo, precio, cobroCampanaId, agenteSoloTrasEvento);
         }
     }
 
@@ -80,7 +80,7 @@ public class AgendasController {
                                  int avisoLargoMin, int avisoCortoMin, String textoPreparacion, Integer preparacionMinAntes,
                                  List<String> frases, Map<String, String> plantillas, Map<String, String> textos, String cobro,
                                  BigDecimal precio, UUID cobroCampanaId, boolean activa, Instant archivadaEn, boolean googleConectado,
-                                 List<TramoJson> tramos, List<BloqueoJson> bloqueos) {
+                                 List<TramoJson> tramos, List<BloqueoJson> bloqueos, boolean agenteSoloTrasEvento) {
         static AgendaResponse de(Detalle d) {
             Agenda a = d.agenda();
             return new AgendaResponse(a.id(), a.marcaId(), a.eventoId(), a.nombre(), a.responsable(), a.duracionMin(), a.enlaceVideollamada(),
@@ -88,7 +88,7 @@ public class AgendasController {
                     a.preparacionMinAntes(), a.frases(), a.plantillas(), a.textos(), a.cobroModo().name(), a.precio(), a.cobroCampanaId(),
                     a.activa(), a.archivadaEn(), d.googleConectado(),
                     d.tramos().stream().map(t -> new TramoJson(t.diaSemana(), t.desde().toString(), t.hasta().toString())).toList(),
-                    d.bloqueos().stream().map(b -> new BloqueoJson(b.id(), b.desde(), b.hasta(), b.motivo())).toList());
+                    d.bloqueos().stream().map(b -> new BloqueoJson(b.id(), b.desde(), b.hasta(), b.motivo())).toList(), a.agenteSoloTrasEvento());
         }
     }
 

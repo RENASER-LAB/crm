@@ -1861,11 +1861,16 @@ paths:
                 asistenteNombre: { type: string, nullable: true, minLength: 1, maxLength: 40, description: 'Spec 038: reemplaza {asistente} al enviar' }
                 asistenteTono: { type: string, nullable: true, minLength: 1, maxLength: 60 }
                 estado: { type: string, enum: [ACTIVO, PAUSADO] }
+                agenteIa: { type: boolean, description: 'Spec 041: enciende o apaga el agente del número. Apagado por defecto. Encender pide el permiso agente:encender (403 sin_permiso)' }
+                agenteEsperaS: { type: integer, minimum: 3, maximum: 15, description: 'Segundos sin mensajes nuevos antes de responder' }
+                agenteTopeDia: { type: integer, minimum: 1, maximum: 100, description: 'Respuestas del agente por persona y por día' }
+                agenteInstrucciones: { type: string, nullable: true, maxLength: 3000, description: 'Complemento a las instrucciones de la marca, solo para este número' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
         '400': { description: if_match_invalido }
+        '403': { description: 'sin_permiso: encender el agente o cambiar sus ajustes pide el permiso agente:encender' }
         '409': { description: revision_desactualizada }
-        '422': { description: 'proposito_sin_guia (VENTAS, SEGUIMIENTO y SOPORTE piden guía) | asistente_invalido (nombre >40 o tono >60) | no_se_puede_activar | sin_cambios' }
+        '422': { description: 'proposito_sin_guia (VENTAS, SEGUIMIENTO y SOPORTE piden guía) | asistente_invalido (nombre >40 o tono >60) | agente_invalido (espera de 3 a 15, tope de 1 a 100, complemento de hasta 3000) | no_se_puede_activar | sin_cambios' }
         '502': { description: bandeja_credencial }
         '503': { description: bot_no_disponible }
   /api/admin/numeros-whatsapp/{id}/asistente/foto:
@@ -2873,8 +2878,8 @@ paths:
     get:
       summary: Horarios libres con hora local y UTC, en orden y paginados. Sin tramos, lista vacía
       parameters:
-        - { name: desde, in: query, required: false, schema: { type: string, format: date-time } }
-        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: desde, in: query, required: false, description: "Un instante o un día (YYYY-MM-DD, en la zona del CRM)", schema: { type: string } }
+        - { name: hasta, in: query, required: false, description: "Un instante o un día (YYYY-MM-DD, inclusive)", schema: { type: string } }
         - { name: pagina, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         '200': { description: Los horarios, content: { application/json: { schema: { $ref: '#/components/schemas/HorariosLibres' } } } }
@@ -3015,6 +3020,75 @@ paths:
         '404': { description: Esa marca no existe }
         '409': { description: "La marca está archivada (code marca_archivada)" }
         '422': { description: "Pasa de 600 caracteres (code mensaje_invalido)" }
+  /api/admin/marcas/{marcaId}/agente:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Las instrucciones vigentes del agente de la marca, sus textos y la lista de versiones (spec 041, C-02). Una marca sin versiones devuelve version null y todo vacío (el agente no tiene qué decir de la marca hasta que se escriba)
+      responses:
+        '200': { description: Lo vigente, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Guardar una versión nueva (1, 2, 3...). Nada se pisa 'versionBase' es la versión que se estaba viendo (null si aún no hay ninguna). Auditado AGENTE_VERSION_CREADA
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarcaRequest' } } }
+      responses:
+        '200': { description: Lo vigente tras guardar, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: "version_desactualizada (otra persona guardó antes: versionBase no es la vigente) o marca_archivada" }
+        '422': { description: "agente_invalido: instrucciones de más de 12000 caracteres, un texto de más de 600, una clave de texto desconocida o una variable que no existe en {nombre}, {marca} y {asistente}" }
+  /api/admin/marcas/{marcaId}/agente/versiones/{n}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    post:
+      summary: Volver a la versión n. No borra nada. Crea una versión nueva copia de la n (restauradaDe = n). Auditado AGENTE_VERSION_RESTAURADA
+      responses:
+        '200': { description: Lo vigente tras restaurar, content: { application/json: { schema: { $ref: '#/components/schemas/AgenteMarca' } } } }
+        '404': { description: La marca o esa versión no existen }
+        '409': { description: marca_archivada }
+  /api/admin/marcas/{marcaId}/documentos:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Los documentos del segundo cerebro de la marca (spec 041, C-03). Filtra por tipo, estado y texto (título, texto, palabras)
+      parameters:
+        - { name: tipo, in: query, required: false, schema: { type: string, enum: [CEREBRO, OBJECION] } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [ACTIVO, INACTIVO] } }
+        - { name: q, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: Los documentos, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentosDeMarca' } } } }
+        '404': { description: Esa marca no existe }
+    post:
+      summary: Crear un documento (hasta 200 activos por marca). Auditado AGENTE_DOCUMENTO_CREADO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoRequest' } } }
+      responses:
+        '201': { description: El documento creado, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: marca_archivada }
+        '422': { description: "documento_invalido (título, texto de más de 4000, más de 20 palabras o tipo desconocido) o documentos_tope (ya hay 200 activos)" }
+  /api/admin/marcas/{marcaId}/documentos/{doc}:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Editar el documento. Cada cambio sube revision, que es lo que el bot reconoce. Auditado AGENTE_DOCUMENTO_ACTUALIZADO
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoRequest' } } }
+      responses:
+        '200': { description: El documento, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: El documento no existe en esa marca }
+        '409': { description: marca_archivada }
+        '422': { description: documento_invalido o documentos_tope }
+    delete:
+      summary: Desactivar el documento. No hay borrado físico, vuelve a activarse con PUT y activo true. Auditado AGENTE_DOCUMENTO_DESACTIVADO
+      responses:
+        '200': { description: El documento ya inactivo, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentoDeMarca' } } } }
+        '404': { description: El documento no existe en esa marca }
+        '409': { description: marca_archivada }
+  /api/admin/agente/estado:
+    get:
+      summary: "Estado del servicio de modelos y del agente en el bot, de solo lectura (spec 041, C-09). Nunca devuelve 5xx: con el servicio caído, listo es false y servicio es null. Sin secretos, sin sesiones, sin claves"
+      responses:
+        '200': { description: El estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoAgente' } } } }
   /api/admin/contactos/{contactoId}/clientes:
     parameters: [{ $ref: '#/components/parameters/ContactoId' }]
     get:
@@ -3055,6 +3129,363 @@ paths:
         '200': { description: Una página, content: { application/json: { schema: { $ref: '#/components/schemas/HistorialPagina' } } } }
         '404': { description: La marca no existe }
         '503': { description: "El bot no respondió (code bot_no_disponible)" }
+  # ---- Cierre (spec 042, R20 y R22) ----
+  /api/admin/marcas/{marcaId}/escalamiento:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: "Quién recibe las alertas de un pase a humano sin atender, en qué orden y a los cuántos minutos (spec 042, R20). Sin regla guardada devuelve la regla apagada y la lista vacía. Los teléfonos salen enmascarados"
+      responses:
+        '200': { description: La regla y la lista, content: { application/json: { schema: { $ref: '#/components/schemas/Escalamiento' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: "Guardar la regla y la lista completa. Audita ESCALAMIENTO_GUARDADO. Nace apagada: encenderla no cambia nada si el bot tiene CONVERSATION_ALERTAS_MODO=apagado"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EscalamientoRequest' } } }
+      responses:
+        '200': { description: Lo guardado, content: { application/json: { schema: { $ref: '#/components/schemas/Escalamiento' } } } }
+        '404': { description: Esa marca no existe }
+        '409': { description: marca_archivada }
+        '422': { description: "escalamiento_invalido: minutos fuera de 1 a 60, jefe que no espera más que el siguiente, teléfono inválido o repetido en la lista, orden repetido, más de un JEFE por lista, silencio que no es HH:MM, o más de 20 personas" }
+  /api/admin/pagos/por-validar:
+    get:
+      summary: "Las capturas de pago pendientes de que una persona del equipo las valide (spec 042, R22): persona, evento, monto de su orden y antigüedad. Cualquier usuario de la consola puede verlas (aclaración A-08)"
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'Las pendientes, la más antigua primero', content: { application/json: { schema: { $ref: '#/components/schemas/CapturasPorValidar' } } } }
+        '503': { description: bandeja_no_disponible }
+  /api/admin/pagos/capturas/{capturaId}/archivo:
+    parameters: [{ name: capturaId, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "La imagen o el PDF de la captura, tal como lo guardó el bot (privado, 30 días)"
+      responses:
+        '200': { description: Los bytes, content: { 'image/*': { schema: { type: string, format: binary } }, application/pdf: { schema: { type: string, format: binary } } } }
+        '404': { description: 'La captura no existe, ya se resolvió o se guardó sin imagen' }
+  /api/admin/pagos/capturas/{capturaId}/validar:
+    parameters:
+      - { name: capturaId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 }, description: 'Quién valida; queda en la auditoría PAGO_VALIDADO_MANUAL' }
+    post:
+      summary: "Validar el pago de una captura con un botón (spec 042, R22, A-07 y A-08). Con la pasarela activa se confirma con ella por el código de la orden y, si no lo confirma, la orden se anula y el cupo se libera; sin pasarela se aplica un aviso MANUAL por RecibirAvisoPago (cupo, entrada y auditoría de siempre). Repetir la llamada no valida dos veces"
+      responses:
+        '200': { description: Lo que pasó con la orden, content: { application/json: { schema: { $ref: '#/components/schemas/ValidacionDeCaptura' } } } }
+        '404': { description: La captura no existe }
+        '409': { description: "sin_cupo (pagó pero el cupo ya no era suyo: se devuelve) | pasarela_sin_pago (la pasarela no lo confirmó: la orden se anuló y el cupo se liberó) | captura_resuelta | sin_orden | pago_no_aplicado. En los tres primeros el bot ya cerró la captura" }
+        '503': { description: bandeja_no_disponible }
+  /api/admin/pagos/capturas/{capturaId}/rechazar:
+    parameters:
+      - { name: capturaId, in: path, required: true, schema: { type: string } }
+      - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 1, maxLength: 256 } }
+      - { name: X-Operador, in: header, required: false, schema: { type: string, maxLength: 60 } }
+    post:
+      summary: "Rechazar la captura con un motivo corto: la orden no cambia y la persona recibe el texto captura_rechazada. Audita PAGO_CAPTURA_RECHAZADA"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 1, maxLength: 200 } } } } }
+      responses:
+        '200': { description: Rechazada, content: { application/json: { schema: { $ref: '#/components/schemas/ValidacionDeCaptura' } } } }
+        '404': { description: La captura no existe }
+        '409': { description: captura_resuelta }
+        '503': { description: bandeja_no_disponible }
+  /api/admin/experimentos:
+    get:
+      summary: "Panel A/B de la marca (spec 043, R25): por experimento, envíos, medidos (ya pasaron 48 h), avanzaron y tasa por variante, y el veredicto. Solo lee"
+      parameters: [{ name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Los experimentos, content: { application/json: { schema: { $ref: '#/components/schemas/ExperimentosDeMarca' } } } }
+  /api/admin/experimentos/{id}:
+    get:
+      summary: Un experimento A/B
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El experimento, content: { application/json: { schema: { $ref: '#/components/schemas/Experimento' } } } }
+        '404': { description: No existe }
+  /api/admin/coach/informes:
+    get:
+      summary: "Informes semanales del coach con sus cambios (spec 043, R26). Los más nuevos primero; 'nuevo' es verdadero hasta que alguien abre el detalle"
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, required: false, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        '200': { description: Los informes, content: { application/json: { schema: { $ref: '#/components/schemas/InformesDelCoach' } } } }
+  /api/admin/coach/informes/{id}:
+    get:
+      summary: Detalle de un informe; lo marca como visto
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El informe, content: { application/json: { schema: { $ref: '#/components/schemas/InformeDelCoach' } } } }
+        '404': { description: No existe }
+  /api/admin/coach/informes/{id}/regenerar:
+    post:
+      summary: Pide otro informe de la misma semana. Requiere el coach encendido
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El informe nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/InformeDelCoach' } } } }
+        '409': { description: "coach_apagado o informe_en_curso" }
+  /api/admin/coach/cambios/{id}/aprobar:
+    post:
+      summary: "Aplica el cambio y crea una versión nueva (spec 043, A-04). Queda quien aprobó (cabecera X-Usuario, o CONSOLA). Repetir el clic no aplica dos veces"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio aplicado, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: "version_desactualizada, revision_obsoleta, sin_ganadora o cambio_no_pendiente: no se aplicó nada" }
+        '422': { description: "cambio_bloqueado: solo se puede descartar" }
+  /api/admin/coach/cambios/{id}/descartar:
+    post:
+      summary: Descarta un cambio pendiente; no cambia nada. Repetir no hace nada
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio descartado, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: Ya se aplicó }
+  /api/admin/coach/cambios/{id}/revertir:
+    post:
+      summary: "Vuelve a la versión previa con un clic (spec 043, R27): crea una versión nueva copia de la anterior. Repetir no hace nada. No usa el modelo"
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: El cambio revertido, content: { application/json: { schema: { $ref: '#/components/schemas/CambioDelCoach' } } } }
+        '409': { description: cambio_no_aplicado }
+  /api/admin/marcas/{marcaId}/coach:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    get:
+      summary: Los interruptores del coach de la marca (nacen apagados)
+      responses:
+        '200': { description: Interruptores, content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } } }
+        '404': { description: Esa marca no existe }
+    put:
+      summary: Enciende o apaga calificar e informe. Auditado COACH_INTERRUPTORES
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } }
+      responses:
+        '200': { description: Interruptores, content: { application/json: { schema: { $ref: '#/components/schemas/CoachInterruptores' } } } }
+  /api/admin/marcas/{marcaId}/documentos/{doc}/versiones:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Historial del documento, de la versión más nueva a la más vieja (spec 043, FR-24)
+      responses:
+        '200': { description: Las versiones, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { type: object } } } } } } }
+  /api/admin/marcas/{marcaId}/documentos/{doc}/versiones/{n}/restaurar:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }, { name: doc, in: path, required: true, schema: { type: string, format: uuid } }, { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }]
+    post:
+      summary: Vuelve a la versión n del documento (crea una revisión nueva copia; no borra nada)
+      responses:
+        '200': { description: El documento }
+        '404': { description: La versión no existe }
+  /api/admin/tablero:
+    get:
+      summary: "Tablero por campaña y por anuncio (spec 043, R28): leads, respuesta, calientes, VIP, confirmados, asistentes, citas, ventas y costo por venta. Cuenta personas por teléfono. Solo lee. Sin rango, los últimos 30 días"
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: desde, in: query, required: false, schema: { type: string, format: date } }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200': { description: El tablero, content: { application/json: { schema: { $ref: '#/components/schemas/Tablero' } } } }
+        '404': { description: Esa marca no existe }
+  /api/admin/tablero/gasto:
+    get:
+      summary: El gasto cargado de una campaña en un rango
+      parameters:
+        - { name: campanaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: desde, in: query, required: true, schema: { type: string, format: date } }
+        - { name: hasta, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200': { description: El gasto }
+    put:
+      summary: "Carga manual de gasto por campaña o anuncio y día, en soles. Idempotente por campaña, anuncio y día: reemplaza, no suma"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/GastoRequest' } } }
+      responses:
+        '204': { description: Guardado }
+        '404': { description: La campaña o el anuncio no existen }
+        '422': { description: "gasto_invalido: monto negativo o con más de dos decimales" }
+  /api/admin/campanas/{campanaId}/publicaciones-grupo:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. El calendario de publicaciones de grupo de la campaña, por rango y grupo (sin teléfonos)'
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+        - { name: grupoId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PublicacionGrupo' } } } } }
+        '404': { description: No existe la campaña }
+    post:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. Programar una publicación (idempotente por Idempotency-Key). Sin administradora en el grupo nace SIN_ADMIN'
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupoNueva' } } } }
+      responses:
+        '201': { description: Publicación creada (revision 1), content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupo' } } } }
+        '409': { description: 'clave_reutilizada' }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/publicaciones-grupo/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. Editar una publicación con la revisión vista. Una ya ENTREGADA o PUBLICADA no se edita'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupoCambio' } } } }
+      responses:
+        '200': { description: Publicación con su nueva revisión, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupo' } } } }
+        '404': { description: Esa publicación ya no existe }
+        '409': { description: 'revision_obsoleta (con la vigente en actual) o publicacion_ya_entregada' }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+    delete:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. Cancelar (queda CANCELADA, no se borra). Repetirlo no hace nada la segunda vez'
+      responses:
+        '200': { description: La publicación cancelada, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupo' } } } }
+        '404': { description: Esa publicación ya no existe }
+        '409': { description: publicacion_ya_entregada }
+  /api/admin/publicaciones-grupo/{id}/duplicar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. Duplicar una publicación a otra hora (nace PROGRAMADA)'
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [programadaPara], properties: { programadaPara: { type: string, format: date-time } } } } } }
+      responses:
+        '201': { description: La copia, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionGrupo' } } } }
+        '404': { description: Esa publicación ya no existe }
+  /api/admin/campanas/{campanaId}/publicador:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G2. Encender o apagar el publicador asistido de la campaña (nace apagado)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activo], properties: { activo: { type: boolean } } } } } }
+      responses:
+        '200': { description: 'Estado del interruptor y los grupos que no tienen administradora', content: { application/json: { schema: { $ref: '#/components/schemas/PublicadorDeCampana' } } } }
+        '404': { description: No existe la campaña }
+  /api/admin/grupos-whatsapp/{id}/administradores:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. La administradora (puesto 1) y el segundo administrador (puesto 2) del grupo'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdministradorDeGrupo' } } } } }
+        '404': { description: Ese grupo ya no existe }
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G1. Fijar los administradores (el teléfono se normaliza a E.164; uno por puesto)'
+      requestBody: { required: true, content: { application/json: { schema: { type: array, maxItems: 2, items: { $ref: '#/components/schemas/AdministradorDeGrupo' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdministradorDeGrupo' } } } } }
+        '404': { description: Ese grupo ya no existe }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/campanas/{campanaId}/lecciones:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G5. Las lecciones de la campaña, por orden'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Leccion' } } } } }
+        '404': { description: No existe la campaña }
+    post:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G5. Crear una lección (la pregunta es obligatoria y termina en «?»). Idempotente por Idempotency-Key'
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LeccionNueva' } } } }
+      responses:
+        '201': { description: Lección creada, content: { application/json: { schema: { $ref: '#/components/schemas/Leccion' } } } }
+        '409': { description: 'clave_reutilizada u orden_repetido' }
+        '422': { description: 'Errores por campo, en llano (sin pregunta no se guarda)', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/campanas/{campanaId}/lecciones/{leccionId}:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { name: leccionId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G5. Editar una lección con la revisión vista; lo ya programado sale con el texto de hoy'
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LeccionCambio' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Leccion' } } } }
+        '404': { description: Esa lección ya no existe }
+        '409': { description: 'revision_obsoleta u orden_repetido' }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+    delete:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G5. Quitar la lección (lo ya programado queda SUPRIMIDO al despertar)'
+      responses:
+        '204': { description: Quitada }
+        '404': { description: Esa lección ya no existe }
+  /api/admin/campanas/{campanaId}/lecciones/activas:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G5. Interruptor de las lecciones de la campaña (nace apagado)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activo], properties: { activo: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { activo: { type: boolean } } } } } }
+        '404': { description: No existe la campaña }
+  /api/admin/testimonios:
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G8. El banco de testimonios. Por defecto solo los que tienen permiso. Sin teléfonos. El filtro permiso=SIN_PERMISO exige administrar la marca'
+      parameters:
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: permiso, in: query, required: false, schema: { type: string, enum: [CON_NOMBRE, ANONIMO, SIN_PERMISO, TODOS] } }
+        - { name: programa, in: query, required: false, schema: { type: string } }
+        - { name: campanaId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: estado, in: query, required: false, schema: { type: string, enum: [RESUMEN, CON_PERMISO, CON_ARCHIVO, PUBLICABLE, REVOCADO] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Testimonio' } } } } }
+        '403': { description: 'Ver los que no tienen permiso exige administrar la marca' }
+  /api/admin/testimonios/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G8. Un testimonio (sin teléfono). Uno revocado no se ve'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Testimonio' } } } }
+        '404': { description: No existe o fue revocado }
+  /api/admin/testimonios/{id}/archivo:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G8. El enlace firmado del video, vigente 15 minutos. Solo con permiso y sin revocar'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { url: { type: string }, venceEn: { type: string, format: date-time } } } } } }
+        '404': { description: "Sin archivo, sin permiso o revocado" }
+  /api/admin/testimonios/{id}/transcripcion:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G8. Transcripción manual (la automática está apagada hasta el OK de Ricardo)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [texto, expectedRevision], properties: { texto: { type: string, maxLength: 8000 }, expectedRevision: { type: integer, format: int64 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Testimonio' } } } }
+        '404': { description: No existe }
+        '409': { description: revision_obsoleta }
+  /api/admin/testimonios/{id}/revocar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [grupos-clases]
+      summary: 'Spec 044, G8. Revocar el permiso: deja de listarse y el archivo se borra a los 7 días. Repetirlo no hace nada'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Testimonio' } } } }
+        '404': { description: No existe }
+  /api/admin/marcas/{marcaId}/testimonios:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, D-10. Interruptor pedir_testimonios de la marca (nace apagado)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activo], properties: { activo: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { activo: { type: boolean } } } } } }
+        '404': { description: No existe la marca }
+  /api/admin/marcas/{marcaId}/publicador:
+    parameters: [{ $ref: '#/components/parameters/MarcaId' }]
+    put:
+      tags: [grupos-clases]
+      summary: 'Spec 044, FR-10. Minutos del recordatorio y del aviso al jefe (por defecto 30 y 60; el aviso va después)'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [minutosRecordatorio, minutosJefe], properties: { minutosRecordatorio: { type: integer, minimum: 1, maximum: 120 }, minutosJefe: { type: integer, minimum: 1, maximum: 120 } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { minutosRecordatorio: { type: integer }, minutosJefe: { type: integer } } } } } }
+        '404': { description: No existe la marca }
+        '422': { description: 'minutosJefe debe ser mayor que minutosRecordatorio', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
 components:
   parameters:
     MarcaId: { name: marcaId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -3084,6 +3515,206 @@ components:
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    PublicacionGrupo:
+      type: object
+      description: 'Spec 044, G1. Una publicación del calendario. Sin teléfonos: la administradora se ve por nombre'
+      required: [id, campanaId, grupoId, programadaPara, tipo, redacciones, estado, revision]
+      properties:
+        id: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid }
+        grupoId: { type: string, format: uuid }
+        programadaPara: { type: string, format: date-time }
+        tipo: { type: string, enum: [TEXTO, IMAGEN, AUDIO] }
+        redacciones: { type: array, minItems: 1, maxItems: 3, items: { type: string, maxLength: 1024 } }
+        materialId: { type: string, format: uuid, nullable: true }
+        estado: { type: string, enum: [PROGRAMADA, ENTREGADA, PUBLICADA, CANCELADA, SIN_ADMIN, FALLIDA] }
+        entregadaEn: { type: string, format: date-time, nullable: true }
+        publicadaEn: { type: string, format: date-time, nullable: true }
+        revision: { type: integer, format: int64 }
+    PublicacionGrupoNueva:
+      type: object
+      required: [grupoId, programadaPara, tipo, redacciones]
+      properties:
+        grupoId: { type: string, format: uuid }
+        programadaPara: { type: string, format: date-time }
+        tipo: { type: string, enum: [TEXTO, IMAGEN, AUDIO] }
+        redacciones: { type: array, minItems: 1, maxItems: 3, items: { type: string, maxLength: 1024 } }
+        materialId: { type: string, format: uuid, nullable: true, description: 'Obligatorio en IMAGEN y AUDIO; prohibido en TEXTO. El audio no lleva pie' }
+    PublicacionGrupoCambio:
+      allOf:
+        - { $ref: '#/components/schemas/PublicacionGrupoNueva' }
+        - { type: object, required: [expectedRevision], properties: { expectedRevision: { type: integer, format: int64 } } }
+    PublicadorDeCampana:
+      type: object
+      required: [activo, gruposSinAdministradora]
+      properties:
+        activo: { type: boolean }
+        gruposSinAdministradora: { type: array, items: { type: string, format: uuid }, description: 'Grupos del calendario que no tienen administradora activa' }
+    AdministradorDeGrupo:
+      type: object
+      required: [puesto, nombre, telefono]
+      properties:
+        puesto: { type: integer, enum: [1, 2], description: '1 administradora, 2 segundo administrador' }
+        nombre: { type: string, maxLength: 80 }
+        telefono: { type: string, description: 'Se normaliza a E.164; solo viaja en esta ruta y en la de integración' }
+        activo: { type: boolean, default: true }
+    Leccion:
+      type: object
+      description: 'Spec 044, G5. Una lección: pieza opcional más una pregunta obligatoria'
+      required: [id, orden, diasDespues, hora, tipo, titulo, redacciones, pregunta, activa, revision]
+      properties:
+        id: { type: string, format: uuid }
+        orden: { type: integer, minimum: 1, maximum: 30 }
+        diasDespues: { type: integer, minimum: 0, maximum: 120 }
+        hora: { type: string, example: '09:00' }
+        tipo: { type: string, enum: [LECCION, PEDIDO_RESUMEN] }
+        titulo: { type: string, maxLength: 80 }
+        redacciones: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+        pregunta: { type: string, maxLength: 200, description: 'Termina en «?»' }
+        materialId: { type: string, format: uuid, nullable: true, description: 'Audio, video, PDF o imagen de la biblioteca' }
+        plantillaRespaldo: { type: string, nullable: true }
+        activa: { type: boolean }
+        revision: { type: integer, format: int64 }
+    LeccionNueva:
+      type: object
+      required: [orden, diasDespues, hora, titulo, redacciones, pregunta]
+      properties:
+        orden: { type: integer, minimum: 1, maximum: 30 }
+        diasDespues: { type: integer, minimum: 0, maximum: 120 }
+        hora: { type: string, example: '09:00' }
+        tipo: { type: string, enum: [LECCION, PEDIDO_RESUMEN], default: LECCION }
+        titulo: { type: string, maxLength: 80 }
+        redacciones: { type: array, minItems: 1, maxItems: 3, items: { type: string } }
+        pregunta: { type: string, maxLength: 200 }
+        materialId: { type: string, format: uuid, nullable: true }
+        plantillaRespaldo: { type: string, nullable: true }
+        activa: { type: boolean, default: true }
+    LeccionCambio:
+      allOf:
+        - { $ref: '#/components/schemas/LeccionNueva' }
+        - { type: object, required: [expectedRevision], properties: { expectedRevision: { type: integer, format: int64 } } }
+    Testimonio:
+      type: object
+      description: 'Spec 044, G8. Un testimonio del banco. Nunca lleva teléfono; el anónimo nunca lleva nombre'
+      required: [id, marcaId, estado, revision]
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid, nullable: true }
+        programa: { type: string, nullable: true }
+        nombrePublico: { type: string, nullable: true }
+        permiso: { type: string, nullable: true, enum: [CON_NOMBRE, ANONIMO, SIN_PERMISO] }
+        estado: { type: string, enum: [RESUMEN, CON_PERMISO, CON_ARCHIVO, PUBLICABLE, REVOCADO] }
+        resumen: { type: string, nullable: true }
+        tieneArchivo: { type: boolean }
+        archivoMime: { type: string, nullable: true }
+        transcripcion: { type: string, nullable: true }
+        transcripcionOrigen: { type: string, nullable: true, enum: [MANUAL, STT] }
+        creadoEn: { type: string, format: date-time }
+        revision: { type: integer, format: int64 }
+    ExperimentosDeMarca:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Experimento' } }
+        total: { type: integer }
+    Experimento:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid, nullable: true }
+        nombre: { type: string }
+        paso: { type: string }
+        variantes:
+          type: array
+          items:
+            type: object
+            properties:
+              clave: { type: string, enum: [A, B] }
+              texto: { type: string }
+              envios: { type: integer }
+              medidos: { type: integer }
+              avanzaron: { type: integer }
+              tasa: { type: number, nullable: true }
+        veredicto:
+          type: object
+          properties:
+            estado: { type: string, enum: [EN_CURSO, GANADORA, SIN_DIFERENCIA] }
+            ganadora: { type: string, enum: [A, B], nullable: true }
+            faltan: { type: integer }
+    CambioDelCoach:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, description: 'INSTRUCCIONES_DEL_AGENTE, DOCUMENTO_DEL_CEREBRO o VARIANTE_GANADORA; otro valor queda BLOQUEADO' }
+        titulo: { type: string }
+        antes: { type: string, nullable: true }
+        despues: { type: string }
+        cifra: { type: string, nullable: true }
+        resultadoEsperado: { type: string }
+        estado: { type: string, enum: [PROPUESTO, APLICADO, DESCARTADO, REVERTIDO, BLOQUEADO] }
+        regla: { type: string }
+        detalle: { type: string, nullable: true }
+        aprobadoPor: { type: string, nullable: true }
+        versionCreada: { type: integer, nullable: true }
+        revertidoPor: { type: string, nullable: true }
+    InformeDelCoach:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid }
+        marcaNombre: { type: string }
+        semana: { type: string, format: date }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTO, SIN_MODELO, FALLIDO, PAUSADO_POR_TOPE] }
+        motivo: { type: string, nullable: true }
+        resumen: { type: string, nullable: true }
+        nuevo: { type: boolean }
+        cambios: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/CambioDelCoach' } }
+    InformesDelCoach:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/InformeDelCoach' } }
+        total: { type: integer }
+    CoachInterruptores:
+      type: object
+      required: [califica, informe]
+      properties:
+        califica: { type: boolean }
+        informe: { type: boolean }
+    FilaDelTablero:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        codigo: { type: string }
+        leads: { type: integer }
+        respuesta: { type: integer }
+        respuestaPct: { type: number }
+        calientes: { type: integer }
+        vip: { type: integer }
+        confirmados: { type: integer }
+        asistentes: { type: integer }
+        citas: { type: integer }
+        ventas: { type: integer }
+        ingresos: { type: number }
+        gasto: { type: number, nullable: true, description: 'Nulo si no hay gasto cargado (la consola dice "sin gasto", no 0)' }
+        costoPorVenta: { type: number, nullable: true }
+        costoMotivo: { type: string, enum: [SIN_GASTO, SIN_VENTAS], nullable: true }
+        anuncios: { type: array, items: { type: object } }
+    Tablero:
+      type: object
+      properties:
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        campanas: { type: array, items: { $ref: '#/components/schemas/FilaDelTablero' } }
+    GastoRequest:
+      type: object
+      required: [campanaId, dia, monto]
+      properties:
+        campanaId: { type: string, format: uuid }
+        varianteId: { type: string, format: uuid, nullable: true }
+        dia: { type: string, format: date }
+        monto: { type: number, minimum: 0 }
     MaterialEnlaceRequest:
       type: object
       required: [nombre]
@@ -3150,6 +3781,7 @@ components:
       type: object
       required: [nombre, responsable, duracionMin]
       properties:
+        agenteSoloTrasEvento: { type: boolean, default: true, description: 'Spec 041: el agente solo ofrece cita a quien ya asistió a un evento de la marca. El chat de la spec 040 no cambia. Ausente al editar = no cambia' }
         nombre: { type: string, minLength: 1, maxLength: 80 }
         responsable: { type: string, minLength: 1, maxLength: 80 }
         duracionMin: { type: integer, minimum: 5, maximum: 480 }
@@ -3298,16 +3930,89 @@ components:
       properties:
         id: { type: string }
         numero: { type: string, description: 'Nombre del número y últimos 3 dígitos, por ejemplo «Principal ···222»' }
-        direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
-        tipo: { type: string }
+        direccion: { type: string, enum: [ENTRANTE, SALIENTE, INTERNA], description: 'INTERNA solo en las acciones del agente (spec 041)' }
+        tipo: { type: string, description: 'ACCION_AGENTE para una acción del agente (spec 041)' }
         texto: { type: string, nullable: true }
         plantilla: { type: string, nullable: true }
+        herramienta: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: la herramienta que se usó' }
+        estado: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: EJECUTADA, RECHAZADA...' }
+        motivo: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: por qué se rechazó' }
+        resumen: { type: string, nullable: true, description: 'Solo en ACCION_AGENTE: resumen sin datos delicados' }
         occurredAt: { type: string, format: date-time }
     HistorialPagina:
       type: object
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/HistorialMensaje' } }
         siguiente: { type: string, nullable: true, description: 'El cursor de la página siguiente; ausente si no hay más' }
+    AgenteTextos:
+      type: object
+      description: 'Textos del agente con sus variables {nombre}, {marca} y {asistente}. Vacío = el texto neutro del bot (no hay texto de marca en el código)'
+      additionalProperties: false
+      properties:
+        es_asistente: { type: string, maxLength: 600, description: 'Qué contesta cuando le preguntan si es una persona' }
+        pase_humano: { type: string, maxLength: 600, description: 'Lo que ve la persona al pasar con alguien del equipo' }
+        sin_dato: { type: string, maxLength: 600, description: 'Cuando no hay el dato en lo que sabe' }
+        captura_recibida: { type: string, maxLength: 600, description: 'Al recibir una captura' }
+        respaldo: { type: string, maxLength: 600, description: 'Si el modelo no contesta a tiempo' }
+        captura_rechazada: { type: string, maxLength: 600, description: 'Spec 042: cuando una persona del equipo rechaza la captura de pago (se publica solo si tiene texto)' }
+        acceso_vip: { type: string, maxLength: 600, description: 'Spec 042: el texto que acompaña al enlace del grupo VIP al confirmarse el pago (se publica solo si tiene texto)' }
+    AgenteVersion:
+      type: object
+      required: [version, creadaPor, creadaEn]
+      properties:
+        version: { type: integer, minimum: 1 }
+        creadaPor: { type: string }
+        creadaEn: { type: string, format: date-time }
+        restauradaDe: { type: integer, nullable: true, description: 'Si nació al volver a la versión N' }
+    AgenteMarca:
+      type: object
+      required: [version, instrucciones, textos, versiones]
+      properties:
+        version: { type: integer, nullable: true, description: 'La vigente; null = la marca no tiene agente' }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos: { $ref: '#/components/schemas/AgenteTextos' }
+        versiones: { type: array, items: { $ref: '#/components/schemas/AgenteVersion' }, description: 'De la más nueva a la más vieja' }
+    AgenteMarcaRequest:
+      type: object
+      required: [instrucciones]
+      properties:
+        versionBase: { type: integer, nullable: true, description: 'La versión que se estaba viendo; null o ausente si todavía no hay ninguna' }
+        instrucciones: { type: string, maxLength: 12000 }
+        textos: { $ref: '#/components/schemas/AgenteTextos' }
+    DocumentoRequest:
+      type: object
+      required: [tipo, titulo, texto]
+      properties:
+        tipo: { type: string, enum: [CEREBRO, OBJECION] }
+        titulo: { type: string, minLength: 1, maxLength: 120 }
+        texto: { type: string, minLength: 1, maxLength: 4000 }
+        palabras: { type: array, items: { type: string, minLength: 2, maxLength: 40 }, maxItems: 20 }
+        siempre: { type: boolean, default: false, description: 'true = entra siempre al contexto del agente, sin esperar a que coincida una palabra' }
+        activo: { type: boolean, default: true }
+    DocumentoDeMarca:
+      allOf:
+        - { $ref: '#/components/schemas/DocumentoRequest' }
+        - type: object
+          required: [id, marcaId, revision, siempre, activo, palabras]
+          properties:
+            id: { type: string, format: uuid }
+            marcaId: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+            creadaEn: { type: string, format: date-time }
+            actualizadaEn: { type: string, format: date-time }
+    DocumentosDeMarca:
+      type: object
+      required: [items, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DocumentoDeMarca' } }
+        total: { type: integer }
+    EstadoAgente:
+      type: object
+      required: [listo]
+      properties:
+        listo: { type: boolean, description: 'El servicio de modelos contestó y dice estar listo' }
+        servicio: { type: object, nullable: true, additionalProperties: true, description: 'Lo del servicio de modelos (sesión, respaldo, cola, tiempos), sin ningún campo secreto' }
+        bot: { type: object, nullable: true, additionalProperties: true, description: 'Las mediciones del agente en el bot (p50 y p95, descartes); null si el bot no contesta' }
     Marca:
       type: object
       required: [id, nombre, slug, iniciales, color, archivada, cuentas]
@@ -6302,6 +7007,63 @@ components:
         id: { type: string }
         titulo: { type: string, nullable: true }
         publicadoEn: { type: string, format: date-time, nullable: true }
+    Responsable:
+      type: object
+      required: [nombre, rol, activo]
+      properties:
+        id: { type: string, format: uuid, description: 'Estable entre guardados. Al guardar, con id y sin telefono se conserva el teléfono que ya tenía' }
+        orden: { type: integer, minimum: 1, maximum: 20, description: 'Si falta al guardar, vale su posición en la lista de su número' }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'Número de WhatsApp al que aplica; null = toda la marca' }
+        nombre: { type: string, maxLength: 60 }
+        telefono: { type: string, description: 'Solo al guardar y solo si se escribió (se normaliza a E.164). Nunca sale en el GET' }
+        telefonoEnmascarado: { type: string, description: 'Solo en el GET: +51 9** *** 123' }
+        rol: { type: string, enum: [RESPONSABLE, JEFE] }
+        silencioDesde: { type: string, nullable: true, description: 'HH:MM[:SS] en la zona de la marca' }
+        silencioHasta: { type: string, nullable: true }
+        activo: { type: boolean }
+    Escalamiento:
+      type: object
+      required: [activo, minutosSiguiente, minutosJefe, responsables]
+      properties:
+        activo: { type: boolean }
+        minutosSiguiente: { type: integer, minimum: 1, maximum: 60 }
+        minutosJefe: { type: integer, minimum: 2, maximum: 120 }
+        responsables: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+    EscalamientoRequest:
+      type: object
+      required: [activo, minutosSiguiente, minutosJefe, responsables]
+      properties:
+        activo: { type: boolean }
+        minutosSiguiente: { type: integer }
+        minutosJefe: { type: integer }
+        responsables: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+    CapturaPorValidar:
+      type: object
+      required: [id, asistenteId, recibidaEn, conImagen]
+      properties:
+        id: { type: string, format: uuid }
+        marcaId: { type: string, format: uuid, nullable: true }
+        asistenteId: { type: string, format: uuid }
+        persona: { type: string, nullable: true, description: 'Primer nombre' }
+        evento: { type: string, nullable: true }
+        campanaId: { type: string, format: uuid, nullable: true }
+        ordenId: { type: string, format: uuid, nullable: true }
+        ordenCodigo: { type: string, nullable: true, description: 'RN-XXXXXX de la orden pendiente' }
+        monto: { type: string, nullable: true }
+        moneda: { type: string, nullable: true }
+        recibidaEn: { type: string, format: date-time }
+        conImagen: { type: boolean, description: 'false: se guardó sin imagen (sin almacén privado); se ve en la app de WhatsApp' }
+    CapturasPorValidar:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CapturaPorValidar' } }
+    ValidacionDeCaptura:
+      type: object
+      required: [resultado]
+      properties:
+        resultado: { type: string, enum: [VALIDADA, RECHAZADA], description: 'Los demás desenlaces son 409 con su code (sin_cupo, pasarela_sin_pago, captura_resuelta)' }
+        ordenCodigo: { type: string, nullable: true }
   responses:
     BandejaNoDisponible:
       description: 'bandeja_no_disponible: el bot no responde o tardó más del límite. Nunca 401.'

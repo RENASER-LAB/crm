@@ -1,16 +1,8 @@
 """T007: rúbrica de 10 criterios y 4 vetos; vetos, estado CRM y permisos sin modelo."""
 
-import importlib.util
-import sys
-from pathlib import Path
-
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2] / "evals"
-spec = importlib.util.spec_from_file_location("evals_rubrica", RAIZ / "rubrica.py")
-rb = importlib.util.module_from_spec(spec)
-sys.modules["evals_rubrica"] = rb
-spec.loader.exec_module(rb)
+from renaser_conversacion.dominio import rubrica as rb
 
 FACTS = {"precios": [120], "cupos": [30], "fechas": ["2026-11-20"], "telefonos_publicos": ["+51 999 111 222"]}
 

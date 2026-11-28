@@ -57,6 +57,11 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         "Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok",
         # Spec 040.
         "La pieza no existe, es un enlace o no tiene archivo",
+        # Spec 042: la coma partía la descripción en dos propiedades.
+        "Las pendientes, la más antigua primero",
+        "La captura no existe, ya se resolvió o se guardó sin imagen",
+        # Spec 044: la coma partía la descripción en dos propiedades.
+        "Sin archivo, sin permiso o revocado",
     ]
     for texto in correcciones:
         original = original.replace("description: " + texto, "description: '" + texto + "'")
@@ -105,6 +110,13 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
         "/api/integraciones/conversacion/v1/citas/{id}/horarios",
         "/api/integraciones/conversacion/v1/agendas/{id}/citas",
         "/api/integraciones/conversacion/v1/citas/{id}/reagendar",
+        # Spec 041: lo que el agente con IA lee y escribe en el CRM.
+        "/api/integraciones/conversacion/v1/personas/perfil",
+        "/api/integraciones/conversacion/v1/personas/calificacion",
+        "/api/integraciones/conversacion/v1/personas/etapa",
+        "/api/integraciones/conversacion/v1/personas/entrada",
+        # Spec 043: cada envío de un paso A/B que el bot entrega al CRM.
+        "/api/integraciones/conversacion/v1/experimentos/envios",
     }
     for path, item in design["paths"].items():
         for method, operation in item.items():
@@ -113,7 +125,13 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
             )
             assert operation["x-required-scope"]
             assert operation["security"]
-            if method in ("post", "patch"):
+            # `perfil` y `entrada` (spec 041) son POST de consulta sin efecto: no escriben nada, así que
+            # no llevan Idempotency-Key. Todo otro POST/PATCH sí.
+            consultas_sin_efecto = (
+                "/api/integraciones/conversacion/v1/personas/perfil",
+                "/api/integraciones/conversacion/v1/personas/entrada",
+            )
+            if method in ("post", "patch") and path not in consultas_sin_efecto:
                 assert any(p["name"] == "Idempotency-Key" and p["required"] for p in operation["parameters"])
     contenido = design["components"]["schemas"]["SolicitudEnvio"]["properties"]["content"]
     assert contenido["discriminator"]["propertyName"] == "type"

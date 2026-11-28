@@ -138,6 +138,8 @@ public class PublicacionesConversacion {
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         grupos().forEach(v -> vigentes.put(v.entidad(), v));
         marcas().forEach(v -> vigentes.put(v.entidad(), v));
+        // Spec 041: los documentos del segundo cerebro de las marcas con agente.
+        factsDeMarca.documentos().forEach(d -> vigentes.put(d.entidad(), new Vigente(d.entidad(), SIN_EVENTO, d.contenido(), null, "crm:agente", false)));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p

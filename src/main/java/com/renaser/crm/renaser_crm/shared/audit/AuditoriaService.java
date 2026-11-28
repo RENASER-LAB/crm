@@ -52,6 +52,13 @@ public class AuditoriaService {
         guardar(actor, accion, entidad, entidadId, clave, motivo, detalle);
     }
 
+    /** Si ya hay una fila de esa acción sobre esa entidad con ese motivo (p. ej. «esta orden la anuló esta captura»). */
+    @Transactional(readOnly = true)
+    public boolean existe(String accion, String entidad, UUID entidadId, String motivo) {
+        return repositorio.findByEntidadAndEntidadIdOrderByOcurridoEnDesc(entidad, entidadId).stream()
+                .anyMatch(a -> accion.equals(a.getAccion()) && motivo.equals(a.getMotivo()));
+    }
+
     private void guardar(String actor, String accion, String entidad, UUID entidadId, String clave,
                          String motivo, String detalle) {
         repositorio.save(new Auditoria(UUID.randomUUID(), reloj.instant(), actor, accion, entidad,

@@ -1,0 +1,32 @@
+{
+  "name": "cita_reagendar",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, no pudimos vernos en tu cita del {{2}}. Si quieres, elige otro horario.",
+      "example": {
+        "body_text": [
+          [
+            "María",
+            "jueves 12 de marzo a las 19:00"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Reagendar"
+        }
+      ]
+    }
+  ]
+}

@@ -73,6 +73,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/playbooks/playbooks-page').then((m) => m.PlaybooksPage),
   },
   {
+    // El banco de testimonios con permiso (spec 044).
+    path: 'testimonios',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/testimonios/banco-testimonios').then((m) => m.BancoTestimonios),
+  },
+  {
     // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
     path: 'variantes/:id',
     canActivate: [conSesion],
@@ -99,6 +105,23 @@ export const routes: Routes = [
     path: 'metricas',
     canActivate: [conSesion],
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
+  },
+  {
+    // Tablero por campaña y anuncio con el costo por venta (specs/043).
+    path: 'tablero',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/tablero/tablero-page').then((m) => m.TableroPage),
+  },
+  {
+    path: 'experimentos',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/experimentos/experimentos-page').then((m) => m.ExperimentosPage),
+  },
+  {
+    // El informe semanal del coach con sus cambios aprobables (specs/043).
+    path: 'coach',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/coach/informes-page').then((m) => m.InformesPage),
   },
   {
     // KPIs de ventas y del bot por rango de fechas. Aparte de /metricas, que se
@@ -174,6 +197,12 @@ export const routes: Routes = [
     canActivate: [conSesion],
     loadComponent: () =>
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
+  },
+  {
+    // Capturas de pago que una persona valida con un boton (spec 042). Su API es /api/admin/pagos.
+    path: 'pagos',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/pagos/pagos-por-validar').then((m) => m.PagosPorValidar),
   },
   {
     // Quien escribio o pregunto y no se inscribio. Detras del basic_auth de Caddy,

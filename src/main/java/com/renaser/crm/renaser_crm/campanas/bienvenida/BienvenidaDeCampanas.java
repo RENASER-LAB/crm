@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.renaser.crm.renaser_crm.shared.Variantes;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.BienvenidaDe;
 
@@ -27,13 +28,18 @@ public class BienvenidaDeCampanas implements BienvenidaDe {
         return atribuciones.ultimaDe(asistenteId)
                 .flatMap(c -> bienvenidas.de(Bienvenida.Dueno.CAMPANA, c.campanaId()))
                 .or(() -> bienvenidas.de(Bienvenida.Dueno.EVENTO, eventoId))
-                .map(BienvenidaDeCampanas::paraEnviar);
+                .map(b -> paraEnviar(b, asistenteId));
     }
 
-    private static BienvenidaDe.Plan paraEnviar(Bienvenida b) {
+    /**
+     * El texto de cada paso es la redacción que le toca a esta persona (spec 044, G9): estable, con la semilla de la persona y el paso, y repartida
+     * entre las redacciones. Con una sola, es el texto de siempre.
+     */
+    static BienvenidaDe.Plan paraEnviar(Bienvenida b, UUID asistenteId) {
         return new BienvenidaDe.Plan(
                 b.orden() == Bienvenida.Orden.ANTES_DE_LA_ENTRADA,
-                b.pasos().stream().map(p -> new BienvenidaDe.Paso(p.posicion(), p.tipo().name(), p.texto(),
+                b.pasos().stream().map(p -> new BienvenidaDe.Paso(p.posicion(), p.tipo().name(),
+                        p.extras().isEmpty() ? p.texto() : Variantes.elegir(p.redacciones(), asistenteId + ":bienvenida:" + p.posicion()),
                         p.archivo() == null ? null : p.archivo().clave(), p.archivo() == null ? null : p.archivo().nombre(),
                         p.archivo() == null ? null : p.archivo().mime(), p.plantillaRespaldo())).toList());
     }

@@ -16,6 +16,10 @@ from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
     armar_analisis_proyecto,
+    armar_coach_calificar,
+    armar_coach_informe,
+    armar_conversacion,
+    armar_despacho_chat,
     armar_seguimiento,
     armar_corregir_flyer,
     armar_feedback,
@@ -28,8 +32,9 @@ from event_agent.agents.registry import (
     armar_revisar_landing,
     modelo_disponible,
 )
+from event_agent.agents.conversacion.despacho import Despacho
 from event_agent.api.routes import router
-from event_agent.proveedores import estado_proveedor
+from event_agent.proveedores import estado_proveedor, estado_proveedor_chat
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -48,6 +53,10 @@ def create_app(
     corregir_flyer: CompiledStateGraph | None = None,
     analisis_proyecto: CompiledStateGraph | None = None,
     seguimiento: CompiledStateGraph | None = None,
+    conversacion: CompiledStateGraph | None = None,
+    coach_calificar: CompiledStateGraph | None = None,
+    coach_informe: CompiledStateGraph | None = None,
+    despacho_chat: Despacho | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -72,12 +81,19 @@ def create_app(
         app.state.analisis_proyecto = analisis_proyecto or armar_analisis_proyecto(settings)
         # Seguimiento de interesados (spec 031): etiquetas con frase real y borrador, con el mismo proveedor.
         app.state.seguimiento = seguimiento or armar_seguimiento(settings)
+        # Chat de ventas (spec 041): sesión de ChatGPT propia, cola de admisión y respaldo. Todo lo decide el bot.
+        app.state.despacho_chat = despacho_chat or (None if conversacion else armar_despacho_chat(settings))
+        app.state.conversacion = conversacion or armar_conversacion(settings, app.state.despacho_chat)
+        # Coach (spec 043): califica conversaciones y propone cambios; el proveedor es el del chat, sin respaldo de clave.
+        app.state.coach_calificar = coach_calificar or armar_coach_calificar(settings)
+        app.state.coach_informe = coach_informe or armar_coach_informe(settings)
         app.state.info = {
             "modelo": settings.agent_llm_model,
             "modelo_disponible": modelo_disponible(settings) or "sí",
             "vault": str(settings.agent_vault_path.resolve()),
             "vault_existe": settings.agent_vault_path.is_dir(),
             "agentes": estado_proveedor(settings),
+            "agente_chat_base": estado_proveedor_chat(settings),
         }
         log.info("agent-service listo: %s", app.state.info)
         yield

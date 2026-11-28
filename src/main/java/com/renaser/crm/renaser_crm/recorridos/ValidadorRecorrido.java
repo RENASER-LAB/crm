@@ -145,7 +145,7 @@ public class ValidadorRecorrido {
                 f.add(new Falta(null, campo, q + "no tiene la forma esperada."));
                 continue;
             }
-            sobrantes(p, Set.of("tras_minutos", "tipo", "variantes", "plantilla"), null, f);
+            sobrantes(p, Set.of("tras_minutos", "tipo", "variantes", "plantilla", "ab"), null, f);
             JsonNode t = p.get("tras_minutos");
             if (t == null || !t.isInt() || t.asInt() < SEGUIMIENTO_MIN_MINUTOS || t.asInt() > SEGUIMIENTO_MAX_MINUTOS) {
                 f.add(new Falta(null, campo, q + "debe escribir a los " + SEGUIMIENTO_MIN_MINUTOS + " minutos o más y hasta 7 días ("
@@ -157,6 +157,7 @@ public class ValidadorRecorrido {
                 anterior = t.asInt();
             }
             String tipo = texto(p, "tipo");
+            medirAb(p, tipo, q, campo, f);
             if ("TEXTO".equals(tipo)) {
                 if (p.has("plantilla")) f.add(new Falta(null, campo, q + "es de texto y no puede llevar plantilla."));
                 JsonNode v = p.get("variantes");
@@ -174,6 +175,17 @@ public class ValidadorRecorrido {
             } else {
                 f.add(new Falta(null, campo, q + "debe ser de tipo TEXTO o PLANTILLA."));
             }
+        }
+    }
+
+    /** «Medir A/B» (spec 043): es sí o no, y solo vale en un paso de texto con exactamente 2 variantes (la misma regla que en los flujos). */
+    private static void medirAb(JsonNode p, String tipo, String q, String campo, List<Falta> f) {
+        JsonNode ab = p.get("ab");
+        if (ab == null || ab.isNull()) return;
+        if (!ab.isBoolean()) {
+            f.add(new Falta(null, campo, q + "tiene mal marcado el «medir A/B»: es sí o no."));
+        } else if (ab.asBoolean() && (!"TEXTO".equals(tipo) || p.path("variantes").size() != 2)) {
+            f.add(new Falta(null, campo, q + "con «medir A/B» necesita ser de texto y llevar exactamente 2 variantes."));
         }
     }
 

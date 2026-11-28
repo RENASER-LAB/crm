@@ -355,4 +355,15 @@ class ValidadorRecorridoTest {
         ValidadorRecorrido conAprobada = new ValidadorRecorrido(Set.of("invitacion_evento")::contains);
         assertThat(conAprobada.completo(encendido, "GRATUITO", GRATIS)).isEmpty();
     }
+
+    @Test
+    @DisplayName("seguimiento «medir A/B» (spec 043): ab:true con 2 variantes de texto se acepta; con 1 o 3, en plantilla o mal marcado se rechaza")
+    void seguimientoMedirAb() {
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"Hola\",\"Qué tal\"]}")).isEmpty();
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":false,\"variantes\":[\"Hola\"]}")).isEmpty();
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"Hola\"]}"))).anyMatch(m -> m.contains("exactamente 2"));
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"a\",\"b\",\"c\"]}"))).anyMatch(m -> m.contains("exactamente 2"));
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"PLANTILLA\",\"ab\":true,\"plantilla\":\"invitacion_evento\"}")).isNotEmpty();
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":\"si\",\"variantes\":[\"a\",\"b\"]}"))).anyMatch(m -> m.contains("A/B"));
+    }
 }

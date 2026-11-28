@@ -40,11 +40,19 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Grupos, clases y testimonios (V75, spec 044): cuelgan de la campaña, del grupo, del material, del asistente y de la marca.
+            "leccion_avance", "leccion_pendiente", "leccion", "testimonio", "publicacion_grupo", "plantilla_publicacion_grupo", "grupo_whatsapp_admin",
+            // Aprendizaje (V74, spec 043): cuelgan de la marca, de la campaña, de la variante, de la cuenta de anuncios y de los documentos.
+            "anuncio_gasto", "experimento_envio", "experimento", "coach_cambio", "coach_informe", "coach_marca", "conocimiento_doc_version",
             // Agentes (V56): la decisión y la validación apuntan a la propuesta; esta, a la tarea y a su contexto.
             // Marcas (V58): las cuentas apuntan a la marca; red_cuenta se vacía más abajo, antes que «marca».
             // Material, agendas, citas y clientes (V70, spec 040): cuelgan de la marca.
             "cita_aviso", "cita", "agenda_bloqueo", "agenda_tramo", "agenda", "cliente_sync", "cliente_marca",
             "material", "biblioteca_ajuste",
+            // Agente con IA (V72, spec 041): versiones, documentos y calificaciones cuelgan de la marca.
+            "lead_calificacion", "conocimiento_doc", "marca_agente_version",
+            // Escalamiento de alertas (V73, spec 042): cuelga de la marca.
+            "escalamiento_responsable", "escalamiento_regla",
             "cuenta_anuncios", "cuenta_marca",
             "agente_resultado", "agente_mejora",
             "agente_decision", "agente_validacion", "agente_propuesta", "agente_contexto", "agente_tarea",

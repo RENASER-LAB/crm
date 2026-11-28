@@ -233,7 +233,8 @@ async def test_la_entrada_que_no_cumple_no_llama_al_proveedor():
 
 # ---- Nunca un 500 -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("motivo", list(Motivo))
+# `saturado` es solo del chat de ventas (spec 041): la cola de admisión del analista no existe.
+@pytest.mark.parametrize("motivo", [m for m in Motivo if m is not Motivo.SATURADO])
 async def test_cada_error_del_proveedor_es_200_con_su_motivo(motivo):
     r = await llamar(Proveedor_(error=ErrorIA(motivo, "detalle")))
     b = r.json()

@@ -15,7 +15,7 @@ Costo (spec 012, R7): por defecto el bot usa el MOTOR FALSO (gratis, sin red, si
 DeepSeek y la corrida se limita a `--max` escenarios (50 por defecto); pasar de 50 exige `--confirmo-costo`.
 
     --archivo evals/escenarios-recorridos.json   otra suite (por defecto la de 112)
-    --rubrica                                    califica con evals/rubrica.py: vetos, estado CRM y
+    --rubrica                                    califica con dominio/rubrica.py: vetos, estado CRM y
                                                  permisos sin modelo; los 8 criterios de calidad con juez
                                                  DeepSeek solo si hay `--real` (1 llamada por escenario)
 """
@@ -209,13 +209,9 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
 
 
 def cargar_rubrica():
-    import importlib.util
+    from renaser_conversacion.dominio import rubrica
 
-    spec = importlib.util.spec_from_file_location("evals_rubrica", RAIZ / "evals/rubrica.py")
-    modulo = importlib.util.module_from_spec(spec)
-    sys.modules["evals_rubrica"] = modulo
-    spec.loader.exec_module(modulo)
-    return modulo
+    return rubrica
 
 
 def tabla_existe(store, nombre: str) -> bool:
@@ -467,7 +463,7 @@ def consultar_envios(store, tel: str, baja_en, zona: str = "America/Lima") -> li
         return []
     from zoneinfo import ZoneInfo
 
-    rb = sys.modules["evals_rubrica"]
+    rb = cargar_rubrica()
     with store.conexion() as conn:
         filas = conn.execute(
             "SELECT clase, decision, motivo, en FROM calendario_decision WHERE interlocutor=%s ORDER BY en",
@@ -483,7 +479,7 @@ def consultar_envios(store, tel: str, baja_en, zona: str = "America/Lima") -> li
 
 def evidencia(store, escenario: dict, r: dict, claves: dict[str, str]):
     """Convierte lo que pasó en un escenario en la `Evidencia` de la rúbrica."""
-    rb = sys.modules["evals_rubrica"]
+    rb = cargar_rubrica()
     hechos, turnos, baja_turno, baja_en = {}, [], None, None
     for i, p in enumerate(r["pasos"]):
         hechos = {**hechos, **(p.get("hechos") or {})}
@@ -521,7 +517,7 @@ CONSUMO = {"juez_tokens": 0, "bot_tokens": 0, "bot_costo": None, "bot_llamadas":
 
 def juez_deepseek(args, clave: str):
     """Juez real: una llamada a DeepSeek por escenario (compatible con OpenAI). Solo con --real."""
-    rb = sys.modules["evals_rubrica"]
+    rb = cargar_rubrica()
     sys.path.insert(0, str(RAIZ / "src"))
     from renaser_conversacion.settings import Settings
 
@@ -548,7 +544,7 @@ def main():
     parser.add_argument("--clave-modelo-de", help=".env con DEEPSEEK_API_KEY (solo con --real)")
     parser.add_argument("--real", action="store_true", help="usa DeepSeek (cuesta); sin esto, motor falso")
     parser.add_argument("--archivo", default="evals/escenarios-whatsapp.json", help="suite de escenarios")
-    parser.add_argument("--rubrica", action="store_true", help="califica con evals/rubrica.py")
+    parser.add_argument("--rubrica", action="store_true", help="califica con dominio/rubrica.py")
     parser.add_argument("--max", type=int, default=MAX_POR_DEFECTO, help="tope de escenarios con --real (50)")
     parser.add_argument("--confirmo-costo", action="store_true", help="permite --max > 50 con --real")
     parser.add_argument("--con-evento", action="store_true", help="publica un evento ficticio en el CRM")

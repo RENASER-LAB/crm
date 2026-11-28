@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.bienvenida;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -9,8 +11,27 @@ import java.util.Set;
  *
  * @param plantillaRespaldo plantilla aprobada por Meta para cuando la ventana de 24 h está cerrada; {@code null} = sin
  *                          ventana, ese paso no sale (queda {@code SUPRIMIDO} con su motivo)
+ * @param extras            hasta 2 redacciones más del texto (spec 044, G9): cada persona recibe siempre la misma, repartidas entre las 3;
+ *                          vacío = una sola redacción, como siempre
  */
-public record PasoBienvenida(int posicion, Tipo tipo, String texto, Archivo archivo, String plantillaRespaldo) {
+public record PasoBienvenida(int posicion, Tipo tipo, String texto, Archivo archivo, String plantillaRespaldo, List<String> extras) {
+
+    public static final int REDACCIONES_EXTRA_MAX = 2;
+
+    /** Con una sola redacción: la forma de antes de la spec 044. */
+    public PasoBienvenida(int posicion, Tipo tipo, String texto, Archivo archivo, String plantillaRespaldo) {
+        this(posicion, tipo, texto, archivo, plantillaRespaldo, List.of());
+    }
+
+    /** El texto y sus redacciones extra, en ese orden: lo que se reparte entre las personas. */
+    public List<String> redacciones() {
+        List<String> todas = new ArrayList<>();
+        if (texto != null) {
+            todas.add(texto);
+        }
+        todas.addAll(extras);
+        return todas;
+    }
 
     public static final int TEXTO_MAX = 1024;
 
@@ -73,6 +94,16 @@ public record PasoBienvenida(int posicion, Tipo tipo, String texto, Archivo arch
             exigirArchivo(tipo, archivo);
         }
         plantillaRespaldo = plantillaRespaldo == null || plantillaRespaldo.isBlank() ? null : plantillaRespaldo.strip();
+        extras = extras == null ? List.of() : extras.stream().map(e -> e == null ? "" : e.strip()).toList();
+        if (extras.size() > REDACCIONES_EXTRA_MAX) {
+            throw new IllegalArgumentException("Cada mensaje tiene hasta 3 redacciones");
+        }
+        if (!extras.isEmpty() && texto == null) {
+            throw new IllegalArgumentException("Las redacciones extra necesitan la primera redacción");
+        }
+        if (extras.stream().anyMatch(e -> e.isEmpty() || e.length() > TEXTO_MAX)) {
+            throw new IllegalArgumentException("Cada redacción va de 1 a " + TEXTO_MAX + " caracteres");
+        }
     }
 
     /** Lo que se puede subir para ese tipo de mensaje; lo usa también la subida, antes de guardar el archivo. */

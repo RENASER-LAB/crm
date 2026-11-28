@@ -18,11 +18,13 @@ describe('navegación agrupada', () => {
   it('agrupa las pantallas en el orden del trabajo de una campaña, sin perder ninguna URL', () => {
     expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
-    expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
+    expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones', '/pagos']);
     expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas', '/playbooks']);
-    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades']);
+    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades', '/testimonios']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
-    expect(porSeccion['resultados']).toEqual(['/kpis', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/tablero', '/experimentos', '/coach', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
+    // El informe del coach se avisa solo en la consola (spec 043, A-08): la insignia cuenta los informes sin abrir.
+    expect(TODOS.find((i) => i.ruta === '/coach')?.aviso).toBe('coach');
     expect(AJUSTES.ruta).toBe('/ajustes');
     // Las etiquetas que buscan los flujos de Maestro no cambian.
     expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Marcas', 'Plantillas']));
@@ -45,8 +47,10 @@ describe('navegación agrupada', () => {
     expect(itemActivo('/llamadas')).toBeNull();
   });
 
-  it('solo Conversaciones lleva el globo de pendientes y solo el Escáner va marcado como puerta', () => {
+  it('Conversaciones y Pagos por validar llevan su globo y solo el Escáner va marcado como puerta', () => {
     expect(TODOS.filter((i) => i.aviso === 'atencion').map((i) => i.ruta)).toEqual(['/conversaciones']);
+    expect(TODOS.filter((i) => i.aviso === 'pagos').map((i) => i.ruta)).toEqual(['/pagos']);
+    expect(itemActivo('/pagos')?.etiqueta).toBe('Pagos por validar');
     expect(TODOS.filter((i) => i.puerta).map((i) => i.ruta)).toEqual(['/escaner']);
   });
 

@@ -27,6 +27,11 @@ export interface MensajeDeHistorial {
   texto?: string | null;
   plantilla?: string | null;
   occurredAt: string;
+  /** Spec 041: con `tipo: 'ACCION_AGENTE'` no es un mensaje sino algo que el agente hizo. */
+  herramienta?: string | null;
+  estado?: string | null;
+  motivo?: string | null;
+  resumen?: string | null;
 }
 
 export interface PaginaHistorial {
