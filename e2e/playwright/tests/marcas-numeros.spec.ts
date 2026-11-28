@@ -63,7 +63,7 @@ test('marcas y números: logo, voz, cerebro de la marca, y propósito, marca y a
       await page.getByLabel('Pregunta', { exact: true }).fill(pregunta);
       await page.getByLabel('Cuándo responde').fill('qué ofrecen, servicios');
       await page.getByLabel('Respuesta', { exact: true }).fill('Acompañamos a quienes quieren crecer con calma.');
-      await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+      await page.getByRole('form', { name: 'Nueva pregunta' }).getByRole('button', { name: 'Guardar', exact: true }).click();
       await expect(page.getByRole('list', { name: 'Preguntas del cerebro' })).toContainText(pregunta);
       await page.screenshot({ path: `${CAPTURAS}/marca-038-detalle.png`, fullPage: true });
 

@@ -235,8 +235,9 @@ class EnviosCRM:
                 with conn.transaction():
                     row = conn.execute(
                         """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
-                        payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,estado,motivo)
-                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                        payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,estado,motivo,
+                        proposito,proposito_ref)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                         (
                             envio_id,
                             ambito,
@@ -252,6 +253,8 @@ class EnviosCRM:
                             body.valid_until,
                             estado,
                             motivo,
+                            body.purpose,
+                            body.purpose_ref,
                         ),
                     ).fetchone()
             except errors.UniqueViolation:

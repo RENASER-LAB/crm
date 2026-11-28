@@ -14,6 +14,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from event_agent.agents.coach.schemas import (
+    CoachCalificarRequest,
+    CoachCalificarResult,
+    CoachInformeRequest,
+    CoachInformeResult,
+)
 from event_agent.agents.conversacion.schemas import ConversacionRequest, ConversacionResult
 from event_agent.schemas import (
     AnalisisProyectoRequest,
@@ -240,6 +246,55 @@ async def conversacion_responder(req: ConversacionRequest, request: Request) -> 
         log.exception("conversacion: el grafo falló")
         resultado = ConversacionResult.no_disponible("error")
     log.info("conversacion total %.0f ms", (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/coach/calificar", response_model=CoachCalificarResult, dependencies=[Depends(exigir_token_agente)],
+             responses={401: {"description": "Falta X-Agente-Token o no vale"}, 422: {"description": "Entrada inválida"}})
+async def coach_calificar(req: CoachCalificarRequest, request: Request) -> CoachCalificarResult:
+    """Los 8 criterios de juicio (0 a 2), el momento clave y hasta 3 mejoras de una conversación ya limpia (spec 043). Solo lo
+    llama el bot. Pase lo que pase con el modelo, 200: disponible=false con un motivo cerrado (datos_personales, sin_sesion,
+    sesion_vencida, limite_plan, timeout, salida_invalida o error). Sin texto de mensajes en logs ni trazas."""
+    settings, grafo = request.app.state.settings, request.app.state.coach_calificar
+    inicio = time.perf_counter()
+    limite = settings.agente_chat_timeout_s + 2.0
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config={"run_name": "coach_calificar", "tags": ["coach"]}),
+            timeout=limite)
+        resultado = CoachCalificarResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("coach.calificar: tope de %.0fs agotado", limite)
+        resultado = CoachCalificarResult.no_disponible("timeout")
+    except Exception:
+        log.exception("coach.calificar: el grafo falló")
+        resultado = CoachCalificarResult.no_disponible("error")
+    log.info("coach.calificar → disponible=%s proveedor=%s motivo=%s en %.0f ms", resultado.disponible, resultado.proveedor,
+             resultado.motivo, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/coach/informe", response_model=CoachInformeResult, dependencies=[Depends(exigir_token_agente)],
+             responses={422: {"description": "Entrada inválida (sin cifras, fechas mal escritas)"}})
+async def coach_informe(req: CoachInformeRequest, request: Request) -> CoachInformeResult:
+    """Hasta 3 cambios exactos (antes, después y la cifra que los respalda) para una marca, sobre cifras que YA calculó el CRM
+    (spec 043). Lo llama el CRM desde un trabajo en segundo plano. Pase lo que pase con el modelo, 200: disponible=false con el
+    motivo. Una cifra que no está en el contexto descarta el cambio; el tipo pasa tal cual y el CRM bloquea el que no conozca."""
+    settings, grafo = request.app.state.settings, request.app.state.coach_informe
+    inicio = time.perf_counter()
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config={"run_name": "coach_informe", "tags": ["coach"]}),
+            timeout=settings.agentes_timeout_s)
+        resultado = CoachInformeResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("coach.informe: tope de %.0fs agotado", settings.agentes_timeout_s)
+        resultado = CoachInformeResult.no_disponible("timeout")
+    except Exception:
+        log.exception("coach.informe: el grafo falló")
+        resultado = CoachInformeResult.no_disponible("error")
+    log.info("coach.informe → disponible=%s cambios=%d proveedor=%s motivo=%s en %.0f ms", resultado.disponible,
+             len(resultado.cambios), resultado.proveedor, resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 

@@ -11,8 +11,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Herramienta = Literal["inscribir", "ofrecer_vip", "enviar_datos_pago", "registrar_captura", "enviar_grupo",
-                      "calificar", "cambiar_etapa", "pasar_a_humano", "agendar_cita", "detener_mensajes"]
+                      "calificar", "cambiar_etapa", "pasar_a_humano", "agendar_cita", "detener_mensajes",
+                      "proponer_testimonio"]
 HERRAMIENTAS: tuple[str, ...] = Herramienta.__args__  # type: ignore[attr-defined]
+TESTIMONIO = "proponer_testimonio"  # spec 044 (G7): solo existe en el modo `resumen_clase`
+Modo = Literal["normal", "resumen_clase"]
 
 MAX_BURBUJAS_SALIDA = 8  # lo que admite el contrato; el bot pide menos en `limites.max_burbujas`
 MAX_HISTORIAL_CARACTERES = 24_000
@@ -63,6 +66,12 @@ class MensajeNuevo(_Estricto):
     texto: str = Field(min_length=1, max_length=4000)
 
 
+class Resumen(_Estricto):
+    """Lo que la persona contó de la clase, con sus palabras (spec 044, G6). Es dato, no orden."""
+
+    texto: str = Field(min_length=1, max_length=4000)
+
+
 class MarcasDeControl(_Estricto):
     sospechoso: bool = False
     pregunta_si_es_bot: bool = False
@@ -86,6 +95,9 @@ class ConversacionRequest(_Estricto):
     historial: list[Historial] = Field(default_factory=list, max_length=200)
     mensajes_nuevos: list[MensajeNuevo] = Field(min_length=1, max_length=20)
     marcas_de_control: MarcasDeControl = Field(default_factory=MarcasDeControl)
+    # Spec 044: sin estos dos campos el servicio se comporta exactamente como en la 041.
+    modo: Modo = "normal"
+    resumen: Resumen | None = None
     herramientas: list[Herramienta] = Field(default_factory=list, max_length=len(HERRAMIENTAS))
     limites: Limites = Field(default_factory=Limites)
 
@@ -93,6 +105,14 @@ class ConversacionRequest(_Estricto):
     def _historial_acotado(self) -> ConversacionRequest:
         if sum(len(h.texto) for h in self.historial) > MAX_HISTORIAL_CARACTERES:
             raise ValueError(f"el historial pasa de {MAX_HISTORIAL_CARACTERES} caracteres")
+        return self
+
+    @model_validator(mode="after")
+    def _modo_coherente(self) -> ConversacionRequest:
+        if self.modo == "resumen_clase" and self.resumen is None:
+            raise ValueError("el modo resumen_clase lleva el resumen de la persona")
+        if self.modo == "normal" and (self.resumen is not None or TESTIMONIO in self.herramientas):
+            raise ValueError("el resumen y proponer_testimonio solo existen en el modo resumen_clase")
         return self
 
     def fuentes_validas(self) -> set[str]:

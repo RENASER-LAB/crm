@@ -109,6 +109,8 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         "CAMPANA": "CAMPANA",
         # Avisos «te toca» de EX (spec 007). No es un origen de POST /v1/envios.
         "POSTULACION": "POSTULACION",
+        # Spec 042: la alerta al equipo es un aviso interno, no marketing: sin horario de contacto.
+        "EQUIPO": "TRAMITE",
     }
     if contexto["origen"] in ("SEGUIMIENTO", "FLUJO"):
         # Spec 036 y 039: dentro de las 24 h el texto es un servicio a quien ya escribió; la plantilla

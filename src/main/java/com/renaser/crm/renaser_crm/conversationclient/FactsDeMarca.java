@@ -13,10 +13,13 @@ import tools.jackson.databind.node.ObjectNode;
  * publicación: {@code material}, {@code citas} y {@code clientes} no se importan desde aquí.
  *
  * <p><b>Cada campo solo se escribe si hay algo</b>: una marca sin biblioteca, agendas ni mensaje publica exactamente lo de antes y su
- * hash no cambia (FR-49). Nunca lleva claves del almacén, enlaces ni teléfonos.
+ * hash no cambia (FR-49). Nunca lleva claves del almacén ni enlaces. Teléfonos solo los del equipo en {@code facts.escalamiento} (red privada,
+ * el bot manda las alertas); nunca los de clientes.
  *
  * <p>Spec 041: {@code facts.agente} (las instrucciones y los textos vigentes) solo si la marca tiene una versión de instrucciones, y los documentos
  * del segundo cerebro de esas marcas como {@code doc:<id>} ({@link #documentos()}). Una marca sin agente publica exactamente lo de antes.
+ *
+ * <p>Spec 042: {@code facts.escalamiento} (quién recibe las alertas de un pase sin atender) solo si la marca guardó una regla.
  */
 @Component
 public class FactsDeMarca {
@@ -39,6 +42,18 @@ public class FactsDeMarca {
         agendas(marcaId, facts);
         mensajeCliente(marcaId, facts);
         agente(marcaId, facts);
+        escalamiento(marcaId, facts);
+        coach(marcaId, facts);
+        testimonios(marcaId, facts);
+    }
+
+    /**
+     * Spec 044, D-10: {@code facts.testimonios = {pedir: true}} solo si la marca encendió {@code pedir_testimonios} (nace apagado: una marca que no lo
+     * usó publica exactamente lo de antes y su hash no cambia). Sin teléfonos ni textos de personas.
+     */
+    private void testimonios(UUID marcaId, ObjectNode facts) {
+        boolean pedir = jdbc.sql("select pedir_testimonios from crm.marca where id = ?").param(marcaId).query(Boolean.class).optional().orElse(false);
+        if (pedir) facts.putObject("testimonios").put("pedir", true);
     }
 
     private void material(UUID marcaId, ObjectNode facts) {
@@ -95,6 +110,15 @@ public class FactsDeMarca {
                 .filter(m -> !m.isBlank()).ifPresent(m -> facts.put("mensaje_cliente", m));
     }
 
+    /**
+     * Spec 043: {@code facts.coach = {califica}} solo si la marca tiene fila de interruptores del coach (la consola la crea al guardarlos). Sin fila,
+     * la publicación es exactamente la de antes y el bot toma el coach como apagado.
+     */
+    private void coach(UUID marcaId, ObjectNode facts) {
+        jdbc.sql("select califica from crm.coach_marca where marca_id = ?").param(marcaId).query(Boolean.class).optional()
+                .ifPresent(califica -> facts.putObject("coach").put("califica", califica));
+    }
+
     /** {@code facts.agente = {version, instrucciones, textos}} solo si la marca tiene una versión vigente; sin ella no se escribe nada. */
     private void agente(UUID marcaId, ObjectNode facts) {
         jdbc.sql("""
@@ -106,8 +130,38 @@ public class FactsDeMarca {
             for (String clave : new String[] {"es_asistente", "pase_humano", "sin_dato", "captura_recibida", "respaldo"}) {
                 textos.put(clave, guardados.path(clave).asString(""));
             }
+            // Spec 042: solo si tienen texto; así una marca que no los usa publica exactamente lo de antes.
+            for (String clave : new String[] {"captura_rechazada", "acceso_vip"}) {
+                if (!guardados.path(clave).asString("").isBlank()) textos.put(clave, guardados.path(clave).asString());
+            }
             return Boolean.TRUE;
         }).optional();
+    }
+
+    /**
+     * Spec 042: {@code facts.escalamiento = {activo, minutos:{siguiente, jefe}, responsables:[…]}} solo si la marca guardó una regla. Los teléfonos
+     * viajan completos (red privada, el bot es quien manda las alertas); la lista sale por número y orden. Sin regla no se escribe nada y el hash
+     * de la marca es el de antes.
+     */
+    private void escalamiento(UUID marcaId, ObjectNode facts) {
+        var regla = jdbc.sql("select activo, minutos_siguiente, minutos_jefe from crm.escalamiento_regla where marca_id = ?").param(marcaId)
+                .query((rs, i) -> new Object[] {rs.getBoolean("activo"), rs.getInt("minutos_siguiente"), rs.getInt("minutos_jefe")}).optional();
+        if (regla.isEmpty()) return;
+        ObjectNode e = facts.putObject("escalamiento").put("activo", (Boolean) regla.get()[0]);
+        e.putObject("minutos").put("siguiente", (Integer) regla.get()[1]).put("jefe", (Integer) regla.get()[2]);
+        ArrayNode lista = e.putArray("responsables");
+        jdbc.sql("""
+                select cuenta_id, orden, nombre, telefono, rol, silencio_desde, silencio_hasta, activo from crm.escalamiento_responsable
+                where marca_id = ? order by cuenta_id, orden""").param(marcaId).query((r, n) -> {
+            ObjectNode p = lista.addObject().put("orden", r.getInt("orden")).put("nombre", r.getString("nombre"))
+                    .put("telefono", r.getString("telefono")).put("rol", r.getString("rol")).put("activo", r.getBoolean("activo"));
+            UUID cuenta = r.getObject("cuenta_id", UUID.class);
+            if (cuenta == null) p.putNull("cuenta_id"); else p.put("cuenta_id", cuenta.toString());
+            // Plano (silencio_desde/silencio_hasta): es la forma que lee el bot (responsables.py).
+            if (r.getString("silencio_desde") == null) p.putNull("silencio_desde").putNull("silencio_hasta");
+            else p.put("silencio_desde", r.getString("silencio_desde")).put("silencio_hasta", r.getString("silencio_hasta"));
+            return Boolean.TRUE;
+        }).list();
     }
 
     /**

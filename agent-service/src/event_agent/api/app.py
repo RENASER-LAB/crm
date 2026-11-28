@@ -16,6 +16,8 @@ from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
     armar_analisis_proyecto,
+    armar_coach_calificar,
+    armar_coach_informe,
     armar_conversacion,
     armar_despacho_chat,
     armar_seguimiento,
@@ -52,6 +54,8 @@ def create_app(
     analisis_proyecto: CompiledStateGraph | None = None,
     seguimiento: CompiledStateGraph | None = None,
     conversacion: CompiledStateGraph | None = None,
+    coach_calificar: CompiledStateGraph | None = None,
+    coach_informe: CompiledStateGraph | None = None,
     despacho_chat: Despacho | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
@@ -80,6 +84,9 @@ def create_app(
         # Chat de ventas (spec 041): sesión de ChatGPT propia, cola de admisión y respaldo. Todo lo decide el bot.
         app.state.despacho_chat = despacho_chat or (None if conversacion else armar_despacho_chat(settings))
         app.state.conversacion = conversacion or armar_conversacion(settings, app.state.despacho_chat)
+        # Coach (spec 043): califica conversaciones y propone cambios; el proveedor es el del chat, sin respaldo de clave.
+        app.state.coach_calificar = coach_calificar or armar_coach_calificar(settings)
+        app.state.coach_informe = coach_informe or armar_coach_informe(settings)
         app.state.info = {
             "modelo": settings.agent_llm_model,
             "modelo_disponible": modelo_disponible(settings) or "sí",

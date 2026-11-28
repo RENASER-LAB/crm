@@ -302,6 +302,7 @@ def test_la_consola_recibe_el_scope_y_los_demas_numeros_del_ambito(almacen, clie
             "SELECT scopes FROM credencial_servicio WHERE id=%s", (resultado["credencial_id"],)
         ).fetchone()
     assert "numeros:admin" in cred["scopes"]
+    assert "crm:capturas" in cred["scopes"]  # spec 042, R22: el CRM lee y resuelve las capturas de pago
 
 
 def test_plantillas_del_numero_usan_la_waba_y_el_token_de_ese_numero(

@@ -84,6 +84,20 @@ done
 Respuesta buena: `{"id":"…","status":"PENDING","category":"UTILITY"}`. `PENDING` es lo correcto:
 queda en cola de revisión de Meta.
 
+## Siete más: alertas del equipo y avisos de la cita (spec 042, 26 nov 2026)
+
+Se crean igual que las demás y las envía a revisión Ricardo. Las dos de alerta llevan en el botón la dirección del panel
+(`REEMPLAZAR_DOMINIO_DEL_PANEL`): se cambia al crearlas. Las cinco de la cita son el texto sugerido de `PlantillasDeAgenda` (una prueba lo compara);
+los nombres son los valores por defecto, la agenda guarda el que elijan.
+
+| Plantilla | Para qué | Variables |
+|---|---|---|
+| `alerta_pase_humano` | Avisar al responsable de que alguien espera a una persona del equipo. | responsable, marca, persona, motivo |
+| `alerta_pase_sin_atender` | Segunda y tercera alerta: lleva minutos sin atención. | responsable, marca, persona, minutos |
+| `cita_confirmacion`, `cita_recordatorio_largo`, `cita_recordatorio_corto` | Confirmación y recordatorios de la cita, con botón «Reagendar». | nombre, fecha y hora, responsable, enlace |
+| `cita_preparacion` | Qué tener en cuenta antes de la cita (sin botón). | nombre, texto de preparación |
+| `cita_reagendar` | Invitar a elegir otro horario tras una cita perdida. | nombre, fecha y hora |
+
 ## Tres más, para pedir aprobación ya (23 sep 2026)
 
 Fuera de las 24 h Meta solo entrega plantillas aprobadas, así que cada mensaje nuevo que se quiera

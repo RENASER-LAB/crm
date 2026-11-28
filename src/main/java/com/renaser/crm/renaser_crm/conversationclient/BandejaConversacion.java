@@ -87,6 +87,30 @@ public interface BandejaConversacion {
     /** {@code GET /v1/conversaciones/{id}/mensajes}. */
     Respuesta mensajes(UUID conversacion, String cursor, Integer limit);
 
+    /**
+     * {@code GET /v1/conversaciones/{id}/pase} (spec 042, R19): por qué la conversación espera a una persona, con su resumen de 3 líneas. Un
+     * bot (o un cliente) que no lo maneja responde que no está disponible y la ficha sigue sin tarjeta.
+     */
+    default Respuesta pase(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja el pase a humano");
+    }
+
+    /**
+     * {@code GET /v1/conversaciones/{id}/scorecard} (spec 043, R24): el puntaje del coach de la conversación, tal cual lo da el bot. Un bot que no
+     * lo maneja responde que no está disponible y la consola muestra «sin calificar».
+     */
+    default Respuesta scorecard(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja el puntaje del coach");
+    }
+
+    /**
+     * {@code GET /v1/coach/resumen-semana} (spec 043, FR-18): promedios de scorecards, objeciones y motivos de pase de la semana de una marca, sin
+     * teléfonos ni texto de mensajes. Un bot que no lo maneja responde que no está disponible y el informe sale solo con las cifras del CRM.
+     */
+    default Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+        throw new NoDisponible("este cliente del bot no maneja el resumen del coach");
+    }
+
     /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
     Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
 
@@ -201,6 +225,30 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja las mediciones del agente");
     }
 
+    /** {@code GET /v1/capturas?estado=PENDIENTE} (spec 042, R22): las capturas de pago que esperan a una persona del equipo. */
+    default Respuesta capturasPendientes() {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}}. */
+    default Respuesta captura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}/archivo}: los bytes y su tipo; {@code null} si no hay archivo. */
+    default Archivo archivoDeCaptura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code POST /v1/capturas/{id}/resolver} con {@code Idempotency-Key}: {@code {estado, por, nota}}. */
+    default Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** Un archivo tal como lo sirve el bot. */
+    record Archivo(byte[] bytes, String tipo) {
+    }
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -299,6 +347,22 @@ public interface BandejaConversacion {
             if (cursor != null) q.put("cursor", cursor);
             if (limit != null) q.put("limit", limit.toString());
             return llamar("GET", "/v1/conversaciones/" + conversacion + "/mensajes", q, null, null);
+        }
+
+        @Override
+        public Respuesta pase(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/pase", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta scorecard(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/scorecard", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+            return llamar("GET", "/v1/coach/resumen-semana", Map.of("marca_id", marca.toString(), "desde", desde.toString(), "hasta", hasta.toString(), "incluir_ganadoras", "false"),
+                    null, null);
         }
 
         @Override
@@ -413,6 +477,42 @@ public interface BandejaConversacion {
         public Respuesta medicionesDelAgente(UUID cuentaId) {
             // El bot mide por número: account_id es obligatorio (si no, 422).
             return llamar("GET", "/v1/agente/mediciones", Map.of("account_id", cuentaId.toString()), null, null);
+        }
+
+        @Override
+        public Respuesta capturasPendientes() {
+            return llamar("GET", "/v1/capturas", Map.of("estado", "PENDIENTE"), null, null);
+        }
+
+        @Override
+        public Respuesta captura(UUID id) {
+            return llamar("GET", "/v1/capturas/" + id, Map.of(), null, null);
+        }
+
+        @Override
+        public Archivo archivoDeCaptura(UUID id) {
+            var peticion = HttpRequest.newBuilder(base.resolve("/v1/capturas/" + id + "/archivo")).timeout(timeout)
+                    .header("Authorization", "Bearer " + token).GET().build();
+            try {
+                HttpResponse<byte[]> r = http.send(peticion, HttpResponse.BodyHandlers.ofByteArray());
+                if (r.statusCode() == 404) return null;
+                // El mismo criterio que el resto: credencial rechazada y caídas se distinguen de un archivo que no está.
+                clasificar(new Respuesta(r.statusCode(), json.createObjectNode()));
+                if (r.statusCode() / 100 != 2 || r.body() == null || r.body().length > MAX_BYTES) {
+                    throw new NoDisponible("el bot no dio el archivo de la captura");
+                }
+                return new Archivo(r.body(), r.headers().firstValue("Content-Type").orElse("application/octet-stream"));
+            } catch (IOException e) {
+                throw new NoDisponible("sin respuesta del bot (" + e.getClass().getSimpleName() + ")");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoDisponible("interrumpido");
+            }
+        }
+
+        @Override
+        public Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+            return llamar("POST", "/v1/capturas/" + id + "/resolver", Map.of(), cuerpo, clave);
         }
 
         @Override

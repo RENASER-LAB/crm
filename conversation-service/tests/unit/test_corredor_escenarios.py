@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from specs_util import recurso_spec
 
+from renaser_conversacion.dominio import rubrica as rb
+
 RAIZ = Path(__file__).resolve().parents[2]
 CONTRATOS = recurso_spec("012-flujos-por-campana/contracts")
 
@@ -22,7 +24,6 @@ def cargar(nombre, ruta):
     return modulo
 
 
-rb = cargar("evals_rubrica", RAIZ / "evals/rubrica.py")
 corredor = cargar("corredor_escenarios", RAIZ / "tools/escenarios_whatsapp.py")
 SUITE = json.loads((RAIZ / "evals/escenarios-recorridos.json").read_text())["escenarios"]
 FACTS = {"precios": [150], "cupos": [25], "fechas": ["2026-11-27"]}

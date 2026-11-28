@@ -174,15 +174,20 @@ public class AgendaBienvenida {
 
     /** De los días dados (o, sin días, de todos los del evento), el primero que todavía no terminó. */
     private Optional<MessagingContext.Dia> primerDiaVigente(MessagingContext contexto, List<UUID> diaEventoIds) {
+        return primerDiaVigente(contexto, diaEventoIds, reloj.instant(), zonaEvento);
+    }
+
+    /** Lo mismo, sin estado: lo comparten la bienvenida y las lecciones (spec 044) para decidir si el evento ya terminó. */
+    static Optional<MessagingContext.Dia> primerDiaVigente(MessagingContext contexto, List<UUID> diaEventoIds, Instant ahora,
+                                                           ZoneId zona) {
         if (contexto.dias() == null) {
             return Optional.empty();
         }
-        Instant ahora = reloj.instant();
         return contexto.dias().stream()
                 .filter(d -> diaEventoIds == null || diaEventoIds.isEmpty() || diaEventoIds.contains(d.id()))
                 .filter(d -> d.fecha() != null && d.inicio() != null && d.fin() != null)
-                .filter(d -> d.fecha().atTime(d.fin()).atZone(zonaEvento).toInstant().isAfter(ahora))
-                .min(Comparator.comparing(this::inicio));
+                .filter(d -> d.fecha().atTime(d.fin()).atZone(zona).toInstant().isAfter(ahora))
+                .min(Comparator.comparing(d -> d.fecha().atTime(d.inicio()).atZone(zona).toInstant()));
     }
 
     private Instant inicio(MessagingContext.Dia dia) {

@@ -73,7 +73,7 @@ public class EnvioWorker {
         try {
             EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila);
             transaccion.resolver(id, resultado.estado(), resultado.motivo(), resultado.outboxId(),
-                    resultado.providerMessageId());
+                    resultado.providerMessageId(), resultado.reintentarEn());
         } catch (RuntimeException e) {
             // La fila no se queda colgada en PROCESANDO: se cierra como FALLIDA con motivo.
             log.error("schedule.envio_fallido id={} plantilla={} tipo={}",

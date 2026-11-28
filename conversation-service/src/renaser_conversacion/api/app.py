@@ -10,6 +10,7 @@ from psycopg_pool import PoolClosed, PoolTimeout
 from renaser_conversacion.api import (
     agente,
     calendario,
+    capturas,
     clientes,
     consola,
     contactos,
@@ -20,10 +21,13 @@ from renaser_conversacion.api import (
     interes,
     metricas,
     numeros,
+    pases,
     plantillas,
     publicaciones,
+    publicador,
     recorridos,
     salud,
+    scorecards,
     seguimientos,
     sesion,
     webhook,
@@ -110,6 +114,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(webhook_ycloud.router)
     app.include_router(sesion.router)
     app.include_router(conversaciones.router)
+    app.include_router(pases.router)
+    app.include_router(capturas.router)
     app.include_router(contactos.router)
     app.include_router(numeros.router)
     app.include_router(consola.router)
@@ -125,6 +131,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(clientes.router)
     app.include_router(historial.router)
     app.include_router(agente.router)
+    app.include_router(scorecards.router)
+    app.include_router(publicador.router)
     return app
 
 

@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.marcas.web;
 
 import com.renaser.crm.renaser_crm.marcas.aplicacion.AtribucionPorMarca;
+import com.renaser.crm.renaser_crm.marcas.aplicacion.AjustesDeTestimonios;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.GestionarMarcas.MarcaConCuentas;
 import com.renaser.crm.renaser_crm.marcas.aplicacion.LogoDeMarca;
@@ -40,15 +41,18 @@ public class MarcasController {
     private final GestionarMarcas marcas;
     private final AtribucionPorMarca atribucion;
     private final LogoDeMarca logos;
+    private final AjustesDeTestimonios testimonios;
 
-    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion, LogoDeMarca logos) {
+    public MarcasController(GestionarMarcas marcas, AtribucionPorMarca atribucion, LogoDeMarca logos, AjustesDeTestimonios testimonios) {
+        this.testimonios = testimonios;
         this.marcas = marcas;
         this.atribucion = atribucion;
         this.logos = logos;
     }
 
     /** Iniciales y color son opcionales: si faltan se proponen. */
-    public record MarcaRequest(String nombre, String iniciales, String color, String voz) {
+    public record MarcaRequest(String nombre, String iniciales, String color, String voz, Boolean pedirTestimonios,
+                               Integer minutosRecordatorio, Integer minutosAviso) {
     }
 
     @GetMapping
@@ -59,17 +63,25 @@ public class MarcasController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MarcaResponse crear(@RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
+        var creada = marcas.crear(cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR);
+        return conAjustes(creada, cuerpo);
     }
 
     @GetMapping("/{id}")
     public MarcaResponse detalle(@PathVariable UUID id) {
-        return MarcaResponse.de(marcas.detalle(id));
+        return MarcaResponse.de(marcas.detalle(id), testimonios.de(id));
     }
 
     @PutMapping("/{id}")
     public MarcaResponse editar(@PathVariable UUID id, @RequestBody MarcaRequest cuerpo) {
-        return MarcaResponse.de(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR));
+        return conAjustes(marcas.editar(id, cuerpo.nombre(), cuerpo.iniciales(), cuerpo.color(), cuerpo.voz(), ACTOR), cuerpo);
+    }
+
+    /** Spec 044: los interruptores de testimonios y los minutos del publicador viajan opcionales con la marca; sin ellos, todo igual que antes. */
+    private MarcaResponse conAjustes(MarcaConCuentas marca, MarcaRequest cuerpo) {
+        UUID id = marca.marca().id();
+        var ajustes = testimonios.fijar(id, cuerpo.pedirTestimonios(), cuerpo.minutosRecordatorio(), cuerpo.minutosAviso());
+        return MarcaResponse.de(marca, ajustes);
     }
 
     /**
@@ -115,12 +127,19 @@ public class MarcasController {
 
     /** {@code archivada} es la marca fuera de uso; {@code cuentas}, cuántas cuentas de Meta tiene asignadas. */
     public record MarcaResponse(UUID id, String nombre, String slug, String iniciales, String color, boolean archivada,
-                                java.time.Instant archivadaEn, int cuentas, int eventos, String voz, boolean tieneLogo) {
+                                java.time.Instant archivadaEn, int cuentas, int eventos, String voz, boolean tieneLogo,
+                                Boolean pedirTestimonios, Integer minutosRecordatorio, Integer minutosAviso) {
 
         static MarcaResponse de(MarcaConCuentas m) {
+            return de(m, null);
+        }
+
+        /** Con los ajustes de la spec 044; en la lista van nulos y no cambian lo que la consola ya leía. */
+        static MarcaResponse de(MarcaConCuentas m, AjustesDeTestimonios.Ajustes a) {
             var x = m.marca();
             return new MarcaResponse(x.id(), x.nombre(), x.slug(), x.iniciales(), x.color(), x.archivada(), x.archivadaEn(),
-                    m.cuentas(), m.eventos(), x.voz(), x.tieneLogo());
+                    m.cuentas(), m.eventos(), x.voz(), x.tieneLogo(), a == null ? null : a.pedirTestimonios(),
+                    a == null ? null : a.minutosRecordatorio(), a == null ? null : a.minutosAviso());
         }
     }
 }

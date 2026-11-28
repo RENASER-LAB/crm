@@ -45,7 +45,12 @@ export interface DatosDeNumero {
   numeroVisible?: string | null;
   celular_hasta?: string | null;
 }
-export type ConversacionBandejaApi = ConversacionBandeja & DatosDeNumero;
+/** El pase a humano que el bot adelanta en la lista (spec 042): con el motivo basta para el chip; el resumen se pide al abrir. */
+export interface PaseEnLista {
+  motivo: string;
+  motivo_texto?: string | null;
+}
+export type ConversacionBandejaApi = ConversacionBandeja & DatosDeNumero & { pase?: PaseEnLista | null };
 export type EstadoConversacion = ConversacionBandeja['state'];
 export type AccionAtencion = 'TOMAR' | 'DEVOLVER' | 'CERRAR';
 

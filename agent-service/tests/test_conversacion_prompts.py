@@ -83,3 +83,10 @@ def test_golden_del_sistema_con_contenido_neutro():
     if not GOLDEN.exists():  # primera vez: se genera y se revisa a mano en el diff
         GOLDEN.write_text(s, encoding="utf-8")
     assert s == GOLDEN.read_text(encoding="utf-8")
+
+
+def test_el_resumen_de_pasar_a_humano_pide_tres_lineas_sin_telefonos_ni_ids():
+    s = sistema(req(), CANARIO)
+    assert "3 líneas: quién y qué, qué pidió, por qué pasa" in s
+    assert "pasar_a_humano" in s and "sin teléfonos ni ids" in s
+    assert CANARIO in s  # el canario sigue en el sistema

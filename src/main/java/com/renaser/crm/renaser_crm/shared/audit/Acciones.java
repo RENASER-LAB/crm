@@ -273,9 +273,42 @@ public final class Acciones {
     public static final String AGENTE_DOCUMENTO_CREADO = "AGENTE_DOCUMENTO_CREADO";
     public static final String AGENTE_DOCUMENTO_ACTUALIZADO = "AGENTE_DOCUMENTO_ACTUALIZADO";
     public static final String AGENTE_DOCUMENTO_DESACTIVADO = "AGENTE_DOCUMENTO_DESACTIVADO";
+    public static final String AGENTE_DOCUMENTO_RESTAURADO = "AGENTE_DOCUMENTO_RESTAURADO";
+    // Coach (spec 043): quién aprobó, descartó o revirtió un cambio; sin el texto del cambio.
+    public static final String COACH_CAMBIO_APLICADO = "COACH_CAMBIO_APLICADO";
+    public static final String COACH_CAMBIO_DESCARTADO = "COACH_CAMBIO_DESCARTADO";
+    public static final String COACH_CAMBIO_REVERTIDO = "COACH_CAMBIO_REVERTIDO";
+    public static final String COACH_INTERRUPTORES = "COACH_INTERRUPTORES";
+    public static final String TABLERO_GASTO_CARGADO = "TABLERO_GASTO_CARGADO";
     public static final String AGENTE_NUMERO_ENCENDIDO = "AGENTE_NUMERO_ENCENDIDO";
     public static final String AGENTE_NUMERO_APAGADO = "AGENTE_NUMERO_APAGADO";
     public static final String AGENTE_NUMERO_AJUSTADO = "AGENTE_NUMERO_AJUSTADO";
+    /** Spec 042: quién avisa y cuándo cuando un pase a humano queda sin atender (sin teléfonos en el detalle). */
+    public static final String ESCALAMIENTO_GUARDADO = "ESCALAMIENTO_GUARDADO";
+    /** Spec 042: un pago validado a mano desde la consola, cuando la pasarela aún no está activa (A-08); el actor es quien validó. */
+    public static final String PAGO_VALIDADO_MANUAL = "PAGO_VALIDADO_MANUAL";
+    /** Spec 042: un pago validado desde la consola y confirmado con la pasarela (A-07); el actor es quien validó. */
+    public static final String PAGO_VALIDADO_CON_PASARELA = "PAGO_VALIDADO_CON_PASARELA";
+    /** Spec 042: la pasarela no confirmó el pago de la captura: la orden se anuló y el cupo se liberó (A-07). */
+    public static final String PAGO_NO_CONFIRMADO = "PAGO_NO_CONFIRMADO";
+    public static final String PAGO_CAPTURA_RECHAZADA = "PAGO_CAPTURA_RECHAZADA";
+
+    /** Spec 044: calendario de grupos, administradoras, lecciones y testimonios (sin teléfonos ni textos de personas en el detalle). */
+    public static final String PUBLICACION_GRUPO_CREADA = "PUBLICACION_GRUPO_CREADA";
+    public static final String PUBLICACION_GRUPO_CAMBIADA = "PUBLICACION_GRUPO_CAMBIADA";
+    public static final String PUBLICACION_GRUPO_CANCELADA = "PUBLICACION_GRUPO_CANCELADA";
+    public static final String ADMINISTRADORES_GRUPO_FIJADOS = "ADMINISTRADORES_GRUPO_FIJADOS";
+    public static final String PUBLICADOR_CAMBIADO = "PUBLICADOR_CAMBIADO";
+    public static final String LECCION_CREADA = "LECCION_CREADA";
+    public static final String LECCION_CAMBIADA = "LECCION_CAMBIADA";
+    public static final String LECCION_QUITADA = "LECCION_QUITADA";
+    public static final String LECCIONES_CAMBIADAS = "LECCIONES_CAMBIADAS";
+    public static final String TESTIMONIO_REGISTRADO = "TESTIMONIO_REGISTRADO";
+    public static final String TESTIMONIO_PERMISO_OTORGADO = "TESTIMONIO_PERMISO_OTORGADO";
+    public static final String TESTIMONIO_REVOCADO = "TESTIMONIO_REVOCADO";
+    public static final String TESTIMONIO_TRANSCRIPCION = "TESTIMONIO_TRANSCRIPCION";
+    public static final String TESTIMONIO_ARCHIVO_BORRADO = "TESTIMONIO_ARCHIVO_BORRADO";
+    public static final String TESTIMONIOS_MARCA_CAMBIADO = "TESTIMONIOS_MARCA_CAMBIADO";
 
     private Acciones() {
     }

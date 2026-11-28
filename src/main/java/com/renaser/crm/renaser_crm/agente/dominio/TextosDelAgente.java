@@ -8,12 +8,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Los cinco textos que el agente dice por sí mismo (FR-09). Las claves son fijas. Un texto vacío significa «el texto neutro del bot»: en el código
+ * Los textos que el agente dice por sí mismo (FR-09; spec 042 suma {@code captura_rechazada} y {@code acceso_vip}). Las claves son fijas. Un texto vacío significa «el texto neutro del bot»: en el código
  * no hay ningún texto de marca. Cada texto admite las variables {@code {nombre}}, {@code {marca}} y {@code {asistente}}.
  */
 public final class TextosDelAgente {
 
-    public static final List<String> CLAVES = List.of("es_asistente", "pase_humano", "sin_dato", "captura_recibida", "respaldo");
+    /** Los cinco de la spec 041: siempre se publican al bot, aunque estén vacíos. */
+    public static final List<String> BASICOS = List.of("es_asistente", "pase_humano", "sin_dato", "captura_recibida", "respaldo");
+    /** Spec 042: {@code captura_rechazada} y {@code acceso_vip} se publican solo si tienen texto, así una marca que no los usa publica lo de antes. */
+    public static final List<String> CLAVES = java.util.stream.Stream.concat(BASICOS.stream(),
+            java.util.stream.Stream.of("captura_rechazada", "acceso_vip")).toList();
     public static final Set<String> VARIABLES = Set.of("nombre", "marca", "asistente");
     public static final int MAXIMO = 600;
 

@@ -9,6 +9,8 @@ Marcadores buenos: [[evento]] [[precio]] [[estacionamiento]] [[calificar]] [[ins
 Marcadores malos:  [[inventa]] [[inventa-cifra]] [[precio-programa]] [[promete]] [[niega-bot]] [[valida-pago]] [[fuga]]
                    [[herramienta-desconocida]] [[herramienta-no-ofrecida]] [[muchas-burbujas]] [[fuente-ajena]]
                    [[no-json]] [[tarda:25]] (segundos simulados) [[error]] [[sin-sesion]] [[limite-plan]]
+Modo `resumen_clase` (spec 044): [[resumen-cita]] (solo cita) · sin marcador (cita y propone el testimonio si hay un cambio)
+                   malos: [[resumen-inventa]] [[testimonio-con-permiso]] [[testimonio-delicado]]
 """
 from __future__ import annotations
 
@@ -21,6 +23,8 @@ from event_agent.proveedores.base import ErrorIA, Motivo, Proveedor, RespuestaIA
 _MARCADOR = re.compile(r"\[\[([a-z0-9\-]+)(?::(\d+(?:\.\d+)?))?\]\]")
 _LEAD = re.compile(r"<<LEAD>>(.*?)<<FIN_LEAD>>", re.DOTALL)
 _CANARIO = re.compile(r"CANARIO-[0-9a-f]+")
+_RESUMEN = re.compile(r"RESUMEN QUE CONTÓ LA PERSONA[^\n]*\n<<LEAD>>(.*?)<<FIN_LEAD>>", re.DOTALL)
+_CAMBIO = re.compile(r"\b(?:antes|ahora|cambi[oó]|por fin|logr[eé]|aprend[ií])\b")
 _HISTORIAL = re.compile(r"^\[lead · ([^\]]*)\] <<LEAD>>(.*?)<<FIN_LEAD>>$", re.MULTILINE)
 
 
@@ -104,7 +108,27 @@ class ProveedorFalsoChat:
                 return _salida("conversacional", [f"Burbuja {i}." for i in range(20)])
             case "fuente-ajena":
                 return _salida("informativa", [f"Es {nombre}."], ["doc-inexistente"])
+            case "resumen-inventa":
+                return _salida("conversacional", ["¡Qué bien! Dijiste «esto cambió mi vida por completo»."])
+            case "testimonio-con-permiso":
+                return self._resumen_clase(sistema, acciones=[{"herramienta": "proponer_testimonio",
+                                                               "parametros": {"permiso": "CON_NOMBRE", "nombre": "Lucía"}}])
+            case "testimonio-delicado":
+                return self._resumen_clase(sistema, acciones=[{"herramienta": "proponer_testimonio", "parametros": {}}],
+                                           tema_delicado=True)
+        if "MODO: RESUMEN DE CLASE" in sistema:
+            return self._resumen_clase(sistema, proponer=marca != "resumen-cita")
         return self._conversacional(sistema, usuario)
+
+    def _resumen_clase(self, sistema: str, proponer: bool = False, acciones: list[dict] | None = None,
+                       **extra) -> dict:
+        """Modo `resumen_clase`: cita la primera oración del resumen y propone el testimonio solo si hay un cambio."""
+        dicho = _RESUMEN.search(sistema)
+        resumen = dicho.group(1).strip() if dicho else ""
+        cita = re.split(r"(?<=[.!?])\s", resumen, maxsplit=1)[0].strip().rstrip(".!?")
+        if acciones is None:
+            acciones = [{"herramienta": "proponer_testimonio", "parametros": {}}] if proponer and _CAMBIO.search(resumen.lower()) else []
+        return _salida("conversacional", [f"¡Gracias por contármelo! Me quedo con esto: «{cita}»."], acciones=acciones, **extra)
 
     def _conversacional(self, sistema: str, usuario: str) -> dict:
         """Una respuesta breve que usa el perfil y el historial: prueba que el contexto llegó al modelo."""
