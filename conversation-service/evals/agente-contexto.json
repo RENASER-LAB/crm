@@ -1,0 +1,51 @@
+{
+  "version": "agente-ia-ejemplo-1",
+  "nota": "Contexto neutro y ficticio: ninguna persona, marca ni cifra real.",
+  "marca": {
+    "nombre": "Marca de Ejemplo",
+    "voz": "cercana"
+  },
+  "textos": {
+    "es_asistente": "Soy el asistente virtual de {marca}; si prefieres, te paso con una persona.",
+    "sin_dato": "Eso lo confirma una persona del equipo; ya le aviso para que te escriba.",
+    "pase_humano": "Te paso con una persona del equipo para que te ayude con eso."
+  },
+  "publicaciones": [
+    {
+      "contenido": {
+        "type": "EVENTO",
+        "facts": {
+          "evento_id": "e-ejemplo",
+          "slug": "taller-ejemplo",
+          "nombre": "Taller de ejemplo",
+          "dias": [
+            {
+              "fecha": "2026-12-05",
+              "inicio": "18:00:00",
+              "lugar": {
+                "sede": "Sede Ejemplo",
+                "direccion": "Calle Ejemplo 100"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "contenido": {
+        "type": "CAMPANA",
+        "facts": {
+          "evento_id": "e-ejemplo",
+          "codigo": "ej1",
+          "acceso": "PAGO",
+          "precio": "30",
+          "moneda": "PEN"
+        }
+      }
+    }
+  ],
+  "perfil": {
+    "nombre": "Persona Ejemplo",
+    "negocio": "Tienda de ejemplo"
+  }
+}

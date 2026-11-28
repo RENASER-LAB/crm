@@ -61,7 +61,11 @@ describe('NumerosWhatsapp · Ajustes → Números de WhatsApp (spec 025, AC-12/1
     });
     http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => http.verify());
+  // El estado del modelo (spec 041) lo pide el componente aparte y no es lo que se prueba aquí.
+  afterEach(() => {
+    http.match('/api/admin/agente/estado').forEach((r) => r.flush({ listo: false }));
+    http.verify();
+  });
 
   it('muestra cada número con nombre, número formateado, propósito, estado y marcas, sin token', async () => {
     await abrir();

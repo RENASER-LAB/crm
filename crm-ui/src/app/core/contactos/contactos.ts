@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { CalificacionLead } from '../agente/agente-modelos';
 
 /**
  * Contactos, su ficha 360 y el pipeline de oportunidades: `/api/admin/contactos` y
@@ -181,10 +182,14 @@ export interface ContactoFicha {
   etiquetas: string[];
   notas: Nota[];
   linea: HitoLinea[];
+  /** Pagó una entrada de pago (orden PAGADA): el CRM lo calcula; la persona sigue en «Confirmado» (spec 042, A-01). */
+  vip?: boolean;
   /** Origen por campaña (campaña, variante, versión, UTM y canal). */
   atribuciones?: AtribucionContacto[];
   /** De qué redes vino, vinculado por el código de WhatsApp; vacío si nunca llegó por una red. */
   contactosRed?: ContactoRedFicha[];
+  /** Lo que el agente con IA calificó de la persona, por marca (spec 041); vacío o ausente si nunca calificó. */
+  calificaciones?: CalificacionLead[];
 }
 
 export interface EtiquetaUso {

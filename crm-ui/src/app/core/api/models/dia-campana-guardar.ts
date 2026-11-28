@@ -3,6 +3,7 @@
 
 export interface DiaCampanaGuardar {
   direccion?: string | null;
+  enlaceVirtual?: string | null;
   fecha: string;
   fin: string;
 

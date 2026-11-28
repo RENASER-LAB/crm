@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sesion } from '../core/auth/sesion';
 import { AtencionPendiente } from '../core/conversaciones/atencion-pendiente';
+import { CapturasPendientes } from '../core/pagos/capturas-pendientes';
 import { MenuMovil } from './menu-movil';
 
 @Component({ template: '' })
@@ -13,17 +14,20 @@ describe('MenuMovil (specs/004, T014)', () => {
   let f: ComponentFixture<MenuMovil>;
   const activa = signal(true);
   const pendientes = signal(0);
+  const capturas = signal(0);
   const salir = vi.fn();
 
   beforeEach(() => {
     activa.set(true);
     pendientes.set(0);
+    capturas.set(0);
     salir.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Vacia }]),
         { provide: Sesion, useValue: { activa, salir } },
         { provide: AtencionPendiente, useValue: { total: pendientes } },
+        { provide: CapturasPendientes, useValue: { total: capturas } },
       ],
     });
   });
@@ -77,6 +81,15 @@ describe('MenuMovil (specs/004, T014)', () => {
     expect(enlaces).toContain('Plantillas');
     expect(enlaces).toContain('Oportunidades');
     expect(enlaces).toContain('Ajustes');
+  });
+
+  it('«Pagos por validar» está en la hoja con su contador de capturas', async () => {
+    capturas.set(3);
+    await montar();
+    await abrirMas();
+    const enlace = [...hoja()!.querySelectorAll('a')].find((a) => a.textContent?.includes('Pagos por validar'))!;
+    expect(enlace.getAttribute('href')).toBe('/pagos');
+    expect(enlace.querySelector('.cont')?.getAttribute('aria-label')).toBe('3 pagos por validar');
   });
 
   it('los «Próximamente» se ven pero no navegan', async () => {

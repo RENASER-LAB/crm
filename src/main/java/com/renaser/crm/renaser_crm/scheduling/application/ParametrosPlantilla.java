@@ -226,6 +226,12 @@ public final class ParametrosPlantilla {
      */
     private static String textoSede(MessagingContext.Dia dia, EventConfig config) {
         Lugar lugar = dia == null ? null : dia.lugar();
+        if (lugar != null && lugar.tieneEnlaceVirtual()) {
+            // Spec 039: con enlace, solo virtual («la sesión en línea: …») o mixta («sede, o en línea: …»). El valor
+            // se arma al enviar: un cambio de enlace llega a todo recordatorio que aún no salió.
+            String enlace = lugar.enlaceVirtual().strip();
+            return lugar.conocido() ? lugar.texto() + ", o en línea: " + enlace : "la sesión en línea: " + enlace;
+        }
         if (lugar != null && lugar.conocido()) {
             return lugar.texto();
         }

@@ -19,6 +19,10 @@ import { etiquetaOrigen, etiquetaTemperatura } from '../../core/interesados/inte
 import { RedesAutoApi, nombreRed } from '../../core/redes-auto/redes-auto-api';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { ConversacionesPersona, MensajesNoEnviados } from './conversaciones-persona';
+import { CitasPersona } from './citas-persona';
+import { ClientesPersona } from './clientes-persona';
+import { CalificacionPersona } from './calificacion-persona';
+import { HistorialPersona } from './historial-persona';
 import { SeguimientosPersona } from './seguimientos-persona';
 
 /** Cómo se dice cada estado de un ticket en la ficha. */
@@ -54,7 +58,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  */
 @Component({
   selector: 'app-contacto-ficha',
-  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados],
+  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados, ClientesPersona, CitasPersona, HistorialPersona, CalificacionPersona],
   template: `
     <a routerLink="/contactos" class="volver">← Contactos</a>
 
@@ -65,7 +69,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
     } @else if (ficha.value(); as f) {
       <header class="cabeza">
         <div>
-          <h1>{{ f.nombre ?? f.telefono }}</h1>
+          <h1>{{ f.nombre ?? f.telefono }}@if (f.vip) { <span class="insignia-vip" title="Pagó su entrada VIP">VIP</span> }</h1>
           <p class="meta">
             <a class="num" [href]="'tel:' + f.telefono">{{ f.telefono }}</a>
             @if (f.email) { · {{ f.email }} }
@@ -131,8 +135,18 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
             }
           </section>
 
+          @if (f.calificaciones?.length) {
+            <section class="card bloque" aria-labelledby="t-calificacion">
+              <app-calificacion-persona [calificaciones]="f.calificaciones!" />
+            </section>
+          }
+
           <section class="card bloque" aria-labelledby="t-conv-persona">
             <app-conversaciones-persona [contactoId]="f.id" />
+          </section>
+
+          <section class="card bloque" aria-labelledby="t-historial-persona">
+            <app-historial-persona [contactoId]="f.id" />
           </section>
 
           <section class="card bloque">
@@ -178,6 +192,14 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
           <!-- Lo que el equipo quedó en hacer con esta persona (spec 011, R4). Arriba: es lo que se viene a hacer. -->
           <app-seguimientos-persona [contactoId]="f.id" [conversacionId]="conversacion() ?? null"
                                     [abrirAlInicio]="seguimiento() === 'nuevo'" />
+
+          <section class="card bloque" aria-labelledby="t-clientes-persona">
+            <app-clientes-persona [contactoId]="f.id" />
+          </section>
+
+          <section class="card bloque" aria-labelledby="t-citas-persona">
+            <app-citas-persona [contactoId]="f.id" />
+          </section>
 
           <section class="card bloque" aria-labelledby="t-no-enviados">
             <app-mensajes-no-enviados [contactoId]="f.id" />
@@ -298,6 +320,8 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
 
     .cabeza { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: flex-start; justify-content: space-between; margin-bottom: var(--e-4); }
     .cabeza h1 { margin: 0; }
+    .insignia-vip { margin-left: var(--e-2); padding: 0.1rem 0.55rem; border-radius: var(--r-full); background: var(--aviso-fondo); color: var(--aviso-texto);
+                    font-size: var(--fs-sm); font-weight: 700; vertical-align: middle; }
     .meta { margin: var(--e-1) 0 0; color: var(--texto-sec); }
     .meta a { color: var(--texto); font-weight: 600; }
     .otros { margin: var(--e-1) 0 0; font-size: var(--fs-sm); }

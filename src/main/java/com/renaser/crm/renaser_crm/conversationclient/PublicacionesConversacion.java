@@ -63,11 +63,14 @@ public class PublicacionesConversacion {
     private final EventoInfoRepository info;
     private final EventConfigSource configuracion;
     private final Clock reloj;
+    private final FactsDeMarca factsDeMarca;
 
     public PublicacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion, EventoRepository eventos,
-            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj) {
+            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj,
+            FactsDeMarca factsDeMarca) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.eventos = eventos;
         this.dias = dias; this.info = info; this.configuracion = configuracion; this.reloj = reloj;
+        this.factsDeMarca = factsDeMarca;
     }
 
     /**
@@ -135,6 +138,8 @@ public class PublicacionesConversacion {
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         grupos().forEach(v -> vigentes.put(v.entidad(), v));
         marcas().forEach(v -> vigentes.put(v.entidad(), v));
+        // Spec 041: los documentos del segundo cerebro de las marcas con agente.
+        factsDeMarca.documentos().forEach(d -> vigentes.put(d.entidad(), new Vigente(d.entidad(), SIN_EVENTO, d.contenido(), null, "crm:agente", false)));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -295,6 +300,8 @@ public class PublicacionesConversacion {
             if (voz == null) facts.putNull("voz"); else facts.put("voz", voz);
             ArrayNode lista = facts.putArray("cuentas");
             cuentas.getOrDefault(id, List.of()).stream().sorted().forEach(lista::add);
+            // Spec 040: material, agendas y mensaje para clientes; cada campo solo si hay algo (el hash de una marca sin nada no cambia).
+            factsDeMarca.completar(id, facts);
             return new Vigente("marca:" + id, SIN_EVENTO, contenido, null, "crm:marca", false);
         }).list();
     }
@@ -394,7 +401,7 @@ public class PublicacionesConversacion {
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
                 left join crm.grupo_whatsapp gc on gc.id = c.grupo_whatsapp_id and gc.activo = true
                 left join crm.grupo_whatsapp ge on ge.id = ev.grupo_whatsapp_id and ge.activo = true
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """)
                 .param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -484,7 +491,7 @@ public class PublicacionesConversacion {
                 select c.id, c.nombre, c.codigo, f.tipo, v.numero, v.huella, v.definicion, v.aprobada_por
                 from crm.campana c join crm.recorrido_flujo f on f.campana_id = c.id
                 join crm.recorrido_version v on v.id = f.version_vigente_id
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """).param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "RECORRIDO");
@@ -530,6 +537,8 @@ public class PublicacionesConversacion {
         if (l.sede() != null) n.put("sede", l.sede()); else n.putNull("sede");
         if (l.direccion() != null) n.put("direccion", l.direccion()); else n.putNull("direccion");
         if (l.mapsUrl() != null) n.put("maps_url", l.mapsUrl()); else n.putNull("maps_url");
+        // Solo si hay: sin enlace el JSON (y su hash) es el de antes de la spec 039.
+        if (l.tieneEnlaceVirtual()) n.put("enlace_virtual", l.enlaceVirtual().strip());
     }
 
     private static String recortar(String s) {

@@ -37,6 +37,11 @@ class ArchivosDelAsistenteTest {
         public byte[] leer(String clave) {
             return guardado.get(clave);
         }
+
+        @Override
+        public void borrar(String clave) {
+            guardado.remove(clave);
+        }
     };
 
     private JsonNode lista(long revision) {

@@ -42,10 +42,10 @@ public class BienvenidasAdminController {
     @PutMapping("/{dueno}/{duenoId}")
     public Vista guardar(@PathVariable String dueno, @PathVariable UUID duenoId, @RequestBody Guardar g) {
         List<PasoBienvenida> pasos = g.pasos() == null ? List.of() : g.pasos().stream()
-                .map(p -> new PasoBienvenida(p.posicion(), PasoBienvenida.Tipo.valueOf(p.tipo()), p.texto(),
+                .map(p -> new PasoBienvenida(p.posicion(), PasoBienvenida.Tipo.valueOf(p.tipo()), primera(p),
                         p.archivo() == null ? null : new PasoBienvenida.Archivo(p.archivo().clave(), p.archivo().nombre(),
                                 p.archivo().mime(), p.archivo().bytes()),
-                        p.plantillaRespaldo()))
+                        p.plantillaRespaldo(), extras(p.redacciones())))
                 .toList();
         return vista(gestion.guardar(dueno(dueno), duenoId,
                 g.orden() == null ? null : Bienvenida.Orden.valueOf(g.orden()), pasos));
@@ -82,13 +82,24 @@ public class BienvenidasAdminController {
         return new Vista(b.orden().name(), b.pasos().stream().map(p -> new PasoVista(p.posicion(), p.tipo().name(), p.texto(),
                 p.archivo() == null ? null : new ArchivoVista(p.archivo().clave(), p.archivo().nombre(), p.archivo().mime(),
                         p.archivo().bytes()),
-                p.plantillaRespaldo())).toList());
+                p.plantillaRespaldo(), p.redacciones())).toList());
+    }
+
+    /** La primera redacción: la de {@code redacciones} si la consola la manda, y si no, {@code texto} como siempre. */
+    private static String primera(PasoVista p) {
+        return p.redacciones() == null || p.redacciones().isEmpty() ? p.texto() : p.redacciones().get(0);
+    }
+
+    private static List<String> extras(List<String> redacciones) {
+        return redacciones == null || redacciones.size() < 2 ? List.of() : redacciones.subList(1, redacciones.size());
     }
 
     public record ArchivoVista(String clave, String nombre, String mime, long bytes) {
     }
 
-    public record PasoVista(int posicion, String tipo, String texto, ArchivoVista archivo, String plantillaRespaldo) {
+    /** {@code redacciones} (spec 044, G9): de 1 a 3, la primera es el {@code texto}; ausente = una sola, como siempre. */
+    public record PasoVista(int posicion, String tipo, String texto, ArchivoVista archivo, String plantillaRespaldo,
+                            List<String> redacciones) {
     }
 
     /** @param orden {@code ANTES_DE_LA_ENTRADA} (por defecto) o {@code DESPUES_DE_LA_ENTRADA} */

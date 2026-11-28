@@ -312,6 +312,12 @@ public class GestionEventos {
         return evento;
     }
 
+    /** El enlace de la sesión en línea del día (spec 039); vacío lo borra. Lo valida quien lo pide. */
+    @Transactional
+    public void cambiarEnlaceVirtual(UUID eventoId, UUID diaId, String enlace) {
+        diaDe(evento(eventoId), diaId).cambiarEnlaceVirtual(vacioANulo(enlace));
+    }
+
     @Transactional
     public Evento quitarDia(UUID eventoId, UUID diaId) {
         Evento evento = evento(eventoId);

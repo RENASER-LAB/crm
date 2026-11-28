@@ -136,6 +136,24 @@ describe('BienvenidaEditor', () => {
     expect(pasos().map((p) => p.querySelector('textarea')!.value)).toEqual(['tres', 'uno']);
   });
 
+  it('un texto con 2 redacciones guarda la primera como texto y la lista completa; con una sola no manda lista (spec 044, G9)', async () => {
+    api.guardar.mockImplementation(async (_d, _i, cuerpo) => ({ orden: cuerpo.orden, pasos: cuerpo.pasos }));
+    await montar();
+    await click(/Agregar mensaje/);
+    await escribir(textoDelPaso(0), 'Hola, bienvenido');
+    await click(/Agregar otra redacción/);
+    expect(pasos()[0].querySelectorAll('textarea')).toHaveLength(2);
+    await escribir(pasos()[0].querySelectorAll<HTMLTextAreaElement>('textarea')[1], 'Hola, qué bueno verte');
+    await click(/Guardar bienvenida/);
+    expect(api.guardar.mock.calls[0][2].pasos[0]).toMatchObject({ texto: 'Hola, bienvenido', redacciones: ['Hola, bienvenido', 'Hola, qué bueno verte'] });
+  });
+
+  it('muestra las redacciones que ya tiene guardadas (spec 044, G9)', async () => {
+    api.obtener.mockResolvedValue({ orden: 'ANTES_DE_LA_ENTRADA', pasos: [{ posicion: 1, tipo: 'TEXTO', texto: 'Uno', redacciones: ['Uno', 'Dos', 'Tres'] }] });
+    await montar();
+    expect([...pasos()[0].querySelectorAll<HTMLTextAreaElement>('textarea')].map((t) => t.value)).toEqual(['Uno', 'Dos', 'Tres']);
+  });
+
   it('un paso de texto vacío impide guardar y lo dice', async () => {
     await montar();
     await click(/Agregar mensaje/);

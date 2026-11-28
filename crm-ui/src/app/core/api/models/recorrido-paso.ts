@@ -12,7 +12,7 @@ export interface RecorridoPaso {
   id: string;
 
   /**
-   * Texto aprobado con marcadores cerrados ({{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}}) o una plantilla de WhatsApp aprobada
+   * Texto aprobado con marcadores cerrados ({{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}} {{enlace}}) o una plantilla de WhatsApp aprobada
    */
   mensaje: {
 'texto'?: string;

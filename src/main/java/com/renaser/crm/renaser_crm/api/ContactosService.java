@@ -264,7 +264,23 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea, atribuciones(ids, porId, eventos), contactosRed(telefono));
+                linea, atribuciones(ids, porId, eventos), contactosRed(telefono), calificaciones(telefono), vip(ids));
+    }
+
+    /** Spec 042, A-01: quien tiene una orden de pago pagada. Leído por SQL: {@code pagos} no se importa desde aquí. */
+    private boolean vip(List<UUID> asistentes) {
+        return !asistentes.isEmpty() && jdbc.sql("select count(*) from crm.orden_pago where estado = 'PAGADA' and asistente_id in (:ids)")
+                .param("ids", asistentes).query(Long.class).single() > 0;
+    }
+
+    /** Spec 041: lo que el agente calificó de esta persona, una fila por marca. Leído por SQL: {@code agente} no se importa desde aquí. */
+    private List<ContactoFicha.Calificacion> calificaciones(String telefono) {
+        return jdbc.sql("""
+                select l.marca_id, m.nombre, l.temperatura, l.dolor_principal, l.negocio, l.notas, l.origen, l.actualizada_en
+                from crm.lead_calificacion l join crm.marca m on m.id = l.marca_id where l.telefono_normalizado = ? order by m.nombre
+                """).param(telefono).query((rs, n) -> new ContactoFicha.Calificacion(rs.getObject(1, UUID.class), rs.getString(2),
+                rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
+                com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 8))).list();
     }
 
     /** Las fichas de red vinculadas a este teléfono (y no revocadas): de dónde vino por las redes. */

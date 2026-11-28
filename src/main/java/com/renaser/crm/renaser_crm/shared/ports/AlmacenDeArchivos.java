@@ -14,6 +14,9 @@ public interface AlmacenDeArchivos {
 
     byte[] leer(String clave);
 
+    /** Quita el archivo (spec 044: el video de un testimonio revocado). Borrar lo que no existe no es un error. */
+    void borrar(String clave);
+
     /** El almacén no respondió. La subida se aborta sin tocar la base (502). */
     class AlmacenNoDisponibleException extends RuntimeException {
         public AlmacenNoDisponibleException(String mensaje, Throwable causa) {

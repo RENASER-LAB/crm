@@ -6,7 +6,8 @@ para los recorridos abiertos y los aplica:
 
 - el estado solo avanza (excepción: una compra de Hotmart anulada devuelve `PAGO_CONFIRMADO` a `CHECKOUT`);
 - al llegar a un estado que tiene un paso `alcanza_por_hecho`, el recorrido se coloca en ese paso. No se
-  le escribe a nadie por esto: lo que sigue ocurre cuando la persona escriba (nada proactivo);
+  le escribe a nadie por esto: lo que sigue ocurre cuando la persona escriba (nada proactivo), salvo un flujo
+  ENCENDIDO de la campaña (spec 039), que se programa aquí y sale con sus propias reglas;
 - el check-in cancela el recordatorio pendiente;
 - sin CRM no se pierde nada: se reintenta en la siguiente vuelta;
 - la BAJA cierra el recorrido (`BAJA`) sin consultar al CRM.
@@ -24,7 +25,8 @@ from renaser_conversacion.dominio.contratos import (
     ResolverIdentidad,
     SujetoCanal,
 )
-from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.dominio.recorridos import ORDEN, Recorridos
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -77,6 +79,7 @@ class Hechos:
 
     def __init__(self, almacen, crm=None):
         self.almacen, self.crm = almacen, crm
+        self.flujos = FlujosRecorrido(almacen)
         self.vistos: dict[UUID, float] = {}
         self.proxima = 0.0
 
@@ -134,7 +137,13 @@ class Hechos:
             return [], []
         evento = UUID(str(ctx["evento_id"]))
         registros = (await self.crm.registros(identidad, evento_id=evento, limit=100))["items"]
-        asistencias = (await self.crm.asistencias(identidad, evento_id=evento, limit=100))["items"]
+        # El CRM liga cada vínculo a su propósito: las asistencias piden el suyo, no el de los registros.
+        para_asistencias = await self.crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_ASISTENCIA")
+        )
+        if para_asistencias.estado != "VINCULADA":
+            return registros, []
+        asistencias = (await self.crm.asistencias(para_asistencias, evento_id=evento, limit=100))["items"]
         propios = {r.registro_id for r in registros}
         return registros, [a for a in asistencias if a.registro_id in propios]
 
@@ -180,6 +189,9 @@ class Hechos:
             Recorridos.registrar(
                 conn, rec["id"], "ESTADO", de=rec["paso"], a=paso, accion=nuevo, hecho=referencia
             )
+            # Spec 039: la inscripción o el pago confirmados por el CRM disparan los flujos encendidos, una
+            # sola vez por hecho (la ancla sale del registro). Sin `flujos` no se programa nada.
+            self.flujos.disparar_por_hecho(conn, rec, nuevo, referencia, ahora())
             return True
 
     # ---- vuelta ----

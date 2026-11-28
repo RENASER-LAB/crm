@@ -18,10 +18,12 @@ public final class LugarDeDia {
     }
 
     public static Lugar de(DiaEvento dia, Evento evento) {
-        if (dia != null && dia.tieneLugarPropio()) {
-            return new Lugar(dia.getSede(), dia.getDireccion(), dia.getMapsUrl(), dia.getLat(), dia.getLng());
-        }
-        return delEvento(evento);
+        Lugar base = dia != null && dia.tieneLugarPropio()
+                ? new Lugar(dia.getSede(), dia.getDireccion(), dia.getMapsUrl(), dia.getLat(), dia.getLng())
+                : delEvento(evento);
+        // El enlace de la sesión es del día aunque la sede sea la del evento (spec 039).
+        String enlace = dia == null ? null : dia.getEnlaceVirtual();
+        return enlace == null || enlace.isBlank() ? base : base.conEnlaceVirtual(enlace);
     }
 
     public static Lugar delEvento(Evento evento) {

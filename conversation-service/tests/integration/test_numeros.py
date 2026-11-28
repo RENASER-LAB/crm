@@ -302,6 +302,7 @@ def test_la_consola_recibe_el_scope_y_los_demas_numeros_del_ambito(almacen, clie
             "SELECT scopes FROM credencial_servicio WHERE id=%s", (resultado["credencial_id"],)
         ).fetchone()
     assert "numeros:admin" in cred["scopes"]
+    assert "crm:capturas" in cred["scopes"]  # spec 042, R22: el CRM lee y resuelve las capturas de pago
 
 
 def test_plantillas_del_numero_usan_la_waba_y_el_token_de_ese_numero(
@@ -452,3 +453,45 @@ def test_una_nota_de_voz_sin_etiqueta_se_acepta(cliente, token):
     )
     assert r.status_code == 200
     assert r.json()["asistente_notas_voz"][0]["etiqueta"] is None
+
+
+def test_el_agente_con_ia_nace_apagado_y_se_enciende_y_ajusta_por_numero(almacen, cliente, token):
+    """Spec 041, FR-02, FR-18, FR-50: interruptor, espera (3 a 15), tope (1 a 100) y complemento (3 000)."""
+    numero = conectar(cliente, token).json()
+    assert (numero["agente_ia"], numero["agente_espera_s"], numero["agente_tope_dia"]) == (False, 8, 20)
+    url, revision = f"/v1/numeros/{numero['id']}", numero["revision"]
+    r = cliente.patch(
+        url,
+        json={
+            "agente_ia": True,
+            "agente_espera_s": 5,
+            "agente_tope_dia": 30,
+            "agente_instrucciones": " Sé breve ",
+        },
+        headers=cab(token, revision=revision),
+    )
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["agente_ia"], e["agente_espera_s"], e["agente_tope_dia"], e["agente_instrucciones"]) == (
+        True,
+        5,
+        30,
+        "Sé breve",
+    )
+    for malo in (
+        {"agente_espera_s": 2},
+        {"agente_espera_s": 16},
+        {"agente_tope_dia": 0},
+        {"agente_tope_dia": 101},
+        {"agente_instrucciones": "x" * 3001},
+        {"agente_ia": None},
+    ):
+        r = cliente.patch(url, json=malo, headers=cab(token, revision=e["revision"]))
+        assert r.status_code == 422, malo
+    r = cliente.patch(url, json={"agente_ia": False}, headers=cab(token, revision=e["revision"]))
+    assert r.json()["agente_ia"] is False
+    with almacen.conexion() as conn:
+        auditoria = conn.execute(
+            "SELECT count(*) AS n FROM auditoria WHERE accion='numero:editar'"
+        ).fetchone()
+    assert auditoria["n"] >= 2

@@ -250,6 +250,7 @@ export function marcadoresDe(tipo: TipoConversacion): { marca: string; texto: st
     { marca: 'como_llegar', texto: 'cómo llegar' },
     { marca: 'quien_dirige', texto: 'quién dirige' },
     { marca: 'grupo', texto: 'enlace del grupo' },
+    { marca: 'enlace', texto: 'enlace de la sesión en línea' },
   ];
   return tipo === 'PAGADO' ? [...base, { marca: 'precio', texto: 'precio' }, { marca: 'enlace_pago', texto: 'enlace de pago' }] : base;
 }

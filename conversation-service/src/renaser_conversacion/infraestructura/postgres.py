@@ -120,6 +120,36 @@ class Almacen:
             ).fetchone()
         return fila["cuenta_externa"] if fila else None
 
+    def registrar_baja(self, conn, ambito: str, interlocutor: str) -> None:
+        """La persona no recibe más mensajes (la baja de siempre; spec 041, FR-61): `supresion`, sus envíos
+        pendientes rechazados con `baja` y sus seguimientos cancelados, en la transacción de quien llama."""
+        nueva = conn.execute(
+            """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
+            VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
+            RETURNING id""",
+            (nuevo_id(), ambito, interlocutor),
+        ).fetchone()
+        conn.execute(
+            """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
+            FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
+            AND e.estado='PENDIENTE'""",
+            (ambito, interlocutor),
+        )
+        conn.execute(
+            """UPDATE tarea_seguimiento t SET estado='CANCELADA',revision=t.revision+1
+            FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE t.conversacion_id=c.id AND t.ambito=%s AND i.interlocutor=%s
+            AND t.estado IN ('PENDIENTE','ASIGNADA')""",
+            (ambito, interlocutor),
+        )
+        if nueva:
+            # Postulantes de EX: cada vez que el número entra en `supresion` (spec 034); una BAJA
+            # repetida sin alta de por medio no lo vuelve a disparar.
+            from renaser_conversacion.dominio.postulantes import al_suprimir
+
+            al_suprimir(conn, self, ambito, interlocutor)
+
     def ingresar(
         self,
         entradas: list[Entrada],
@@ -286,32 +316,7 @@ class Almacen:
                     alta_por_espera(conn, cuenta, entrada.remitente, mid)
                     dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
                 if baja:
-                    nueva = conn.execute(
-                        """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
-                        VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
-                        RETURNING id""",
-                        (nuevo_id(), cuenta["ambito"], entrada.remitente),
-                    ).fetchone()
-                    conn.execute(
-                        """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
-                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                        WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
-                        AND e.estado='PENDIENTE'""",
-                        (cuenta["ambito"], entrada.remitente),
-                    )
-                    conn.execute(
-                        """UPDATE tarea_seguimiento t SET estado='CANCELADA',revision=t.revision+1
-                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                        WHERE t.conversacion_id=c.id AND t.ambito=%s AND i.interlocutor=%s
-                        AND t.estado IN ('PENDIENTE','ASIGNADA')""",
-                        (cuenta["ambito"], entrada.remitente),
-                    )
-                    if nueva:
-                        # Postulantes de EX: cada vez que el número entra en `supresion` (spec 034); una BAJA
-                        # repetida sin alta de por medio no lo vuelve a disparar.
-                        from renaser_conversacion.dominio.postulantes import al_suprimir
-
-                        al_suprimir(conn, self, cuenta["ambito"], entrada.remitente)
+                    self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
                 resultado["aceptados"] += 1
             for acuse in acuses or []:
                 cuenta = cuentas[acuse["cuenta_externa"]]

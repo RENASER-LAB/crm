@@ -40,6 +40,25 @@ public class ManejadorDeErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorDeErrores.class);
 
+    /** 422 con un mensaje en llano por campo (spec 044): la consola lo pone junto a cada campo. */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ErroresPorCampoException.class)
+    public ProblemDetail erroresPorCampo(com.renaser.crm.renaser_crm.shared.ErroresPorCampoException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        problema.setProperty("campos", e.campos());
+        return problema;
+    }
+
+    /** 409 con su código y lo vigente (spec 044): {@code revision_obsoleta}, {@code clave_reutilizada}… */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ConflictoConActualException.class)
+    public ProblemDetail conflictoConActual(com.renaser.crm.renaser_crm.shared.ConflictoConActualException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problema.setProperty("code", e.codigo());
+        if (e.actual() != null) {
+            problema.setProperty("actual", e.actual());
+        }
+        return problema;
+    }
+
     /** {@code 422 {code, message}} — los tres rechazos de negocio del intake. */
     @ExceptionHandler(IntakeRechazadoException.class)
     public ResponseEntity<ErrorCodeResponse> intakeRechazado(IntakeRechazadoException e) {

@@ -1,5 +1,6 @@
+import random
 from contextlib import nullcontext
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 from psycopg import errors
@@ -7,17 +8,25 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
+from renaser_conversacion.dominio.agente_burbujas import horarios
 from renaser_conversacion.dominio.campanas import codigo_en, sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.numero_catalogo import mapa_redireccion, recortar_a_numero, separar_marca
+from renaser_conversacion.dominio.numero_catalogo import (
+    documentos_de,
+    mapa_redireccion,
+    recortar_a_numero,
+    separar_marca,
+)
+from renaser_conversacion.dominio.pase import resumen_del_agente
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
 from renaser_conversacion.dominio.vinculo_red import aplicar_efecto as aplicar_efecto_vinculo
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
+from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
 
 
@@ -25,13 +34,25 @@ class Cola:
     def __init__(self, almacen: Almacen):
         self.almacen = almacen
 
-    def tomar(self) -> dict | None:
+    # Un turno del agente sin atender pasado este margen lo toma el worker general, en respaldo.
+    MARGEN_RESPALDO_S = 40
+
+    def tomar(self, modo: str = "general") -> dict | None:
+        """El siguiente turno. `modo="general"` es el de siempre; con el agente con IA encendido (spec 041)
+        los números con agente son del trabajador `modo="agente"` y el general solo toma los que llevan más
+        de `espera + 40 s` sin atender (FR-47, FR-51). Con el agente apagado, el SQL es el de hoy."""
+        con_agente = self.almacen.settings.agente_modo != "apagado"
+        if modo == "agente" and not con_agente:
+            return None
         with self.almacen.conexion() as conn:
             turno = conn.execute(
                 """SELECT c.*, i.interlocutor, a.proveedor, a.principal AS cuenta_principal,
                 a.nombre AS cuenta_nombre, a.proposito AS cuenta_proposito,
                 a.bienvenida AS cuenta_bienvenida, a.guia AS cuenta_guia,
                 a.asistente_nombre AS cuenta_asistente_nombre, a.asistente_tono AS cuenta_asistente_tono,
+                a.agente_ia AS cuenta_agente_ia, a.agente_espera_s AS cuenta_agente_espera_s,
+                a.agente_tope_dia AS cuenta_agente_tope_dia,
+                a.agente_instrucciones AS cuenta_agente_instrucciones,
                 (SELECT count(*) FROM cuenta_canal x
                  WHERE x.ambito=c.ambito AND x.proveedor='whatsapp') AS cuentas_whatsapp,
                 (SELECT jsonb_build_object('numero',p.numero_visible,'nombre',p.nombre)
@@ -41,6 +62,7 @@ class Cola:
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
+                AND NOT c.equipo
                 AND NOT a.bot_pausado AND a.estado='ACTIVO' AND (c.lease_until IS NULL OR c.lease_until<now())
                 AND (c.celular_hasta IS NULL OR c.celular_hasta<=now())
                 AND NOT EXISTS(SELECT 1 FROM supresion s
@@ -53,14 +75,27 @@ class Cola:
                                AND v.evidencia#>>'{vinculo,telefono}'=i.interlocutor
                                AND coalesce(v.evidencia#>>'{vinculo,revocado}','false')='false')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                     AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')<=now()-(%s * interval '1 second')
+                     AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                     <=now()-(CASE WHEN %(con_agente)s AND a.agente_ia THEN a.agente_espera_s
+                                   ELSE %(burst)s END * interval '1 second')
+                AND (NOT %(con_agente)s OR (%(modo)s='agente') = a.agente_ia
+                     OR (%(modo)s='general' AND (SELECT max(m.created_at) FROM mensaje m
+                         WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                         <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')))
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
-                (self.almacen.settings.burst_seconds,),
+                {
+                    "burst": self.almacen.settings.burst_seconds,
+                    "con_agente": con_agente,
+                    "modo": modo,
+                    "margen": self.MARGEN_RESPALDO_S,
+                },
             ).fetchone()
             if not turno:
                 return None
+            # El worker general tomó un turno del agente porque su trabajador no atendió a tiempo (FR-51).
+            turno["modo_respaldo"] = bool(con_agente and modo == "general" and turno["cuenta_agente_ia"])
             token = uuid4()
             conn.execute(
                 "UPDATE conversacion SET worker_token=%s,lease_until=now()+(%s * interval '1 second') "
@@ -127,6 +162,7 @@ class Cola:
                 )
             turno["publicaciones"] = recortar_a_numero(turno["publicaciones"], cuenta)
             # Spec 038: la marca de este número (voz) y su cerebro (preguntas propias), fuera del catálogo.
+            turno["publicaciones"], turno["documentos"] = documentos_de(turno["publicaciones"])
             turno["publicaciones"], turno["marca"], turno["cerebro"] = separar_marca(turno["publicaciones"])
             return turno
 
@@ -136,14 +172,18 @@ class Cola:
         with self.almacen.conexion() as conn:
             filas = conn.execute(
                 """UPDATE conversacion c SET atencion='AUTOMATICA', revision=c.revision+1
-                WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL
+                WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL AND NOT c.equipo
                 AND c.ultima_entrada_secuencia > c.procesada_hasta
+                AND NOT EXISTS (SELECT 1 FROM pase_humano p JOIN alerta_pase a ON a.pase_id=p.id
+                                WHERE p.conversacion_id=c.id AND p.estado='ABIERTO' AND a.estado='PROGRAMADA')
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
                      AND m.direccion='SALIENTE' AND m.procedencia='VIVO') < now() - make_interval(mins => %s)
-                RETURNING c.id""",
+                RETURNING c.id,c.ambito""",
                 (minutos,),
             ).fetchall()
+            for fila in filas:
+                pases().cerrar(conn, fila, "bot")
         return len(filas)
 
     @staticmethod
@@ -176,6 +216,82 @@ class Cola:
                 ON CONFLICT(ambito,interlocutor,campana_id) DO UPDATE SET grupo_ref=EXCLUDED.grupo_ref""",
                 (turno["ambito"], turno["interlocutor"], eleccion["campana_id"], eleccion["grupo_ref"]),
             )
+
+    def _salidas(self, propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
+        """`[(contenido, no_antes_de)]`: un mensaje para una respuesta normal; las burbujas del agente con IA
+        (más la pregunta o el enlace que armó el código) con su hora de salida."""
+        burbujas = getattr(propuesta, "burbujas", None)
+        final = getattr(propuesta, "contenido_final", None)
+        if burbujas is None:
+            interactivo = getattr(propuesta, "contenido", None)
+            content = (
+                ADAPTADOR_CONTENIDO.validate_python(interactivo.model_dump(mode="json")).model_dump(
+                    mode="json"
+                )
+                if interactivo is not None
+                else {"type": "text", "body": propuesta.respuesta}
+            )
+            return [(adaptar_contenido(content) if en_red else content, None)]
+        contenidos = [{"type": "text", "body": b} for b in burbujas]
+        if final is not None:
+            contenidos.append(
+                ADAPTADOR_CONTENIDO.validate_python(final.model_dump(mode="json")).model_dump(mode="json")
+            )
+        textos = [c.get("body", "") for c in contenidos]
+        ajustes = self.almacen.settings
+        horas = horarios(
+            textos,
+            ahora(),
+            azar=random.Random(),
+            minimo=ajustes.agente_pausa_min_s,
+            maximo=ajustes.agente_pausa_max_s,
+        )
+        return list(zip(contenidos, horas, strict=True))
+
+    @staticmethod
+    def _escribir_salida(
+        conn, turno, propuesta, content, secuencia, revision, grant_id, en_red, clave, no_antes_de
+    ) -> None:
+        """Un mensaje saliente y su envío (el despachador de siempre lo manda y la política lo juzga)."""
+        mid, eid = nuevo_id(), nuevo_id()
+        texto = content.get("body", propuesta.respuesta) if (en_red or no_antes_de) else propuesta.respuesta
+        conn.execute(
+            """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+            contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+            (
+                mid,
+                turno["ambito"],
+                turno["cuenta_id"],
+                turno["id"],
+                secuencia,
+                content["type"],
+                texto,
+                Jsonb(content),
+                digest(content),
+                ahora(),
+            ),
+        )
+        conn.execute(
+            """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+            payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
+            destino_remoto,no_antes_de) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                eid,
+                turno["ambito"],
+                turno["cuenta_id"],
+                turno["id"],
+                mid,
+                clave,
+                digest(content),
+                Jsonb(content),
+                Jsonb({"id": str(grant_id), "revision": 1}),
+                revision,
+                ahora() + timedelta(minutes=5),
+                propuesta.derivar,
+                "portero" if en_red else None,
+                no_antes_de,
+            ),
+        )
 
     def completar(
         self,
@@ -213,7 +329,10 @@ class Cola:
                     )
                 return False
             if getattr(propuesta, "silencio", False):
-                # Turno atendido sin contestar (capturas repetidas de un pago): no se le escribe nada.
+                # Turno atendido sin contestar (capturas repetidas de un pago): no se le escribe nada. Con
+                # `baja` (el agente entendió «ya no me escriban») queda además en `supresion`.
+                if getattr(propuesta, "baja", False):
+                    self.almacen.registrar_baja(conn, turno["ambito"], turno["interlocutor"])
                 conn.execute(
                     """UPDATE conversacion SET revision=%s,procesada_hasta=%s,worker_token=NULL,
                     lease_until=NULL WHERE id=%s""",
@@ -285,21 +404,14 @@ class Cola:
             efecto_vinculo = getattr(propuesta, "efecto_vinculo", None)
             if efecto_vinculo:
                 aplicar_efecto_vinculo(conn, turno, efecto_vinculo)
-            mid, eid = nuevo_id(), nuevo_id()
-            secuencia = actual["secuencia"] + 1
-            revision = actual["revision"] + 1
-            # Solo la ruta determinista aporta botones; el modelo devuelve texto plano.
-            interactivo = getattr(propuesta, "contenido", None)
-            content = (
-                ADAPTADOR_CONTENIDO.validate_python(interactivo.model_dump(mode="json")).model_dump(
-                    mode="json"
+            if getattr(propuesta, "saludo_cliente", False):
+                # Spec 040: el texto de cliente sale una vez por ventana de 24 h; se anota con la respuesta.
+                conn.execute(
+                    "UPDATE cliente_cuenta SET saludado_en=now() WHERE cuenta_id=%s AND interlocutor=%s",
+                    (turno["cuenta_id"], turno["interlocutor"]),
                 )
-                if interactivo is not None
-                else {"type": "text", "body": propuesta.respuesta}
-            )
-            if en_red:
-                # Instagram/Messenger: botones ≤ 3 de ≤ 20 caracteres; sin listas ni plantillas.
-                content = adaptar_contenido(content)
+            secuencia = actual["secuencia"]
+            revision = actual["revision"] + 1
             grant_id = nuevo_id()
             conn.execute(
                 """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,
@@ -320,42 +432,29 @@ class Cola:
                     turno["ultima_entrada"] + timedelta(hours=24),
                 ),
             )
-            conn.execute(
-                """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
-                contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
-                (
-                    mid,
-                    turno["ambito"],
-                    turno["cuenta_id"],
-                    turno["id"],
+            # Una respuesta normal es un mensaje; la del agente con IA (spec 041) son varias burbujas con su
+            # hora de salida: todas en ESTA transacción y con la misma `revision` esperada, así que si la
+            # persona escribe en medio, las que faltan salen `revision_obsoleta` (no se le habla encima).
+            for i, (content, hora) in enumerate(self._salidas(propuesta, en_red)):
+                secuencia += 1
+                self._escribir_salida(
+                    conn,
+                    turno,
+                    propuesta,
+                    content,
                     secuencia,
-                    content["type"],
-                    content.get("body", propuesta.respuesta) if en_red else propuesta.respuesta,
-                    Jsonb(content),
-                    digest(content),
-                    ahora(),
-                ),
-            )
-            conn.execute(
-                """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
-                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
-                destino_remoto) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,%s)""",
-                (
-                    eid,
-                    turno["ambito"],
-                    turno["cuenta_id"],
-                    turno["id"],
-                    mid,
-                    f"turno:{turno['id']}:{turno['ultima_entrada_secuencia']}",
-                    digest(content),
-                    Jsonb(content),
-                    Jsonb({"id": str(grant_id), "revision": 1}),
                     revision,
-                    ahora() + timedelta(minutes=5),
-                    propuesta.derivar,
-                    "portero" if en_red else None,
-                ),
-            )
+                    grant_id,
+                    en_red,
+                    f"turno:{turno['id']}:{turno['ultima_entrada_secuencia']}" + (f":{i}" if i else ""),
+                    hora,
+                )
+            for ref in getattr(propuesta, "reservas_vip", ()):
+                conn.execute(
+                    """INSERT INTO agente_vip_ofrecido(ambito,interlocutor,evento_ref) VALUES(%s,%s,%s)
+                    ON CONFLICT DO NOTHING""",
+                    (turno["ambito"], turno["interlocutor"], ref),
+                )
             conn.execute(
                 """INSERT INTO ejecucion_ia(id,ambito,conversacion_id,turno,modelo,
                     config_version,fuentes,motivo,tokens,costo)
@@ -395,7 +494,22 @@ class Cola:
                     "id": turno["id"],
                 },
             )
+            if propuesta.derivar:
+                self._abrir_pase(conn, turno, propuesta)
             return True
+
+    @staticmethod
+    def _abrir_pase(conn, turno: dict, propuesta: Propuesta) -> None:
+        """Spec 042 (R19): la conversación espera a una persona; queda su pase con motivo y resumen."""
+        entradas = turno.get("entradas") or [{}]
+        pases().abrir(
+            conn,
+            turno,
+            motivo=propuesta.motivo,
+            ultimo=entradas[-1].get("texto"),
+            marca=(turno.get("marca") or {}).get("nombre"),
+            resumen_agente=resumen_del_agente(propuesta),
+        )
 
 
 class ColaIntegracion:

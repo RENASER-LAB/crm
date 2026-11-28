@@ -18,6 +18,7 @@ from renaser_conversacion.dominio.contratos import MensajeListado, ResultadoEnvi
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.pases import pases
 
 # Importada = traída de Meta, sin ningún mensaje en vivo de la persona y sin que nadie la haya tomado: el bot
 # no tiene nada que atender ahí, así que no es «Las atiende el bot» (AUTOMATICA) aunque su estado lo diga.
@@ -155,7 +156,7 @@ class Bandeja:
                        AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)) AS vista,
                     count(*) AS todas
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                WHERE c.cuenta_id=ANY(%s::uuid[])
+                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
                 AND CASE WHEN %s::text='solo' THEN c.postulante
@@ -168,7 +169,7 @@ class Bandeja:
                 (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
-                WHERE c.cuenta_id=ANY(%s::uuid[]) AND (%s::uuid IS NULL OR c.id<%s)
+                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo AND (%s::uuid IS NULL OR c.id<%s)
                 AND {FILTRO_ESTADO}
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
@@ -192,6 +193,7 @@ class Bandeja:
                     limit + 1,
                 ),
             ).fetchall()
+            vistas = pases().vistas(conn, [c["id"] for c in rows[:limit]])
             items = [
                 ResumenConversacion(
                     conversation_id=c["id"],
@@ -211,6 +213,7 @@ class Bandeja:
                     celular_hasta=c["celular_hasta"]
                     if c["celular_hasta"] and c["celular_hasta"] > ahora()
                     else None,
+                    pase=vistas.get(c["id"]),
                 )
                 for c in rows[:limit]
             ]

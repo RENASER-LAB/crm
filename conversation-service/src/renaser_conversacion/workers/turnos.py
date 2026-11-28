@@ -4,9 +4,14 @@ import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
+from renaser_conversacion.dominio.agente import Agente
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
+from renaser_conversacion.dominio.citas import Citas
+from renaser_conversacion.dominio.clientes import Clientes
+from renaser_conversacion.dominio.dialogo_testimonio import DialogoDeTestimonio
 from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
+from renaser_conversacion.dominio.material import Material
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
 from renaser_conversacion.dominio.numero_catalogo import redirigir
@@ -16,6 +21,11 @@ from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
+from renaser_conversacion.infraestructura.agente_crm import CrmAgente
+from renaser_conversacion.infraestructura.agente_puertos import PuertosReales
+from renaser_conversacion.infraestructura.agente_registro import RegistroAgente
+from renaser_conversacion.infraestructura.crm_agenda import CrmAgenda
+from renaser_conversacion.infraestructura.crm_material import CrmMaterial
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.portero.dominio import vinculo
 from renaser_conversacion.workers.cola import Cola
@@ -37,8 +47,21 @@ TELEFONO = re.compile(r"(?<![\w.])\+?\d(?:[\s.-]?\d){6,14}(?![\w])")
 
 
 class Turnos:
-    def __init__(self, almacen, coordinador, herramientas=None, postulantes=None, recorridos=None):
+    def __init__(
+        self,
+        almacen,
+        coordinador,
+        herramientas=None,
+        postulantes=None,
+        recorridos=None,
+        material=None,
+        citas=None,
+        agente_modelo=None,
+        testimonios=None,
+    ):
         self.cola = Cola(almacen)
+        # Spec 044: el diálogo del testimonio (resumen, permiso y video). None si no se instala.
+        self.testimonios = testimonios
         self.precios = Precios(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
@@ -61,6 +84,24 @@ class Turnos:
         self.pagos = MetodosDePago(almacen, herramientas)
         # Respuesta a un ofrecimiento de la landing (spec 026): «Sí», «Ahora no» o la fila de la lista.
         self.interes = RespuestaInteres(almacen)
+        # Spec 040: material de la biblioteca, citas por chat y clientes. Sin CRM no hay enlaces ni agendas;
+        # sin lo que publica la marca, ninguno hace nada y el turno sigue como siempre.
+        crm = getattr(herramientas, "crm", None)
+        self.material = material or Material(CrmMaterial(crm) if crm else None)
+        self.citas = citas or Citas(CrmAgenda(crm) if crm else None)
+        self.clientes = Clientes(almacen)
+        # Spec 041: el agente con IA. Sin modelo (modo apagado) o sin CRM no existe: turno como siempre.
+        self.agente = None
+        if agente_modelo is not None and crm is not None:
+            registro = RegistroAgente(almacen)
+            crm_agente = CrmAgente(crm)
+            self.agente = Agente(
+                almacen.settings,
+                agente_modelo,
+                registro,
+                crm_agente,
+                PuertosReales(herramientas, self.pagos, self.grupos, self.citas, crm_agente, registro),
+            )
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -149,8 +190,10 @@ class Turnos:
             respuesta=CONTINUA_POR_WHATSAPP.format(enlace=enlace), motivo="red_continua_por_whatsapp"
         )
 
-    async def una_vez(self) -> bool:
-        turno = await asyncio.to_thread(self.cola.tomar)
+    async def una_vez(self, modo: str = "general") -> bool:
+        """Un turno. `modo="agente"` es el del trabajador del agente con IA (spec 041); el worker general
+        solo ve los turnos del agente que su trabajador no atendió a tiempo (modo respaldo)."""
+        turno = await asyncio.to_thread(self.cola.tomar, modo)
         if not turno:
             return False
         # Instagram/Messenger (spec 014): sin teléfono no hay inscripción, recorridos de campaña ni EX.
@@ -179,7 +222,17 @@ class Turnos:
                 }
             )
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
-        propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
+        # Spec 044: contestar un pedido de resumen con un audio (sin transcripción) recibe «por escrito».
+        pide_resumen = bool(self.testimonios and not red and await self.testimonios.pide_resumen(turno))
+        if self.testimonios and not red and await self.testimonios.espera_video(turno):
+            turno["entradas"][-1].pop("medio", None)  # el video pedido no es un adjunto que derivar
+        propuesta, modelo, consumo = (
+            propuesta_por_medios(
+                turno["entradas"], pide_resumen, f"{turno['ambito']}:{turno['interlocutor']}"
+            ),
+            "medios-v1",
+            SIN_PROVEEDOR,
+        )
         medio = next((e["medio"] for e in reversed(turno["entradas"]) if e.get("medio")), None)
         if propuesta and propuesta.derivar and medio and medio["tipo"] in ("audio", "sticker"):
             # Una nota de voz o un sticker no son motivo para pasar a una persona; imágenes y
@@ -192,6 +245,10 @@ class Turnos:
             if captura is not None:
                 propuesta, modelo, consumo = captura, MetodosDePago.MODELO, SIN_PROVEEDOR
         efectos = config_version = None
+        if not propuesta and self.testimonios and not red:
+            # Spec 044: resumen, permiso y video de un testimonio; antes que el agente y los recorridos.
+            propuesta = await self.testimonios.atender(turno)
+            modelo = DialogoDeTestimonio.MODELO if propuesta else modelo
         if not propuesta and not red:
             propuesta = await asyncio.to_thread(self.interes.atender, turno)
             modelo = RespuestaInteres.MODELO if propuesta else modelo
@@ -235,7 +292,33 @@ class Turnos:
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
-        if not propuesta and not red and self._por_guia(turno):
+        if not propuesta and not red and not turno.get("codigos"):
+            # Spec 040: lo que la persona pidió de la biblioteca de su marca y la cita por chat. Van después
+            # de la campaña, los códigos, el recorrido abierto y el pago en curso, y antes de captación,
+            # menú e IA. Un código o una frase de campaña en el mensaje siguen mandando (FR-13).
+            propuesta = await self.material.atender(turno)
+            if propuesta:
+                modelo = Material.MODELO
+                turno.pop("saludo_interes", None)  # un saludo de oferta no va delante de un archivo
+            else:
+                propuesta = await self.citas.atender(turno)
+                modelo = Citas.MODELO if propuesta else modelo
+        propuesta_agente = None
+        if not propuesta and not red and not turno.get("codigos") and self.agente is not None:
+            # Spec 041: el agente con IA va después de captura, pagos, vínculo, grupos, recorrido, material
+            # y cita, y antes de clientes, guía, captación y menú. `None` si no aplica: turno como siempre.
+            propuesta_agente = (
+                self.agente.por_ausencia(turno)
+                if turno.get("modo_respaldo")
+                else await self.agente.atender(turno)
+            )
+            if propuesta_agente is not None:
+                propuesta, modelo = propuesta_agente, Agente.MODELO
+        # Spec 040: quien es cliente de la marca de este número no recibe lo de «lead nuevo».
+        lista_clientes = []
+        if not propuesta and not red:
+            lista_clientes = await asyncio.to_thread(self.clientes.de, turno)
+        if not propuesta and not red and not lista_clientes and self._por_guia(turno):
             # Número por guía (spec 025 y 038): sin código ni recorrido abierto, responde con su guía y el
             # cerebro de su marca (la IA elige entre opciones cerradas; no redacta) y, si no sabe, deriva.
             guia = {
@@ -249,6 +332,9 @@ class Turnos:
             # con grupo.
             propuesta = await asyncio.to_thread(self.grupos.atender, turno)
             modelo = grupos.MODELO if propuesta else modelo
+        if not propuesta and lista_clientes:
+            propuesta = await self.clientes.atender(turno, lista_clientes, self.guias)
+            modelo = Clientes.MODELO
         if not propuesta and red:
             propuesta = await asyncio.to_thread(self.dato_sin_verificar, turno)
             modelo = "red-dato-sin-verificar-v1" if propuesta else modelo
@@ -304,11 +390,21 @@ class Turnos:
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
             propuesta = menu.no_lo_se(propuesta.motivo)
         # Spec 022: solo el código, con el hecho del CRM, puede decir que el pago ya llegó; la IA nunca.
-        propuesta = sin_afirmar_pago(propuesta)
-        propuesta = self.interes.con_saludo(turno, propuesta)
+        if modelo not in (Material.MODELO, Agente.MODELO):
+            propuesta = sin_afirmar_pago(propuesta)
+        if propuesta_agente is None:
+            propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
-        await asyncio.to_thread(
-            self.cola.completar, turno, propuesta, modelo, consumo, efectos, config_version
+        completado = await asyncio.to_thread(
+            self.cola.completar,
+            turno,
+            propuesta,
+            modelo,
+            consumo,
+            efectos,
+            propuesta_agente.contexto_version if propuesta_agente else config_version,
         )
+        if propuesta_agente is not None:
+            await self.agente.cerrar(turno, propuesta_agente, completado)
         return True

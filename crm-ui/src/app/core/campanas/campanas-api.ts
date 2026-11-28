@@ -123,6 +123,10 @@ export interface DiaCampana {
   sede: string | null;
   direccion: string | null;
   mapsUrl: string | null;
+  /** Enlace de la sesión en línea (spec 039): es del día, como la sede; solo Virtual o Mixta. */
+  enlaceVirtual?: string | null;
+  /** Nombres de las otras campañas que usan este mismo día (el enlace y la sede son del día). */
+  compartidoCon?: string[];
   inscritos: number;
 }
 
@@ -135,6 +139,8 @@ export interface DiaCampanaGuardar {
   sede?: string | null;
   direccion?: string | null;
   mapsUrl?: string | null;
+  /** Solo viaja con Virtual o Mixta; vacío (`null`) lo borra. */
+  enlaceVirtual?: string | null;
 }
 
 export type Modalidad = 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
@@ -155,6 +161,8 @@ export interface CondicionesCampana {
   moneda?: string | null;
   enlacePago?: string | null;
   modoCobro?: ModoCobro;
+  /** Al confirmarse el pago, la persona queda como cliente de la marca (spec 040, C8). Ausente: el CRM decide por defecto. */
+  marcarClienteAlPagar?: boolean;
   comoLlegar?: string | null;
   /** Solo si cambia para esta campaña; `null` = el del evento. */
   quienDirige?: string | null;

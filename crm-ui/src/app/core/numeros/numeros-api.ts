@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { nuevoId } from '../../shared/id';
+import type { EstadoAgenteNumero } from '../agente/agente-modelos';
 
 /**
  * Números de WhatsApp del negocio (spec 025). La consola habla con el CRM (`/api/admin/numeros-whatsapp`) y
@@ -64,6 +65,19 @@ export interface Numero {
   asistenteTono?: string | null;
   asistenteFoto?: FotoAsistente | null;
   asistenteNotasVoz?: NotaDeVoz[] | null;
+  /** El agente con IA del número (spec 041). Apagado por defecto; sin estos campos el CRM aún no lo ofrece. */
+  agenteIa?: boolean;
+  /** Lo calcula el CRM: apagado, encendido, encendido sin instrucciones en la marca, o en respaldo por un fallo reciente. */
+  agenteEstado?: EstadoAgenteNumero;
+  agenteMotivoRespaldo?: string | null;
+  /** Segundos que espera antes de contestar, para juntar mensajes seguidos (3 a 15). */
+  agenteEsperaS?: number;
+  /** Respuestas por día antes de pasar a una persona (1 a 100). */
+  agenteTopeDia?: number;
+  /** Complemento de las instrucciones de la marca, solo para este número (hasta 3 000). */
+  agenteInstrucciones?: string | null;
+  /** `false` si quien mira no tiene el permiso `agente:encender`. */
+  agentePuedeEncender?: boolean;
 }
 
 /** Datos públicos para abrir la ventana de Meta (sin secretos). */
@@ -105,6 +119,10 @@ export interface CambioNumero {
   asistenteNombre?: string | null;
   asistenteTono?: string | null;
   estado?: 'ACTIVO' | 'PAUSADO';
+  agenteIa?: boolean;
+  agenteEsperaS?: number;
+  agenteTopeDia?: number;
+  agenteInstrucciones?: string | null;
 }
 
 const BASE = '/api/admin/numeros-whatsapp';

@@ -65,7 +65,7 @@ def _eventos_atendidos(publicaciones: list[dict], cuenta: dict) -> set[str]:
 def _marca_de(p: dict) -> str | None:
     """La marca a la que pertenece la publicación: la suya si es `MARCA`; la de la pregunta si es una FAQ con
     marca; None si es general."""
-    if _tipo(p) not in ("MARCA", "FAQ"):
+    if _tipo(p) not in ("MARCA", "FAQ", "DOCUMENTO"):
         return None
     marca = _hechos(p).get("marca_id")
     return str(marca) if marca else None
@@ -85,6 +85,31 @@ def _aislar_marcas(publicaciones: list[dict], cuenta: dict) -> list[dict]:
         if _tipo(p) == "MARCA" and _marca_de(p) and str(cuenta["id"]) in _cuentas_de_la_marca(p)
     }
     return [p for p in publicaciones if not _marca_de(p) or _marca_de(p) in propias]
+
+
+def documentos_de(publicaciones: list[dict]) -> tuple[list[dict], list[dict]]:
+    """`(publicaciones sin los DOCUMENTO, documentos del segundo cerebro)` (spec 041, FR-10).
+
+    Se llama después de `recortar_a_numero`, que ya aisló por marca los DOCUMENTO igual que las FAQ. No son
+    contenido para el menú ni para la IA de siempre: solo los usa el agente. Cada uno es
+    `{id, tipo, titulo, texto, palabras, siempre}`."""
+    documentos = []
+    for p in publicaciones:
+        if _tipo(p) != "DOCUMENTO":
+            continue
+        h, c = _hechos(p), _contenido(p)
+        if h.get("doc_id") and str(c.get("respuesta") or "").strip():
+            documentos.append(
+                {
+                    "id": f"doc-{h['doc_id']}"[:64],
+                    "tipo": str(h.get("tipo") or "CEREBRO"),
+                    "titulo": str(h.get("titulo") or ""),
+                    "texto": str(c["respuesta"]),
+                    "palabras": list(c.get("palabras") or []),
+                    "siempre": bool(h.get("siempre")),
+                }
+            )
+    return [p for p in publicaciones if _tipo(p) != "DOCUMENTO"], documentos
 
 
 def separar_marca(publicaciones: list[dict]) -> tuple[list[dict], dict | None, list[dict]]:
