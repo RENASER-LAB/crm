@@ -1,7 +1,9 @@
 package com.renaser.crm.renaser_crm.campanas;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -312,6 +314,191 @@ class NumerosWhatsAppIT extends PruebaDeAltas {
         }
         assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'NUMERO_WHATSAPP_ACTUALIZADO'").query(Long.class).single())
                 .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("C3: cuatro propósitos; MARCA entra como sinónimo y sale VENTAS; propósito inventado es 422")
+    void cuatroPropositos() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(KELIN, "Kelin Merma", "51969485100", false)
+                .replace("\"proposito\":\"EVENTOS\"", "\"proposito\":\"VENTAS\"").replace("\"revision\":3", "\"revision\":4"));
+        for (String p : List.of("VENTAS", "SEGUIMIENTO", "SOPORTE", "EVENTOS")) {
+            mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"proposito\":\"" + p + "\"}")).andExpect(status().isOk());
+        }
+        // MARCA se manda al bot como VENTAS y, si el bot aún lo devolviera, la consola lo ve como VENTAS.
+        BOT.limpiar();
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(KELIN, "Kelin Merma", "51969485100", false)
+                .replace("\"proposito\":\"EVENTOS\"", "\"proposito\":\"MARCA\""));
+        mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"proposito\":\"marca\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.proposito").value("VENTAS"));
+        assertThat(JSON.readTree(BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst().cuerpo()).path("proposito").asString())
+                .isEqualTo("VENTAS");
+
+        BOT.limpiar();
+        mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"proposito\":\"OTRO\"}"))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("proposito_invalido"));
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).isEmpty();
+
+        // La guía obligatoria la decide el bot y su código pasa tal cual.
+        BOT.responder("PATCH /v1/numeros/{id}", 422, "{\"code\":\"proposito_sin_guia\",\"message\":\"Falta la guía\"}");
+        mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"proposito\":\"SOPORTE\"}"))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("proposito_sin_guia"));
+    }
+
+    @Test
+    @DisplayName("C3: nombre y tono del asistente viajan en snake_case, con su largo, y la auditoría dice los campos sin sus valores")
+    void asistenteDelNumero() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(KELIN, "Kelin Merma", "51969485100", false).replace("\"revision\":3",
+                "\"revision\":4, \"asistente_nombre\":\"Mía\",\"asistente_tono\":\"cercano\",\"access_token\":\"SECRETO\""));
+        String cuerpo = mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"asistenteNombre\":\"  Mía \",\"asistenteTono\":\"cercano\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.asistenteNombre").value("Mía"))
+                .andExpect(jsonPath("$.asistenteTono").value("cercano")).andExpect(jsonPath("$.asistenteFoto").doesNotExist())
+                .andExpect(jsonPath("$.asistenteNotasVoz.length()").value(0)).andReturn().getResponse().getContentAsString();
+        assertThat(cuerpo).doesNotContain("SECRETO");
+        var alBot = JSON.readTree(BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst().cuerpo());
+        assertThat(alBot.path("asistente_nombre").asString()).isEqualTo("Mía");
+        assertThat(alBot.path("asistente_tono").asString()).isEqualTo("cercano");
+        String detalle = jdbc.sql("select detalle from crm.auditoria where accion = 'NUMERO_WHATSAPP_ACTUALIZADO' and entidad_id = ?")
+                .param(KELIN).query(String.class).single();
+        assertThat(detalle).contains("\"asistenteNombre\"", "\"asistenteTono\"").doesNotContain("Mía").doesNotContain("cercano");
+
+        // Más de 40 y más de 60 se rechazan antes de llamar al bot; en blanco quita el valor.
+        BOT.limpiar();
+        for (String malo : List.of("{\"asistenteNombre\":\"" + "n".repeat(41) + "\"}", "{\"asistenteTono\":\"" + "t".repeat(61) + "\"}")) {
+            mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                    .contentType(MediaType.APPLICATION_JSON).content(malo))
+                    .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("asistente_invalido"));
+        }
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).isEmpty();
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(KELIN, "Kelin Merma", "51969485100", false));
+        mvc.perform(patch("/api/admin/numeros-whatsapp/" + KELIN).header("If-Match", "3")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"asistenteNombre\":\"   \"}")).andExpect(status().isOk());
+        assertThat(JSON.readTree(BOT.de("PATCH", "/v1/numeros/").getFirst().cuerpo()).path("asistente_nombre").isNull()).isTrue();
+    }
+
+    // ------------------------------------------------------------------ C3: foto y notas de voz del asistente
+
+    @org.springframework.beans.factory.annotation.Autowired
+    com.renaser.crm.renaser_crm.shared.ports.AlmacenDeArchivos almacen;
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+    private static String nota(String id, String clave) {
+        return "{\"id\":\"%s\",\"etiqueta\":\"Saludo\",\"clave\":\"%s\",\"nombre\":\"saludo.ogg\",\"mime\":\"audio/ogg\",\"bytes\":4}"
+                .formatted(id, clave);
+    }
+
+    private void numeroConAsistente(String foto, List<String> notas) {
+        String n = numero(KELIN, "Kelin Merma", "51969485100", false).replace("\"guia\":null,", "\"guia\":null,\"asistente_nombre\":null,"
+                + "\"asistente_tono\":null,\"asistente_foto\":" + foto + ",\"asistente_notas_voz\":[" + String.join(",", notas) + "],");
+        BOT.responder("GET /v1/numeros", 200, "{\"items\":[" + numero(RENASER, "Renaser", "51928439930", true) + "," + n + "]}");
+        BOT.responder("PATCH /v1/numeros/{id}", 200, n.replace("\"revision\":3", "\"revision\":4"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions subir(String ruta, String tipo, byte[] bytes, String... extra)
+            throws Exception {
+        var peticion = multipart("/api/admin/numeros-whatsapp/" + KELIN + ruta)
+                .file(new org.springframework.mock.web.MockMultipartFile("archivo", "archivo.bin", tipo, bytes));
+        for (int i = 0; i + 1 < extra.length; i += 2) peticion.param(extra[i], extra[i + 1]);
+        return mvc.perform(peticion);
+    }
+
+    @Test
+    @DisplayName("C3: la foto se sube, el bot recibe solo la referencia con If-Match, se ve con su tipo y se quita")
+    void fotoDelAsistente() throws Exception {
+        numeroConAsistente("null", List.of());
+        subir("/asistente/foto", "image/png", PNG).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(KELIN.toString()));
+        var alBot = BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst();
+        assertThat(alBot.cabeceras()).containsEntry("if-match", "3");
+        JsonNode cuerpo = JSON.readTree(alBot.cuerpo());
+        assertThat(cuerpo.propertyNames()).containsExactly("asistente_foto");
+        assertThat(cuerpo.path("asistente_foto").path("mime").asString()).isEqualTo("image/png");
+        assertThat(cuerpo.path("asistente_foto").path("bytes").asLong()).isEqualTo(PNG.length);
+        String clave = cuerpo.path("asistente_foto").path("clave").asString();
+        assertThat(clave).startsWith("asistentes/" + KELIN + "/foto/");
+        assertThat(almacen.leer(clave)).isEqualTo(PNG);
+
+        // Tipo no permitido y más de 5 MB: 400 archivo_invalido y el bot no se entera.
+        BOT.recibidas.clear();
+        subir("/asistente/foto", "text/html", "<b>x</b>".getBytes()).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("archivo_invalido"));
+        byte[] grande = new byte[5 * 1024 * 1024 + 1];
+        System.arraycopy(PNG, 0, grande, 0, PNG.length);
+        subir("/asistente/foto", "image/png", grande).andExpect(status().isBadRequest());
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).isEmpty();
+
+        // Ver la foto: el archivo con su tipo, y la lista no deja pasar la clave del almacén.
+        numeroConAsistente("{\"clave\":\"" + clave + "\",\"nombre\":\"foto.png\",\"mime\":\"image/png\",\"bytes\":" + PNG.length + "}", List.of());
+        var r = mvc.perform(get("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/foto")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(r.getContentType()).isEqualTo("image/png");
+        assertThat(r.getContentAsByteArray()).isEqualTo(PNG);
+        String lista = mvc.perform(get("/api/admin/numeros-whatsapp")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].asistenteFoto.nombre").value("foto.png")).andReturn().getResponse().getContentAsString();
+        assertThat(lista).doesNotContain("asistentes/").doesNotContain("clave");
+
+        BOT.recibidas.clear();
+        mvc.perform(delete("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/foto")).andExpect(status().isNoContent());
+        assertThat(JSON.readTree(BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst().cuerpo()).path("asistente_foto").isNull()).isTrue();
+        // Sin foto, no hay qué ver.
+        numeroConAsistente("null", List.of());
+        mvc.perform(get("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/foto")).andExpect(status().isNotFound());
+        mvc.perform(multipart("/api/admin/numeros-whatsapp/" + UUID.randomUUID() + "/asistente/foto")
+                .file(new org.springframework.mock.web.MockMultipartFile("archivo", "f.png", "image/png", PNG)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("C3: hasta 5 notas de voz (la sexta es 409 demasiadas_notas); audio de más de 16 MB o de otro tipo es 400; escuchar y quitar")
+    void notasDeVoz() throws Exception {
+        numeroConAsistente("null", List.of());
+        byte[] audio = {'O', 'g', 'g', 'S'};
+        subir("/asistente/notas-de-voz", "audio/ogg", audio, "etiqueta", "Saludo").andExpect(status().isOk());
+        JsonNode cuerpo = JSON.readTree(BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst().cuerpo());
+        JsonNode agregada = cuerpo.path("asistente_notas_voz").get(0);
+        assertThat(cuerpo.path("asistente_notas_voz")).hasSize(1);
+        assertThat(agregada.path("etiqueta").asString()).isEqualTo("Saludo");
+        assertThat(agregada.path("id").asString()).isNotBlank();
+        assertThat(almacen.leer(agregada.path("clave").asString())).isEqualTo(audio);
+
+        // Con cinco ya guardadas, la sexta se rechaza sin tocar el bot.
+        String clave = "asistentes/" + KELIN + "/notas/prueba-" + UUID.randomUUID();
+        almacen.guardar(clave, audio, "audio/ogg");
+        List<String> cinco = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) cinco.add(nota(UUID.randomUUID().toString(), clave));
+        numeroConAsistente("null", cinco);
+        BOT.recibidas.clear();
+        subir("/asistente/notas-de-voz", "audio/ogg", audio).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("demasiadas_notas"));
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).isEmpty();
+
+        // Otro tipo y más de 16 MB.
+        numeroConAsistente("null", List.of());
+        subir("/asistente/notas-de-voz", "video/mp4", audio).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("archivo_invalido"));
+        subir("/asistente/notas-de-voz", "audio/ogg", new byte[16 * 1024 * 1024 + 1]).andExpect(status().isBadRequest());
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).isEmpty();
+
+        // Escuchar solo con el id de la nota; quitar deja la lista sin ella.
+        numeroConAsistente("null", cinco);
+        String id = cinco.get(0).replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        var r = mvc.perform(get("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/notas-de-voz/" + id)).andExpect(status().isOk())
+                .andReturn().getResponse();
+        assertThat(r.getContentType()).isEqualTo("audio/ogg");
+        assertThat(r.getContentAsByteArray()).isEqualTo(audio);
+        mvc.perform(get("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/notas-de-voz/no-existe")).andExpect(status().isNotFound());
+        numeroConAsistente("null", cinco);
+        BOT.recibidas.clear();
+        mvc.perform(delete("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/notas-de-voz/" + id)).andExpect(status().isNoContent());
+        assertThat(JSON.readTree(BOT.de("PATCH", "/v1/numeros/" + KELIN).getFirst().cuerpo()).path("asistente_notas_voz")).hasSize(4);
+        mvc.perform(delete("/api/admin/numeros-whatsapp/" + KELIN + "/asistente/notas-de-voz/no-existe")).andExpect(status().isNotFound());
+
+        // La auditoría dice el campo, no el archivo.
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'NUMERO_WHATSAPP_ACTUALIZADO'").query(String.class).list())
+                .isNotEmpty().allSatisfy(d -> assertThat(d).contains("asistenteNotasVoz").doesNotContain("asistentes/"));
     }
 
     @Test

@@ -59,6 +59,10 @@ public class PublicarCampana {
         }
         Campana campana = campanas.findById(campanaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
+        if (campana.esPlaybook()) { // spec 039, FR-15: el modelo de un playbook se edita pero nunca se publica
+            throw new ConflictoException("campana_de_fabrica",
+                    "Esta es la campaña modelo de un playbook de fábrica: se edita, pero no se publica.");
+        }
         boolean repetida = !jdbc.sql("select id from crm.auditoria where accion in (:acciones) and clave = :k"
                         + " and entidad_id = :c")
                 .param("acciones", List.of(PUBLICADA, PREPARADA)).param("k", clave.toString()).param("c", campanaId)

@@ -87,6 +87,30 @@ public interface BandejaConversacion {
     /** {@code GET /v1/conversaciones/{id}/mensajes}. */
     Respuesta mensajes(UUID conversacion, String cursor, Integer limit);
 
+    /**
+     * {@code GET /v1/conversaciones/{id}/pase} (spec 042, R19): por qué la conversación espera a una persona, con su resumen de 3 líneas. Un
+     * bot (o un cliente) que no lo maneja responde que no está disponible y la ficha sigue sin tarjeta.
+     */
+    default Respuesta pase(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja el pase a humano");
+    }
+
+    /**
+     * {@code GET /v1/conversaciones/{id}/scorecard} (spec 043, R24): el puntaje del coach de la conversación, tal cual lo da el bot. Un bot que no
+     * lo maneja responde que no está disponible y la consola muestra «sin calificar».
+     */
+    default Respuesta scorecard(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja el puntaje del coach");
+    }
+
+    /**
+     * {@code GET /v1/coach/resumen-semana} (spec 043, FR-18): promedios de scorecards, objeciones y motivos de pase de la semana de una marca, sin
+     * teléfonos ni texto de mensajes. Un bot que no lo maneja responde que no está disponible y el informe sale solo con las cifras del CRM.
+     */
+    default Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+        throw new NoDisponible("este cliente del bot no maneja el resumen del coach");
+    }
+
     /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
     Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
 
@@ -151,6 +175,78 @@ public interface BandejaConversacion {
     /** {@code POST /v1/numeros/{id}/plantillas}: crea la plantilla (en la forma de Graph) en la cuenta de ese número. */
     default Respuesta crearPlantillaDeNumero(UUID id, JsonNode plantilla) {
         throw new NoDisponible("este cliente del bot no maneja las plantillas de un número");
+    }
+
+    /** {@code POST /v1/recorridos/{campana}/flujos/{flujo}/simular} (spec 039): lo que haría el flujo vigente, sin enviar ni escribir. */
+    default Respuesta simularFlujo(UUID campana, String flujo) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code GET /v1/recorridos/{campana}/flujos/{flujo}/ejecuciones?pagina=}: los pasos del flujo por persona (teléfono enmascarado). */
+    default Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code POST /v1/recorridos/{campana}/flujos/{flujo}/ejecutar} con {@code Idempotency-Key}: ejecuta de verdad para una persona. */
+    default Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code GET /v1/recorridos/{campana}/personas}: a quién se puede ejecutar un flujo de prueba (teléfono enmascarado). */
+    default Respuesta personasDelRecorrido(UUID campana) {
+        throw new NoDisponible("este cliente del bot no maneja los flujos");
+    }
+
+    /** {@code POST /v1/clientes/aplicar} (spec 040, C8): altas y bajas de clientes de un número, idempotentes. */
+    default Respuesta aplicarClientes(JsonNode cuerpo) {
+        throw new NoDisponible("este cliente del bot no maneja los clientes por número");
+    }
+
+    /** {@code POST /v1/clientes/reconciliar} (spec 040, C8): reemplaza la lista de clientes de ese número. */
+    default Respuesta reconciliarClientes(JsonNode cuerpo) {
+        throw new NoDisponible("este cliente del bot no maneja los clientes por número");
+    }
+
+    /** {@code GET /v1/historial} (spec 040, C8): los mensajes de una persona en las cuentas dadas, juntos y por hora. */
+    default Respuesta historial(String interlocutor, java.util.List<UUID> cuentas, String cursor, int limite) {
+        throw new NoDisponible("este cliente del bot no maneja el historial único");
+    }
+
+    /**
+     * {@code GET /v1/agente/acciones} (spec 041, C-08): las acciones que el agente hizo con una persona en esas cuentas entre dos horas, para
+     * mezclarlas en su historial. Un bot sin agente (o un cliente que no lo maneja) responde que no está disponible y el historial sigue igual.
+     */
+    default Respuesta accionesDelAgente(String interlocutor, java.util.List<UUID> cuentas, String desde, String hasta, int limite) {
+        throw new NoDisponible("este cliente del bot no maneja las acciones del agente");
+    }
+
+    /** {@code GET /v1/agente/mediciones} (spec 041, C-09): tiempos y descartes del agente, solo lectura. */
+    default Respuesta medicionesDelAgente(UUID cuentaId) {
+        throw new NoDisponible("este cliente del bot no maneja las mediciones del agente");
+    }
+
+    /** {@code GET /v1/capturas?estado=PENDIENTE} (spec 042, R22): las capturas de pago que esperan a una persona del equipo. */
+    default Respuesta capturasPendientes() {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}}. */
+    default Respuesta captura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code GET /v1/capturas/{id}/archivo}: los bytes y su tipo; {@code null} si no hay archivo. */
+    default Archivo archivoDeCaptura(UUID id) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** {@code POST /v1/capturas/{id}/resolver} con {@code Idempotency-Key}: {@code {estado, por, nota}}. */
+    default Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+        throw new NoDisponible("este cliente del bot no maneja las capturas de pago");
+    }
+
+    /** Un archivo tal como lo sirve el bot. */
+    record Archivo(byte[] bytes, String tipo) {
     }
 
     /**
@@ -254,6 +350,22 @@ public interface BandejaConversacion {
         }
 
         @Override
+        public Respuesta pase(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/pase", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta scorecard(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/scorecard", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta coachResumenSemana(UUID marca, java.time.LocalDate desde, java.time.LocalDate hasta) {
+            return llamar("GET", "/v1/coach/resumen-semana", Map.of("marca_id", marca.toString(), "desde", desde.toString(), "hasta", hasta.toString(), "incluir_ganadoras", "false"),
+                    null, null);
+        }
+
+        @Override
         public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) {
             return llamar("POST", "/v1/conversaciones/" + conversacion + "/mensajes", Map.of(), solicitud, clave);
         }
@@ -333,6 +445,77 @@ public interface BandejaConversacion {
         }
 
         @Override
+        public Respuesta aplicarClientes(JsonNode cuerpo) {
+            return llamar("POST", "/v1/clientes/aplicar", Map.of(), cuerpo, null);
+        }
+
+        @Override
+        public Respuesta reconciliarClientes(JsonNode cuerpo) {
+            return llamar("POST", "/v1/clientes/reconciliar", Map.of(), cuerpo, null);
+        }
+
+        @Override
+        public Respuesta historial(String interlocutor, java.util.List<UUID> cuentas, String cursor, int limite) {
+            StringBuilder ruta = new StringBuilder("/v1/historial?interlocutor=").append(URLEncoder.encode(interlocutor, StandardCharsets.UTF_8))
+                    .append("&limit=").append(limite);
+            cuentas.forEach(c -> ruta.append("&cuentas=").append(c));
+            if (cursor != null) ruta.append("&cursor=").append(URLEncoder.encode(cursor, StandardCharsets.UTF_8));
+            return llamar("GET", ruta.toString(), Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta accionesDelAgente(String interlocutor, java.util.List<UUID> cuentas, String desde, String hasta, int limite) {
+            StringBuilder ruta = new StringBuilder("/v1/agente/acciones?interlocutor=").append(URLEncoder.encode(interlocutor, StandardCharsets.UTF_8))
+                    .append("&limit=").append(limite);
+            cuentas.forEach(c -> ruta.append("&cuentas=").append(c));
+            if (desde != null) ruta.append("&desde=").append(URLEncoder.encode(desde, StandardCharsets.UTF_8));
+            if (hasta != null) ruta.append("&hasta=").append(URLEncoder.encode(hasta, StandardCharsets.UTF_8));
+            return llamar("GET", ruta.toString(), Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta medicionesDelAgente(UUID cuentaId) {
+            // El bot mide por número: account_id es obligatorio (si no, 422).
+            return llamar("GET", "/v1/agente/mediciones", Map.of("account_id", cuentaId.toString()), null, null);
+        }
+
+        @Override
+        public Respuesta capturasPendientes() {
+            return llamar("GET", "/v1/capturas", Map.of("estado", "PENDIENTE"), null, null);
+        }
+
+        @Override
+        public Respuesta captura(UUID id) {
+            return llamar("GET", "/v1/capturas/" + id, Map.of(), null, null);
+        }
+
+        @Override
+        public Archivo archivoDeCaptura(UUID id) {
+            var peticion = HttpRequest.newBuilder(base.resolve("/v1/capturas/" + id + "/archivo")).timeout(timeout)
+                    .header("Authorization", "Bearer " + token).GET().build();
+            try {
+                HttpResponse<byte[]> r = http.send(peticion, HttpResponse.BodyHandlers.ofByteArray());
+                if (r.statusCode() == 404) return null;
+                // El mismo criterio que el resto: credencial rechazada y caídas se distinguen de un archivo que no está.
+                clasificar(new Respuesta(r.statusCode(), json.createObjectNode()));
+                if (r.statusCode() / 100 != 2 || r.body() == null || r.body().length > MAX_BYTES) {
+                    throw new NoDisponible("el bot no dio el archivo de la captura");
+                }
+                return new Archivo(r.body(), r.headers().firstValue("Content-Type").orElse("application/octet-stream"));
+            } catch (IOException e) {
+                throw new NoDisponible("sin respuesta del bot (" + e.getClass().getSimpleName() + ")");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoDisponible("interrumpido");
+            }
+        }
+
+        @Override
+        public Respuesta resolverCaptura(UUID id, JsonNode cuerpo, String clave) {
+            return llamar("POST", "/v1/capturas/" + id + "/resolver", Map.of(), cuerpo, clave);
+        }
+
+        @Override
         public Respuesta numeros() {
             return llamar("GET", "/v1/numeros", Map.of(), null, null);
         }
@@ -360,6 +543,36 @@ public interface BandejaConversacion {
         @Override
         public Respuesta crearPlantillaDeNumero(UUID id, JsonNode plantilla) {
             return llamar("POST", "/v1/numeros/" + id + "/plantillas", Map.of(), plantilla, null);
+        }
+
+        @Override
+        public Respuesta simularFlujo(UUID campana, String flujo) {
+            return llamar("POST", rutaDeFlujo(campana, flujo) + "/simular", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+            return llamar("GET", rutaDeFlujo(campana, flujo) + "/ejecuciones", Map.of("pagina", Integer.toString(pagina)),
+                    null, null);
+        }
+
+        @Override
+        public Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+            return llamar("POST", rutaDeFlujo(campana, flujo) + "/ejecutar", Map.of(),
+                    json.createObjectNode().put("recorrido_id", recorrido.toString()), clave);
+        }
+
+        @Override
+        public Respuesta personasDelRecorrido(UUID campana) {
+            return llamar("GET", "/v1/recorridos/" + campana + "/personas", Map.of(), null, null);
+        }
+
+        /** El id del flujo va en la ruta: solo letras minúsculas, números y guiones bajos (nunca un {@code /} ni un {@code ..}). */
+        private static String rutaDeFlujo(UUID campana, String flujo) {
+            if (flujo == null || !flujo.matches("^[a-z0-9_]{1,32}$")) {
+                throw new IllegalArgumentException("El identificador del flujo no es válido");
+            }
+            return "/v1/recorridos/" + campana + "/flujos/" + flujo;
         }
 
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {

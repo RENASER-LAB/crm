@@ -176,6 +176,10 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
     /** ¿Ya tiene alguna fila de bienvenida ({@code bienvenida:<n>}, specs/019)? Para no programarla dos veces. */
     boolean existsByAsistenteIdAndPlantillaStartingWith(UUID asistenteId, String prefijo);
 
+    /** Las filas de un prefijo ({@code leccion:}) de esa persona en esos estados. */
+    java.util.List<EnvioProgramadoEntity> findByAsistenteIdAndPlantillaStartingWithAndEstadoIn(UUID asistenteId, String prefijo,
+                                                                                          java.util.Collection<com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio> estados);
+
     List<EnvioProgramadoEntity> findByAsistenteIdOrderBySendAtAsc(UUID asistenteId);
 
     /** Lo que falta mandar de un día, sin lo pedido por la persona (sale ya, no depende de la hora). */

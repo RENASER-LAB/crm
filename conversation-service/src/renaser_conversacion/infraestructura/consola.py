@@ -29,7 +29,14 @@ logger = logging.getLogger("renaser.consola")
 LOGIN = "consola"
 NOMBRE = "Consola del equipo"
 SCOPES_OPERADOR = ("chat:read", "chat:assign", "chat:send", "followup:read", "followup:write")
-SCOPES_CREDENCIAL = (*SCOPES_OPERADOR, "metrics:read", "policy:write", "numeros:admin")
+SCOPES_CREDENCIAL = (
+    *SCOPES_OPERADOR,
+    "metrics:read",
+    "policy:write",
+    "numeros:admin",
+    "crm:capturas",
+    "crm:coach",
+)
 VIGENCIA = timedelta(days=365)
 RENOVAR_ANTES = timedelta(days=300)
 ACTOR = "sistema:consola"

@@ -113,6 +113,11 @@ public class SolicitudesEnvio {
         n.put("request_id", requestId.toString());
         n.put("account_id", cuenta.toString());
         n.put("origin", origen(p.origen()));
+        // Spec 044, D-05: para qué es el envío; ausente, como siempre.
+        if (p.proposito() != null) {
+            n.put("purpose", p.proposito());
+            if (p.propositoRef() != null) n.put("purpose_ref", p.propositoRef());
+        }
         UUID conversacion = v7(Instant.EPOCH, "conversacion:" + cuenta + ":" + p.telefono());
         ObjectNode s = n.putObject("subject_ref");
         s.put("account_id", cuenta.toString());
@@ -126,7 +131,10 @@ public class SolicitudesEnvio {
         n.putObject("authorization_ref").put("id", v7(Instant.EPOCH, "autorizacion:" + origen(p.origen()) + ":" + p.telefono()).toString())
                 .put("revision", 1);
         Duration vigencia = p.origen() == OrigenEnvio.AGENDA || p.origen() == OrigenEnvio.ENTREGA_PAGADA ? vigenciaAgenda : vigenciaRespuesta;
-        n.put("valid_until", momento.plus(vigencia).toString());
+        Instant valido = momento.plus(vigencia);
+        // Un envío con límite propio (el recordatorio de una cita) no sirve después de él (spec 040, FR-22).
+        if (p.venceEn() != null && p.venceEn().isBefore(valido)) valido = p.venceEn().truncatedTo(ChronoUnit.MILLIS);
+        n.put("valid_until", valido.toString());
         n.put("correlation_id", v7(Instant.EPOCH, "correlacion:" + clave).toString());
         n.put("conversation_id", conversacion.toString());
         n.put("expected_revision", 0);
@@ -158,7 +166,10 @@ public class SolicitudesEnvio {
                 // Bienvenida (specs/019): el archivo viaja por enlace firmado, nunca en bytes (un video es de 16 MB).
                 n.put("type", "media");
                 medio(n, p.medio());
-                if (p.texto() != null && !p.texto().isBlank()) n.put("caption", recortar(p.texto(), MAX_PIE));
+                // Un audio no lleva pie: WhatsApp lo rechaza (spec 040, FR-14).
+                if (p.texto() != null && !p.texto().isBlank() && p.medio().tipo() != MedioPorEnlace.Tipo.AUDIO) {
+                    n.put("caption", recortar(p.texto(), MAX_PIE));
+                }
             }
             case PLANTILLA_CON_MEDIO -> {
                 plantilla(n, p);

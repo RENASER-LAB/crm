@@ -96,7 +96,7 @@ public class FraseDeEntrada {
         jdbc.sql("""
                         select c.nombre, c.saludo_wa, c.evento_id
                         from crm.campana c
-                        where c.estado = 'ACTIVA' and c.id <> :propia
+                        where c.estado = 'ACTIVA' and c.playbook is null and c.id <> :propia
                         order by c.creado_en, c.id""")
                 .param("propia", campanaId)
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
@@ -107,7 +107,7 @@ public class FraseDeEntrada {
         jdbc.sql("""
                         select v.id, v.nombre, v.saludo_wa, c.nombre as campana, c.evento_id, v.campana_id
                         from crm.campana_variante v join crm.campana c on c.id = v.campana_id
-                        where v.estado = 'ACTIVA' and c.estado = 'ACTIVA'
+                        where v.estado = 'ACTIVA' and c.estado = 'ACTIVA' and c.playbook is null
                         order by v.creado_en, v.id""")
                 .query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
                     UUID id = rs.getObject("id", UUID.class);

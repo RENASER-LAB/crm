@@ -24,3 +24,13 @@ docker compose up -d
 ```
 
 Con la app arriba, la API está documentada y se puede probar desde el navegador en [`/docs`](http://localhost:8080/docs) (Scalar sobre `contracts/openapi-crm.yaml`, servido en `/openapi.yaml`).
+
+## Lista de despliegue de la spec 044 (grupos, clases y testimonios)
+
+Todo nace apagado (`deploy/env.ejemplo`): `CONVERSATION_PUBLICADOR_MODO`, `CONVERSATION_LECCIONES_MODO`, `CONVERSATION_TESTIMONIOS_MODO` y, en el CRM,
+`campana.publicador_asistido`, `campana.lecciones_activas` y `marca.pedir_testimonios`. Antes de encender los testimonios:
+
+- **IAM:** agrega `s3:DeleteObject` al rol de la instancia para `marcas/*/testimonios/*`; sin él no se borran los videos de quien retiró su permiso
+  ([`docs/16-despliegue-ec2-cli.md`](docs/16-despliegue-ec2-cli.md)).
+- Migraciones V75 y V76 (solo agregan tablas y columnas).
+- Plantillas de Meta: las del inventario de `conversation-service/.../mensajes-automaticos.json`.

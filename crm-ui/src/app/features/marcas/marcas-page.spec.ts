@@ -50,6 +50,14 @@ describe('MarcasPage', () => {
     expect([...el(f).querySelectorAll('button')].some((b) => /eliminar|borrar/i.test(b.textContent ?? ''))).toBe(false);
   });
 
+  it('la tarjeta usa el logo si lo hay y las iniciales si no (spec 038)', async () => {
+    const f = await pintar([marca({ tieneLogo: true }), marca({ id: 'm2', nombre: 'Otra', iniciales: 'OT', tieneLogo: false })]);
+    expect(el(f).querySelector('[data-marca="Paraíso Renaser"] img')?.getAttribute('src')).toBe('/api/admin/marcas/m1/logo?v=0');
+    expect(el(f).querySelector('[data-marca="Paraíso Renaser"] .iniciales')).toBeNull();
+    expect(el(f).querySelector('[data-marca="Otra"] img')).toBeNull();
+    expect(el(f).querySelector('[data-marca="Otra"] .iniciales')?.textContent).toContain('OT');
+  });
+
   it('crea una marca con el nombre escrito y vuelve a leer la lista', async () => {
     const f = await pintar([]);
     expect(el(f).textContent).toContain('Todavía no hay marcas');

@@ -54,7 +54,8 @@ public class ConsultasCampanas {
     public record DiaCampanaVista(UUID id, LocalDate fecha,
                                   @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime inicio,
                                   @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime fin,
-                                  String sede, String direccion, String mapsUrl, long inscritos) {
+                                  String sede, String direccion, String mapsUrl, long inscritos,
+                                  String enlaceVirtual) {
     }
 
     /**
@@ -240,7 +241,7 @@ public class ConsultasCampanas {
                 .map(d -> new DiaCampanaVista(d.getId(), d.getFecha(), d.getInicio(), d.getFin(), d.getSede(),
                         d.getDireccion(), d.getMapsUrl(),
                         jdbc.sql("select count(*) from crm.inscripcion_dia where dia_evento_id = :d")
-                                .param("d", d.getId()).query(Long.class).single()))
+                                .param("d", d.getId()).query(Long.class).single(), d.getEnlaceVirtual()))
                 .toList();
     }
 

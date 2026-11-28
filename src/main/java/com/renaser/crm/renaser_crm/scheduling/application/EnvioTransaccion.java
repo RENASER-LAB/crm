@@ -63,11 +63,20 @@ public class EnvioTransaccion {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void resolver(UUID id, EstadoEnvio estado, String motivo, UUID outboxId,
                          String providerMessageId) {
+        resolver(id, estado, motivo, outboxId, providerMessageId, null);
+    }
+
+    /** Con {@code reintentarEn}, un {@code DIFERIDO} duerme hasta esa hora exacta y no cuenta como intento. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void resolver(UUID id, EstadoEnvio estado, String motivo, UUID outboxId,
+                         String providerMessageId, Instant reintentarEn) {
         agenda.findById(id).ifPresent(fila -> {
             if (providerMessageId != null) {
                 fila.marcarEnviado(providerMessageId);
             }
-            if (estado == EstadoEnvio.DIFERIDO) {
+            if (estado == EstadoEnvio.DIFERIDO && reintentarEn != null) {
+                fila.esperarHasta(motivo, reintentarEn);
+            } else if (estado == EstadoEnvio.DIFERIDO) {
                 fila.diferir(motivo, Instant.now(reloj).plus(Duration.ofMinutes(propiedades.diferirMin())));
             } else {
                 fila.resolver(estado, motivo, outboxId);

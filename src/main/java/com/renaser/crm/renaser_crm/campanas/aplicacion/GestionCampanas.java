@@ -72,6 +72,7 @@ public class GestionCampanas {
             exigirDiaDelEvento(eventoId, diaEventoId);
         } else {
             exigirDiasNuevos(dias);
+            exigirEnlaces(dias, null);
             diaEventoId = null;
         }
         if (campanas.existsByEventoIdAndNombreIgnoreCase(eventoId, limpio)) {
@@ -104,6 +105,12 @@ public class GestionCampanas {
     @Transactional
     public Campana editar(UUID campanaId, String nombre, UUID diaEventoId, String saludoWa,
                           List<DiasDeCampana.DiaPedido> dias) {
+        exigirEnlaces(dias, campana(campanaId).getModalidad());
+        return editarDias(campanaId, nombre, diaEventoId, saludoWa, dias);
+    }
+
+    private Campana editarDias(UUID campanaId, String nombre, UUID diaEventoId, String saludoWa,
+                               List<DiasDeCampana.DiaPedido> dias) {
         Campana campana = campana(campanaId);
         campana.exigirActiva();
         String limpio = nombre(nombre, NOMBRE_MAX);
@@ -119,14 +126,17 @@ public class GestionCampanas {
         if (repetido) {
             throw new OperacionNoPermitidaException("Ya hay una campaña llamada «" + limpio + "» en este evento");
         }
+        var enlacesAntes = diasDeCampana.enlaces(campanaId);
         if (dias == null) {
             diasDeCampana.alinearConDiaPrincipal(campanaId, diaEventoId);
         } else {
             diaEventoId = diasDeCampana.reemplazar(campana.getEventoId(), campanaId, dias);
         }
         campana.editar(limpio, diaEventoId, saludo(saludoWa), reloj.instant());
+        // FR-06: cambiar el enlace con inscritos es válido y queda en la auditoría (el enlace no se copia: puede traer clave).
+        boolean enlaceCambio = dias != null && !enlacesAntes.equals(diasDeCampana.enlaces(campanaId));
         auditoria.registrar(ACTOR, Acciones.CAMPANA_EDITADA, "CAMPANA", campanaId, null,
-                "{\"dia\":" + comillas(diaEventoId) + "}");
+                "{\"dia\":" + comillas(diaEventoId) + (enlaceCambio ? ",\"cambio\":\"enlaceVirtual\"" : "") + "}");
         return campana;
     }
 
@@ -149,7 +159,9 @@ public class GestionCampanas {
         if (nuevas != null && !nuevas.errores().isEmpty()) {
             throw new CamposInvalidosException(nuevas.errores());
         }
-        editar(campanaId, nombre, diaEventoId, saludoWa, dias);
+        var modalidad = nuevas != null && nuevas.modalidad() != null ? nuevas.modalidad() : campana.getModalidad();
+        exigirEnlaces(dias, modalidad);
+        editarDias(campanaId, nombre, diaEventoId, saludoWa, dias);
         if (nuevas != null) {
             campana.fijarCondiciones(nuevas, reloj.instant());
         }
@@ -187,6 +199,25 @@ public class GestionCampanas {
     private void exigirDiaDelEvento(UUID eventoId, UUID diaEventoId) {
         if (diaEventoId != null && eventos.datos(eventoId).dia(diaEventoId).isEmpty()) {
             throw new DatoInvalidoException("El día " + diaEventoId + " no es de este evento");
+        }
+    }
+
+    /**
+     * 422 por campo: el enlace de la sesión de cada día (https, hasta 500, sin espacios) y solo en campañas virtuales o
+     * mixtas. {@code modalidad == null}: no se conoce todavía (campaña recién creada); solo se revisa el formato.
+     */
+    static void exigirEnlaces(List<DiasDeCampana.DiaPedido> dias, CondicionesCampana.Modalidad modalidad) {
+        if (dias == null) {
+            return;
+        }
+        java.util.Map<String, String> errores = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < dias.size(); i++) {
+            if (dias.get(i) != null) {
+                EnlaceDeSesion.validar(dias.get(i).enlaceVirtual(), modalidad, "dias." + i + ".enlaceVirtual", errores);
+            }
+        }
+        if (!errores.isEmpty()) {
+            throw new CamposInvalidosException(errores);
         }
     }
 

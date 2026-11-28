@@ -37,7 +37,7 @@ async def test_con_la_ciudad_conocida_el_boton_manda_el_grupo_de_su_ciudad_sin_p
     await charla.decir(boton=f"grupo:ciudad:{G_AQP}", titulo="Arequipa")
     await charla.decir(f"Hola (c:{CODIGO_A})")
     enviado = await charla.decir(boton=boton(campana), titulo="Unirme al grupo")
-    assert grupos.PIDE_CIUDAD not in texto_de(enviado)
+    assert not texto_de(enviado).endswith(grupos.PREGUNTAS)
     assert enlaces_en(enviado) == [AQP]
     assert "Este es el enlace de nuestro grupo" in texto_de(enviado)  # el texto de siempre del recorrido
     # Pedirlo con el botón es pedirlo: se manda aunque ya se le haya mandado.
@@ -49,7 +49,7 @@ async def test_ciudad_desconocida_el_boton_pregunta_y_luego_manda(charla):
     campana = charla.campana(CODIGO_A, "Cusco", G_CUSCO, definicion=con_boton_de_grupo())
     await charla.decir(f"Hola (c:{CODIGO_A})")
     pregunta = await charla.decir(boton=boton(campana), titulo="Unirme al grupo")
-    assert texto_de(pregunta).endswith(grupos.PIDE_CIUDAD)
+    assert texto_de(pregunta).endswith(grupos.PIDE_CIUDAD_VARIANTES)
     assert [t for _, t in opciones_de(pregunta)] == ["Arequipa", "Cusco", "Otra ciudad", "Fuera del Perú"]
     enviado = await charla.decir(boton=f"grupo:ciudad:{G_CUSCO}", titulo="Cusco")
     assert enlaces_en(enviado) == [CUSCO]

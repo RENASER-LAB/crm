@@ -108,7 +108,7 @@ class CifrasDelEventoJdbc implements FuenteDeCifras {
 
     /** Por las campañas del evento: solo de pago, {@code PAGO}; de pago y gratuitas, {@code MIXTO}; si no, {@code GRATIS}. */
     private Acceso acceso(UUID eventoId) {
-        List<String> accesos = jdbc.sql("select distinct acceso from crm.campana where evento_id = :e")
+        List<String> accesos = jdbc.sql("select distinct acceso from crm.campana where evento_id = :e and playbook is null")
                 .param("e", eventoId).query(String.class).list();
         boolean pago = accesos.contains("PAGO");
         boolean gratis = accesos.contains("GRATIS");

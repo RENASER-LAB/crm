@@ -26,7 +26,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MarcasJdbc implements RepositorioDeMarcas {
 
-    private static final String MARCA = "select id, nombre, slug, iniciales, color, archivada_en, creada_en, actualizada_en from crm.marca";
+    private static final String MARCA = "select id, nombre, slug, iniciales, color, voz, logo_clave, logo_nombre, logo_mime, logo_bytes, archivada_en, creada_en,"
+            + " actualizada_en from crm.marca";
     private static final String SIN_ACCESO = "Meta ya no muestra esta cuenta en el portafolio: revisa los permisos o reconéctala.";
 
     private final JdbcClient jdbc;
@@ -40,9 +41,12 @@ public class MarcasJdbc implements RepositorioDeMarcas {
     }
 
     private static Marca marca(ResultSet rs, int n) throws SQLException {
+        String clave = rs.getString("logo_clave");
+        Marca.Logo logo = clave == null ? null
+                : new Marca.Logo(clave, rs.getString("logo_nombre"), rs.getString("logo_mime"), rs.getLong("logo_bytes"));
         return new Marca(rs.getObject("id", UUID.class), rs.getString("nombre"), rs.getString("slug"),
-                rs.getString("iniciales"), rs.getString("color"), instante(rs, "archivada_en"), instante(rs, "creada_en"),
-                instante(rs, "actualizada_en"));
+                rs.getString("iniciales"), rs.getString("color"), rs.getString("voz"), logo, instante(rs, "archivada_en"),
+                instante(rs, "creada_en"), instante(rs, "actualizada_en"));
     }
 
     // ------------------------------------------------------------------ marcas
@@ -65,17 +69,28 @@ public class MarcasJdbc implements RepositorioDeMarcas {
 
     @Override
     public void insertar(Marca m) {
-        jdbc.sql("insert into crm.marca (id, nombre, slug, iniciales, color, archivada_en, creada_en, actualizada_en)"
-                + " values (?,?,?,?,?,?,?,?)")
-                .params(m.id(), m.nombre(), m.slug(), m.iniciales(), m.color(), ts(m.archivadaEn()), ts(m.creadaEn()),
+        jdbc.sql("insert into crm.marca (id, nombre, slug, iniciales, color, voz, archivada_en, creada_en, actualizada_en)"
+                + " values (?,?,?,?,?,?,?,?,?)")
+                .params(m.id(), m.nombre(), m.slug(), m.iniciales(), m.color(), m.voz(), ts(m.archivadaEn()), ts(m.creadaEn()),
                         ts(m.actualizadaEn()))
                 .update();
     }
 
     @Override
     public void actualizar(Marca m) {
-        jdbc.sql("update crm.marca set nombre = ?, iniciales = ?, color = ?, archivada_en = ?, actualizada_en = ? where id = ?")
-                .params(m.nombre(), m.iniciales(), m.color(), ts(m.archivadaEn()), ts(m.actualizadaEn()), m.id()).update();
+        jdbc.sql("update crm.marca set nombre = ?, iniciales = ?, color = ?, voz = ?, archivada_en = ?, actualizada_en = ?"
+                + " where id = ?")
+                .params(m.nombre(), m.iniciales(), m.color(), m.voz(), ts(m.archivadaEn()), ts(m.actualizadaEn()), m.id())
+                .update();
+    }
+
+    @Override
+    public void guardarLogo(UUID id, Marca.Logo logo, Instant ahora) {
+        jdbc.sql("update crm.marca set logo_clave = ?, logo_nombre = ?, logo_mime = ?, logo_bytes = ?, actualizada_en = ?"
+                + " where id = ?")
+                .params(logo == null ? null : logo.clave(), logo == null ? null : logo.nombre(),
+                        logo == null ? null : logo.mime(), logo == null ? null : logo.bytes(), ts(ahora), id)
+                .update();
     }
 
     @Override
@@ -96,7 +111,8 @@ public class MarcasJdbc implements RepositorioDeMarcas {
     @Override
     public Map<UUID, Integer> eventosPorMarca() {
         Map<UUID, Integer> eventos = new HashMap<>();
-        jdbc.sql("select marca_id, count(*) from crm.evento group by marca_id").query((rs, n) -> {
+        jdbc.sql("select marca_id, count(*) from crm.evento e where not exists (select 1 from crm.campana c"
+                + " where c.evento_id = e.id and c.playbook is not null) group by marca_id").query((rs, n) -> {
             eventos.put(rs.getObject(1, UUID.class), rs.getInt(2));
             return 0;
         }).list();

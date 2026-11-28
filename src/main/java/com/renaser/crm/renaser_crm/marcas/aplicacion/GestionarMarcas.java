@@ -56,7 +56,7 @@ public class GestionarMarcas {
     }
 
     @Transactional
-    public MarcaConCuentas crear(String nombre, String iniciales, String color, String actor) {
+    public MarcaConCuentas crear(String nombre, String iniciales, String color, String voz, String actor) {
         String limpio = nombreValido(nombre);
         String slug = Marca.slugDe(limpio);
         if (slug.isEmpty()) throw invalido("El nombre necesita letras o números.");
@@ -64,21 +64,26 @@ public class GestionarMarcas {
             throw new RechazoConCodigoException(409, "marca_repetida", "Ya hay una marca con un nombre parecido: " + slug + ".");
         }
         var ahora = reloj.instant();
+        String vozLimpia = vozValida(voz);
         Marca m = new Marca(Uuid7.nuevo(), limpio, slug, inicialesValidas(iniciales, limpio),
-                colorValido(color, Marca.colorPorDefecto(repositorio.marcas(true).size())), null, ahora, ahora);
+                colorValido(color, Marca.colorPorDefecto(repositorio.marcas(true).size())), vozLimpia, null, null, ahora, ahora);
         repositorio.insertar(m);
-        auditoria.registrar(actor, Acciones.MARCA_CREADA, ENTIDAD, m.id(), null, "nombre=" + m.nombre());
+        auditoria.registrar(actor, Acciones.MARCA_CREADA, ENTIDAD, m.id(), null,
+                "nombre=" + m.nombre() + (vozLimpia == null ? "" : "; con voz"));
         return new MarcaConCuentas(m, 0);
     }
 
     @Transactional
-    public MarcaConCuentas editar(UUID id, String nombre, String iniciales, String color, String actor) {
+    public MarcaConCuentas editar(UUID id, String nombre, String iniciales, String color, String voz, String actor) {
         Marca actual = existente(id);
         String limpio = nombreValido(nombre);
         Marca nueva = actual.conDatos(limpio, inicialesValidas(iniciales, limpio), colorValido(color, actual.color()),
-                reloj.instant());
+                vozValida(voz), reloj.instant());
         repositorio.actualizar(nueva);
-        auditoria.registrar(actor, Acciones.MARCA_ACTUALIZADA, ENTIDAD, id, null, "nombre=" + nueva.nombre());
+        // La voz es texto libre de la marca: la auditoría dice que cambió, no lo que dice.
+        boolean vozCambio = !java.util.Objects.equals(actual.voz(), nueva.voz());
+        auditoria.registrar(actor, Acciones.MARCA_ACTUALIZADA, ENTIDAD, id, null,
+                "nombre=" + nueva.nombre() + (vozCambio ? "; voz cambiada" : ""));
         return conCuentas(nueva);
     }
 
@@ -118,6 +123,17 @@ public class GestionarMarcas {
             throw invalido("El nombre puede tener hasta " + Marca.NOMBRE_MAXIMO + " caracteres.");
         }
         return limpio;
+    }
+
+    /** Vacía o en blanco es «sin voz». Más de {@value Marca#VOZ_MAXIMA} caracteres se rechaza, no se recorta. */
+    private static String vozValida(String voz) {
+        String limpia = voz == null ? "" : voz.strip();
+        if (limpia.isEmpty()) return null;
+        if (limpia.length() > Marca.VOZ_MAXIMA) {
+            throw new RechazoConCodigoException(400, "voz_invalida",
+                    "La voz puede tener hasta " + Marca.VOZ_MAXIMA + " caracteres.");
+        }
+        return limpia;
     }
 
     private static String inicialesValidas(String iniciales, String nombre) {

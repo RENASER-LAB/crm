@@ -42,6 +42,8 @@ export interface FormularioCampana {
   sede: string;
   direccion: string;
   mapsUrl: string;
+  /** Enlace de la sesión en línea; solo con Virtual o Mixta (spec 039). */
+  enlaceVirtual: string;
   comoLlegar: string;
   /** Vacío = sin límite. Texto: se guarda lo que se escribió aunque todavía no valga. */
   cupos: string;
@@ -51,6 +53,8 @@ export interface FormularioCampana {
   enlacePago: string;
   /** Con el CRM, cada persona recibe su propio código de pago y el enlace no hace falta (specs/018). */
   modoCobro: ModoCobro;
+  /** Al confirmarse el pago, marcar a la persona como cliente de la marca (spec 040); por defecto sí en las de pago. */
+  marcarCliente: boolean;
   /** Vacío = 30 minutos antes del inicio. */
   horaRegistro: string;
   /** Vacío = el del evento. */
@@ -65,6 +69,7 @@ export interface ErroresFormulario {
   ciudad: string | null;
   sede: string | null;
   mapsUrl: string | null;
+  enlaceVirtual: string | null;
   comoLlegar: string | null;
   cupos: string | null;
   precio: string | null;
@@ -96,9 +101,9 @@ export function fechaVacia(): FechaFormulario {
 
 export function formularioVacio(): FormularioCampana {
   return {
-    nombre: '', fechas: [fechaVacia()], ciudad: '', sede: '', direccion: '', mapsUrl: '', comoLlegar: '',
+    nombre: '', fechas: [fechaVacia()], ciudad: '', sede: '', direccion: '', mapsUrl: '', enlaceVirtual: '', comoLlegar: '',
     cupos: '', modalidad: 'PRESENCIAL', acceso: 'GRATIS', precio: '', enlacePago: '', modoCobro: 'ENLACE_EXTERNO',
-    horaRegistro: '', quienDirige: '',
+    marcarCliente: true, horaRegistro: '', quienDirige: '',
   };
 }
 
@@ -109,7 +114,7 @@ function enOrden<T extends { fecha: string; inicio: string }>(dias: readonly T[]
 /** Lo que no son las fechas: para «Copiar de una campaña anterior» y para editar. */
 export function condicionesDe(c: CondicionesCampana): Pick<
   FormularioCampana,
-  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'modoCobro' | 'horaRegistro'
+  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'modoCobro' | 'marcarCliente' | 'horaRegistro'
   | 'quienDirige'
 > {
   return {
@@ -121,6 +126,7 @@ export function condicionesDe(c: CondicionesCampana): Pick<
     precio: c.precio == null ? '' : String(c.precio),
     enlacePago: c.enlacePago ?? '',
     modoCobro: c.modoCobro ?? 'ENLACE_EXTERNO',
+    marcarCliente: c.marcarClienteAlPagar ?? c.acceso === 'PAGO',
     horaRegistro: c.horaRegistro?.slice(0, 5) ?? '',
     quienDirige: c.quienDirige ?? '',
   };
@@ -131,7 +137,7 @@ export function condicionesDe(c: CondicionesCampana): Pick<
  * día del evento, arranca con ese día (y su `id`) para no perderlo al guardar.
  */
 export function formularioDe(c: Campana, diasEvento: readonly DiaDetalle[] = []): FormularioCampana {
-  let dias: Pick<DiaCampana, 'id' | 'fecha' | 'inicio' | 'fin' | 'inscritos' | 'sede' | 'direccion' | 'mapsUrl'>[] =
+  let dias: Pick<DiaCampana, 'id' | 'fecha' | 'inicio' | 'fin' | 'inscritos' | 'sede' | 'direccion' | 'mapsUrl' | 'enlaceVirtual'>[] =
     enOrden(c.dias ?? []);
   if (!dias.length && c.diaEventoId) {
     const d = diasEvento.find((x) => x.id === c.diaEventoId);
@@ -148,6 +154,7 @@ export function formularioDe(c: Campana, diasEvento: readonly DiaDetalle[] = [])
     sede: conLugar?.sede ?? '',
     direccion: conLugar?.direccion ?? '',
     mapsUrl: conLugar?.mapsUrl ?? '',
+    enlaceVirtual: dias.find((d) => d.enlaceVirtual?.trim())?.enlaceVirtual ?? '',
   };
 }
 
@@ -161,6 +168,21 @@ export function copiaDe(c: Campana): FormularioCampana {
 export function sedesDistintas(c: Pick<Campana, 'dias'>): boolean {
   const lugares = new Set((c.dias ?? []).map((d) => `${d.sede ?? ''}|${d.direccion ?? ''}`.trim().toLowerCase()));
   return lugares.size > 1;
+}
+
+/** Las otras campañas que usan alguno de los días de esta (el enlace y la sede son del día). Sin repetir. */
+export function compartidoCon(c: Pick<Campana, 'dias'>): string[] {
+  return [...new Set((c.dias ?? []).flatMap((d) => d.compartidoCon ?? []))];
+}
+
+/** El enlace de la sesión: https, hasta 500 letras y sin espacios. Vacío vale (lo borra). */
+export function errorEnlaceVirtual(texto: string): string | null {
+  const t = texto.trim();
+  if (!t) return null;
+  if (!/^https:\/\//i.test(t)) return 'El enlace tiene que empezar por https://';
+  if (/\s/.test(t)) return 'El enlace no puede llevar espacios.';
+  if (t.length > 500) return 'El enlace va hasta 500 caracteres.';
+  return null;
 }
 
 /** Un enlace de Google Maps (el corto de «Compartir» o uno largo de google…/maps), sin preguntarle a nadie. */
@@ -219,6 +241,7 @@ export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima(), op: O
       : !esEnlaceDeMaps(url)
         ? 'Ese enlace no es de Google Maps. Abre el lugar en Google Maps, pulsa «Compartir» y pega aquí el enlace.'
         : null;
+  const enlaceVirtual = f.modalidad === 'PRESENCIAL' ? null : errorEnlaceVirtual(f.enlaceVirtual);
   const comoLlegar = f.comoLlegar.trim().length > 1000 ? '«Cómo llegar» va hasta 1000 caracteres.' : null;
   const n = numero(f.cupos);
   const cupos = n === null ? null : !Number.isInteger(n) || n < 1 || n > 100000 ? 'Los cupos van de 1 a 100 000. Déjalo vacío si no hay límite.' : null;
@@ -235,9 +258,9 @@ export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima(), op: O
   }
   const q = f.quienDirige.trim();
   const quienDirige = q && (q.length < 2 || q.length > 120) ? 'Quién dirige va de 2 a 120 caracteres.' : null;
-  const sueltos = [nombre, sinFechas, ciudad, sede, mapsUrl, comoLlegar, cupos, precio, enlacePago, quienDirige];
+  const sueltos = [nombre, sinFechas, ciudad, sede, mapsUrl, enlaceVirtual, comoLlegar, cupos, precio, enlacePago, quienDirige];
   const total = Object.keys(fechas).length + sueltos.filter(Boolean).length;
-  return { nombre, fechas, sinFechas, ciudad, sede, mapsUrl, comoLlegar, cupos, precio, enlacePago, quienDirige, total };
+  return { nombre, fechas, sinFechas, ciudad, sede, mapsUrl, enlaceVirtual, comoLlegar, cupos, precio, enlacePago, quienDirige, total };
 }
 
 function nulo(texto: string): string | null {
@@ -246,7 +269,7 @@ function nulo(texto: string): string | null {
 }
 
 /** Cuándo, dónde y cuánto, como lo esperan el alta y el guardado. */
-export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<CondicionesCampana, never>> {
+export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<CondicionesCampana, 'marcarClienteAlPagar'>> {
   const pago = f.acceso === 'PAGO';
   const n = numero(f.cupos);
   const p = numero(f.precio);
@@ -267,7 +290,11 @@ export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<Con
 
 /** El cuerpo del guardado de siempre: el lugar va en cada día, en orden de fecha. */
 export function cuerpoDe(f: FormularioCampana, extra: Pick<CampanaGuardar, 'saludoWa' | 'diaEventoId'> = {}): CampanaGuardar {
-  const lugar = { sede: nulo(f.sede), direccion: nulo(f.direccion), mapsUrl: nulo(f.mapsUrl) };
+  // El enlace solo viaja con Virtual o Mixta: con Presencial el servidor lo rechazaría. Vacío lo borra.
+  const lugar = {
+    sede: nulo(f.sede), direccion: nulo(f.direccion), mapsUrl: nulo(f.mapsUrl),
+    ...(f.modalidad === 'PRESENCIAL' ? {} : { enlaceVirtual: nulo(f.enlaceVirtual) }),
+  };
   return {
     nombre: f.nombre.trim(),
     ...extra,
@@ -281,7 +308,8 @@ export function cuerpoEditar(
   version: number,
   extra: Pick<CampanaGuardar, 'saludoWa' | 'diaEventoId'> = {},
 ): CampanaEditar {
-  return { ...cuerpoDe(f, extra), ...condicionesDeFormulario(f), expectedVersion: version };
+  const pago = f.acceso === 'PAGO';
+  return { ...cuerpoDe(f, extra), ...condicionesDeFormulario(f), ...(pago ? { marcarClienteAlPagar: f.marcarCliente } : {}), expectedVersion: version };
 }
 
 /** Los datos de la campaña del alta (`DatosCampana` del contrato). */
@@ -294,6 +322,7 @@ export function datosAlta(f: FormularioCampana, saludoWa: string | null = null):
     sede: f.sede.trim(),
     direccion: nulo(f.direccion),
     mapsUrl: nulo(f.mapsUrl),
+    ...(f.modalidad === 'PRESENCIAL' ? {} : { enlaceVirtual: nulo(f.enlaceVirtual) }),
     comoLlegar: c.comoLlegar,
     cupos: c.cupos,
     modalidad: c.modalidad,
@@ -334,6 +363,7 @@ export function erroresDelServidor(campos: Record<string, string>, f: Formulario
 export function diasSinCambios(dias: readonly DiaCampana[]): NonNullable<CampanaGuardar['dias']> {
   return enOrden(dias).map((d) => ({
     id: d.id, fecha: d.fecha, inicio: d.inicio, fin: d.fin, sede: d.sede, direccion: d.direccion, mapsUrl: d.mapsUrl,
+    ...(d.enlaceVirtual === undefined ? {} : { enlaceVirtual: d.enlaceVirtual }),
   }));
 }
 
@@ -447,6 +477,19 @@ let siguienteForm = 0;
           <small class="muted">Lo que el bot contesta cuando le preguntan cómo llegar.</small>
           @if (ver() && e().comoLlegar) { <small class="error-campo">{{ e().comoLlegar }}</small> }
         </label>
+        @if (f().modalidad !== 'PRESENCIAL') {
+          <label class="campo">
+            <span class="etiqueta">Enlace de la sesión en línea</span>
+            <input id="campana-enlace-virtual" type="url" [value]="f().enlaceVirtual" (input)="cambiar('enlaceVirtual', valor($event))"
+                   placeholder="https://zoom.us/j/…" maxlength="500" autocomplete="off"
+                   [attr.aria-invalid]="ver() && !!e().enlaceVirtual" [attr.aria-describedby]="id + '-a-enlace'" />
+            <small class="muted" [id]="id + '-a-enlace'">Zoom, Meet u otro. Los recordatorios que faltan por salir usarán este enlace.</small>
+            @if (ver() && e().enlaceVirtual) { <small class="error-campo">{{ e().enlaceVirtual }}</small> }
+            @if (diaCompartidoCon().length) {
+              <small class="caja aviso" role="status">Este día también lo usan: {{ diaCompartidoCon().join(', ') }}. El enlace cambia en todas.</small>
+            }
+          </label>
+        }
         @if (avisoSedes()) {
           <p class="caja aviso">Estas fechas tenían lugares distintos. Al guardar, este lugar queda para todas.</p>
         }
@@ -535,6 +578,9 @@ let siguienteForm = 0;
                     <label><input type="radio" [name]="id + '-cobro'" value="ENLACE_EXTERNO" [checked]="f().modoCobro === 'ENLACE_EXTERNO'"
                                   (change)="cambiar('modoCobro', 'ENLACE_EXTERNO')" /> Enlace externo (Hotmart u otro)</label>
                   </span>
+                  <label class="casilla"><input type="checkbox" name="marcarCliente" [checked]="f().marcarCliente"
+                                                (change)="cambiar('marcarCliente', $any($event.target).checked)" />
+                    Al confirmarse el pago, marcar como cliente de la marca</label>
                   @if (f().modoCobro === 'CRM') {
                     <small class="muted">Cada persona recibe por WhatsApp su propio código de pago (Yape o transferencia, según
                       la cuenta de cobro activa en Ajustes → Cobros). Al confirmarse el pago le llega su entrada.</small>
@@ -648,6 +694,8 @@ export class CampanaForm {
   readonly ocupado = input(false);
   readonly conCancelar = input(false);
   readonly avisoSedes = input(false);
+  /** Otras campañas que usan estos mismos días: el enlace y la sede son del día (FR-02). */
+  readonly diaCompartidoCon = input<string[]>([]);
   /** El alta: sin botón propio, nombre opcional y lugar obligatorio. */
   readonly embebido = input(false);
   readonly nombreOpcional = input(false);

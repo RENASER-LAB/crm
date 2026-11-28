@@ -1,6 +1,7 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
+import { LogoMarca } from './logo-marca';
 
 /**
  * `/marcas`: las marcas de Renaser (Paraíso Renaser, Escuela Renaser, Renaser Consulting, Kelin Merma…) (specs/029, fase 1).
@@ -10,7 +11,7 @@ import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
  */
 @Component({
   selector: 'app-marcas-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LogoMarca],
   template: `
     <header class="page-head">
       <h1>Marcas</h1>
@@ -78,7 +79,7 @@ import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
       <ul class="marcas" aria-label="Marcas">
         @for (m of marcas(); track m.id) {
           <li class="card marca" [attr.data-marca]="m.nombre" [attr.data-archivada]="m.archivada">
-            <span class="logo" [style.background]="m.color" aria-hidden="true">{{ m.iniciales }}</span>
+            <app-logo-marca [id]="m.id" [tieneLogo]="m.tieneLogo" [iniciales]="m.iniciales" [color]="m.color" />
             <div class="datos">
               <h2>{{ m.nombre }}</h2>
               <p class="muted">
@@ -115,8 +116,6 @@ import { Marca, MarcasApi, mensajeDeError } from '../../core/marcas/marcas';
     .marcas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
     .marca { display: flex; flex-wrap: wrap; gap: var(--e-3); align-items: center; padding: var(--e-3) var(--e-4); }
     .marca[data-archivada='true'] { opacity: 0.75; }
-    .logo { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%;
-            color: #fff; font-weight: 700; letter-spacing: 0.02em; }
     .datos { flex: 1 1 12rem; min-width: 0; }
     .datos h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
     .datos p { margin: 0; }

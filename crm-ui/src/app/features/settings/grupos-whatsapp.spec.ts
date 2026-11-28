@@ -1,4 +1,5 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrupoWhatsapp, GruposApi } from '../../core/grupos/grupos-api';
@@ -42,6 +43,23 @@ describe('GruposWhatsapp (Ajustes)', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     api.listar.mockResolvedValue([AQP, CUSCO]);
+  });
+
+  it('«Administradoras» abre quién publica en ese grupo, solo en ese grupo (spec 044, U-02)', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: GruposApi, useValue: api }, provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(GruposWhatsapp);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await listo();
+    const http = TestBed.inject(HttpTestingController);
+    expect(el.querySelector('app-administradoras-grupo')).toBeNull();
+    (el.querySelector('[data-grupo="g-cusco"] button.administradoras') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    http.expectOne({ method: 'GET', url: '/api/admin/grupos-whatsapp/g-cusco/administradores' }).flush({ administradora: null, segundoAdministrador: null });
+    await listo();
+    expect(el.querySelectorAll('app-administradoras-grupo')).toHaveLength(1);
+    expect(el.querySelector('[data-grupo="g-cusco"] app-administradoras-grupo')).toBeTruthy();
+    http.verify();
   });
 
   it('lista los grupos con sus ciudades y quién los usa', async () => {
@@ -88,7 +106,7 @@ describe('GruposWhatsapp (Ajustes)', () => {
   it('quitar uno en uso avisa que se apaga y lo deja apagado; uno sin uso se borra', async () => {
     await montar();
     // Arequipa está en uso.
-    el.querySelectorAll<HTMLElement>('li.grupo')[0]!.querySelectorAll('button')[1]!.click();
+    [...el.querySelectorAll<HTMLElement>('li.grupo')[0]!.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Quitar')!.click();
     fixture.detectChanges();
     expect(texto()).toContain('se apaga, no se borra');
     api.quitar.mockResolvedValue('DESACTIVADO');

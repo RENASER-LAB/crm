@@ -19,6 +19,8 @@ from renaser_conversacion.dominio.contrato_ex import (
     EventoAceptado,
     EventoResultadoEX,
     RevocacionEX,
+    VinculacionAceptada,
+    VinculacionEX,
 )
 from renaser_conversacion.dominio.modelos import ErrorDominio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
@@ -137,6 +139,31 @@ async def revocaciones(request: Request):
     body = _validar(RevocacionEX, await _firmado(request, "/v1/ex/revocaciones"))
     await run_in_threadpool(PostulantesEX(request.app.state.almacen).revocar, body)
     return Response(status_code=204)
+
+
+@router.post(
+    "/vinculaciones",
+    status_code=200,
+    response_model=VinculacionAceptada,
+    responses=ERRORES
+    | {
+        404: {
+            "model": ErrorEstandar,
+            "description": "Integración con EX apagada, o `SIN_CONVERSACION`: el número nunca escribió",
+        },
+        409: {
+            "model": ErrorEstandar,
+            "description": "`SUPRIMIDO`: `NUEVA_POSTULACION` con el número de baja",
+        },
+    },
+    openapi_extra=_openapi(VinculacionEX),
+)
+async def vinculaciones(request: Request):
+    """Vincula sin mensaje las postulaciones de un número que ya escribió al bot (spec 034). Con `ACTIVACION`
+    levanta la baja y confirma con `avisos_activados`; con `NUEVA_POSTULACION` solo vincula. Idempotente."""
+    body = _validar(VinculacionEX, await _firmado(request, "/v1/ex/vinculaciones"))
+    refs = await run_in_threadpool(PostulantesEX(request.app.state.almacen).vincular, body)
+    return VinculacionAceptada(postulaciones=[{"postulacionRef": r} for r in refs])
 
 
 @router.post(

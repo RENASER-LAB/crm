@@ -4,8 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from renaser_conversacion.dominio.contratos import DefinicionRecorrido, PasoSeguimiento, SeguimientoRecorrido
+from renaser_conversacion.dominio.experimento import elegir_variante
 from renaser_conversacion.dominio.seguimiento_recorrido import (
-    elegir_variante,
     poner_nombre,
     primer_nombre,
     seguimiento_de,

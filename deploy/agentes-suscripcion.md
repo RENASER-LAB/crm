@@ -89,3 +89,49 @@ el modelo `gpt-6.1-sol` no está disponible para el plan, el motivo es `modelo_n
 El sandbox de Codex (solo lectura) puede quejarse dentro de Docker si el contenedor no deja crear espacios de nombres: el
 agente no le pide ejecutar comandos, así que no debería afectar; si afecta, es el mismo caso de `LANDINGS_SANDBOX`
 (`deploy/landings.md`).
+
+## Chat de ventas (spec 041)
+
+`POST /agent/conversacion/responder` (el agente que conversa por WhatsApp; lo llama solo el bot, con `X-Agente-Token`) usa el
+**mismo proveedor** (`suscripcion_chatgpt.py` + `seleccion.py`), pero con lo suyo para que un reporte largo no haga esperar a un lead:
+
+- **Sesión aparte**: volumen **`agentes-codex-chat`**, montado en `/app/codex-chat` (`AGENTES_CHAT_CODEX_HOME`), con **su propio**
+  inicio de sesión (mismo procedimiento A o B de arriba, cambiando `CODEX_HOME=/app/codex-chat`). **No** se copia el `auth.json`
+  del analista: dos lugares con el mismo archivo se quitan los tokens. Candado propio: un reporte de 15 minutos no bloquea al chat.
+  El compose ya monta `agentes-codex-chat` en `/app/codex-chat` del servicio `agent`; el contenedor es `renaser-agent-1`.
+- **Esfuerzo `low`** por defecto (`AGENTES_CHAT_ESFUERZO`; el `xhigh` del analista tarda minutos) y modelo `AGENTES_CHAT_MODELO`
+  (vacío = `AGENTES_MODELO`). La medición decide el valor: ver abajo.
+- **Tope de 18 s** (`AGENTE_CHAT_TIMEOUT_S`): responde el servicio (`timeout`) antes de que el bot corte a los 20 s.
+- **Cola de admisión**: una ejecución por sesión; cola máxima `AGENTE_CHAT_COLA_MAX=3`, FIFO. Si la espera estimada no cabe en el
+  tope, responde `saturado` en menos de 100 ms y el bot cae a sus botones y al pase a humano.
+- **Clave de API: apagada por defecto** (`AGENTE_CHAT_RESPALDO_CLAVE=false`). Aunque haya una `DEEPSEEK_API_KEY` en el `.env`, el
+  chat **no** la usa: sin sesión, sesión vencida, límite del plan o exceso (`saturado`) el servicio responde `disponible=false` con
+  su motivo y el bot cae a sus botones y al pase a humano. Con `AGENTE_CHAT_RESPALDO_CLAVE=true` (solo si Ricardo lo activa) y una
+  clave configurada, reintenta **una vez** con la clave **con el tiempo que queda**, y el exceso va a ella con
+  `AGENTE_CHAT_RESPALDO_SATURACION=clave` (por defecto `botones`). A Codex nunca le llega una clave ni `AGENTE_TOKEN`.
+- `/health` dice `agente_chat: {modo, listo, sesion_chatgpt, respaldo_clave, esfuerzo, cola, en_curso, s_promedio_ms, pausado_por_limite,
+  pausa_limite_segundos}` (sin secretos ni textos). Ninguna ruta del chat escribe el texto de los mensajes en los logs.
+
+Variables: `AGENTE_TOKEN` (secreto compartido con el bot; vacío = la ruta responde 401 siempre), `AGENTES_CHAT_CODEX_HOME`,
+`AGENTES_CHAT_MODELO`, `AGENTES_CHAT_ESFUERZO`, `AGENTE_CHAT_TIMEOUT_S` (18), `AGENTE_CHAT_MARGEN_S` (1,5), `AGENTE_CHAT_COLA_MAX` (3),
+`AGENTE_CHAT_S_INICIAL_S` (8), `AGENTE_CHAT_PAUSA_LIMITE_MIN` (30), `AGENTE_CHAT_RESPALDO_SATURACION` (`botones|clave`), `AGENTE_CHAT_RESPALDO_CLAVE` (`false`).
+`AGENTES_FALSO_ESCALA` es solo de pruebas (`AGENTES_AUTH=falso`).
+
+### Si llega al límite del plan
+
+El servicio marca la sesión **agotada** `AGENTE_CHAT_PAUSA_LIMITE_MIN` minutos: las peticiones siguientes responden `limite_plan` al
+instante (el bot cae a sus botones sin gastar tiempo; con clave configurada, atiende con ella) y `/health` lo informa. Pasada la pausa
+entra **una** petición de prueba; si el plan volvió, se reanuda. Qué hacer: esperar la ventana de renovación, bajar el esfuerzo
+(`minimal`), o decidir (Ricardo) una segunda sesión o activar la clave de API para los excedentes (`AGENTE_CHAT_RESPALDO_CLAVE=true`). No se activa nada de eso solo.
+
+### Medir la latencia antes de encender un número
+
+```
+cd agent-service
+uv run python tools/medir_latencia_chat.py            # con el falso: esperas simuladas de 3, 8 y 25 s, sin cuota
+```
+
+Informa p50/p95/máximo, % `saturado` y % `timeout` con C = 1, 2, 3, 5 y 10, y sale distinto de cero si el p95 con C = 3 pasa de 20 s. Con la
+cuenta **real** (`--real --confirmo-costo`) gasta cupo: solo con permiso de Ricardo; su salida (solo números) se pega en el PR y no se
+commitea. Criterio de encendido: p95 con C = 3 menor de 20 s; si no, Ricardo decide entre más sesiones, esfuerzo `minimal` o clave de API.
+`codex exec --help` (0.164) trae `--output-schema <FILE>`: hoy el JSON se pide en el prompt y se valida; usarlo no cambia el contrato.

@@ -27,7 +27,25 @@ from renaser_conversacion.infraestructura.meta_registro import ErrorMeta, solo_d
 logger = logging.getLogger("renaser.numeros")
 
 SCOPE_ADMIN = "numeros:admin"
-CAMPOS_EDITABLES = ("nombre", "numero_visible", "proposito", "bienvenida", "guia")
+CAMPOS_EDITABLES = (
+    "nombre",
+    "numero_visible",
+    "proposito",
+    "bienvenida",
+    "guia",
+    "asistente_nombre",
+    "asistente_tono",
+    "asistente_foto",
+    "asistente_notas_voz",
+    # Spec 041: el agente con IA de este número (apagado por defecto).
+    "agente_ia",
+    "agente_espera_s",
+    "agente_tope_dia",
+    "agente_instrucciones",
+)
+# Estos propósitos responden por su guía y el cerebro de su marca: sin guía no hay qué responder (spec 038).
+PROPOSITOS_CON_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
+MAX_NOTAS_DE_VOZ = 5
 OBLIGATORIOS_EN_VERDE = ("token", "app_suscrita", "conectado")
 
 
@@ -41,6 +59,14 @@ def vista(c: dict) -> dict:
         "proposito": c["proposito"],
         "bienvenida": c["bienvenida"],
         "guia": c["guia"],
+        "asistente_nombre": c.get("asistente_nombre"),
+        "asistente_tono": c.get("asistente_tono"),
+        "asistente_foto": c.get("asistente_foto"),
+        "asistente_notas_voz": c.get("asistente_notas_voz") or [],
+        "agente_ia": c.get("agente_ia", False),
+        "agente_espera_s": c.get("agente_espera_s", 8),
+        "agente_tope_dia": c.get("agente_tope_dia", 20),
+        "agente_instrucciones": c.get("agente_instrucciones"),
         "estado": c["estado"],
         "principal": c["principal"],
         "coexistencia": c["coexistencia"],
@@ -258,9 +284,25 @@ class Numeros:
             nuevos = {k: cambios[k] for k in CAMPOS_EDITABLES if k in cambios}
             proposito = nuevos.get("proposito", cuenta["proposito"])
             guia = nuevos["guia"] if "guia" in nuevos else cuenta["guia"]
-            if proposito == "MARCA" and not (guia or "").strip():
-                raise ErrorDominio("marca_sin_guia", "Un número de marca necesita su guía", 422)
-            for campo in ("nombre", "bienvenida", "guia"):
+            if proposito == "MARCA":  # el nombre anterior de VENTAS (la API ya lo normaliza)
+                proposito = nuevos["proposito"] = "VENTAS"
+            if proposito in PROPOSITOS_CON_GUIA and not (guia or "").strip():
+                raise ErrorDominio("proposito_sin_guia", "Un número de este propósito necesita su guía", 422)
+            notas = nuevos.get("asistente_notas_voz")
+            if notas is not None and len(notas) > MAX_NOTAS_DE_VOZ:
+                raise ErrorDominio("demasiadas_notas", "Un número admite hasta 5 notas de voz", 409)
+            for campo in ("asistente_foto", "asistente_notas_voz"):
+                # Son jsonb: el valor viaja como JSON; quitar la foto es NULL de SQL, no un `null` de JSON.
+                if nuevos.get(campo) is not None:
+                    nuevos[campo] = Jsonb(nuevos[campo])
+            for campo in (
+                "nombre",
+                "bienvenida",
+                "guia",
+                "asistente_nombre",
+                "asistente_tono",
+                "agente_instrucciones",
+            ):
                 if isinstance(nuevos.get(campo), str):
                     nuevos[campo] = nuevos[campo].strip() or None
             estado = cambios.get("estado")
@@ -284,7 +326,9 @@ class Numeros:
                 cuenta,
                 actor,
                 "numero:editar",
-                {"campos": sorted(k for k in nuevos if k != "estado"), "estado": actual["estado"]},
+                {"campos": sorted(k for k in nuevos if k != "estado"), "estado": actual["estado"]}
+                # Quién encendió o apagó el agente y cuándo queda en la auditoría (spec 041, FR-02).
+                | ({"agente_ia": actual["agente_ia"]} if "agente_ia" in nuevos else {}),
             )
             return vista(actual)
 

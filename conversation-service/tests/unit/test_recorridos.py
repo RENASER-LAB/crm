@@ -143,3 +143,31 @@ def test_una_palabra_comun_a_dos_eventos_no_nombra_a_ninguno():
     assert r.eventos_nombrados(pubs, "quiero ir al de liderazgo") == set()
     assert r.eventos_nombrados(pubs, "quiero ir al de liderazgo en cusco") == {"b"}
     assert r.eventos_nombrados(pubs, "quiero ir a un taller") == set()
+
+
+# ---- Spec 039 (C5): el marcador {{enlace}} -------------------------------------------------------------
+def test_el_enlace_de_la_sesion_llena_el_marcador_y_sale_del_primer_dia():
+    otro = {
+        **DIA,
+        "dia_id": "d2",
+        "fecha": "2026-10-25",
+        "lugar": {"enlace_virtual": "https://zoom.example/2"},
+    }
+    primero = {**DIA, "lugar": {"sede": "Sala", "enlace_virtual": "https://zoom.example/1"}}
+    datos = r.datos_de_campana(publicaciones({}, {"dias": [otro, primero]}), "c1")
+    assert datos["enlace"] == "https://zoom.example/1"
+    assert r.llenar("Entra aquí: {{enlace}}", datos) == "Entra aquí: https://zoom.example/1"
+
+
+def test_sin_enlace_el_paso_no_se_envia_y_no_se_confunde_con_el_enlace_de_pago():
+    datos = r.datos_de_campana(
+        publicaciones({"acceso": "PAGO", "precio": "10", "enlace_pago": "https://p"}, {"dias": [DIA]}), "c1"
+    )
+    assert "enlace" not in datos and datos["enlace_pago"] == "https://p"
+    assert r.llenar("Entra aquí: {{enlace}}", datos) is None  # nunca sale un marcador vacío
+    assert r.llenar("Paga aquí: {{enlace_pago}}", datos) == "Paga aquí: https://p"
+    # el paso con {{enlace}} no se arma: el motor lo pasa a una persona
+    paso = r.PasoRecorrido(
+        id="a", titulo="A", estado="INTERES", mensaje={"texto": "Entra: {{enlace}}"}, opciones=[]
+    )
+    assert r.mensaje_de_paso(paso, "c1", 1, datos) is None

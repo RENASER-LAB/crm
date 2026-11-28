@@ -3,6 +3,14 @@ import { RouterLink } from '@angular/router';
 import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
 import { AtribucionMarca, CuentaMeta, MarcasApi, etiquetaEstado, etiquetaTipo, mensajeDeError } from '../../core/marcas/marcas';
 import { formatoDia } from '../../shared/fechas';
+import { AgenteMarca } from './agente-marca';
+import { AlertasMarca } from './alertas-marca';
+import { CoachMarca } from './coach-marca';
+import { CerebroMarca } from './cerebro-marca';
+import { ExtrasMarca } from './extras-marca';
+import { IdentidadMarca } from './identidad-marca';
+import { LogoMarca } from './logo-marca';
+import { TestimoniosMarca } from './testimonios-marca';
 
 /**
  * `/marcas/:id`: una marca por dentro (specs/029, fase 2). Sus eventos (la lista de eventos filtrada por la marca, con el
@@ -11,7 +19,7 @@ import { formatoDia } from '../../shared/fechas';
  */
 @Component({
   selector: 'app-marca-detalle',
-  imports: [RouterLink],
+  imports: [RouterLink, LogoMarca, IdentidadMarca, CerebroMarca, AgenteMarca, CoachMarca, AlertasMarca, TestimoniosMarca, ExtrasMarca],
   template: `
     <p class="atras"><a routerLink="/marcas">← Marcas</a></p>
 
@@ -22,7 +30,8 @@ import { formatoDia } from '../../shared/fechas';
     } @else {
       @let m = marca.value();
       <header class="page-head cabecera">
-        <span class="logo" [style.background]="m.color" aria-hidden="true">{{ m.iniciales }}</span>
+        <app-logo-marca style="--tam: 3rem" [id]="m.id" [tieneLogo]="m.tieneLogo" [iniciales]="m.iniciales" [color]="m.color"
+                        [version]="logoVersion()" />
         <div>
           <h1>{{ m.nombre }}</h1>
           @if (m.archivada) { <p class="muted">Archivada: no admite eventos nuevos.</p> }
@@ -36,6 +45,20 @@ import { formatoDia } from '../../shared/fechas';
           </a>
         }
       </header>
+
+      <app-identidad-marca [marca]="m" (cambiada)="alCambiar()" />
+
+      <app-cerebro-marca [marca]="m" />
+
+      <app-agente-marca [marca]="m" />
+
+      <app-coach-marca [marca]="m" />
+
+      <app-alertas-marca [marca]="m" />
+
+      <app-testimonios-marca [marca]="m" />
+
+      <app-extras-marca [marca]="m" />
 
       <section aria-labelledby="t-eventos">
         <div class="titulo-seccion">
@@ -140,7 +163,6 @@ import { formatoDia } from '../../shared/fechas';
     .cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); }
     .cabecera h1 { margin: 0; overflow-wrap: anywhere; }
     .cabecera .boton { margin-left: auto; }
-    .logo { display: inline-grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; color: #fff; font-weight: 700; }
     .boton { display: inline-flex; align-items: center; padding: 0.45rem 0.9rem; border-radius: var(--r-sm); border: 1px solid var(--tinta);
              font-weight: 550; text-decoration: none; }
     .boton.primary { background: var(--tinta); color: var(--sobre-tinta); }
@@ -191,6 +213,14 @@ export class MarcaDetalle {
   protected readonly mensaje = mensajeDeError;
   protected readonly tipo = etiquetaTipo;
   protected readonly estado = etiquetaEstado;
+
+  /** Sube con cada logo nuevo para que la cabecera no muestre el anterior. */
+  protected readonly logoVersion = signal(0);
+
+  protected alCambiar(): void {
+    this.logoVersion.update((v) => v + 1);
+    this.marca.reload();
+  }
 
   protected aplicar(): void {
     this.rango.set({ desde: this.desde(), hasta: this.hasta() });

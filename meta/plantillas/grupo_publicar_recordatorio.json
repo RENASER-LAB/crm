@@ -1,0 +1,32 @@
+{
+  "name": "grupo_publicar_recordatorio",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, todavía falta publicar en el grupo {{2}}. Toca el botón para ver el mensaje y avísanos cuando lo publiques.",
+      "example": {
+        "body_text": [
+          [
+            "Ana",
+            "Arequipa"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Aviso interno del equipo."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Ver mensaje"
+        }
+      ]
+    }
+  ]
+}

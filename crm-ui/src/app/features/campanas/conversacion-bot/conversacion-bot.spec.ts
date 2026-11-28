@@ -142,6 +142,26 @@ describe('ConversacionBot', () => {
     expect(texto()).toContain('Guardado');
   });
 
+  it('la pestaña Automatizaciones guarda los flujos dentro del borrador, apagados', async () => {
+    await montar(flujo());
+    expect(boton('Automatizaciones')).toBeTruthy();
+    vi.useFakeTimers();
+    boton('Automatizaciones').click();
+    f.detectChanges();
+    expect(el.querySelector('#msg-bienvenida')).toBeNull();
+    boton('Nueva automatización').click();
+    f.detectChanges();
+    vi.advanceTimersByTime(ESPERA_GUARDAR_MS + 1);
+    vi.useRealTimers();
+    const r = http.expectOne({ method: 'PUT', url: `${BASE}/borrador` });
+    expect(r.request.body.definicion.flujos).toEqual([
+      { id: 'flujo-1', nombre: 'Automatización 1', activo: false, disparador: { tipo: 'INSCRIPCION_CONFIRMADA' }, pasos: [] },
+    ]);
+    r.flush(flujo({ borradorRevision: 2 }));
+    await asentar();
+    http.match('/api/admin/plantillas').forEach((x) => x.flush([]));
+  });
+
   it('avisa al instante si el texto no cabe en WhatsApp o un botón no dice a dónde va', async () => {
     await montar(flujo());
     vi.useFakeTimers();

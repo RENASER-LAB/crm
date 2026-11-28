@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PaseApi } from '../../core/conversaciones/pase-api';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-api';
 import { ConversationList } from './conversation-list';
@@ -59,6 +60,7 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        { provide: PaseApi, useValue: { leer: async () => null } },
         { provide: AtencionPendiente, useValue: { total, items, sinConexion, consultar: vi.fn() } },
       ],
     });
@@ -81,6 +83,8 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     f?.destroy();
     // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    // El puntaje del coach (spec 043) lo piden las filas; estos tests no lo usan.
+    http.match((r) => r.url.endsWith('/scorecard')).forEach((r) => r.flush({}, { status: 404, statusText: 'sin calificar' }));
     http.verify();
     vi.unstubAllGlobals();
   });

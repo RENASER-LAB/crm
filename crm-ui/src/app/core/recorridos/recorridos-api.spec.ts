@@ -88,6 +88,13 @@ describe('palabras en llano', () => {
     expect(marcadoresDe('PAGADO').map((m) => m.marca)).toContain('enlace_pago');
   });
 
+  it('el enlace de la sesión es un marcador más; sin enlace en la campaña, la vista previa dice [enlace]', () => {
+    expect(marcadoresDe('GRATUITO').map((m) => m.marca)).toContain('enlace');
+    expect(marcadoresDe('PAGADO').map((m) => m.marca)).toContain('enlace');
+    expect(vistaPrevia('Entra: {{enlace}}', { enlace: null })).toBe('Entra: [enlace]');
+    expect(vistaPrevia('Entra: {{enlace}}', { enlace: 'https://zoom.us/j/1' })).toBe('Entra: https://zoom.us/j/1');
+  });
+
   it('la vista previa cambia los marcadores por los datos; sin dato, queda a la vista', () => {
     expect(vistaPrevia('El {{fecha}} en {{lugar}}', { fecha: 'jue 2 oct', lugar: null })).toBe('El jue 2 oct en [lugar]');
   });
