@@ -469,6 +469,11 @@ class PostulantesEX:
             alta = body.motivo == "ACTIVACION" and levantar_baja(
                 conn, ambito, interlocutor, "PORTAL_EX", ACTOR
             )
+            visto = self._dar_por_visto_lo_de_la_baja(conn, c) if alta else None
+            if visto:
+                # Lo que sigue (vínculos, confirmación) escribe con la revisión nueva de la conversación.
+                c = {**c, **visto}
+            sin_contestar = visto is not None
             vinculadas, ignoradas, creadas, autorizacion = [], [], [], None
             for ref in dict.fromkeys(p.postulacionRef for p in body.postulaciones):
                 if conn.execute(
@@ -505,6 +510,7 @@ class PostulantesEX:
                 {
                     "motivo": body.motivo,
                     "alta": alta,
+                    "sin_contestar_de_la_baja": sin_contestar,
                     "vinculadas": vinculadas,
                     "creadas": creadas,
                     "ignoradas": ignoradas,
@@ -513,6 +519,21 @@ class PostulantesEX:
                 },
             )
         return vinculadas
+
+    @staticmethod
+    def _dar_por_visto_lo_de_la_baja(conn, c: dict) -> dict | None:
+        """Lo que la persona escribió estando de baja nunca se contestó, y encender los avisos en el portal no
+        es un mensaje suyo: se da por visto. Si no, al levantar la baja el bot abriría un turno con un mensaje
+        de días atrás, la IA podía pasarlo a una persona del equipo y esa atención callaba la confirmación
+        (`atencion_humana`). Pasó el 02/12/2026 con un «quiero mi entrada» de nueve días antes. Devuelve la
+        conversación actualizada, o None si no había nada sin contestar."""
+        if c["ultima_entrada_secuencia"] <= c["procesada_hasta"] or c["worker_token"]:
+            return None
+        return conn.execute(
+            """UPDATE conversacion SET procesada_hasta=ultima_entrada_secuencia,revision=revision+1
+            WHERE id=%s RETURNING *""",
+            (c["id"],),
+        ).fetchone()
 
     def _crear_vinculo(self, conn, cuenta: dict, c: dict, body: VinculacionEX, ref: str):
         """El vínculo ACTIVO y su autorización POSTULACION, con el consentimiento del portal de evidencia."""

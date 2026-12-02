@@ -313,3 +313,33 @@ async def test_dejar_de_recibir_despues_de_activar_sigue_cancelando(almacen, v2,
     assert llamar(v2, "/v1/ex/revocaciones", revocacion()).status_code == 204
     registro = evento_final(almacen, v2)
     assert (registro["estado"], registro["motivo"]) == ("OMITIDO", "revocado")
+
+
+async def test_activacion_da_por_visto_lo_escrito_en_la_baja(almacen, api, plantillas):
+    """Lo escrito estando de baja no se contesta al activar desde el portal: un mensaje de días atrás no abre
+    un turno, así que la IA no puede pasar el chat a una persona y callar la confirmación (02/12/2026)."""
+    dado_de_baja(almacen)
+    almacen.ingresar([mensaje("e1", "Hola, ya me registré, quiero mi entrada")])
+    cerrar_ventana(almacen)
+    r = llamar(api, RUTA, vinculacion(refs=("post-A",)))
+    assert r.status_code == 200, r.text
+    c = uno(almacen, "SELECT * FROM conversacion")
+    assert c["procesada_hasta"] == c["ultima_entrada_secuencia"]
+    assert c["atencion"] == "AUTOMATICA"
+    assert not await Turnos(almacen, SinIA(), None, None).una_vez()
+    [envio] = confirmaciones(almacen)
+    assert envio["estado"] == "PENDIENTE", envio["motivo"]
+    auditoria = uno(almacen, "SELECT datos FROM auditoria WHERE accion='ex:vinculacion'")["datos"]
+    assert auditoria["sin_contestar_de_la_baja"] is True
+
+
+def test_activacion_sin_baja_no_toca_lo_pendiente(almacen, api, plantillas):
+    """Sin baja que levantar, la activación no se mete en los turnos del bot."""
+    almacen.ingresar([mensaje("h1", "Hola")])
+    antes = uno(almacen, "SELECT procesada_hasta,ultima_entrada_secuencia FROM conversacion")
+    r = llamar(api, RUTA, vinculacion(refs=("post-A",)))
+    assert r.status_code == 200, r.text
+    despues = uno(almacen, "SELECT procesada_hasta,ultima_entrada_secuencia FROM conversacion")
+    assert despues == antes
+    auditoria = uno(almacen, "SELECT datos FROM auditoria WHERE accion='ex:vinculacion'")["datos"]
+    assert auditoria["sin_contestar_de_la_baja"] is False
