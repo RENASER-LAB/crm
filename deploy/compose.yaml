@@ -469,6 +469,9 @@ services:
       CONVERSATION_AGENTE_URL: ${CONVERSATION_AGENTE_URL:-http://agent:8000}
       CONVERSATION_AGENTE_TOKEN: ${AGENTE_TOKEN:-}
       CONVERSATION_AGENTE_TIMEOUT_S: ${CONVERSATION_AGENTE_TIMEOUT_S:-20}
+      # El lease tiene que cubrir el modelo del agente, tres llamadas al CRM y la escritura (20 + 3 × 2 + 5 = 31 s):
+      # con el valor del bot (30 s) el agente en `real` no arranca.
+      CONVERSATION_LEASE_SECONDS: ${CONVERSATION_LEASE_SECONDS:-45}
       CONVERSATION_AGENTE_TRABAJADORES: ${CONVERSATION_AGENTE_TRABAJADORES:-4}
       # Alertas al equipo de un pase sin atender (spec 042, R20). APAGADO por defecto: `real` envía por WhatsApp a los responsables de la marca;
       # `falso` solo registra (pruebas; producción lo rechaza).
