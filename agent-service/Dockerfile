@@ -62,8 +62,8 @@ COPY --from=codex /opt/codex-nativo /opt/codex
 RUN ln -s /opt/codex/bin/codex /usr/local/bin/codex \
  # Si la version no corre en esta base (libc, libstdc++), el build falla aqui y no en produccion.
  && codex --version \
- # CODEX_HOME: la sesion de ChatGPT (auth.json) va en un volumen con escritura (compose: agentes-codex).
- && mkdir -p /app/codex && chown agente:agente /app/codex
+ # CODEX_HOME: las sesiones de ChatGPT (auth.json) van en volumenes con escritura (compose: agentes-codex y agentes-codex-chat).
+ && mkdir -p /app/codex /app/codex-chat && chown agente:agente /app/codex /app/codex-chat
 COPY agent-service/app.py ./
 COPY agent-service/src/ ./src/
 # Conocimiento curado por marketing. Solo lectura para el agente.
