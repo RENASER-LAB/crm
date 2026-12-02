@@ -26,7 +26,10 @@ def correr(herramienta, capsys, *args):
     return codigo, json.loads(salida.out[salida.out.index("["):])
 
 
-def test_informa_todas_las_concurrencias_y_las_tres_esperas(herramienta, capsys):
+def test_informa_todas_las_concurrencias_y_las_tres_esperas(herramienta, capsys, monkeypatch):
+    # El tiempo real se divide por la escala (0,01): en una máquina lenta 0,2 s de arranque ya son 20 s simulados y el p95
+    # pasaba el límite. Aquí se prueba la forma del informe; que salga 1 al pasar el límite lo prueba otra prueba.
+    monkeypatch.setattr(herramienta, "LIMITE_P95_S", float("inf"))
     codigo, filas = correr(herramienta, capsys)
     assert codigo == 0 and {f["c"] for f in filas} == {1, 2, 3, 5, 10} and {f["espera_s"] for f in filas} == {3, 8, 25}
     assert all({"p50_s", "p95_s", "max_s", "saturado_pct", "timeout_pct"} <= set(f) for f in filas)
