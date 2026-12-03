@@ -94,6 +94,12 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
             "DELETE FROM evento_resultado_ex WHERE conversacion_id=ANY(%(ids)s) "
             "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
         ),
+        # V97 de EX: el recordatorio a un invitado referencia su envío y la conversación.
+        (
+            "recordatorio_ex",
+            "DELETE FROM recordatorio_ex WHERE conversacion_id=ANY(%(ids)s) "
+            "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
+        ),
         ("vinculo_postulante", "DELETE FROM vinculo_postulante WHERE conversacion_id=ANY(%(ids)s)"),
         ("acuse", "DELETE FROM acuse WHERE cuenta_id::text||':'||provider_id=ANY(%(prov)s)"),
         ("envio", "DELETE FROM envio WHERE conversacion_id=ANY(%(ids)s)"),
@@ -157,8 +163,8 @@ class Retencion:
                     "DELETE FROM aviso_ex WHERE ambito=%s AND telefono=%s", (ambito, telefono)
                 ).rowcount
             )
-            # Spec 014: el resultado consultable y los eventos finales de ese número.
-            for tabla in ("evento_resultado_ex", "postulacion_ex"):
+            # Spec 014: el resultado consultable y los eventos finales de ese número; V97: sus recordatorios.
+            for tabla in ("evento_resultado_ex", "postulacion_ex", "recordatorio_ex"):
                 conteos[tabla] = (
                     conteos.get(tabla, 0)
                     + conn.execute(

@@ -7,6 +7,7 @@ incumple es `ex_protocolo_invalido`. El contexto v2 se lee estricto (ver más ab
 
 from datetime import UTC, timedelta
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -110,6 +111,25 @@ class VinculacionEX(Contrato):
     consentimiento: ConsentimientoPortalEX
 
 
+class RecordatorioEX(Contrato):
+    """`POST /v1/ex/recordatorios` (V97 de EX): un WhatsApp, una sola vez, a quien fue invitado por correo
+    desde Drive y a las 24 h no postuló. EX decide a quién, el horario y el tope; el bot solo envía la
+    plantilla `continuar_postulacion`. `recordatorioId` es la clave de idempotencia."""
+
+    recordatorioId: UUID
+    telefono: Telefono
+    nombre: Nombre
+    vacante: Vacante
+    # El sufijo del botón «Completar postulación» (`…/vacantes/{{1}}`): un entero, nunca un texto.
+    vacanteId: int = Field(ge=1, le=9_007_199_254_740_991, strict=True)
+    # «Indeed», «Bumeran» o «una plataforma de empleo»: EX nunca la manda vacía.
+    plataforma: _linea(60)
+
+
+class RecordatorioAceptado(Contrato):
+    recordatorioId: UUID
+
+
 class PostulacionVinculada(Contrato):
     postulacionRef: RefPostulacion
 
@@ -131,6 +151,19 @@ class PeticionVinculo(Contrato):
 
 class PeticionTelefono(Contrato):
     telefono: Telefono
+
+
+ResultadoMeta = Literal["ENTREGADO", "LEIDO", "RECHAZADO"]
+
+
+class ResultadoRecordatorio(Contrato):
+    """`POST /recordatorios/resultado`: cómo terminó en Meta un recordatorio. EX solo lo guarda."""
+
+    recordatorioId: UUID
+    resultado: ResultadoMeta
+    # El error de Meta (o el motivo del bot) de un rechazo; EX guarda hasta 100 caracteres.
+    codigo: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    en: FechaZona
 
 
 class RespuestaEX(BaseModel):

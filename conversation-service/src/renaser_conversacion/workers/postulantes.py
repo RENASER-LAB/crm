@@ -1,4 +1,5 @@
-"""Paso de postulantes del turno (specs 007 y 014) y entrega de las bajas a EX.
+"""Paso de postulantes del turno (specs 007 y 014), entrega de las bajas a EX y de los resultados de los
+recordatorios a invitados (V97 de EX).
 
 El paso va después de audios y adjuntos y antes de todo lo demás. No escribe nada por su cuenta:
 devuelve la respuesta y, aparte, sus efectos (el vínculo, el modo flujo normal y el contexto de la
@@ -21,6 +22,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
@@ -33,6 +35,7 @@ from renaser_conversacion.dominio.contrato_ex import (
     ListadoEX,
     PeticionTelefono,
     RechazoVinculo,
+    ResultadoRecordatorio,
     SinAccesoEX,
 )
 from renaser_conversacion.dominio.contratos import SobreIntegracion
@@ -809,4 +812,135 @@ class BajasEX:
                     Sincronizacion._terminal(error),
                     {"reason": error.code, "status": error.status},
                 )
+        return True
+
+
+class ResultadosRecordatoriosEX:
+    """Le cuenta a EX cómo terminó en Meta cada recordatorio a un invitado (V97 de EX):
+    `POST /recordatorios/resultado` con ENTREGADO, LEIDO o RECHAZADO.
+
+    Lee el envío de cada recordatorio ENCOLADO: un envío RECHAZADO (por la política al despachar o por Meta)
+    o un acuse `failed` es RECHAZADO, con el motivo o el código de error de Meta en `codigo`; `read` es
+    LEIDO y `delivered`, ENTREGADO. Solo avanza (ENTREGADO → LEIDO, o → RECHAZADO, que es el último) y cada
+    estado se cuenta una vez; EX tolera un repetido o uno tardío. Un error reintentable (red, 401, 429,
+    5xx) espera con la demora creciente de `Sincronizacion`; uno definitivo (un 4xx de EX) se registra y no
+    se repite. Mira solo los recordatorios de los últimos `DIAS` días: un acuse no llega más tarde."""
+
+    DIAS = 7
+    # Reserva de la fila mientras se llama a EX: si el worker cae, otro la retoma pasado este plazo.
+    RESERVA = timedelta(minutes=2)
+    # Sin nada que contar, no se vuelve a mirar la base hasta pasado este rato.
+    REPOSO_S = 5
+    ORDEN = ("ENTREGADO", "LEIDO", "RECHAZADO")
+
+    def __init__(self, almacen, ex, reloj=time.monotonic):
+        self.almacen, self.ex, self.reloj = almacen, ex, reloj
+        self._reposo_hasta = 0.0
+
+    def _tomar(self) -> dict | None:
+        with self.almacen.conexion() as conn:
+            fila = conn.execute(
+                """SELECT r.id,r.ambito,r.recordatorio_id,r.intentos,r.resultado AS informado,
+                e.cuenta_id,e.provider_id,e.estado AS envio_estado,e.delivery,e.motivo AS envio_motivo,
+                CASE WHEN e.estado='RECHAZADO' OR e.delivery='failed' THEN 'RECHAZADO'
+                     WHEN e.delivery='read' THEN 'LEIDO'
+                     WHEN e.delivery='delivered' THEN 'ENTREGADO' END AS nuevo
+                FROM recordatorio_ex r JOIN envio e ON e.id=r.envio_id
+                WHERE r.estado='ENCOLADO' AND r.resultado IS DISTINCT FROM 'RECHAZADO'
+                AND r.created_at>now()-%(dias)s AND (r.informar_desde IS NULL OR r.informar_desde<=now())
+                AND (e.estado='RECHAZADO' OR e.delivery IN ('delivered','read','failed'))
+                AND array_position(%(orden)s::text[],
+                  CASE WHEN e.estado='RECHAZADO' OR e.delivery='failed' THEN 'RECHAZADO'
+                       WHEN e.delivery='read' THEN 'LEIDO' ELSE 'ENTREGADO' END)
+                  > coalesce(array_position(%(orden)s::text[], r.resultado), 0)
+                ORDER BY r.created_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED""",
+                {"dias": timedelta(days=self.DIAS), "orden": list(self.ORDEN)},
+            ).fetchone()
+            if fila is None:
+                return None
+            conn.execute(
+                "UPDATE recordatorio_ex SET informar_desde=now()+%s,revision=revision+1 WHERE id=%s",
+                (self.RESERVA, fila["id"]),
+            )
+            acuse = None
+            if fila["delivery"] and fila["provider_id"]:
+                acuse = conn.execute(
+                    """SELECT occurred_at,payload FROM acuse WHERE cuenta_id=%s AND provider_id=%s
+                    AND estado=%s ORDER BY occurred_at DESC LIMIT 1""",
+                    (fila["cuenta_id"], fila["provider_id"], fila["delivery"]),
+                ).fetchone()
+        return fila | {"acuse": acuse}
+
+    @staticmethod
+    def peticion(fila: dict) -> ResultadoRecordatorio:
+        """Lo que se le cuenta a EX de la fila tomada: el resultado, su código y cuándo pasó."""
+        acuse = fila.get("acuse")
+        codigo = None
+        if fila["nuevo"] == "RECHAZADO":
+            if fila["envio_estado"] == "RECHAZADO":
+                codigo = fila["envio_motivo"] or "rechazado"
+            else:
+                errores = ((acuse or {}).get("payload") or {}).get("errors") or [{}]
+                codigo = str(errores[0].get("code") or "failed") if isinstance(errores[0], dict) else "failed"
+        en = acuse["occurred_at"] if acuse and fila["envio_estado"] != "RECHAZADO" else ahora()
+        return ResultadoRecordatorio(
+            recordatorioId=fila["recordatorio_id"],
+            resultado=fila["nuevo"],
+            codigo=codigo[:100] if codigo else None,
+            en=en,
+        )
+
+    def _cerrar(self, fila: dict, peticion: ResultadoRecordatorio, error: ErrorDominio | None = None):
+        """Contado (o rechazado por EX de forma definitiva): ese resultado no se vuelve a mandar."""
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                """UPDATE recordatorio_ex SET resultado=%s,resultado_codigo=%s,informado_en=now(),
+                informar_desde=NULL,intentos=0,ultimo_error=%s,revision=revision+1 WHERE id=%s""",
+                (peticion.resultado, peticion.codigo, error.code if error else None, fila["id"]),
+            )
+            conn.execute(
+                "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,%s,%s,%s,%s)",
+                (
+                    nuevo_id(),
+                    fila["ambito"],
+                    "recordatorios-ex",
+                    "ex:recordatorio_resultado_rechazado" if error else "ex:recordatorio_resultado",
+                    str(fila["id"]),
+                    Jsonb(
+                        {
+                            "recordatorio_id": str(fila["recordatorio_id"]),
+                            "resultado": peticion.resultado,
+                            "codigo": peticion.codigo,
+                        }
+                        | ({"reason": error.code, "status": error.status} if error else {})
+                    ),
+                ),
+            )
+
+    def _reintentar(self, fila: dict, error: ErrorDominio):
+        intentos = fila["intentos"] + 1
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                """UPDATE recordatorio_ex SET intentos=%s,ultimo_error=%s,
+                informar_desde=now()+(%s * interval '1 second'),revision=revision+1 WHERE id=%s""",
+                (intentos, error.code, Sincronizacion._demora(intentos), fila["id"]),
+            )
+
+    async def una_vez(self) -> bool:
+        if self.reloj() < self._reposo_hasta:
+            return False
+        fila = await asyncio.to_thread(self._tomar)
+        if fila is None:
+            self._reposo_hasta = self.reloj() + self.REPOSO_S
+            return False
+        peticion = self.peticion(fila)
+        try:
+            await self.ex.resultado_recordatorio(peticion)
+            await asyncio.to_thread(self._cerrar, fila, peticion)
+        except ErrorDominio as error:
+            if error.retryable:
+                await asyncio.to_thread(self._reintentar, fila, error)
+            else:
+                logger.warning("recordatorios.resultado_rechazado codigo=%s", error.code)
+                await asyncio.to_thread(self._cerrar, fila, peticion, error)
         return True

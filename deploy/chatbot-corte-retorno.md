@@ -47,7 +47,10 @@ si la cuenta ya cambió de fase.
    agenda queda `RECHAZADO plantilla_no_aprobada`.
    Con los postulantes de EX encendidos (`CONVERSATION_EX_MODE=real`, spec 007), también:
    - `prueba_disponible_postulante`, idioma `es`, finalidad `POSTULACION`, variables 1..2;
-   - `avance_postulacion`, idioma `es`, finalidad `POSTULACION`, variables 1..2.
+   - `avance_postulacion`, idioma `es`, finalidad `POSTULACION`, variables 1..2;
+   - `continuar_postulacion` (recordatorios a invitados de Drive, V97 de EX), idioma `es`, finalidad
+     `POSTULACION`, variables 1..3. La sincronización la crea como `TRAMITE`: ver el `UPDATE` en
+     `meta/plantillas/README.md`. No necesita variables de entorno nuevas.
 
    Sin ellas, los avisos de EX fuera de la ventana de 24 h quedan `RECHAZADO plantilla_no_aprobada`.
 4. Respaldo de las dos bases (`respaldo.sh`, `respaldo-conversacion.sh`).

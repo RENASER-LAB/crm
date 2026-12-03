@@ -44,7 +44,7 @@ from renaser_conversacion.workers.experimentos import Experimentos
 from renaser_conversacion.workers.lecciones import AvisoDeRespuesta
 from renaser_conversacion.workers.pagos import Pagos
 from renaser_conversacion.workers.plantillas import PlantillasMeta
-from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
+from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes, ResultadosRecordatoriosEX
 from renaser_conversacion.workers.publicador import Publicador
 from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
@@ -84,6 +84,8 @@ async def main():
     ex = cliente_ex(settings, almacen)
     if ex:
         entregas.append(BajasEX(almacen, ex))
+        # V97 de EX: cómo terminó en Meta cada recordatorio a un invitado de Drive.
+        entregas.append(ResultadosRecordatoriosEX(almacen, ex))
     # Cada envío de un paso A/B (spec 043) llega al CRM una vez; sin filas no hace nada.
     experimentos = Experimentos(almacen, crm)
     # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
