@@ -84,6 +84,20 @@ def vinculacion(telefono=TELEFONO, refs=("post-A",), motivo="ACTIVACION", nombre
     }
 
 
+def recordatorio(
+    telefono=TELEFONO, recordatorio_id=None, plataforma="Indeed", vacante_id=29, **cambios
+) -> dict:
+    """`POST /v1/ex/recordatorios` (V97 de EX): el WhatsApp a un invitado de Drive que no postuló."""
+    return {
+        "recordatorioId": str(recordatorio_id or nuevo_id()),
+        "telefono": telefono,
+        "nombre": "Ana",
+        "vacante": "Asistente contable",
+        "vacanteId": vacante_id,
+        "plataforma": plataforma,
+    } | cambios
+
+
 def anunciar(almacen, telefono=TELEFONO, ref="post-A", horas: float = 24):
     PostulantesEX(almacen).esperar(EsperaEX.model_validate(espera(telefono, ref, horas)))
 
@@ -136,6 +150,7 @@ class EXHttp:
             "/novedades": lambda: httpx.Response(200, json={"novedades": [novedad()]}),
             "/bajas": lambda: httpx.Response(204),
             "/anuncios": lambda: httpx.Response(200, json={"esperas": []}),
+            "/recordatorios/resultado": lambda: httpx.Response(204),
         }
 
     def responder(self, ruta: str, *respuestas):

@@ -145,6 +145,36 @@ Se crean igual que las de solo texto (`for p in prueba_disponible_postulante ava
 Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2` (`avisos_activados`, solo `1`)
 (punto 3 de «Antes de empezar» en `deploy/chatbot-corte-retorno.md`).
 
+## `continuar_postulacion`: el WhatsApp a los invitados de Drive que no postularon (V97 de EX)
+
+Aprobada en Meta el 02/12/2026 (WABA `1895731004722615`, Utility, `es`). La manda el bot cuando EX
+llama a `POST /v1/ex/recordatorios`: una sola vez a quien fue invitado por correo y a las 24 h no
+postuló (`contracts/integracion-ex-v1.md`). Siempre como plantilla, también con la ventana abierta.
+
+| Variable | Qué es |
+|---|---|
+| `{{1}}` del cuerpo | El nombre de pila |
+| `{{2}}` del cuerpo | El título de la vacante |
+| `{{3}}` del cuerpo | `Indeed`, `Bumeran` o «una plataforma de empleo» |
+| `{{1}}` del botón URL «Completar postulación» | `vacanteId`: el bot lo manda como sufijo (`url_button` del contenido) |
+
+El botón abre la página pública de la vacante, **sin token**. El JSON es el que usó
+`Backend-EX/scripts/whatsapp-indeed/crear-plantilla.py` para crearla; si en Meta se editó después, se
+actualiza aquí con el texto aprobado.
+
+**Antes de encenderlo, una vez:** la sincronización con Meta (`workers/plantillas.py`, cada 6 h) crea la
+fila de `plantilla_autorizada` con finalidad `TRAMITE`, y la política exige que la finalidad de la
+plantilla sea la de la autorización (`POSTULACION`). Sin cambiarla, el bot responde a EX
+`422 finalidad_plantilla_invalida` y EX deja la invitación `FALLIDO`. En la base del bot (esquema del
+servicio de conversaciones), cuando la plantilla ya aparezca sincronizada:
+
+```sql
+UPDATE plantilla_autorizada SET finalidad='POSTULACION', revision=revision+1
+WHERE nombre='continuar_postulacion' AND idioma='es' AND finalidad<>'POSTULACION';
+```
+
+La sincronización no vuelve a tocar la finalidad de una fila que ya existe.
+
 ## `entrada_dia` (spec 021): la entrada de cada día con «¿vienes?»
 
 Mismo trámite que `entrada_evento` (cabecera IMAGE con muestra subida antes; ver abajo) con `meta/plantillas/entrada_dia.json`:

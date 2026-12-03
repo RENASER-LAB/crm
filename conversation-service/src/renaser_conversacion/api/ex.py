@@ -1,4 +1,5 @@
-"""Rutas que llama EX (spec 007, `contracts/integracion-ex-v1.md`; spec 014, `integracion-ex-v2.md`).
+"""Rutas que llama EX (spec 007, `contracts/integracion-ex-v1.md`; spec 014, `integracion-ex-v2.md`; los
+recordatorios a invitados de la V97 de EX, en `integracion-ex-v1.md`).
 
 No usan `principal()`: leen el cuerpo crudo, comprueban la firma HMAC (`X-Renaser-Marca` y
 `X-Renaser-Firma`, secreto de entrada) y solo después lo validan. Una petición sin firma válida nunca
@@ -18,12 +19,15 @@ from renaser_conversacion.dominio.contrato_ex import (
     EsperaEX,
     EventoAceptado,
     EventoResultadoEX,
+    RecordatorioAceptado,
+    RecordatorioEX,
     RevocacionEX,
     VinculacionAceptada,
     VinculacionEX,
 )
 from renaser_conversacion.dominio.modelos import ErrorDominio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
+from renaser_conversacion.dominio.recordatorios_ex import RecordatoriosEX
 from renaser_conversacion.infraestructura.ex import firma_valida
 
 router = APIRouter(prefix="/v1/ex", tags=["ex"])
@@ -164,6 +168,34 @@ async def vinculaciones(request: Request):
     body = _validar(VinculacionEX, await _firmado(request, "/v1/ex/vinculaciones"))
     refs = await run_in_threadpool(PostulantesEX(request.app.state.almacen).vincular, body)
     return VinculacionAceptada(postulaciones=[{"postulacionRef": r} for r in refs])
+
+
+@router.post(
+    "/recordatorios",
+    status_code=202,
+    response_model=RecordatorioAceptado,
+    responses=ERRORES
+    | {
+        409: {
+            "model": ErrorEstandar,
+            "description": "`RECORDATORIO_DISTINTO` (mismo id, otro contenido) o `SUPRIMIDO` "
+            "(el número escribió BAJA)",
+        },
+        422: {
+            "model": ErrorEstandar,
+            "description": "La política no lo deja salir; `code` es su motivo "
+            "(p. ej. `plantilla_no_aprobada`)",
+        },
+    },
+    openapi_extra=_openapi(RecordatorioEX),
+)
+async def recordatorios(request: Request):
+    """V97 de EX: la plantilla `continuar_postulacion` a quien fue invitado por correo desde Drive y no
+    postuló, una sola vez. Repetido igual, `202` sin enviar otra vez; con otro contenido, `409
+    RECORDATORIO_DISTINTO`. El resultado de Meta se le cuenta a EX después."""
+    body = _validar(RecordatorioEX, await _firmado(request, "/v1/ex/recordatorios"))
+    recordatorio_id = await run_in_threadpool(RecordatoriosEX(request.app.state.almacen).recordar, body)
+    return RecordatorioAceptado(recordatorioId=recordatorio_id)
 
 
 @router.post(

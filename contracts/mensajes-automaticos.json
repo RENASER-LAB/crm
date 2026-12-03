@@ -152,6 +152,13 @@
       "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
     },
     {
+      "id": "plantilla_continuar_postulacion",
+      "origen": "meta/plantillas/continuar_postulacion.json",
+      "tipo": "plantilla",
+      "plantilla": "continuar_postulacion",
+      "variantes_no_aplica": "plantilla aprobada por Meta: el texto es el aprobado, no se varía"
+    },
+    {
       "id": "plantilla_confirmacion_inscripcion",
       "origen": "meta/plantillas/confirmacion_inscripcion.json",
       "tipo": "plantilla",

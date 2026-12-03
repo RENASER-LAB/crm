@@ -140,6 +140,17 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
                     "parameters": [{"type": "payload", "payload": payload}],
                 }
             )
+        # El botón de URL dinámica va después de las respuestas rápidas (en `continuar_postulacion` es el
+        # único): Meta pega el sufijo a la URL aprobada.
+        if sufijo := contenido.get("url_button"):
+            componentes.append(
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    "index": str(len(contenido.get("quick_replies") or ())),
+                    "parameters": [{"type": "text", "text": sufijo}],
+                }
+            )
         if componentes:
             plantilla["components"] = componentes
         return base | {"type": "template", "template": plantilla}

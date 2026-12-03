@@ -184,6 +184,9 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     quick_replies: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
         default=None, min_length=1, max_length=3
     )
+    # El sufijo del botón de URL dinámica de la plantilla (`…/vacantes/{{1}}` de `continuar_postulacion`).
+    # Solo caracteres que no cambian la ruta: ni barras, ni parámetros, ni fragmento.
+    url_button: str | None = Field(default=None, min_length=1, max_length=256, pattern=r"^[A-Za-z0-9._~-]+$")
 
     @model_validator(mode="after")
     def una_cabecera(self):

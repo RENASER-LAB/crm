@@ -3163,6 +3163,156 @@ paths:
               title: VinculacionEX
               type: object
       x-implementation-status: implemented
+  /v1/ex/recordatorios:
+    post:
+      tags:
+      - ex
+      summary: Recordatorios
+      description: 'V97 de EX: la plantilla `continuar_postulacion` a quien fue invitado
+        por correo desde Drive y no
+
+        postuló, una sola vez. Repetido igual, `202` sin enviar otra vez; con otro
+        contenido, `409
+
+        RECORDATORIO_DISTINTO`. El resultado de Meta se le cuenta a EX después.'
+      operationId: recordatorios_v1_ex_recordatorios_post
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordatorioAceptado'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: '`RECORDATORIO_DISTINTO` (mismo id, otro contenido) o `SUPRIMIDO`
+            (el número escribió BAJA)'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: La política no lo deja salir; `code` es su motivo (p. ej. `plantilla_no_aprobada`)
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
+            (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Integración con EX apagada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: '`POST /v1/ex/recordatorios` (V97 de EX): un WhatsApp,
+                una sola vez, a quien fue invitado por correo
+
+                desde Drive y a las 24 h no postuló. EX decide a quién, el horario
+                y el tope; el bot solo envía la
+
+                plantilla `continuar_postulacion`. `recordatorioId` es la clave de
+                idempotencia.'
+              properties:
+                recordatorioId:
+                  format: uuid
+                  title: Recordatorioid
+                  type: string
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                nombre:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Nombre
+                  type: string
+                vacante:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Vacante
+                  type: string
+                vacanteId:
+                  maximum: 9007199254740991
+                  minimum: 1
+                  title: Vacanteid
+                  type: integer
+                plataforma:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Plataforma
+                  type: string
+              required:
+              - recordatorioId
+              - telefono
+              - nombre
+              - vacante
+              - vacanteId
+              - plataforma
+              title: RecordatorioEX
+              type: object
+      x-implementation-status: implemented
   /v1/ex/resultados:
     post:
       tags:
@@ -5847,6 +5997,14 @@ components:
             minItems: 1
           - type: 'null'
           title: Quick Replies
+        url_button:
+          anyOf:
+          - type: string
+            maxLength: 256
+            minLength: 1
+            pattern: ^[A-Za-z0-9._~-]+$
+          - type: 'null'
+          title: Url Button
       additionalProperties: false
       type: object
       required:
@@ -7918,6 +8076,17 @@ components:
       - account_id
       - clientes
       title: Reconciliar
+    RecordatorioAceptado:
+      properties:
+        recordatorioId:
+          type: string
+          format: uuid
+          title: Recordatorioid
+      additionalProperties: false
+      type: object
+      required:
+      - recordatorioId
+      title: RecordatorioAceptado
     RecorridoConversacion:
       properties:
         recorrido_id:

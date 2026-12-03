@@ -84,6 +84,7 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
 | `POST /v1/ex/avisos` | `{avisoId, telefono, postulacionRef, tipo, nombre, vacante, texto}` | `202 {avisoId}`. Repetida igual: `202 {avisoId}`. Repetida distinta: `409 aviso_distinto`. |
 | `POST /v1/ex/revocaciones` | `{telefono, postulacionRef, motivo}` | `204`, aunque no hubiera nada que cerrar. |
 | `POST /v1/ex/vinculaciones` | `{telefono, nombre, motivo, postulaciones: [{postulacionRef, vacante}], consentimiento: {texto, version, aceptadoEn}}` | `200 {postulaciones: [{postulacionRef}]}`. Si no, `404 SIN_CONVERSACION` o `409 SUPRIMIDO` (spec 034). |
+| `POST /v1/ex/recordatorios` | `{recordatorioId, telefono, nombre, vacante, vacanteId, plataforma}` | `202 {recordatorioId}`. Repetido igual: `202` sin enviar otra vez. Repetido distinto: `409 RECORDATORIO_DISTINTO`. Si no sale: `409 SUPRIMIDO` o `422 <motivo>` (V97 de EX, ver abajo). |
 
 El bot atribuye estas llamadas al número de WhatsApp principal si está en fase NUEVO (los
 números añadidos después, como los de YCloud, no cuentan); sin principal en NUEVO, al único número de
@@ -139,6 +140,36 @@ no guarda nada.
     bot llama a `/vinculos`. Si `/vinculos` responde un error del contrato, el alta queda hecha igual y
     el bot contesta su `texto`.
 
+- **Recordatorios a invitados (V97 de EX).** El contrato es el de EX,
+  `docs/CONTRATO-RECORDATORIOS-A-INVITADOS.md`: a quien fue invitado por correo desde Drive y a las
+  24 h no postuló, **un** WhatsApp con la plantilla `continuar_postulacion`. EX decide a quién, el
+  horario (9:00–20:00 de Lima), el tope (100 al día), los duplicados y las bajas que conoce; el bot no
+  repite nada de eso.
+  - `recordatorioId`: UUID de EX, la clave de idempotencia. `nombre` (nombre de pila) y `vacante`
+    (título): 60 caracteres, una línea. `vacanteId`: entero positivo (en JSON un número, no un texto).
+    `plataforma`: `Indeed`, `Bumeran` o «una plataforma de empleo», 60 caracteres, una línea. Sin un
+    campo (también sin `telefono`), con uno de más o fuera de su forma: `400 validacion`.
+  - Sale como plantilla siempre, también con la ventana de 24 h abierta: `1` = `nombre`, `2` =
+    `vacante`, `3` = `plataforma`, y el botón «Completar postulación» con `vacanteId` de sufijo
+    (`…/vacantes/{{1}}`, la página pública de la vacante, sin token). Lo despacha la cola de envíos de
+    siempre con el origen `POSTULACION`.
+  - **La autorización.** La persona no escribió al bot: la base legal, decidida en EX, es que postuló
+    por una plataforma de empleo y el mensaje lo dice (aviso de utilidad sobre su propia postulación,
+    una sola vez, con BAJA). Cada recordatorio crea su propia autorización `POSTULACION`, válida 24 h y
+    solo para ese envío, con evidencia `{texto, version, origen: "EX", tipo: "PLATAFORMA_EMPLEO",
+    alcance: "RECORDATORIO", plataforma, recordatorioId, vacanteId, recibidoEn}`. No crea vínculo: si
+    la persona contesta, la atiende el flujo general.
+  - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
+    `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
+  - `202` solo si el envío quedó en cola. Lo que no sale y no cambia al repetir se queda registrado y
+    se responde igual a cada repetición: `409 SUPRIMIDO` si el número escribió BAJA al bot (no se crea
+    ni conversación ni autorización) y `422` con el motivo de la política en `code`
+    (`plantilla_no_aprobada`, `finalidad_plantilla_invalida`…). EX lo guarda como `FALLIDO` con ese
+    código. Lo pasajero —el número pausado o desconectado, el tope por hora de la conversación, una
+    persona del equipo atendiéndola— es `503` reintentable y no deja rastro.
+  - Una BAJA posterior del número revoca la autorización (si el envío no salió, el despachador lo
+    rechaza) y se le cuenta a EX por `/bajas`, como la de un vinculado.
+
 ## El bot llama a EX (`/api/v1/integraciones/whatsapp/…`)
 
 `CONVERSATION_EX_BASE_URL` lleva solo el origen HTTPS de EX, sin credenciales, ruta ni parámetros;
@@ -152,6 +183,7 @@ como máximo).
 | `POST /novedades` | `{telefono}` | `200 {novedades: [{vacante, titulo, texto}]}`, con la lista vacía si no hay procesos activos vinculados. |
 | `POST /bajas` | `{telefono}` | `204` (cualquier `2xx`), también si no había nada que desvincular. |
 | `POST /anuncios` | `{telefono}` | `200 {esperas: [ … ]}`: los anuncios vigentes del número que EX no pudo empujar, con el cuerpo de `/v1/ex/esperas`; la lista puede ir vacía. |
+| `POST /recordatorios/resultado` | `{recordatorioId, resultado, codigo, en}` | `204` (cualquier `2xx`), también si EX no conoce el `recordatorioId`. |
 
 - **Cuándo llama.** Solo por números anunciados o ya vinculados, nunca por los demás. Con una
   espera vigente llama a `/vinculos` con el `wamid`, el texto y la hora del primer mensaje del turno.
@@ -175,6 +207,14 @@ como máximo).
   encola un trabajo `baja_ex` que llama a `/bajas` hasta que EX responde `2xx`, con espera
   creciente. Un `4xx` definitivo o un `ex_protocolo_invalido` deja el trabajo para
   revisión: `CONFLICTO` si es `409` e `INTERVENCION` en los demás casos.
+- **`/recordatorios/resultado` (V97 de EX).** Cómo terminó en Meta cada recordatorio encolado:
+  `ENTREGADO` (acuse `delivered`), `LEIDO` (`read`) o `RECHAZADO` (acuse `failed`, o el envío rechazado
+  por Meta o por la política al despacharlo). `codigo` va solo con `RECHAZADO`: el código de error de
+  Meta (`131026`…) o el motivo del bot, hasta 100 caracteres. `en`: la hora del acuse (la de ahora si
+  no hubo acuse). Solo avanza y cada estado se cuenta una vez; `RECHAZADO` es el último. Lo manda el
+  worker: con EX caído (red, `401`, `429`, `5xx`) reintenta con espera creciente; un `4xx` definitivo
+  queda anotado (`ultimo_error` y la auditoría `ex:recordatorio_resultado_rechazado`) y no se repite.
+  Solo mira los recordatorios de los últimos 7 días.
 - **EX caído.** El bot contesta «Ahora no podemos consultar tu proceso…» y conserva la espera. Tras
   `CONVERSATION_CIRCUITO_FALLOS` errores reintentables seguidos deja de llamar durante
   `CONVERSATION_CIRCUITO_ABIERTO_S`.
@@ -214,7 +254,7 @@ responde desde el propio servicio, sin red:
   `{vacante: "Vacante de prueba", titulo: "Estamos calificando tus respuestas", texto: "Estamos
   calificando tus respuestas. Suele tardar poco."}`; sin espera, `404 SIN_ANUNCIO`.
 - `/novedades`: una novedad como la anterior por cada vínculo activo.
-- `/bajas`: `204`, y queda en el registro del worker.
+- `/bajas` y `/recordatorios/resultado`: `204`, y quedan en el registro del worker.
 
 Las rutas `/v1/ex/*` funcionan igual que en `real`, firmadas con el secreto de desarrollo
 `solo-desarrollo-ex-entrada`, para que una prueba o el QA hagan de EX.

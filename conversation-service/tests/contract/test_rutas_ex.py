@@ -6,7 +6,17 @@ import time
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from postulantes_util import aviso, cabeceras, cuerpo_json, espera, evento, llamar, revocacion, vinculacion
+from postulantes_util import (
+    aviso,
+    cabeceras,
+    cuerpo_json,
+    espera,
+    evento,
+    llamar,
+    recordatorio,
+    revocacion,
+    vinculacion,
+)
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.settings import Settings
@@ -17,6 +27,8 @@ RUTAS = {
     "/v1/ex/revocaciones": revocacion(),
     # Spec 034 (AC-10): la misma firma y el mismo orden de rechazos que el resto de `/v1/ex/*`.
     "/v1/ex/vinculaciones": vinculacion(),
+    # V97 de EX: el recordatorio a un invitado de Drive, con la misma firma y el mismo orden de rechazos.
+    "/v1/ex/recordatorios": recordatorio(),
 }
 
 
@@ -82,6 +94,14 @@ def test_sin_firma_valida_responde_401_antes_de_validar(ruta):
             vinculacion() | {"consentimiento": vinculacion()["consentimiento"] | {"texto": ""}},
         ),
         ("/v1/ex/vinculaciones", vinculacion() | {"extra": True}),
+        # V97: sin celular, con un id que no es UUID, vacanteId como texto o un campo de más.
+        ("/v1/ex/recordatorios", {k: v for k, v in recordatorio().items() if k != "telefono"}),
+        ("/v1/ex/recordatorios", recordatorio(telefono="")),
+        ("/v1/ex/recordatorios", recordatorio(recordatorio_id="no-es-uuid")),
+        ("/v1/ex/recordatorios", recordatorio(vacante_id="29")),
+        ("/v1/ex/recordatorios", recordatorio(plataforma="")),
+        ("/v1/ex/recordatorios", recordatorio(vacante="x" * 61)),
+        ("/v1/ex/recordatorios", recordatorio() | {"extra": True}),
     ],
 )
 def test_cuerpo_firmado_que_no_vale_es_400_validacion(ruta, cuerpo):
@@ -108,6 +128,7 @@ def test_contrato_publica_las_rutas_aunque_esten_apagadas():
         ("/v1/ex/avisos", "202"),
         ("/v1/ex/revocaciones", "204"),
         ("/v1/ex/vinculaciones", "200"),
+        ("/v1/ex/recordatorios", "202"),
     ):
         operacion = publicado["paths"][ruta]["post"]
         assert schema["paths"][ruta]["post"]["responses"] == operacion["responses"]

@@ -268,18 +268,22 @@ def al_suprimir(conn, almacen, ambito: str, interlocutor: str) -> bool:
     """En la transacción del ingreso, cada vez que el número entra en `supresion` (también tras un alta de
     la 032 o de la spec 034); una BAJA repetida mientras sigue suprimido no la vuelve a llamar.
 
-    Si el número tiene o tuvo un vínculo (o espera uno), cierra sus vínculos (motivo BAJA), revoca sus
-    autorizaciones POSTULACION, borra sus esperas y encola el aviso a EX (`baja_ex`), que procesa
-    `BajasEX`. El trabajo conserva el número, como la supresión.
+    Si el número tiene o tuvo un vínculo (o espera uno, o recibió un recordatorio de invitado), cierra sus
+    vínculos (motivo BAJA), revoca sus autorizaciones POSTULACION, borra sus esperas y encola el aviso a EX
+    (`baja_ex`), que procesa `BajasEX`. El trabajo conserva el número, como la supresión.
     """
     # Import tardío: la cola depende del almacén, que llama aquí durante el ingreso.
     from renaser_conversacion.workers.cola import ColaIntegracion
 
     telefono = telefono_de(interlocutor)
+    # También quien recibió un recordatorio de invitado (V97 de EX): su BAJA llega a EX, que no le vuelve a
+    # escribir por otra invitación, y revoca la autorización del recordatorio si aún no salió.
     tuvo = conn.execute(
-        """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%s AND telefono=%s)
-        OR EXISTS(SELECT 1 FROM espera_postulante WHERE ambito=%s AND telefono=%s) AS si""",
-        (ambito, telefono, ambito, telefono),
+        """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+        OR EXISTS(SELECT 1 FROM espera_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+        OR EXISTS(SELECT 1 FROM recordatorio_ex WHERE ambito=%(a)s AND telefono=%(t)s
+          AND estado='ENCOLADO') AS si""",
+        {"a": ambito, "t": telefono},
     ).fetchone()["si"]
     if not tuvo:
         return False
