@@ -206,17 +206,38 @@ def test_numero_de_baja_es_409_suprimido_sin_crear_nada_y_repetido_igual(almacen
         (lambda almacen, cuenta: plantilla(almacen, cuenta, estado="EN_REVISION"), "plantilla_no_aprobada"),
     ],
 )
-def test_plantilla_sin_autorizar_es_422_definitivo_con_el_motivo(almacen, api, cuenta, preparar, motivo):
+def test_configuracion_de_la_plantilla_es_503_sin_consumir_y_arreglada_sale_una_vez(
+    almacen, api, cuenta, preparar, motivo
+):
     preparar(almacen, cuenta)
     cuerpo = recordatorio()
+    for _ in range(2):
+        r = llamar(api, RUTA, cuerpo)
+        assert r.status_code == 503 and r.json()["code"] == motivo and r.json()["retryable"]
+    # No queda nada: ni el recordatorio, ni el envío, ni la autorización.
+    assert fila(almacen, cuerpo["recordatorioId"]) is None
+    assert not todos(almacen, "SELECT 1 FROM envio")
+    assert not todos(almacen, "SELECT 1 FROM autorizacion_envio")
+    # Se arregla la configuración (el UPDATE de finalidad, la sincronización o la aprobación) y el
+    # reintento de EX con el mismo recordatorioId sale normalmente, una sola vez.
+    ejecutar(almacen, "DELETE FROM plantilla_autorizada")
+    plantilla(almacen, cuenta)
     r = llamar(api, RUTA, cuerpo)
-    assert r.status_code == 422 and r.json()["code"] == motivo and not r.json()["retryable"]
-    f = fila(almacen, cuerpo["recordatorioId"])
-    assert (f["estado"], f["motivo"]) == ("OMITIDO", motivo)
-    assert uno(almacen, "SELECT estado FROM envio WHERE id=%s", (f["envio_id"],))["estado"] == "RECHAZADO"
-    # Repetido, la misma respuesta y nada nuevo.
-    assert llamar(api, RUTA, cuerpo).json()["code"] == motivo
+    assert r.status_code == 202 and r.json() == {"recordatorioId": cuerpo["recordatorioId"]}
+    assert llamar(api, RUTA, cuerpo).status_code == 202
+    assert fila(almacen, cuerpo["recordatorioId"])["estado"] == "ENCOLADO"
+    assert len(despachar(almacen).enviados) == 1
     assert uno(almacen, "SELECT count(*) AS n FROM envio")["n"] == 1
+
+
+def test_con_ex_apagado_es_503_y_al_encender_sale(almacen, cuenta, aprobada):
+    cuerpo = recordatorio()
+    with app_ex(almacen, modo="disabled") as apagado:
+        r = llamar(apagado, RUTA, cuerpo)
+    assert r.status_code == 503 and r.json()["code"] == "ruta_no_disponible" and r.json()["retryable"]
+    assert fila(almacen, cuerpo["recordatorioId"]) is None
+    with app_ex(almacen) as encendido:
+        assert llamar(encendido, RUTA, cuerpo).status_code == 202
 
 
 def test_numero_pausado_es_503_reintentable_y_no_deja_rastro(almacen, api, cuenta, aprobada):

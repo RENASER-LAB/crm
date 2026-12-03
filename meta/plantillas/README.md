@@ -165,7 +165,8 @@ actualiza aquí con el texto aprobado.
 **Antes de encenderlo, una vez:** la sincronización con Meta (`workers/plantillas.py`, cada 6 h) crea la
 fila de `plantilla_autorizada` con finalidad `TRAMITE`, y la política exige que la finalidad de la
 plantilla sea la de la autorización (`POSTULACION`). Sin cambiarla, el bot responde a EX
-`422 finalidad_plantilla_invalida` y EX deja la invitación `FALLIDO`. En la base del bot (esquema del
+`503 finalidad_plantilla_invalida` (reintentable, no consume la invitación): EX reintenta unas 5 veces
+en ~42 min y, si sigue igual, la deja `FALLIDO SIN_RESPUESTA`. En la base del bot (esquema del
 servicio de conversaciones), cuando la plantilla ya aparezca sincronizada:
 
 ```sql

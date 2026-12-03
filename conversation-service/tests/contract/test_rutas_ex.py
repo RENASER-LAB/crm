@@ -40,11 +40,18 @@ def app(modo: str, version: int = 1) -> TestClient:
     )
 
 
-@pytest.mark.parametrize("ruta", RUTAS)
+@pytest.mark.parametrize("ruta", [r for r in RUTAS if r != "/v1/ex/recordatorios"])
 def test_apagado_responde_404_aunque_la_firma_valga(ruta):
     with app("disabled") as client:
         r = llamar(client, ruta, RUTAS[ruta])
     assert r.status_code == 404 and r.json()["code"] == "ruta_no_disponible"
+
+
+def test_recordatorios_con_ex_apagado_responde_503_reintentable():
+    # EX toma un 404 como definitivo y quemaría la invitación: apagado, el recordatorio se reintenta.
+    with app("disabled") as client:
+        r = llamar(client, "/v1/ex/recordatorios", RUTAS["/v1/ex/recordatorios"])
+    assert r.status_code == 503 and r.json()["code"] == "ruta_no_disponible" and r.json()["retryable"]
 
 
 @pytest.mark.parametrize("ruta", RUTAS)
@@ -132,7 +139,8 @@ def test_contrato_publica_las_rutas_aunque_esten_apagadas():
     ):
         operacion = publicado["paths"][ruta]["post"]
         assert schema["paths"][ruta]["post"]["responses"] == operacion["responses"]
-        assert {"400", "401", "404", codigo} <= set(operacion["responses"])
+        apagado = "503" if ruta == "/v1/ex/recordatorios" else "404"
+        assert {"400", "401", apagado, codigo} <= set(operacion["responses"])
         assert (
             operacion["requestBody"]["content"]["application/json"]["schema"]["additionalProperties"] is False
         )

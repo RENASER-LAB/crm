@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from renaser_conversacion.dominio.contrato_ex import RecordatorioEX, ResultadoRecordatorio
 from renaser_conversacion.dominio.contratos import ContenidoPlantilla
-from renaser_conversacion.dominio.recordatorios_ex import rechazo
+from renaser_conversacion.dominio.recordatorios_ex import DEFINITIVOS, REINTENTABLES, rechazo
 from renaser_conversacion.infraestructura.ex import firma_valida, firmar
 from renaser_conversacion.infraestructura.meta import cuerpo_mensaje
 from renaser_conversacion.workers.postulantes import ResultadosRecordatoriosEX
@@ -119,12 +119,22 @@ def test_respuestas_a_ex_de_lo_que_no_sale():
     assert rechazo("ENCOLADO", None) is None
     baja = rechazo("OMITIDO", "baja")
     assert (baja.code, baja.status, baja.retryable) == ("SUPRIMIDO", 409, False)
-    politica = rechazo("OMITIDO", "finalidad_plantilla_invalida")
-    assert (politica.code, politica.status, politica.retryable) == (
-        "finalidad_plantilla_invalida",
-        422,
-        False,
-    )
+    # Configuración o estado del bot: 503 reintentable, nunca un 4xx que queme la invitación.
+    for motivo in sorted(REINTENTABLES) + ["un_motivo_nuevo"]:
+        error = rechazo("OMITIDO", motivo)
+        assert (error.code, error.status, error.retryable) == (motivo, 503, True)
+
+
+def test_las_listas_de_motivos_son_disjuntas_y_cubren_la_politica():
+    import inspect
+    import re
+
+    from renaser_conversacion.dominio import politica
+
+    assert not set(DEFINITIVOS) & REINTENTABLES
+    # Todo `return "<motivo>"` de la política está clasificado; «baja» es el único que depende de la persona.
+    motivos = set(re.findall(r'return "([a-z_]+)"', inspect.getsource(politica.rechazar)))
+    assert motivos - REINTENTABLES == {"baja"} and set(DEFINITIVOS) == {"baja"}
 
 
 def fila(**cambios) -> dict:

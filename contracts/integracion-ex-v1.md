@@ -84,7 +84,7 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
 | `POST /v1/ex/avisos` | `{avisoId, telefono, postulacionRef, tipo, nombre, vacante, texto}` | `202 {avisoId}`. Repetida igual: `202 {avisoId}`. Repetida distinta: `409 aviso_distinto`. |
 | `POST /v1/ex/revocaciones` | `{telefono, postulacionRef, motivo}` | `204`, aunque no hubiera nada que cerrar. |
 | `POST /v1/ex/vinculaciones` | `{telefono, nombre, motivo, postulaciones: [{postulacionRef, vacante}], consentimiento: {texto, version, aceptadoEn}}` | `200 {postulaciones: [{postulacionRef}]}`. Si no, `404 SIN_CONVERSACION` o `409 SUPRIMIDO` (spec 034). |
-| `POST /v1/ex/recordatorios` | `{recordatorioId, telefono, nombre, vacante, vacanteId, plataforma}` | `202 {recordatorioId}`. Repetido igual: `202` sin enviar otra vez. Repetido distinto: `409 RECORDATORIO_DISTINTO`. Si no sale: `409 SUPRIMIDO` o `422 <motivo>` (V97 de EX, ver abajo). |
+| `POST /v1/ex/recordatorios` | `{recordatorioId, telefono, nombre, vacante, vacanteId, plataforma}` | `202 {recordatorioId}`. Repetido igual: `202` sin enviar otra vez. Repetido distinto: `409 RECORDATORIO_DISTINTO`. Si no sale: `409 SUPRIMIDO` (definitivo) o `503 <motivo>` (reintentable). Con la integración apagada, `503` (V97 de EX, ver abajo). |
 
 El bot atribuye estas llamadas al número de WhatsApp principal si está en fase NUEVO (los
 números añadidos después, como los de YCloud, no cuentan); sin principal en NUEVO, al único número de
@@ -161,12 +161,21 @@ no guarda nada.
     la persona contesta, la atiende el flujo general.
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
-  - `202` solo si el envío quedó en cola. Lo que no sale y no cambia al repetir se queda registrado y
-    se responde igual a cada repetición: `409 SUPRIMIDO` si el número escribió BAJA al bot (no se crea
-    ni conversación ni autorización) y `422` con el motivo de la política en `code`
-    (`plantilla_no_aprobada`, `finalidad_plantilla_invalida`…). EX lo guarda como `FALLIDO` con ese
-    código. Lo pasajero —el número pausado o desconectado, el tope por hora de la conversación, una
-    persona del equipo atendiéndola— es `503` reintentable y no deja rastro.
+  - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por
+    `FALLIDO` para siempre cualquier `4xx` (solo reintenta `5xx`, `429` y `401`), así que el bot separa
+    los motivos (`DEFINITIVOS` y `REINTENTABLES` en `dominio/recordatorios_ex.py`):
+    - **Definitivos** (dependen de la persona y reintentar no los arregla): `409 SUPRIMIDO`, el número
+      escribió BAJA al bot. Se guarda (sin conversación ni autorización) y cada repetición recibe lo
+      mismo. Un teléfono que no es E.164, o que falta, es `400 validacion`. Un número que Meta rechaza
+      se sabe al despachar y llega a EX como resultado `RECHAZADO` con su código.
+    - **Reintentables** (configuración o estado del propio bot): `503` con el motivo en `code` y
+      `retryable: true`, **sin guardar nada**: la plantilla sin sincronizar o sin aprobar
+      (`plantilla_no_aprobada`), con otra finalidad (`finalidad_plantilla_invalida`) u otras variables
+      (`variables_plantilla_invalidas`), el número pausado o desconectado (`numero_no_activo`), el tope
+      por hora de la conversación (`tope`), una persona del equipo atendiéndola (`atencion_humana`),
+      la integración apagada (`CONVERSATION_EX_MODE=disabled`: `503 ruta_no_disponible`, no el `404` de
+      las demás rutas), sin número en NUEVO (`ex_cuenta_no_disponible`) y cualquier otro motivo de la
+      política. Ya arreglado, el reintento de EX con el mismo `recordatorioId` sale normalmente, una vez.
   - Una BAJA posterior del número revoca la autorización (si el envío no salió, el despachador lo
     rechaza) y se le cuenta a EX por `/bajas`, como la de un vinculado.
 

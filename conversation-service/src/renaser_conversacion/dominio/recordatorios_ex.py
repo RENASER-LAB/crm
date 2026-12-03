@@ -12,13 +12,17 @@ sobre su propia postulación, una sola vez, con BAJA. Cada recordatorio crea su 
 con finalidad POSTULACION (la de la política para el origen POSTULACION), válida solo para ese envío (24 h) y
 con ese origen como evidencia. La plantilla debe estar en `plantilla_autorizada` con finalidad POSTULACION:
 la sincronización con Meta la crea como TRAMITE, así que hay que cambiarla a mano una vez
-(`meta/plantillas/README.md`); mientras no, el bot responde `422 finalidad_plantilla_invalida`.
+(`meta/plantillas/README.md`); mientras no, el bot responde `503 finalidad_plantilla_invalida`.
 
-**Respuestas.** `202` solo si el envío quedó en cola (PENDIENTE). Si no sale por algo que no cambia al
-repetir, la respuesta es un 4xx definitivo con el motivo en `code`, que EX guarda como su FALLIDO:
-`409 SUPRIMIDO` (el número escribió BAJA al bot) o `422 <motivo de la política>` (p. ej.
-`plantilla_no_aprobada`). Lo pasajero (número pausado, tope por hora, una persona del equipo atendiendo)
-es `503` reintentable y no deja rastro, para que el reintento de EX vuelva a decidir.
+**Respuestas.** `202` solo si el envío quedó en cola (PENDIENTE). Cada invitación admite un solo
+WhatsApp y EX da por FALLIDO para siempre cualquier 4xx (solo reintenta 5xx, 429 y 401), así que un 4xx
+definitivo se reserva a lo que depende de la persona y no se arregla reintentando (`DEFINITIVOS`): hoy,
+que el número escribió BAJA al bot (`409 SUPRIMIDO`, se guarda OMITIDO y se responde igual a cada
+repetición). Un teléfono que no es E.164 ya es `400 validacion` antes de llegar aquí, y un número que Meta
+rechaza se sabe al despachar y le llega a EX como resultado RECHAZADO. Todo lo demás es del propio bot
+(configuración o estado: plantilla sin aprobar, sin sincronizar o con otra finalidad, número pausado, tope
+por hora, una persona del equipo atendiendo…): `503` reintentable con el motivo en `code`, sin guardar
+nada, para que el reintento de EX con el mismo `recordatorioId`, ya arreglado, salga normalmente.
 """
 
 from datetime import timedelta
@@ -43,17 +47,57 @@ BASE_LEGAL = (
     "utilidad sobre su propia postulación, una sola vez, con la opción BAJA."
 )
 VERSION_BASE_LEGAL = "ex-v97-invitados-1"
-# Motivos de la política que pueden cambiar en minutos: se responde 503 y EX reintenta con la misma clave.
-PASAJEROS = {"numero_no_activo", "tope", "atencion_humana", "otro_dueno"}
+# Lo que depende de la persona y no se arregla reintentando: el recordatorio queda consumido (OMITIDO) y
+# EX lo guarda como FALLIDO. Solo estos motivos dan un 4xx.
+DEFINITIVOS = {"baja": ("SUPRIMIDO", "Ese número escribió BAJA al bot", 409)}
+# Lo que es del propio bot (su configuración o su estado) y se arregla sin que la persona haga nada: `503`
+# reintentable, sin guardar nada. La lista es la de los motivos de `politica.rechazar` que puede dar un
+# recordatorio; un motivo que no esté en ninguna de las dos también se trata como reintentable, para no
+# quemar una invitación por un error nuestro.
+REINTENTABLES = frozenset(
+    {
+        # Configuración de la plantilla: sin sincronizar, sin aprobar, otra finalidad u otras variables.
+        "plantilla_no_aprobada",
+        "finalidad_plantilla_invalida",
+        "variables_plantilla_invalidas",
+        "contenido_invalido",
+        # Estado del número y de la conversación.
+        "numero_no_activo",
+        "otro_dueno",
+        "tope",
+        "atencion_humana",
+        # La autorización que el bot acaba de crear (no debería pasar; si pasa, es un error nuestro).
+        "sin_autorizacion",
+        "autorizacion_obsoleta",
+        "autorizacion_ajena",
+        "autorizacion_revocada",
+        "autorizacion_caducada",
+        "finalidad_no_autorizada",
+        "sin_evidencia",
+        "solicitud_caducada",
+        "proposito_no_habilitado",
+        # Reglas de otros orígenes que un recordatorio (plantilla, origen POSTULACION) no debería tocar.
+        "revision_obsoleta",
+        "cuenta_pausada",
+        "operador_no_responsable",
+        "ventana_cerrada",
+        "campana_requiere_plantilla",
+    }
+)
+
+
+def no_disponible(motivo: str) -> ErrorDominio:
+    return ErrorDominio(motivo, "El bot no puede enviarlo ahora; reintentar", 503, True)
 
 
 def rechazo(estado: str, motivo: str | None) -> ErrorDominio | None:
-    """La respuesta de un recordatorio que no quedó en cola; None si quedó ENCOLADO (202)."""
+    """La respuesta de un recordatorio ya guardado; None si quedó ENCOLADO (202). Solo se guarda OMITIDO
+    con un motivo de `DEFINITIVOS`; cualquier otro (de una versión anterior) se responde como reintentable."""
     if estado == "ENCOLADO":
         return None
-    if motivo == "baja":
-        return ErrorDominio("SUPRIMIDO", "Ese número escribió BAJA al bot", 409)
-    return ErrorDominio(motivo or "rechazado", "El bot no puede enviar ese recordatorio", 422)
+    if motivo in DEFINITIVOS:
+        return ErrorDominio(*DEFINITIVOS[motivo])
+    return no_disponible(motivo or "rechazado")
 
 
 def distinto() -> ErrorDominio:
@@ -99,7 +143,7 @@ class RecordatoriosEX:
         )
         if cuenta["estado"] != "ACTIVO":
             # Pausado, por conectar o desconectado (spec 025): el despachador lo rechazaría.
-            raise ErrorDominio("numero_no_activo", "El número no está activo; reintentar", 503, True)
+            raise no_disponible("numero_no_activo")
         envio = autorizacion = c = None
         if suprimido:
             # Sin conversación ni autorización: a un número de baja no se le crea nada.
@@ -136,9 +180,10 @@ class RecordatoriosEX:
                 # La misma clave con otro número: no compartió el lock, no es el mismo recordatorio.
                 raise distinto() from None
             motivo = envio["motivo"] if envio["estado"] == "RECHAZADO" else None
-            if motivo in PASAJEROS:
-                # Se deshace todo (la autorización y el envío rechazado): el reintento decide de nuevo.
-                raise ErrorDominio(motivo, "El bot no puede enviarlo ahora; reintentar", 503, True)
+            if motivo and motivo not in DEFINITIVOS:
+                # Configuración o estado del bot: se deshace todo (la conversación nueva, la autorización y el
+                # envío rechazado) y el reintento de EX con el mismo recordatorioId decide de nuevo.
+                raise no_disponible(motivo)
         estado = "OMITIDO" if motivo else "ENCOLADO"
         parametros = {"nombre": body.nombre, "vacante": body.vacante, "plataforma": body.plataforma}
         try:

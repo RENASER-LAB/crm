@@ -84,9 +84,12 @@ def _openapi(modelo: type[BaseModel]) -> dict:
     }
 
 
-async def _firmado(request: Request, ruta: str, version: int = 1) -> bytes:
+async def _firmado(request: Request, ruta: str, version: int = 1, apagado: int = 404) -> bytes:
     settings = request.app.state.settings
     if settings.ex_mode == "disabled":
+        if apagado == 503:
+            # Los recordatorios (V97): EX toma un 404 como definitivo y quemaría la invitación.
+            raise ErrorDominio("ruta_no_disponible", "La integración con EX está apagada", 503, True)
         raise ErrorDominio("ruta_no_disponible", "La integración con EX está apagada", 404)
     if settings.ex_version < version:
         raise ErrorDominio("ruta_no_disponible", "El contrato v2 con EX no está activo", 404)
@@ -174,17 +177,18 @@ async def vinculaciones(request: Request):
     "/recordatorios",
     status_code=202,
     response_model=RecordatorioAceptado,
-    responses=ERRORES
+    responses={k: v for k, v in ERRORES.items() if k != 404}
     | {
         409: {
             "model": ErrorEstandar,
             "description": "`RECORDATORIO_DISTINTO` (mismo id, otro contenido) o `SUPRIMIDO` "
-            "(el número escribió BAJA)",
+            "(el número escribió BAJA). Definitivo",
         },
-        422: {
+        503: {
             "model": ErrorEstandar,
-            "description": "La política no lo deja salir; `code` es su motivo "
-            "(p. ej. `plantilla_no_aprobada`)",
+            "description": "Reintentable y sin consumir el recordatorio: integración con EX apagada, sin "
+            "número en NUEVO o la configuración o el estado del bot no lo dejan salir; `code` es el motivo "
+            "(p. ej. `finalidad_plantilla_invalida`)",
         },
     },
     openapi_extra=_openapi(RecordatorioEX),
@@ -193,7 +197,7 @@ async def recordatorios(request: Request):
     """V97 de EX: la plantilla `continuar_postulacion` a quien fue invitado por correo desde Drive y no
     postuló, una sola vez. Repetido igual, `202` sin enviar otra vez; con otro contenido, `409
     RECORDATORIO_DISTINTO`. El resultado de Meta se le cuenta a EX después."""
-    body = _validar(RecordatorioEX, await _firmado(request, "/v1/ex/recordatorios"))
+    body = _validar(RecordatorioEX, await _firmado(request, "/v1/ex/recordatorios", apagado=503))
     recordatorio_id = await run_in_threadpool(RecordatoriosEX(request.app.state.almacen).recordar, body)
     return RecordatorioAceptado(recordatorioId=recordatorio_id)
 

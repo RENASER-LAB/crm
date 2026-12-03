@@ -3201,7 +3201,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: '`RECORDATORIO_DISTINTO` (mismo id, otro contenido) o `SUPRIMIDO`
-            (el número escribió BAJA)'
+            (el número escribió BAJA). Definitivo'
         '413':
           content:
             application/json:
@@ -3213,7 +3213,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: La política no lo deja salir; `code` es su motivo (p. ej. `plantilla_no_aprobada`)
+          description: Unprocessable Entity
         '429':
           content:
             application/json:
@@ -3225,16 +3225,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
-          description: Sin base o sin número de WhatsApp en NUEVO al que atribuirla
-            (reintentable)
+          description: 'Reintentable y sin consumir el recordatorio: integración con
+            EX apagada, sin número en NUEVO o la configuración o el estado del bot
+            no lo dejan salir; `code` es el motivo (p. ej. `finalidad_plantilla_invalida`)'
         '400':
           description: Cuerpo fuera del contrato (`validacion`)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEstandar'
-        '404':
-          description: Integración con EX apagada
           content:
             application/json:
               schema:
