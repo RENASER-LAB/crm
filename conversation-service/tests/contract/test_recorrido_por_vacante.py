@@ -94,15 +94,32 @@ async def test_recorrido_reordenado_respeta_el_orden_recibido():
 
 
 @pytest.mark.asyncio
-async def test_ultima_etapa_sin_decision_no_inventa_un_que_sigue():
+async def test_ultima_etapa_sin_decision_dice_que_es_la_ultima():
     c = await contexto_por_ex(
         recorrido("PERFIL_INTEGRAL", "PRUEBA_PUESTO", actual="PRUEBA_PUESTO"), "PRUEBA_PUESTO", accion=True
     )
 
     assert etapas_listadas(c) == ["Perfil Integral", "*Prueba del puesto* (estás aquí)"]
     sigue = chat.componer(c, ["siguiente"], AHORA).cuerpo
-    # Sin etapas previstas no hay bloque «¿Qué sigue?»: responde solo lo que le toca hacer ahora,
-    # sin nombrar una Decisión que su vacante no tiene.
-    assert "¿Qué sigue?" not in sigue and "siguiente etapa" not in sigue
+    # Sin etapas previstas, «¿Qué sigue?» dice que es la última, sin nombrar una Decisión que su
+    # vacante no tiene.
+    assert (
+        "*¿Qué sigue?*\nEsta es la última etapa del proceso. Cuando la termines, el equipo revisará tus "
+        "resultados y te avisaremos." in sigue
+    )
+    assert "siguiente etapa" not in sigue
     assert "*¿Qué te toca hacer?*\nResolver la prueba del puesto." in sigue
     assert "Decisión" not in sigue
+
+
+@pytest.mark.asyncio
+async def test_en_la_decision_final_dice_que_es_la_ultima():
+    c = await contexto_por_ex(
+        recorrido("PERFIL_INTEGRAL", "DECISION", actual="DECISION"), "DECISION", accion=False
+    )
+
+    sigue = chat.componer(c, ["siguiente"], AHORA).cuerpo
+    assert (
+        "*¿Qué sigue?*\nEsta es la última etapa del proceso: el equipo está revisando tus resultados y "
+        "te avisaremos." in sigue
+    )

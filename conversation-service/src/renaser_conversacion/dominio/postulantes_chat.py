@@ -1667,8 +1667,20 @@ def _siguiente(c: ContextoEX, ahora: datetime) -> list[str]:
             f"*¿Qué sigue?*\nLa siguiente etapa prevista es *{previstas[0].nombre}*. Avanzar a ella depende "
             "del resultado de la etapa actual."
         )
+    elif c.situacion.estado == "ACTIVA" and any(e.estado == "ACTUAL" for e in c.procedimiento):
+        # Desde la V95 de EX una vacante termina en cualquier etapa: sin previstas, la actual es la última.
+        bloques.append(f"*¿Qué sigue?*\n{_ultima_etapa(c)}")
     bloques.append(f"*¿Qué te toca hacer?*\n{_accion_texto(c.accion, ahora)}")
     return bloques
+
+
+def _ultima_etapa(c: ContextoEX) -> str:
+    if any(e.estado == "ACTUAL" and e.codigo == "DECISION" for e in c.procedimiento):
+        return "Esta es la última etapa del proceso: el equipo está revisando tus resultados y te avisaremos."
+    return (
+        "Esta es la última etapa del proceso. Cuando la termines, el equipo revisará tus resultados "
+        "y te avisaremos."
+    )
 
 
 def _plazos(c: ContextoEX, ahora: datetime) -> str:
