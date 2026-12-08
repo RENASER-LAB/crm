@@ -2518,3 +2518,39 @@ def test_qa_la_pregunta_por_el_dato_sin_valor_de_la_lista_es_del_proceso(pregunt
 )
 def test_qa_la_subordinada_hipotetica_o_de_otro_asunto_es_del_proceso(pregunta, respuesta, datos):
     assert chat.hechos_de_la_faq(faq(pregunta, respuesta)) == datos
+
+
+def test_mi_proceso_no_repite_la_situacion_cuando_que_te_toca_ya_la_dice():
+    # Caso real (08/12/2026): EX mandaba la misma frase como situación y como instrucciones.
+    frase = "Tus respuestas se guardan solas. Puedes salir y volver donde lo dejaste."
+    base = ctx("fx-mismo-titulo-1", ref="pw_1")
+    c = base.model_copy(
+        update={
+            "situacion": base.situacion.model_copy(update={"texto": frase}),
+            "accion": base.accion.model_copy(update={"instrucciones": frase}),
+        }
+    )
+    r = listado(resumen_json("pw_1", "Asistente Contable")).postulaciones[0]
+    linea = chat.linea_resumen(r, c, AHORA, None)
+    assert linea.count(frase) == 1
+    assert f"*Qué te toca:* {frase}" in linea
+
+
+def test_mi_proceso_mantiene_la_situacion_cuando_que_te_toca_dice_otra_cosa():
+    base = ctx("fx-mismo-titulo-1", ref="pw_1")
+    r = listado(resumen_json("pw_1", "Asistente Contable")).postulaciones[0]
+    linea = chat.linea_resumen(r, base, AHORA, None)
+    assert base.situacion.texto in linea
+
+
+def test_en_que_etapa_voy_no_repite_la_situacion_cuando_que_te_toca_ya_la_dice():
+    frase = "Tus respuestas se guardan solas. Puedes salir y volver donde lo dejaste."
+    base = ctx("fx-mismo-titulo-1", ref="pw_1")
+    c = base.model_copy(
+        update={
+            "situacion": base.situacion.model_copy(update={"texto": frase}),
+            "accion": base.accion.model_copy(update={"instrucciones": frase}),
+        }
+    )
+    pieza = chat.componer(c, ["etapa"], AHORA)
+    assert pieza.cuerpo.count(frase) == 1

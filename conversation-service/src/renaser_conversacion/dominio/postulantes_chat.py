@@ -1629,10 +1629,17 @@ def _negrita_hora(momento: datetime, ahora: datetime) -> str:
     return f"el *{fecha(momento)} a las {local:%H:%M}*"
 
 
-def _etapa(c: ContextoEX) -> str:
+def _situacion(c: ContextoEX, ahora: datetime) -> str:
+    """El título y la línea de la situación; la línea se omite si «qué te toca» ya la dice."""
+    texto = c.situacion.texto.strip()
+    repetida = bool(texto) and texto in _accion_texto(c.accion, ahora)
+    return c.situacion.titulo.rstrip(" .") + "." + ("" if repetida else " " + c.situacion.texto)
+
+
+def _etapa(c: ContextoEX, ahora: datetime) -> str:
     etapa = c.etapa_actual()
-    situacion = c.situacion
-    momento = situacion.titulo.rstrip(" .") + ". " + situacion.texto
+    # Siempre sale junto a «¿Qué te toca hacer?» (componer lo añade): no se repite la frase.
+    momento = _situacion(c, ahora)
     if etapa is None:
         return f"Tu postulación sigue en curso.\n{momento}"
     return f"Estás en *{etapa.nombre}*.\n{etapa.explicacion}\n{momento}"
@@ -1827,7 +1834,7 @@ def componer(
         elif tema in CAMPOS:
             bloques.append(_campo(c, tema))
         elif tema == "etapa":
-            bloques.append(_resultado(c) if c.resultado else _etapa(c))
+            bloques.append(_resultado(c) if c.resultado else _etapa(c, ahora))
         elif tema == "accion":
             if not c.resultado:
                 bloques.append(f"*¿Qué te toca hacer?*\n{_accion_texto(c.accion, ahora)}")
@@ -1902,9 +1909,10 @@ def linea_resumen(
         lineas = [f"Estás en *{etapa.nombre}*." if etapa else "Tu postulación sigue en curso."]
         if etapa and nivel >= 1:
             lineas[0] += f" {etapa.explicacion}"
-        if nivel >= 2:
-            lineas.append(detalle.situacion.titulo.rstrip(" .") + ". " + detalle.situacion.texto)
         a = detalle.accion
+        if nivel >= 2:
+            # Si «qué te toca» ya dice la línea de la situación, no se repite: basta su título.
+            lineas.append(_situacion(detalle, ahora))
         if nivel >= 1 or a is None or not a.abierta:
             lineas.append(f"*Qué te toca:* {_accion_texto(a, ahora)}")
         else:
