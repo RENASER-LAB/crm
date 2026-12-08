@@ -31,9 +31,9 @@
         {
           "type": "URL",
           "text": "Completar postulación",
-          "url": "https://renaser-os-postulantes.vercel.app/vacantes/{{1}}",
+          "url": "https://ex.renaser.pe/vacantes/{{1}}",
           "example": [
-            "https://renaser-os-postulantes.vercel.app/vacantes/44"
+            "https://ex.renaser.pe/vacantes/44"
           ]
         }
       ]
