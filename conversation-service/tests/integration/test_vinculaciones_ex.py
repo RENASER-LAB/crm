@@ -106,7 +106,10 @@ def test_ac01_activacion_levanta_la_baja_vincula_y_encola_la_plantilla(almacen, 
     cerrar_ventana(almacen)
     r = llamar(api, RUTA, vinculacion(refs=("post-A", "post-B")))
     assert r.status_code == 200, r.text
-    assert r.json() == {"postulaciones": [{"postulacionRef": "post-A"}, {"postulacionRef": "post-B"}]}
+    assert r.json() == {
+        "postulaciones": [{"postulacionRef": "post-A"}, {"postulacionRef": "post-B"}],
+        "confirmacionEnviada": True,
+    }
     assert not suprimido(almacen)
     [alta] = todos(almacen, "SELECT * FROM supresion_alta")
     assert (alta["motivo_baja"], alta["motivo_alta"], alta["mensaje_id"]) == ("BAJA", "PORTAL_EX", None)
@@ -158,7 +161,10 @@ async def test_ac03_nueva_postulacion_vincula_sin_mandar_nada(almacen, api, plan
     envios = len(todos(almacen, "SELECT 1 FROM envio"))
     salientes = len(todos(almacen, "SELECT 1 FROM mensaje WHERE direccion='SALIENTE'"))
     r = llamar(api, RUTA, vinculacion(refs=("post-B",), motivo="NUEVA_POSTULACION"))
-    assert r.status_code == 200 and r.json() == {"postulaciones": [{"postulacionRef": "post-B"}]}
+    assert r.status_code == 200 and r.json() == {
+        "postulaciones": [{"postulacionRef": "post-B"}],
+        "confirmacionEnviada": False,
+    }
     assert [v["postulacion_ref"] for v in vinculos(almacen)] == ["post-A", "post-B"]
     assert len(todos(almacen, "SELECT 1 FROM envio")) == envios
     assert len(todos(almacen, "SELECT 1 FROM mensaje WHERE direccion='SALIENTE'")) == salientes
@@ -182,7 +188,8 @@ def test_ac05_activacion_repetida_es_idempotente(almacen, api, plantillas):
     primera = llamar(api, RUTA, cuerpo)
     segunda = llamar(api, RUTA, cuerpo)
     assert primera.status_code == segunda.status_code == 200
-    assert primera.json() == segunda.json()
+    assert primera.json()["postulaciones"] == segunda.json()["postulaciones"]
+    assert (primera.json()["confirmacionEnviada"], segunda.json()["confirmacionEnviada"]) == (True, False)
     assert len(vinculos(almacen)) == 2
     assert len(todos(almacen, "SELECT 1 FROM autorizacion_envio")) == 2
     assert len(todos(almacen, "SELECT 1 FROM supresion_alta")) == 1
@@ -193,12 +200,13 @@ def test_ac05_activacion_repetida_es_idempotente(almacen, api, plantillas):
     assert ultima["datos"]["confirmacion"] == {"estado": "OMITIDA", "motivo": "ya_confirmada"}
 
 
-def test_ac06_numero_que_nunca_escribio_es_404(almacen, api, plantillas):
+def test_ac06_numero_que_nunca_escribio_ya_no_es_404(almacen, api, plantillas):
+    """Spec 045 reemplaza el 404 SIN_CONVERSACION: el bot crea la conversación (test_bot_escribe_primero)."""
     almacen.ingresar([mensaje("h1", "Hola")])
     r = llamar(api, RUTA, vinculacion(telefono=OTRO))
-    assert r.status_code == 404 and r.json()["code"] == "SIN_CONVERSACION"
-    assert vinculos(almacen) == [] and confirmaciones(almacen) == []
-    assert not uno(almacen, "SELECT 1 FROM auditoria WHERE accion='ex:vinculacion'")
+    assert r.status_code == 200, r.text
+    assert [v["postulacion_ref"] for v in vinculos(almacen)] == ["post-A"]
+    assert len(confirmaciones(almacen)) == 1
 
 
 async def test_ac07_de_baja_con_espera_vigente_escribe_y_se_vincula(almacen, api):
@@ -262,7 +270,10 @@ async def test_una_postulacion_terminada_no_se_reabre(almacen, api, plantillas):
     await vincular_por_mensaje(almacen)
     assert llamar(api, "/v1/ex/revocaciones", revocacion(motivo="PROCESO_TERMINADO")).status_code == 204
     r = llamar(api, RUTA, vinculacion(refs=("post-A", "post-B"), motivo="NUEVA_POSTULACION"))
-    assert r.status_code == 200 and r.json() == {"postulaciones": [{"postulacionRef": "post-B"}]}
+    assert r.status_code == 200 and r.json() == {
+        "postulaciones": [{"postulacionRef": "post-B"}],
+        "confirmacionEnviada": False,
+    }
     assert [v["postulacion_ref"] for v in vinculos(almacen)] == ["post-B"]
 
 
@@ -343,3 +354,16 @@ def test_activacion_sin_baja_no_toca_lo_pendiente(almacen, api, plantillas):
     assert despues == antes
     auditoria = uno(almacen, "SELECT datos FROM auditoria WHERE accion='ex:vinculacion'")["datos"]
     assert auditoria["sin_contestar_de_la_baja"] is False
+
+
+def test_confirmacion_enviada_es_false_sin_plantilla_aprobada(almacen, api):
+    dado_de_baja(almacen)
+    cerrar_ventana(almacen)
+    r = llamar(api, RUTA, vinculacion())
+    assert r.status_code == 200 and r.json()["confirmacionEnviada"] is False
+
+
+def test_confirmacion_enviada_con_la_ventana_abierta_va_como_texto_y_es_true(almacen, api, plantillas):
+    dado_de_baja(almacen)
+    r = llamar(api, RUTA, vinculacion())
+    assert r.status_code == 200 and r.json()["confirmacionEnviada"] is True

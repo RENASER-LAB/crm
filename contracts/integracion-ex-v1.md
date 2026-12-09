@@ -70,7 +70,7 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
   5. Sin base disponible, o sin número al que atribuir la llamada (ver abajo): `503`
      reintentable (`persistencia_no_disponible`, `ex_cuenta_no_disponible`). En `/v1/ex/avisos`,
      un `avisoId` repetido con otro contenido: `409 aviso_distinto`. En `/v1/ex/vinculaciones`,
-     `404 SIN_CONVERSACION` y `409 SUPRIMIDO`, definitivos (el código va en `code`, como los demás).
+     `409 SUPRIMIDO`, definitivo (el código va en `code`, como los demás).
 - Los errores de EX llevan `{codigo, texto}`.
 - **Reintentos**, en los dos lados: un `5xx`, un `429`, un `401` (puede ser un cambio de secreto a
   medias), un tiempo agotado o un error de red son reintentables. Cualquier otro `4xx` es definitivo
@@ -83,7 +83,7 @@ def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
 | `POST /v1/ex/esperas` | `{telefono, postulacionRef, caducaEn, consentimiento: {tipo, version, texto, aceptadoEn}}` | `204`. Repetida, renueva la caducidad y el consentimiento. |
 | `POST /v1/ex/avisos` | `{avisoId, telefono, postulacionRef, tipo, nombre, vacante, texto}` | `202 {avisoId}`. Repetida igual: `202 {avisoId}`. Repetida distinta: `409 aviso_distinto`. |
 | `POST /v1/ex/revocaciones` | `{telefono, postulacionRef, motivo}` | `204`, aunque no hubiera nada que cerrar. |
-| `POST /v1/ex/vinculaciones` | `{telefono, nombre, motivo, postulaciones: [{postulacionRef, vacante}], consentimiento: {texto, version, aceptadoEn}}` | `200 {postulaciones: [{postulacionRef}]}`. Si no, `404 SIN_CONVERSACION` o `409 SUPRIMIDO` (spec 034). |
+| `POST /v1/ex/vinculaciones` | `{telefono, nombre, motivo, postulaciones: [{postulacionRef, vacante}], consentimiento: {texto, version, aceptadoEn}}` | `200 {postulaciones: [{postulacionRef}], confirmacionEnviada}`. Si no, `409 SUPRIMIDO` (specs 034 y 045). |
 | `POST /v1/ex/recordatorios` | `{recordatorioId, telefono, nombre, vacante, vacanteId, plataforma}` | `202 {recordatorioId}`. Repetido igual: `202` sin enviar otra vez. Repetido distinto: `409 RECORDATORIO_DISTINTO`. Si no sale: `409 SUPRIMIDO` (definitivo) o `503 <motivo>` (reintentable). Con la integración apagada, `503` (V97 de EX, ver abajo). |
 
 El bot atribuye estas llamadas al número de WhatsApp principal si está en fase NUEVO (los
@@ -113,26 +113,42 @@ no guarda nada.
   Durante 30 días tras un `PROCESO_TERMINADO`, si la persona escribe, el bot contesta «No tienes
   procesos activos…» sin llamar a EX. Apagar los avisos en el portal es una revocación
   `DEJAR_DE_RECIBIR` por cada vínculo: el número no queda dado de baja.
-- **Vinculaciones (spec 034).** Vincula sin mensaje las postulaciones de un número que **ya escribió
-  al bot** (tiene conversación con el número principal); EX solo la usa con números comprobados.
+- **Vinculaciones (specs 034 y 045).** Vincula sin mensaje las postulaciones de un número, haya escrito
+  o no al bot; EX solo la usa con números comprobados.
   - `motivo`: `ACTIVACION` (la persona encendió los avisos de WhatsApp en el portal) o
     `NUEVA_POSTULACION` (postuló con los avisos ya encendidos). Otro, `400 validacion`, igual que sin
     `postulaciones` (de 1 a 100), con el teléfono mal formado o con el consentimiento sin `texto`.
     `nombre` es el nombre de pila (60, una línea) y `vacante`, el título (60, una línea).
-  - Sin conversación del número con el bot: `404` con `code: "SIN_CONVERSACION"`, y no cambia nada (EX
-    cae al camino con mensaje: anuncia la espera y la persona escribe).
+  - Spec 045: si el número nunca escribió al bot, el bot crea su identidad y su conversación con el
+    número principal (marcada como iniciada por el bot, de postulante: no es un lead) y sigue igual.
+    Ya no responde `404 SIN_CONVERSACION`.
   - `NUEVA_POSTULACION` con el número dado de baja: `409` con `code: "SUPRIMIDO"`, y no vincula.
   - `ACTIVACION` con el número dado de baja: el bot levanta la baja (alta `PORTAL_EX`; la baja se
     conserva en `supresion_alta`). Tras el alta el número vuelve a recibir todo, también eventos y
     campañas.
   - Por cada postulación crea (o deja como está) el vínculo activo y su autorización `POSTULACION`
-    (365 días) sobre la conversación que ya tiene el número, con el consentimiento recibido como
+    (365 días) sobre la conversación del número, con el consentimiento recibido como
     evidencia. Una postulación con el vínculo cerrado por `PROCESO_TERMINADO` o `BORRADO_DATOS` no se
     reabre: se ignora y no sale en la respuesta.
   - Con `ACTIVACION` encola la confirmación `avisos_activados` (`1` = nombre); con la ventana de 24 h
     abierta (y 1 h de margen) sale como texto con las mismas palabras. Como mucho una cada 24 h. Sin la
     plantilla aprobada, la activación se hace igual y la confirmación se omite (`plantilla_no_aprobada`
-    en la auditoría). `NUEVA_POSTULACION` no manda nada: el primer aviso llega por `/v1/ex/avisos`.
+    en la auditoría). `NUEVA_POSTULACION` no manda nada: el primer aviso llega por `/v1/ex/avisos`,
+    salvo a un número que nunca escribió al bot (spec 045): la primera vez que se le vincula se encola
+    `avisos_activados`, también con `NUEVA_POSTULACION`.
+  - Spec 045: a un número que nunca escribió ningún aviso de `/v1/ex/avisos` le llega antes que
+    `avisos_activados`. Si aún no tiene esa confirmación, el aviso la encola primero; si no puede salir
+    (plantilla sin aprobar), el aviso queda `OMITIDO` con `sin_confirmacion`. Si la confirmación se
+    rechaza al despacharla, el aviso queda `ENCOLADO` pero su envío se rechaza (`sin_confirmacion`), como
+    cualquier envío que la política rechaza al despachar; el aviso siguiente vuelve a intentar la
+    confirmación primero.
+  - `confirmacionEnviada` (spec 045, 09/12/2026): `true` solo si en ESA llamada el bot encoló
+    `avisos_activados` (plantilla o texto). `false` si no la mandó: ya hubo una en las últimas 24 h,
+    `NUEVA_POSTULACION` de un número que ya hablaba con el bot o que ya tuvo su confirmación, plantilla
+    sin aprobar, rechazo de la política o sin postulaciones vinculadas. EX muestra «Te mandamos un
+    WhatsApp para confirmarlo» solo con `true` (ausente o `null` cuenta como `false`).
+  - Si ninguna postulación se puede vincular y el número no tiene conversación, responde
+    `200 {postulaciones: []}` sin crearla.
   - `postulaciones` de la respuesta: las del cuerpo que quedaron con vínculo activo, también las que
     ya lo tenían. Idempotente por teléfono y postulación: repetida responde lo mismo y no duplica nada.
   - Si un número dado de baja escribe al bot con una espera vigente (`/v1/ex/esperas` se acepta aunque
@@ -184,6 +200,10 @@ no guarda nada.
     abierto, o cerrada por el mismo cierre que cerró el pase (sin otra toma, devolución o cierre después).
     Si alguien del equipo la tomó (`TOMADA`, o una toma que quedó esperando por un envío en vuelo), o si
     después de devolverla alguien la tomó y la cerró por su cuenta, se respeta y no cambia nada.
+    Si nunca contestó (solo recibió el recordatorio), EX lo vincula como a cualquier número que nunca
+    escribió (spec 045), sobre la conversación del recordatorio: le llega primero `avisos_activados` y lo
+    que conteste después lo atiende su flujo de postulante, no pasa a una persona (el recordatorio ya no
+    es lo último que el bot le escribió y tiene un vínculo activo).
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
   - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por

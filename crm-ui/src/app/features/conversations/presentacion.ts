@@ -39,6 +39,17 @@ export function estadoConversacion(state: EstadoConversacion, importada = false)
   return ESTADOS[state] ?? { texto: state, tono: 'neutro' };
 }
 
+/**
+ * Spec 045: la conversación de un postulante que empezó el bot (EX lo vinculó por el portal sin que escribiera
+ * antes) se distingue de un lead y de un postulante que escribió primero.
+ */
+export function etiquetaPostulante(
+  c: Pick<ConversacionBandejaApi, 'postulante' | 'iniciada_por_bot'>,
+): string | null {
+  if (c.iniciada_por_bot) return 'Postulante · la empezó el bot';
+  return c.postulante ? 'Postulante' : null;
+}
+
 /** Quién la tiene. Hoy la consola no distingue personas: todo el equipo es «Consola del equipo». */
 export function etiquetaResponsable(responsable: ConversacionBandejaApi['responsable']): string | null {
   switch (responsable) {

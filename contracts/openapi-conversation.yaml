@@ -2987,11 +2987,14 @@ paths:
       tags:
       - ex
       summary: Vinculaciones
-      description: 'Vincula sin mensaje las postulaciones de un número que ya escribió
-        al bot (spec 034). Con `ACTIVACION`
+      description: 'Vincula sin mensaje las postulaciones de un número (spec 034).
+        Con `ACTIVACION` levanta la baja y
 
-        levanta la baja y confirma con `avisos_activados`; con `NUEVA_POSTULACION`
-        solo vincula. Idempotente.'
+        confirma con `avisos_activados`; con `NUEVA_POSTULACION` solo vincula. Si
+        el número nunca escribió, el
+
+        bot crea su conversación y lo primero que le manda es `avisos_activados` (spec
+        045). Idempotente.'
       operationId: vinculaciones_v1_ex_vinculaciones_post
       responses:
         '200':
@@ -3050,8 +3053,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
         '404':
-          description: 'Integración con EX apagada, o `SIN_CONVERSACION`: el número
-            nunca escribió'
+          description: Integración con EX apagada
           content:
             application/json:
               schema:
@@ -8525,6 +8527,14 @@ components:
           type: boolean
           title: Importada
           default: false
+        postulante:
+          type: boolean
+          title: Postulante
+          default: false
+        iniciada_por_bot:
+          type: boolean
+          title: Iniciada Por Bot
+          default: false
         celular_hasta:
           anyOf:
           - type: string
@@ -9177,6 +9187,10 @@ components:
             $ref: '#/components/schemas/PostulacionVinculada'
           type: array
           title: Postulaciones
+        confirmacionEnviada:
+          type: boolean
+          title: Confirmacionenviada
+          default: false
       additionalProperties: false
       type: object
       required:

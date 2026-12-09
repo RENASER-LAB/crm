@@ -156,7 +156,7 @@ async def revocaciones(request: Request):
     | {
         404: {
             "model": ErrorEstandar,
-            "description": "Integración con EX apagada, o `SIN_CONVERSACION`: el número nunca escribió",
+            "description": "Integración con EX apagada",
         },
         409: {
             "model": ErrorEstandar,
@@ -166,11 +166,14 @@ async def revocaciones(request: Request):
     openapi_extra=_openapi(VinculacionEX),
 )
 async def vinculaciones(request: Request):
-    """Vincula sin mensaje las postulaciones de un número que ya escribió al bot (spec 034). Con `ACTIVACION`
-    levanta la baja y confirma con `avisos_activados`; con `NUEVA_POSTULACION` solo vincula. Idempotente."""
+    """Vincula sin mensaje las postulaciones de un número (spec 034). Con `ACTIVACION` levanta la baja y
+    confirma con `avisos_activados`; con `NUEVA_POSTULACION` solo vincula. Si el número nunca escribió, el
+    bot crea su conversación y lo primero que le manda es `avisos_activados` (spec 045). Idempotente."""
     body = _validar(VinculacionEX, await _firmado(request, "/v1/ex/vinculaciones"))
-    refs = await run_in_threadpool(PostulantesEX(request.app.state.almacen).vincular, body)
-    return VinculacionAceptada(postulaciones=[{"postulacionRef": r} for r in refs])
+    refs, enviada = await run_in_threadpool(PostulantesEX(request.app.state.almacen).vincular, body)
+    return VinculacionAceptada(
+        postulaciones=[{"postulacionRef": r} for r in refs], confirmacionEnviada=enviada
+    )
 
 
 @router.post(

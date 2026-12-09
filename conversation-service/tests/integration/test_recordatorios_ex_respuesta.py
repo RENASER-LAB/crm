@@ -455,6 +455,49 @@ async def test_una_toma_con_un_envio_en_vuelo_no_se_pisa_al_postular(almacen, ap
     assert [p["estado"] for p in pases(almacen)] == ["ABIERTO"]
 
 
+@pytest.mark.parametrize("motivo", ["ACTIVACION", "NUEVA_POSTULACION"])
+def test_contesto_a_la_invitacion_y_ex_lo_vincula_vuelve_al_bot_y_los_avisos_salen(
+    almacen, api, operador, plantillas_ex, motivo
+):
+    """Spec 045: EX vincula sin que la persona escriba. Desde el pase de la invitación vuelve al bot; con
+    ACTIVACION sale la confirmación, y el aviso sale en los dos casos (ya escribió: no espera la
+    confirmación)."""
+    contesto_a_la_invitacion(almacen, api, operador, "PENDIENTE_HUMANO")
+    r = llamar(api, "/v1/ex/vinculaciones", vinculacion(motivo=motivo))
+    assert r.status_code == 200 and r.json()["confirmacionEnviada"] is (motivo == "ACTIVACION")
+    assert conversacion(almacen)["atencion"] == "AUTOMATICA"
+    assert llamar(api, "/v1/ex/avisos", aviso()).status_code == 202
+    despachar(almacen)
+    salidos = todos(
+        almacen,
+        """SELECT idempotency_key,estado,motivo FROM envio WHERE origen='POSTULACION'
+        AND idempotency_key NOT LIKE 'exn:%%' ORDER BY created_at""",
+    )
+    claves = [e["idempotency_key"].split(":")[0] for e in salidos]
+    assert claves == (["exa", "ex"] if motivo == "ACTIVACION" else ["ex"])
+    assert {(e["estado"], e["motivo"]) for e in salidos} == {("ACEPTADO", None)}
+
+
+async def test_solo_recibio_el_recordatorio_y_ex_lo_vincula_lo_que_conteste_es_de_su_flujo(
+    almacen, api, plantillas_ex
+):
+    """Spec 045 con un invitado que nunca escribió: le llega primero `avisos_activados`, sobre la
+    conversación del recordatorio; lo que conteste ya no pasa a una persona por la invitación."""
+    f = recordar(almacen, api)
+    r = llamar(api, "/v1/ex/vinculaciones", vinculacion(motivo="NUEVA_POSTULACION"))
+    assert r.status_code == 200 and r.json()["confirmacionEnviada"] is True
+    despachar(almacen)
+    c = conversacion(almacen)
+    assert c["id"] == f["conversacion_id"] and c["postulante"]
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    assert conversacion(almacen)["atencion"] == "AUTOMATICA"
+    assert pases(almacen) == []
+    ex = EXHttp().responder("/vinculos", vinculo_ok("post-A"))
+    ia = IAEspia()
+    assert await Turnos(almacen, ia, None, PasoPostulantes(almacen, ex.cliente())).una_vez()
+    assert respuestas_del_bot(almacen) and ia.llamadas == 0  # lo atiende el modo postulante, sin IA
+
+
 async def test_sin_postular_el_pase_de_la_invitacion_sigue_esperando(almacen, api):
     recordar(almacen, api)
     almacen.ingresar([mensaje("r1", "Gracias por el interés")])

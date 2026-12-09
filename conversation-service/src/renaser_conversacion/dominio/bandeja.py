@@ -210,6 +210,8 @@ class Bandeja:
                     cuenta_usuario=usuarios.get(c["cuenta_id"]),
                     nombre=c["nombre"],
                     importada=c["importada"],
+                    postulante=c["postulante"],
+                    iniciada_por_bot=c["iniciada_por"] is not None,
                     celular_hasta=c["celular_hasta"]
                     if c["celular_hasta"] and c["celular_hasta"] > ahora()
                     else None,
