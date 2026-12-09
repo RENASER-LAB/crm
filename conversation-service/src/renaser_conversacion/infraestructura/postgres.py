@@ -19,7 +19,7 @@ from renaser_conversacion.dominio.modelos import (
     nuevo_id,
 )
 from renaser_conversacion.dominio.pagos_metodos import enmascarar_entrada
-from renaser_conversacion.dominio.politica import es_baja, es_baja_de_lista
+from renaser_conversacion.dominio.politica import SIN_RESPUESTA, es_baja, es_baja_de_lista, es_gesto
 from renaser_conversacion.settings import Settings
 
 
@@ -302,7 +302,9 @@ class Almacen:
                 # Un formulario respondido no pide respuesta del bot: si no había nada pendiente, no
                 # abre un turno (sí abre la ventana de 24 h, como cualquier mensaje de la persona).
                 al_dia = convo["procesada_hasta"] >= convo["ultima_entrada_secuencia"]
-                procesada = secuencia if es_formulario(entrada.tipo, entrada.contenido) and al_dia else None
+                # Una reacción o un sticker tampoco (el bot no contesta a un 👍).
+                sin_turno = es_formulario(entrada.tipo, entrada.contenido) or entrada.tipo in SIN_RESPUESTA
+                procesada = secuencia if sin_turno and al_dia else None
                 conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
                     procesada_hasta=coalesce(%s,procesada_hasta),
@@ -318,10 +320,14 @@ class Almacen:
                 if baja:
                     self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
                 else:
-                    # Contesta al recordatorio de EX a un invitado: pasa a una persona y el bot no responde.
-                    from renaser_conversacion.dominio.recordatorios_ex import pasar_a_persona_si_responde
+                    # Recordatorio de EX a un invitado: si ya postuló (espera o vínculo), su chat vuelve al
+                    # bot para el flujo de postulantes; si contesta a la invitación, pasa a una persona.
+                    from renaser_conversacion.dominio import recordatorios_ex
 
-                    pasar_a_persona_si_responde(conn, convo["id"], mid, texto)
+                    recordatorios_ex.devolver_al_bot_si_postula(conn, convo["id"], hasta=secuencia - 1)
+                    recordatorios_ex.pasar_a_persona_si_responde(
+                        conn, convo["id"], mid, texto, gesto=es_gesto(entrada.tipo, texto), al_dia=al_dia
+                    )
                 resultado["aceptados"] += 1
             for acuse in acuses or []:
                 cuenta = cuentas[acuse["cuenta_externa"]]

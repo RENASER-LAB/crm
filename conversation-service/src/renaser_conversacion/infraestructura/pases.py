@@ -37,6 +37,16 @@ class PasesPostgres:
         return fila["valor"] if fila else None
 
     @staticmethod
+    def nombre_del_recordatorio(conn, conversacion_id) -> str | None:
+        """El nombre con que EX invitó a la persona (recordatorio `continuar_postulacion`), el último."""
+        fila = conn.execute(
+            """SELECT parametros->>'nombre' AS nombre FROM recordatorio_ex WHERE conversacion_id=%s
+            AND estado='ENCOLADO' ORDER BY created_at DESC LIMIT 1""",
+            (conversacion_id,),
+        ).fetchone()
+        return fila["nombre"] if fila else None
+
+    @staticmethod
     def vigentes(conn, conversaciones: list) -> dict:
         """`{conversacion_id: (pase, alertas)}` del pase abierto o atendido más reciente de cada una."""
         pases = conn.execute(

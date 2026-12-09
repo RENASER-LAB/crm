@@ -3,14 +3,28 @@ general no le responde con su menú, ese pase no vuelve solo al bot y la BAJA si
 09/12/2026. Números y nombres ficticios."""
 
 import pytest
-from postulantes_util import INTERLOCUTOR, anunciar, app_ex, llamar, mensaje, recordatorio
+from postulantes_util import (
+    INTERLOCUTOR,
+    EXHttp,
+    anunciar,
+    app_ex,
+    aviso,
+    llamar,
+    mensaje,
+    recordatorio,
+    vinculacion,
+    vinculo_ok,
+)
+from test_alertas import aprobar_plantillas, destinos, publicar_marca
 from test_recordatorios_ex import RUTA, despachar, ejecutar, fila, plantilla, todos, uno
 
 from renaser_conversacion.dominio.atencion import Atencion
 from renaser_conversacion.dominio.contratos import ComandoAtencion
 from renaser_conversacion.dominio.modelos import Propuesta, nuevo_id
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.workers.alertas import Alertas
 from renaser_conversacion.workers.cola import Cola
+from renaser_conversacion.workers.postulantes import PasoPostulantes
 from renaser_conversacion.workers.turnos import Turnos
 
 IA = "Respuesta de la IA de prueba."
@@ -206,20 +220,63 @@ async def test_si_la_cierra_rige_la_regla_de_las_cerradas_y_no_contesta_el_bot(a
     assert not hizo and ia.llamadas == 0
 
 
-@pytest.mark.parametrize(
-    "tipo,contenido",
-    [
-        ("image", {"image": {"id": "medio-1", "mime_type": "image/jpeg"}}),
-        ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
-    ],
-)
-async def test_lo_que_no_es_texto_tambien_pasa_a_una_persona(almacen, api, tipo, contenido):
+async def test_una_imagen_tambien_pasa_a_una_persona(almacen, api):
     recordar(almacen, api)
-    almacen.ingresar([mensaje("x1", "", tipo=tipo, contenido=contenido)])
+    contenido = {"image": {"id": "medio-1", "mime_type": "image/jpeg"}}
+    almacen.ingresar([mensaje("x1", "", tipo="image", contenido=contenido)])
     assert conversacion(almacen)["atencion"] == "PENDIENTE_HUMANO"
     assert [p["motivo"] for p in pases(almacen)] == ["invitacion_ex"]
     hizo, ia = await un_turno(almacen)
     assert not hizo and ia.llamadas == 0
+
+
+GESTOS = [
+    ("reaction", "", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+    ("sticker", "", {"sticker": {"id": "medio-1", "mime_type": "image/webp"}}),
+    ("text", "👍🏼", None),
+]
+
+
+@pytest.mark.parametrize("tipo,texto,contenido", GESTOS)
+async def test_una_reaccion_un_sticker_o_un_emoji_no_abren_el_pase_ni_contesta_el_bot(
+    almacen, api, tipo, texto, contenido
+):
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("g1", texto, tipo=tipo, contenido=contenido)])
+    assert conversacion(almacen)["atencion"] == "AUTOMATICA"
+    assert pases(almacen) == []
+    hizo, ia = await un_turno(almacen)
+    assert not hizo and ia.llamadas == 0 and respuestas_del_bot(almacen) == []
+    # El gesto no cuenta como «primer mensaje»: lo que escriba después sí abre el pase.
+    almacen.ingresar([mensaje("g2", "Ya no me interesa, gracias")])
+    assert conversacion(almacen)["atencion"] == "PENDIENTE_HUMANO"
+    assert [p["motivo"] for p in pases(almacen)] == ["invitacion_ex"]
+
+
+@pytest.mark.parametrize("tipo,texto,contenido", GESTOS[:2])
+async def test_el_bot_no_contesta_una_reaccion_ni_un_sticker_en_ninguna_conversacion(
+    almacen, cuenta, tipo, texto, contenido
+):
+    almacen.ingresar([mensaje("g1", texto, tipo=tipo, contenido=contenido)])
+    hizo, ia = await un_turno(almacen)
+    assert not hizo and ia.llamadas == 0 and respuestas_del_bot(almacen) == []
+    c = conversacion(almacen)
+    assert c["atencion"] == "AUTOMATICA" and c["ultima_entrada"] is not None  # abre la ventana de 24 h
+    # Lo siguiente que escriba sí lo contesta, como siempre.
+    almacen.ingresar([mensaje("m1", "Hola, quería información")])
+    hizo, ia = await un_turno(almacen)
+    assert hizo and ia.llamadas == 1 and respuestas_del_bot(almacen) == [IA]
+
+
+async def test_una_reaccion_con_un_mensaje_pendiente_no_lo_deja_sin_respuesta(almacen, cuenta):
+    almacen.ingresar(
+        [
+            mensaje("m1", "Hola, quería información"),
+            mensaje("g1", "", tipo="reaction", contenido=GESTOS[0][2]),
+        ]
+    )
+    hizo, ia = await un_turno(almacen)
+    assert hizo and ia.llamadas == 1 and respuestas_del_bot(almacen) == [IA]
 
 
 # ------------------------------------------------------------------ la BAJA, igual que siempre
@@ -272,3 +329,101 @@ async def test_un_recordatorio_de_hace_mas_de_30_dias_ya_no_cuenta(almacen, api)
     almacen.ingresar([mensaje("m1", "Hola")])
     assert conversacion(almacen)["atencion"] == "AUTOMATICA"
     assert pases(almacen) == []
+
+
+# ------------------------------------------------------------------ después postula en EX
+
+
+def contesto_a_la_invitacion(almacen, api, operador, como):
+    """Contestó al recordatorio y su chat quedó esperando a una persona, cerrado o tomado."""
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    if como in ("CERRADA", "TOMADA"):
+        comando(almacen, operador, "TOMAR")
+    if como == "CERRADA":
+        comando(almacen, operador, "CERRAR")
+    assert conversacion(almacen)["atencion"] == como
+
+
+@pytest.mark.parametrize("como", ["PENDIENTE_HUMANO", "CERRADA"])
+async def test_postula_y_escribe_desde_el_portal_vuelve_al_bot_y_se_vincula(almacen, api, operador, como):
+    contesto_a_la_invitacion(almacen, api, operador, como)
+    anunciar(almacen)  # «Escribir por WhatsApp» en el portal de EX
+    almacen.ingresar([mensaje("w1", "Hola, quiero recibir mis avisos")])
+    c = conversacion(almacen)
+    assert (c["atencion"], c["operador_id"]) == ("AUTOMATICA", None)
+    assert [p["estado"] for p in pases(almacen)] == ["CERRADO"]
+    ex = EXHttp().responder("/vinculos", vinculo_ok("post-A"))
+    ia = IAEspia()
+    assert await Turnos(almacen, ia, None, PasoPostulantes(almacen, ex.cliente())).una_vez()
+    # El paso de postulantes atiende el mensaje del portal (no lo de antes) y vincula, sin IA.
+    [(ruta, cuerpo)] = ex.peticiones
+    assert ruta == "/vinculos" and cuerpo["wamid"] == "w1"
+    assert [v["estado"] for v in todos(almacen, "SELECT estado FROM vinculo_postulante")] == ["ACTIVO"]
+    [bienvenida] = respuestas_del_bot(almacen)
+    assert "Ya estamos conectados" in bienvenida and ia.llamadas == 0
+    auditado = uno(almacen, "SELECT actor,datos FROM auditoria WHERE accion='atencion:devolver'")
+    assert auditado["actor"] == "ex" and auditado["datos"]["origen"] == "postula_en_ex"
+
+
+@pytest.fixture
+def plantillas_ex(almacen, cuenta):
+    """Las de la vinculación y el aviso (como en test_vinculaciones_ex)."""
+    with almacen.conexion() as conn:
+        for nombre, variables in (("avisos_activados", ["1"]), ("prueba_disponible_postulante", ["1", "2"])):
+            conn.execute(
+                """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA','POSTULACION',%s,
+                'fixture',now()+interval '30 days')""",
+                (nuevo_id(), cuenta["ambito"], cuenta["id"], nombre, variables),
+            )
+
+
+@pytest.mark.parametrize("como", ["PENDIENTE_HUMANO", "CERRADA"])
+def test_ex_lo_vincula_y_la_confirmacion_y_los_avisos_salen(almacen, api, operador, plantillas_ex, como):
+    contesto_a_la_invitacion(almacen, api, operador, como)
+    assert llamar(api, "/v1/ex/vinculaciones", vinculacion()).status_code == 200
+    assert conversacion(almacen)["atencion"] == "AUTOMATICA"
+    assert [p["estado"] for p in pases(almacen)] == ["CERRADO"]
+    assert llamar(api, "/v1/ex/avisos", aviso()).status_code == 202
+    nuevos = todos(
+        almacen,
+        """SELECT estado,motivo FROM envio WHERE origen='POSTULACION'
+        AND idempotency_key NOT LIKE 'exn:%%' ORDER BY created_at""",
+    )
+    assert [(e["estado"], e["motivo"]) for e in nuevos] == [("PENDIENTE", None), ("PENDIENTE", None)]
+
+
+async def test_si_alguien_del_equipo_la_tomo_se_respeta(almacen, api, operador, plantillas_ex):
+    contesto_a_la_invitacion(almacen, api, operador, "TOMADA")
+    anunciar(almacen)
+    almacen.ingresar([mensaje("w1", "Hola, quiero recibir mis avisos")])
+    assert conversacion(almacen)["atencion"] == "TOMADA"
+    assert llamar(api, "/v1/ex/vinculaciones", vinculacion()).status_code == 200
+    assert conversacion(almacen)["atencion"] == "TOMADA"
+    assert [p["estado"] for p in pases(almacen)] == ["ATENDIDO"]
+
+
+async def test_sin_postular_el_pase_de_la_invitacion_sigue_esperando(almacen, api):
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    almacen.ingresar([mensaje("r2", "¿Sigue abierta la vacante?")])
+    assert conversacion(almacen)["atencion"] == "PENDIENTE_HUMANO"
+    assert [p["estado"] for p in pases(almacen)] == ["ABIERTO"]
+
+
+# ------------------------------------------------------------------ la alerta al equipo
+
+
+def test_la_alerta_al_equipo_lleva_el_nombre_de_la_invitacion(almacen, api, cuenta):
+    almacen.settings.alertas_modo = "real"
+    publicar_marca(almacen, cuenta)
+    aprobar_plantillas(almacen, cuenta)
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    [pase] = pases(almacen)
+    Alertas(almacen, lambda: pase["abierto_en"]).una_vez()
+    [(nombre, _, variables)] = destinos(almacen)
+    assert nombre == "alerta_pase_humano"
+    assert variables["3"] == "Ana"
+    assert variables["4"] == "una respuesta a la invitación a postular"

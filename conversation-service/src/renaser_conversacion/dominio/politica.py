@@ -30,6 +30,24 @@ def es_baja(texto: str) -> bool:
     return " ".join(plano.split()) in {" ".join(f.split()) for f in FRASES_BAJA}
 
 
+# Una reacción o un sticker no piden respuesta: el bot no abre un turno por ellos (sí abren la ventana).
+SIN_RESPUESTA = frozenset({"reaction", "sticker"})
+
+
+def es_gesto(tipo: str, texto: str | None) -> bool:
+    """Reacción, sticker o un texto sin letras ni números (emojis sueltos, «👍», «🙏🏼»): no es una respuesta.
+    Un «?» sí lo es (la persona pregunta algo). Para el SQL, la misma regla está en `GESTO_SQL`."""
+    if tipo in SIN_RESPUESTA:
+        return True
+    return tipo == "text" and not any(c.isalnum() or c == "?" for c in texto or "")
+
+
+# `es_gesto` para un alias `m` de la tabla `mensaje`.
+GESTO_SQL = (
+    "(m.tipo IN ('reaction','sticker') OR (m.tipo='text' AND coalesce(m.texto,'') !~ '[[:alnum:]?]'))"
+)
+
+
 def es_baja_de_lista(tipo: str, contenido: dict | None) -> bool:
     """«🔕 Dejar de recibir» de la lista de postulantes (spec 014): la misma baja que escribir BAJA."""
     if tipo != "interactive":

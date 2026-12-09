@@ -31,7 +31,13 @@ después del recordatorio, el recordatorio es lo **último** que el bot le escri
 después) y salió hace menos de `RESPUESTA_VIGENTE`. Ese pase (motivo `invitacion_ex`) no vuelve solo al
 bot por tiempo: solo cuando alguien del equipo lo devuelve o lo cierra. La BAJA se procesa antes, como
 siempre, y no pasa a nadie; tampoco quien ya tiene su propio flujo de postulante (vínculo activo o espera
-vigente de EX).
+vigente de EX). Una reacción, un sticker o un texto de solo emojis (`politica.es_gesto`) no es una
+respuesta: no abre el pase, no cuenta como «primer mensaje» y el bot tampoco lo contesta.
+
+**Si después postula** (EX anuncia una espera y la persona escribe, o EX la vincula), el pase de la
+invitación ya no tiene sentido: `devolver_al_bot_si_postula` lo cierra y devuelve la conversación al bot
+(desde PENDIENTE_HUMANO o CERRADA) para que funcione el flujo de postulantes sin que nadie pulse Devolver.
+Si alguien del equipo la tomó (TOMADA, o el pase ATENDIDO), se respeta a esa persona.
 """
 
 from datetime import timedelta
@@ -44,6 +50,7 @@ from renaser_conversacion.dominio.contrato_ex import RecordatorioEX
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.pase_motivos import INVITACION_EX
+from renaser_conversacion.dominio.politica import GESTO_SQL
 from renaser_conversacion.dominio.postulantes import PostulantesEX, _auditar, cuenta_ex, interlocutor_de
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -272,8 +279,8 @@ class RecordatoriosEX:
 def responde_al_recordatorio(conn, conversacion_id, mensaje_id) -> dict | None:
     """El recordatorio al que contesta `mensaje_id` (recién ingresado), o None. Ver la regla arriba: el
     recordatorio salió (o pudo salir) y es el último mensaje del bot, `mensaje_id` es lo primero que la
-    persona escribe después y la persona no tiene un vínculo activo ni una espera vigente de EX (eso es de
-    su propio flujo de postulante)."""
+    persona escribe después (sin contar reacciones, stickers ni emojis sueltos) y la persona no tiene un
+    vínculo activo ni una espera vigente de EX (eso es de su propio flujo de postulante)."""
     return conn.execute(
         """SELECT r.recordatorio_id,r.parametros FROM recordatorio_ex r
         JOIN envio e ON e.id=r.envio_id JOIN mensaje s ON s.id=e.mensaje_id
@@ -283,7 +290,8 @@ def responde_al_recordatorio(conn, conversacion_id, mensaje_id) -> dict | None:
         AND s.secuencia=(SELECT max(secuencia) FROM mensaje WHERE conversacion_id=%(c)s
                          AND direccion='SALIENTE' AND procedencia='VIVO')
         AND NOT EXISTS(SELECT 1 FROM mensaje m WHERE m.conversacion_id=%(c)s AND m.direccion='ENTRANTE'
-                       AND m.procedencia='VIVO' AND m.secuencia>s.secuencia AND m.id<>%(m)s)
+                       AND m.procedencia='VIVO' AND m.secuencia>s.secuencia AND m.id<>%(m)s
+                       AND NOT """ + GESTO_SQL + """)
         AND NOT EXISTS(SELECT 1 FROM vinculo_postulante v WHERE v.ambito=c.ambito
                        AND v.telefono='+'||i.interlocutor AND v.estado='ACTIVO')
         AND NOT EXISTS(SELECT 1 FROM espera_postulante w WHERE w.ambito=c.ambito
@@ -293,10 +301,14 @@ def responde_al_recordatorio(conn, conversacion_id, mensaje_id) -> dict | None:
     ).fetchone()
 
 
-def pasar_a_persona_si_responde(conn, conversacion_id, mensaje_id, texto: str | None) -> bool:
+def pasar_a_persona_si_responde(
+    conn, conversacion_id, mensaje_id, texto: str | None, *, gesto: bool = False, al_dia: bool = False
+) -> bool:
     """Al ingresar un mensaje que no es BAJA, en la transacción del ingreso: si contesta al recordatorio,
     la conversación espera a una persona (PENDIENTE_HUMANO, pase `invitacion_ex`) y el bot no responde.
-    Solo desde AUTOMATICA: si ya la tiene o la espera alguien del equipo, no cambia nada."""
+    Solo desde AUTOMATICA: si ya la tiene o la espera alguien del equipo, no cambia nada. Un `gesto`
+    (reacción, sticker, solo emojis) no abre el pase y, si no había nada pendiente (`al_dia`), tampoco
+    abre un turno: el bot general no le contesta con su menú a un 👍 a la invitación."""
     from renaser_conversacion.dominio.atencion import auditar
     from renaser_conversacion.infraestructura.pases import pases
 
@@ -309,6 +321,14 @@ def pasar_a_persona_si_responde(conn, conversacion_id, mensaje_id, texto: str | 
         return False
     recordatorio = responde_al_recordatorio(conn, conversacion_id, mensaje_id)
     if not recordatorio:
+        return False
+    if gesto:
+        if al_dia:
+            conn.execute(
+                """UPDATE conversacion SET procesada_hasta=ultima_entrada_secuencia,revision=revision+1
+                WHERE id=%s""",
+                (conversacion_id,),
+            )
         return False
     conn.execute(
         """UPDATE conversacion SET atencion='PENDIENTE_HUMANO',operador_id=NULL,worker_token=NULL,
@@ -337,3 +357,47 @@ def pasar_a_persona_si_responde(conn, conversacion_id, mensaje_id, texto: str | 
         evento=parametros.get("vacante"),
     )
     return True
+
+
+def devolver_al_bot_si_postula(conn, conversacion_id, *, hasta: int | None = None, postula: bool = False):
+    """Quien contestó a la invitación y después postula en EX: el pase `invitacion_ex` se cierra y la
+    conversación vuelve al bot (AUTOMATICA, sin responsable) para que el flujo de postulantes la atienda.
+
+    Solo si espera a una persona o está cerrada **por** ese pase (el último de la conversación) y nadie del
+    equipo la tomó: TOMADA o con el pase ATENDIDO, se respeta a esa persona. `postula` dice que quien llama
+    ya sabe que postuló (vincula); si no, se comprueba una espera vigente o un vínculo activo del número.
+    `hasta` es hasta qué mensaje se da por visto (el ingreso deja sin ver el que acaba de entrar, para que
+    el bot lo atienda); sin él, todo. Devuelve la conversación actualizada, o None si no cambió nada."""
+    from renaser_conversacion.dominio.atencion import auditar
+    from renaser_conversacion.infraestructura.pases import pases
+
+    c = conn.execute(
+        """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+        WHERE c.id=%s""",
+        (conversacion_id,),
+    ).fetchone()
+    if c["atencion"] not in ("PENDIENTE_HUMANO", "CERRADA"):
+        return None
+    pase = conn.execute(
+        """SELECT motivo,estado FROM pase_humano WHERE conversacion_id=%s
+        ORDER BY abierto_en DESC LIMIT 1""",
+        (conversacion_id,),
+    ).fetchone()
+    if not pase or pase["motivo"] != INVITACION_EX or pase["estado"] == "ATENDIDO":
+        return None
+    if not postula and not conn.execute(
+        """SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s AND estado='ACTIVO'
+        UNION ALL SELECT 1 FROM espera_postulante WHERE ambito=%(a)s AND telefono=%(t)s
+        AND caduca_en>now()""",
+        {"a": c["ambito"], "t": "+" + c["interlocutor"]},
+    ).fetchone():
+        return None
+    actualizada = conn.execute(
+        """UPDATE conversacion SET atencion='AUTOMATICA',operador_id=NULL,worker_token=NULL,lease_until=NULL,
+        procesada_hasta=greatest(procesada_hasta,coalesce(%s,ultima_entrada_secuencia)),revision=revision+1
+        WHERE id=%s RETURNING *""",
+        (hasta, conversacion_id),
+    ).fetchone()
+    pases().cerrar(conn, c, "ex")
+    auditar(conn, c, "ex", "atencion:devolver", {"origen": "postula_en_ex", "anterior": c["atencion"]})
+    return actualizada
