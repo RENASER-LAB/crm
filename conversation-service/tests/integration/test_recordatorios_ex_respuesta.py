@@ -416,6 +416,45 @@ async def test_postula_y_solo_reacciona_vuelve_al_bot_sin_contestar_la_reaccion(
     assert not hizo and ia.llamadas == 0
 
 
+async def test_un_cierre_posterior_de_otra_persona_no_se_pisa_al_postular(
+    almacen, api, operador, plantillas_ex
+):
+    """Contesta → el equipo la devuelve → alguien la toma por su cuenta (sin pase) y la cierra → postula."""
+    contesto_a_la_invitacion(almacen, api, operador, "TOMADA")
+    comando(almacen, operador, "DEVOLVER")
+    assert [p["estado"] for p in pases(almacen)] == ["CERRADO"]
+    comando(almacen, operador, "TOMAR")
+    comando(almacen, operador, "CERRAR")
+    assert conversacion(almacen)["atencion"] == "CERRADA"
+    # EX la vincula: el cierre es de esa persona, no del pase de la invitación.
+    assert llamar(api, "/v1/ex/vinculaciones", vinculacion()).status_code == 200
+    assert conversacion(almacen)["atencion"] == "CERRADA"
+    # Escribe desde el portal: reabre esperando a quien la cerró, como cualquier conversación cerrada.
+    anunciar(almacen)
+    almacen.ingresar([mensaje("w1", "Hola, quiero recibir mis avisos")])
+    c = conversacion(almacen)
+    assert c["atencion"] == "PENDIENTE_HUMANO" and c["operador_id"] == operador["id"]
+    assert not todos(almacen, "SELECT 1 FROM auditoria WHERE accion='atencion:devolver' AND actor='ex'")
+
+
+async def test_una_toma_con_un_envio_en_vuelo_no_se_pisa_al_postular(almacen, api, operador, plantillas_ex):
+    """Tomarla con un envío en vuelo la deja PENDIENTE_HUMANO con responsable y el pase ABIERTO."""
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    ejecutar(almacen, "UPDATE envio SET estado='DESPACHANDO',revision=revision+1")
+    comando(almacen, operador, "TOMAR")
+    ejecutar(almacen, "UPDATE envio SET estado='ACEPTADO',revision=revision+1")
+    c = conversacion(almacen)
+    assert c["atencion"] == "PENDIENTE_HUMANO" and c["operador_id"] == operador["id"]
+    assert [p["estado"] for p in pases(almacen)] == ["ABIERTO"]
+    anunciar(almacen)
+    almacen.ingresar([mensaje("w1", "Hola, quiero recibir mis avisos")])
+    assert llamar(api, "/v1/ex/vinculaciones", vinculacion()).status_code == 200
+    c = conversacion(almacen)
+    assert c["atencion"] == "PENDIENTE_HUMANO" and c["operador_id"] == operador["id"]
+    assert [p["estado"] for p in pases(almacen)] == ["ABIERTO"]
+
+
 async def test_sin_postular_el_pase_de_la_invitacion_sigue_esperando(almacen, api):
     recordar(almacen, api)
     almacen.ingresar([mensaje("r1", "Gracias por el interés")])

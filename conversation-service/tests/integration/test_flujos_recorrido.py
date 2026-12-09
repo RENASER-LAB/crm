@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
+from conftest import entrada
 from flujos_util import (
     GRACIAS,
     MIN,
@@ -117,6 +118,25 @@ async def test_si_respondio_sale_el_texto_y_la_plantilla_nunca(mundo, almacen, l
     assert estados(almacen) == [(0, "EVALUADO", "si"), (1, "ENVIADO", None)]
     [e] = salidas(almacen)
     assert e["contenido"] == {"type": "text", "body": "¡Gracias por responder!"}
+
+
+@pytest.mark.parametrize(
+    "tipo,contenido",
+    [
+        ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+        ("sticker", {"sticker": {"id": "medio-1", "mime_type": "image/webp"}}),
+    ],
+)
+async def test_una_reaccion_o_un_sticker_no_son_responder(mundo, almacen, listo, tipo, contenido):
+    w = await abrir(mundo, definicion_gratuita(flujo()))
+    responder_despues(almacen)
+    with almacen.conexion() as conn:  # lo de la apertura queda antes del arranque: solo cuenta el gesto
+        conn.execute("UPDATE mensaje SET occurred_at=occurred_at - interval '5 minutes',revision=revision+1")
+    almacen.ingresar(
+        [entrada("g1", "", remitente="51999999001").model_copy(update={"tipo": tipo, "contenido": contenido})]
+    )
+    en(w, arranque(almacen) + MIN)
+    assert estados(almacen) == [(0, "EVALUADO", "no"), (2, "ENVIADO", None)]
 
 
 async def test_la_respuesta_no_cancela_el_flujo_a_diferencia_del_seguimiento(mundo, almacen, listo):

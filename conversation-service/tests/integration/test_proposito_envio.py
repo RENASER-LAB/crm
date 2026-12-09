@@ -97,3 +97,19 @@ def test_con_antes_de_la_respuesta_del_turno_no_cuenta_como_ya_contestada(almace
         ).fetchone()["secuencia"]
         assert pedido_abierto(conn, cid) is None
         assert pedido_abierto(conn, cid, antes_de=respuesta)["proposito"] == "PEDIDO_RESUMEN"
+
+
+GESTOS = [
+    ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+    ("sticker", {"sticker": {"id": "medio-1", "mime_type": "image/webp"}}),
+]
+
+
+@pytest.mark.parametrize("tipo,contenido", GESTOS)
+def test_una_reaccion_o_un_sticker_no_contestan_el_pedido(almacen, cuenta, api, token, tipo, contenido):
+    almacen.ingresar([entrada("m1")])
+    cid = _conversacion(almacen)
+    assert enviar(api, token, solicitud(cuenta) | {"purpose": "PEDIDO_RESUMEN"}).status_code == 202
+    almacen.ingresar([entrada("g1", texto="").model_copy(update={"tipo": tipo, "contenido": contenido})])
+    with almacen.conexion() as conn:
+        assert pedido_abierto(conn, cid)["proposito"] == "PEDIDO_RESUMEN"

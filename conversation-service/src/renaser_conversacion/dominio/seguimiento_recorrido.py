@@ -31,6 +31,7 @@ from renaser_conversacion.dominio.atencion import auditar
 from renaser_conversacion.dominio.contratos import PasoSeguimiento, SeguimientoRecorrido
 from renaser_conversacion.dominio.envios_crm import configuracion_calendario, conteos_calendario
 from renaser_conversacion.dominio.experimento import EnvioAB, elegir_texto
+from renaser_conversacion.dominio.gestos import sin_respuesta_sql
 from renaser_conversacion.dominio.modelos import ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import decision_calendario, rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
@@ -138,7 +139,8 @@ class SeguimientoNoResponde:
                     IS DISTINCT FROM 'true' THEN 'apagado'
                 WHEN a.id IS NULL THEN 'ancla_perdida'
                 WHEN EXISTS(SELECT 1 FROM mensaje e WHERE e.conversacion_id=r.conversacion_id
-                    AND e.direccion='ENTRANTE' AND e.secuencia>a.secuencia) THEN 'respondio'
+                    AND e.direccion='ENTRANTE' AND e.secuencia>a.secuencia
+                    AND NOT {sin_respuesta_sql("e")}) THEN 'respondio'
                 END AS motivo
               FROM seguimiento_envio p JOIN recorrido r ON r.id=p.recorrido_id
               JOIN recorrido_version rv ON rv.campana_id=r.campana_id AND rv.version=r.version
@@ -174,7 +176,10 @@ class SeguimientoNoResponde:
               WHERE m.conversacion_id=r.conversacion_id AND m.direccion='SALIENTE' AND m.procedencia='VIVO'
                 AND (e.id IS NULL OR (e.estado<>'RECHAZADO' AND e.origen<>%(origen)s))
                 AND m.secuencia > COALESCE((SELECT max(x.secuencia) FROM mensaje x
-                  WHERE x.conversacion_id=r.conversacion_id AND x.direccion='ENTRANTE'), 0)
+                  WHERE x.conversacion_id=r.conversacion_id AND x.direccion='ENTRANTE'
+                  AND NOT """
+            + sin_respuesta_sql("x")
+            + """), 0)
               -- El PRIMER saliente tras el último entrante: otro mensaje nuestro (recordatorio, manual)
               -- no reinicia la serie; solo la reinicia que la persona responda (R5: exactamente 5).
               ORDER BY m.secuencia ASC LIMIT 1) a ON true
@@ -182,7 +187,9 @@ class SeguimientoNoResponde:
               AND COALESCE(vv.definicion, rv.definicion) #>> '{seguimiento,activo}' = 'true'
               AND a.occurred_at > %(t)s - %(horizonte)s
               AND NOT EXISTS(SELECT 1 FROM mensaje x WHERE x.conversacion_id=r.conversacion_id
-                AND x.direccion='ENTRANTE' AND x.secuencia>a.secuencia)
+                AND x.direccion='ENTRANTE' AND x.secuencia>a.secuencia AND NOT """
+            + sin_respuesta_sql("x")
+            + """)
               AND NOT EXISTS(SELECT 1 FROM seguimiento_envio s WHERE s.recorrido_id=r.id
                 AND s.flujo='seguimiento' AND s.ancla_mensaje_id=a.id)
               AND NOT EXISTS(SELECT 1 FROM supresion b WHERE b.ambito=r.ambito

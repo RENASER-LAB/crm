@@ -48,9 +48,9 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.contrato_ex import RecordatorioEX
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
+from renaser_conversacion.dominio.gestos import GESTO_SQL
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.pase_motivos import INVITACION_EX
-from renaser_conversacion.dominio.politica import GESTO_SQL
 from renaser_conversacion.dominio.postulantes import PostulantesEX, _auditar, cuenta_ex, interlocutor_de
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -365,9 +365,16 @@ def devolver_al_bot_si_postula(conn, conversacion_id, *, hasta: int | None = Non
     """Quien contestó a la invitación y después postula en EX: el pase `invitacion_ex` se cierra y la
     conversación vuelve al bot (AUTOMATICA, sin responsable) para que el flujo de postulantes la atienda.
 
-    Solo si espera a una persona o está cerrada **por** ese pase (el último de la conversación) y nadie del
-    equipo la tomó: TOMADA o con el pase ATENDIDO, se respeta a esa persona. `postula` dice que quien llama
-    ya sabe que postuló (vincula); si no, se comprueba una espera vigente o un vínculo activo del número.
+    Solo si el estado actual viene **de ese pase** (el último de la conversación) y nadie del equipo la tomó:
+    - pase ABIERTO: espera a una persona (PENDIENTE_HUMANO) sin responsable; con responsable es una toma
+      con un envío en vuelo (`Atencion.comando`) y se respeta;
+    - pase CERRADO: el último comando de atención de la conversación (tomar, devolver o cerrar) es el
+      `atencion:cerrar` que cerró ese pase (misma transacción, misma hora). Si después la devolvieron y
+      alguien la tomó y la cerró por su cuenta, ese cierre es de esa persona y no se pisa;
+    - pase ATENDIDO (TOMADA): se respeta.
+
+    `postula` dice que quien llama ya sabe que postuló (vincula); si no, se comprueba una espera vigente o
+    un vínculo activo del número.
     `hasta` es hasta qué mensaje se da por visto (el ingreso deja sin ver el que acaba de entrar, para que
     el bot lo atienda); sin él, todo. Devuelve la conversación actualizada, o None si no cambió nada."""
     from renaser_conversacion.dominio.atencion import auditar
@@ -381,11 +388,11 @@ def devolver_al_bot_si_postula(conn, conversacion_id, *, hasta: int | None = Non
     if c["atencion"] not in ("PENDIENTE_HUMANO", "CERRADA"):
         return None
     pase = conn.execute(
-        """SELECT motivo,estado FROM pase_humano WHERE conversacion_id=%s
+        """SELECT motivo,estado,resuelto_en FROM pase_humano WHERE conversacion_id=%s
         ORDER BY abierto_en DESC LIMIT 1""",
         (conversacion_id,),
     ).fetchone()
-    if not pase or pase["motivo"] != INVITACION_EX or pase["estado"] == "ATENDIDO":
+    if not pase or pase["motivo"] != INVITACION_EX or not _estado_del_pase(conn, c, pase):
         return None
     if (
         not postula
@@ -406,3 +413,20 @@ def devolver_al_bot_si_postula(conn, conversacion_id, *, hasta: int | None = Non
     pases().cerrar(conn, c, "ex")
     auditar(conn, c, "ex", "atencion:devolver", {"origen": "postula_en_ex", "anterior": c["atencion"]})
     return actualizada
+
+
+def _estado_del_pase(conn, c: dict, pase: dict) -> bool:
+    """¿La atención actual (PENDIENTE_HUMANO o CERRADA) es la de ese pase `invitacion_ex`? Ver arriba."""
+    if pase["estado"] == "ABIERTO":
+        return c["atencion"] == "PENDIENTE_HUMANO" and c["operador_id"] is None
+    if pase["estado"] != "CERRADO":
+        return False
+    ultimo = conn.execute(
+        """SELECT accion,created_at FROM auditoria WHERE ambito=%s AND entidad=%s
+        AND accion IN ('atencion:tomar','atencion:devolver','atencion:cerrar')
+        ORDER BY created_at DESC LIMIT 1""",
+        (c["ambito"], str(c["id"])),
+    ).fetchone()
+    return (
+        bool(ultimo) and ultimo["accion"] == "atencion:cerrar" and ultimo["created_at"] == pase["resuelto_en"]
+    )

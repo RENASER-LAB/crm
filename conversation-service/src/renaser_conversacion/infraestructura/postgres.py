@@ -7,6 +7,7 @@ from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio.campanas import CODIGO, registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
+from renaser_conversacion.dominio.gestos import SIN_RESPUESTA, es_gesto
 from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
 from renaser_conversacion.dominio.interes_ingreso import registrar_respuesta as registrar_interes
 from renaser_conversacion.dominio.modelos import (
@@ -19,7 +20,7 @@ from renaser_conversacion.dominio.modelos import (
     nuevo_id,
 )
 from renaser_conversacion.dominio.pagos_metodos import enmascarar_entrada
-from renaser_conversacion.dominio.politica import SIN_RESPUESTA, es_baja, es_baja_de_lista, es_gesto
+from renaser_conversacion.dominio.politica import es_baja, es_baja_de_lista
 from renaser_conversacion.settings import Settings
 
 

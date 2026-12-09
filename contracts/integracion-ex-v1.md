@@ -166,7 +166,8 @@ no guarda nada.
     el nombre y la vacante del recordatorio) y sus alertas de siempre, que llevan el nombre del
     recordatorio. Una reacción, un sticker o un texto de solo emojis no es una respuesta: no abre el pase,
     no cuenta como «lo primero que escribe» y el bot no lo contesta (a una reacción o un sticker no
-    contesta nunca, en ninguna conversación). Ese pase **no vuelve solo al bot**
+    contesta nunca, en ninguna conversación, y tampoco cuentan como «respondió» en los seguimientos, los
+    flujos del recorrido, los pedidos con propósito ni el aviso de lección al CRM). Ese pase **no vuelve solo al bot**
     por tiempo (`CONVERSATION_DEVOLVER_AL_BOT_MIN` no lo toca): solo cuando alguien del equipo lo
     devuelve o lo cierra. Si lo **devuelve**, lo que escriba después lo atiende el bot como siempre; si
     lo **cierra**, rige la regla de las conversaciones cerradas (si vuelve a escribir, la conversación
@@ -179,7 +180,10 @@ no guarda nada.
     con una espera vigente de EX (`/v1/ex/esperas`, «Escribir por WhatsApp» en el portal), el bot de
     postulantes atiende ese mensaje y vincula (lo escrito antes queda como visto); cuando EX lo vincula
     (`/v1/ex/vinculaciones`), la confirmación y los avisos salen en vez de rechazarse con
-    `atencion_humana`. Si alguien del equipo la tomó (`TOMADA`), se respeta y no cambia nada.
+    `atencion_humana`. Solo si el estado actual viene de ese pase: esperando sin responsable con el pase
+    abierto, o cerrada por el mismo cierre que cerró el pase (sin otra toma, devolución o cierre después).
+    Si alguien del equipo la tomó (`TOMADA`, o una toma que quedó esperando por un envío en vuelo), o si
+    después de devolverla alguien la tomó y la cerró por su cuenta, se respeta y no cambia nada.
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
   - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por

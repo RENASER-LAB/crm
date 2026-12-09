@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+import pytest
 from conftest import entrada
 
 from renaser_conversacion.agentes.coordinador import Coordinador
@@ -92,4 +93,18 @@ async def test_el_cuarto_del_equipo_no_cuenta(almacen, cuenta):
     with almacen.conexion() as conn:
         CuartoDelEquipo().de(conn, conn.execute("SELECT * FROM cuenta_canal").fetchone(), "51999111001")
     await worker(almacen, crm).una_vez()
+    assert crm.avisos == []
+
+
+GESTOS = [
+    ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+    ("sticker", {"sticker": {"id": "medio-1", "mime_type": "image/webp"}}),
+]
+
+
+@pytest.mark.parametrize("tipo,contenido", GESTOS)
+async def test_una_reaccion_o_un_sticker_no_son_una_respuesta(almacen, cuenta, tipo, contenido):
+    crm = CrmLeccionesFalso()
+    almacen.ingresar([entrada("g1", texto="").model_copy(update={"tipo": tipo, "contenido": contenido})])
+    assert await worker(almacen, crm).una_vez() is False
     assert crm.avisos == []

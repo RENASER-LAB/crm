@@ -36,6 +36,7 @@ from renaser_conversacion.dominio import recorridos
 from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido
 from renaser_conversacion.dominio.contratos import DefinicionRecorrido
 from renaser_conversacion.dominio.experimento import elegir_texto
+from renaser_conversacion.dominio.gestos import sin_respuesta_sql
 from renaser_conversacion.dominio.modelos import ErrorDominio, nuevo_id
 from renaser_conversacion.dominio.seguimiento_recorrido import (
     ATRASO_MAXIMO,
@@ -330,10 +331,13 @@ class FlujosRecorrido:
 
     # ---- decidir ----
     def _decidir(self, conn, s: dict, flujo: FlujoRecorrido, condicion, c: dict, t: datetime) -> None:
-        """«Respondió» = un mensaje ENTRANTE posterior al arranque del flujo (D-08), a la hora del paso."""
+        """«Respondió» = un mensaje ENTRANTE posterior al arranque del flujo (D-08), a la hora del paso. Una
+        reacción o un sticker no es una respuesta."""
         respondio = conn.execute(
-            """SELECT 1 FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
-            AND occurred_at>%s LIMIT 1""",
+            """SELECT 1 FROM mensaje m WHERE m.conversacion_id=%s AND m.direccion='ENTRANTE'
+            AND m.occurred_at>%s AND NOT """
+            + sin_respuesta_sql("m")
+            + " LIMIT 1",
             (c["id"], s["base_en"] or s["created_at"]),
         ).fetchone()
         rama = "si" if respondio else "no"
