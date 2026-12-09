@@ -31,7 +31,7 @@ después del recordatorio, el recordatorio es lo **último** que el bot le escri
 después) y salió hace menos de `RESPUESTA_VIGENTE`. Ese pase (motivo `invitacion_ex`) no vuelve solo al
 bot por tiempo: solo cuando alguien del equipo lo devuelve o lo cierra. La BAJA se procesa antes, como
 siempre, y no pasa a nadie; tampoco quien ya tiene su propio flujo de postulante (vínculo activo o espera
-vigente de EX). Una reacción, un sticker o un texto de solo emojis (`politica.es_gesto`) no es una
+vigente de EX). Una reacción, un sticker o un texto de solo emojis (`gestos.es_gesto`) no es una
 respuesta: no abre el pase, no cuenta como «primer mensaje» y el bot tampoco lo contesta.
 
 **Si después postula** (EX anuncia una espera y la persona escribe, o EX la vincula), el pase de la
