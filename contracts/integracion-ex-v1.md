@@ -173,8 +173,37 @@ no guarda nada.
     por una plataforma de empleo y el mensaje lo dice (aviso de utilidad sobre su propia postulación,
     una sola vez, con BAJA). Cada recordatorio crea su propia autorización `POSTULACION`, válida 24 h y
     solo para ese envío, con evidencia `{texto, version, origen: "EX", tipo: "PLATAFORMA_EMPLEO",
-    alcance: "RECORDATORIO", plataforma, recordatorioId, vacanteId, recibidoEn}`. No crea vínculo: si
-    la persona contesta, la atiende el flujo general.
+    alcance: "RECORDATORIO", plataforma, recordatorioId, vacanteId, recibidoEn}`. No crea vínculo.
+  - **Si la persona contesta**, la atiende una persona del equipo, no el bot: el bot general no sabe de
+    la invitación. Al ingresar el mensaje, si es lo primero que la persona escribe después del
+    recordatorio, el recordatorio es lo último que el bot le escribió (ya salió, no está pendiente ni
+    rechazado) y salió hace menos de 30 días, la conversación pasa a `PENDIENTE_HUMANO` sin respuesta del
+    bot, con un pase de motivo `invitacion_ex` («Respondió a la invitación a postular»; el resumen lleva
+    el nombre y la vacante del recordatorio) y sus alertas de siempre, que llevan el nombre del
+    recordatorio. Una reacción, un sticker o un texto de solo emojis no es una respuesta: no abre el pase,
+    no cuenta como «lo primero que escribe» y el bot no lo contesta (a una reacción o un sticker no
+    contesta nunca, en ninguna conversación, y tampoco cuentan como «respondió» en los seguimientos, los
+    flujos del recorrido, los pedidos con propósito ni el aviso de lección al CRM). Ese pase **no vuelve solo al bot**
+    por tiempo (`CONVERSATION_DEVOLVER_AL_BOT_MIN` no lo toca): solo cuando alguien del equipo lo
+    devuelve o lo cierra. Si lo **devuelve**, lo que escriba después lo atiende el bot como siempre; si
+    lo **cierra**, rige la regla de las conversaciones cerradas (si vuelve a escribir, la conversación
+    reabre esperando a quien la cerró, sin bot). No aplica a la BAJA (se procesa igual que siempre) ni a
+    quien tiene un vínculo activo o una espera vigente de EX (su flujo de postulante sigue igual).
+    Mientras espera a una persona, y también mientras la conversación siga cerrada, otro recordatorio a
+    ese número responde `503 atencion_humana` (reintentable), como con cualquier conversación atendida.
+  - **Si después postula**, el pase de la invitación se cierra solo y la conversación vuelve al bot
+    (`AUTOMATICA`, sin responsable), esté esperando a una persona o cerrada por ese pase: cuando escribe
+    con una espera vigente de EX (`/v1/ex/esperas`, «Escribir por WhatsApp» en el portal), el bot de
+    postulantes atiende ese mensaje y vincula (lo escrito antes queda como visto); cuando EX lo vincula
+    (`/v1/ex/vinculaciones`), la confirmación y los avisos salen en vez de rechazarse con
+    `atencion_humana`. Solo si el estado actual viene de ese pase: esperando sin responsable con el pase
+    abierto, o cerrada por el mismo cierre que cerró el pase (sin otra toma, devolución o cierre después).
+    Si alguien del equipo la tomó (`TOMADA`, o una toma que quedó esperando por un envío en vuelo), o si
+    después de devolverla alguien la tomó y la cerró por su cuenta, se respeta y no cambia nada.
+    Si nunca contestó (solo recibió el recordatorio), EX lo vincula como a cualquier número que nunca
+    escribió (spec 045), sobre la conversación del recordatorio: le llega primero `avisos_activados` y lo
+    que conteste después lo atiende su flujo de postulante, no pasa a una persona (el recordatorio ya no
+    es lo último que el bot le escribió y tiene un vínculo activo).
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
   - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por

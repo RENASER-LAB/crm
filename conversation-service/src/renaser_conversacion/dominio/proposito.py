@@ -4,6 +4,8 @@ El CRM (lección, pedido de resumen) y el publicador dicen el propósito al pedi
 `envio.proposito` y, cuando la persona escribe, lee el último pedido que sigue abierto.
 """
 
+from renaser_conversacion.dominio.gestos import sin_respuesta_sql
+
 PROPOSITOS = ("LECCION", "PEDIDO_RESUMEN", "PEDIDO_PERMISO", "PEDIDO_VIDEO", "PUBLICACION_GRUPO")
 MAXIMO_REFERENCIA = 64
 _ENVIADO = ("PENDIENTE", "DESPACHANDO", "ACEPTADO", "INCIERTO")
@@ -28,9 +30,12 @@ def pedido_abierto(conn, conversacion_id, antes_de: int | None = None) -> dict |
     ).fetchone()
     if envio is None:
         return None
+    # Una reacción o un sticker no es contestar el pedido.
     respondio = conn.execute(
-        """SELECT 1 FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE' AND secuencia>%s
-        AND (%s::bigint IS NULL OR secuencia < %s::bigint) LIMIT 1""",
+        """SELECT 1 FROM mensaje m WHERE m.conversacion_id=%s AND m.direccion='ENTRANTE' AND m.secuencia>%s
+        AND (%s::bigint IS NULL OR m.secuencia < %s::bigint) AND NOT """
+        + sin_respuesta_sql("m")
+        + " LIMIT 1",
         (conversacion_id, envio["secuencia"], antes_de, antes_de),
     ).fetchone()
     return None if respondio else envio

@@ -9,6 +9,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 
+from renaser_conversacion.dominio.gestos import sin_respuesta_sql
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 
@@ -58,7 +59,9 @@ class AvisoDeRespuesta:
                     JOIN conversacion c ON c.id=m.conversacion_id
                     JOIN identidad_canal i ON i.id=c.identidad_id JOIN cuenta_canal a ON a.id=m.cuenta_id
                     WHERE m.direccion='ENTRANTE' AND NOT c.equipo AND a.proveedor='whatsapp'
-                    AND m.occurred_at>%s
+                    AND NOT """
+                    + sin_respuesta_sql("m")
+                    + """ AND m.occurred_at>%s
                     ON CONFLICT(mensaje_id) DO NOTHING RETURNING mensaje_id""",
                     (t - VENTANA,),
                 ).fetchall()

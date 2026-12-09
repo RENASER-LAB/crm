@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from conftest import entrada
 from psycopg.errors import UniqueViolation
 from recorridos_util import CODIGO_A, Mundo, gratuita, sembrar_version
 
@@ -266,6 +267,31 @@ async def test_r6_si_responde_despues_del_primero_no_sale_el_de_las_3_h(mundo, a
         (3, "CANCELADO", "respondio"),
         (4, "CANCELADO", "respondio"),
     ]
+
+
+@pytest.mark.parametrize(
+    "tipo,contenido",
+    [
+        ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+        ("sticker", {"sticker": {"id": "medio-1", "mime_type": "image/webp"}}),
+    ],
+)
+async def test_r6_una_reaccion_o_un_sticker_no_son_responder_y_la_serie_sigue(
+    mundo, almacen, listo, tipo, contenido
+):
+    t0 = lima()
+    w = await arrancar(mundo, con_seguimiento(), t0)
+    en(w, t0 + MIN)
+    en(w, t0 + 16 * MIN)
+    assert len(salidas(almacen)) == 1
+    gesto = entrada("g1", "", remitente="51999999001").model_copy(
+        update={"tipo": tipo, "contenido": contenido}
+    )
+    almacen.ingresar([gesto])
+    en(w, t0 + 3 * H + MIN)
+    assert len(salidas(almacen)) == 2
+    assert "respondio" not in {p["motivo"] for p in pasos(almacen)}
+    assert len({p["ancla_mensaje_id"] for p in pasos(almacen)}) == 1  # tampoco reinicia la serie
 
 
 async def test_r6_si_responde_y_el_bot_contesta_empieza_de_nuevo_desde_esa_respuesta(mundo, almacen, listo):

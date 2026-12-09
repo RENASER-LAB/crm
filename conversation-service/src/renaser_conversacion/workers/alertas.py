@@ -11,7 +11,7 @@ from renaser_conversacion.dominio.atencion import auditar
 from renaser_conversacion.dominio.conversacion_equipo import CuartoDelEquipo
 from renaser_conversacion.dominio.escalamiento import Decision, PlanDeAlertas, programadas
 from renaser_conversacion.dominio.modelos import ahora
-from renaser_conversacion.dominio.pase_motivos import MOTIVOS
+from renaser_conversacion.dominio.pase_motivos import INVITACION_EX, MOTIVOS
 from renaser_conversacion.dominio.seguimiento_recorrido import Omitir, SeguimientoNoResponde, primer_nombre
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.pases import AlertasPostgres, PasesPostgres
@@ -128,7 +128,7 @@ class Alertas:
         valores = {
             "1": responsable.nombre,
             "2": contexto["marca"],
-            "3": primer_nombre(PasesPostgres.nombre_de(conn, pase["conversacion_id"])) or SIN_NOMBRE,
+            "3": primer_nombre(self._nombre(conn, pase)) or SIN_NOMBRE,
             "4": self._cuarta(pase, nivel, t, contexto["regla"]),
         }
         if set(plantilla["variables"]) != set(valores):
@@ -150,6 +150,14 @@ class Alertas:
             },
         }
         return contenido, plantilla, permiso
+
+    @staticmethod
+    def _nombre(conn, pase: dict) -> str | None:
+        """El nombre captado en la conversación; un invitado de EX no lo dijo: el de su invitación."""
+        nombre = PasesPostgres.nombre_de(conn, pase["conversacion_id"])
+        if not nombre and pase["motivo"] == INVITACION_EX:
+            nombre = PasesPostgres.nombre_del_recordatorio(conn, pase["conversacion_id"])
+        return nombre
 
     @staticmethod
     def _cuarta(pase: dict, nivel: int, t: datetime, regla) -> str:

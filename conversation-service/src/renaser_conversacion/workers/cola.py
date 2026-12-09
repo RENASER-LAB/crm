@@ -20,6 +20,7 @@ from renaser_conversacion.dominio.numero_catalogo import (
     separar_marca,
 )
 from renaser_conversacion.dominio.pase import resumen_del_agente
+from renaser_conversacion.dominio.pase_motivos import INVITACION_EX
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosPostulante, EfectosVinculo, aplicar_efectos
 from renaser_conversacion.dominio.redes import adaptar_contenido
@@ -168,7 +169,9 @@ class Cola:
 
     def devolver_sin_atender(self, minutos: int) -> int:
         """Pendientes de una persona que nadie del equipo tomó y en las que la persona volvió a escribir
-        hace rato: vuelven al bot, que contesta lo que escribió mientras esperaba."""
+        hace rato: vuelven al bot, que contesta lo que escribió mientras esperaba. Menos las respuestas al
+        recordatorio de EX (pase `invitacion_ex`): el bot general no sabe de esa invitación, así que solo
+        vuelven si alguien del equipo las devuelve o las cierra."""
         with self.almacen.conexion() as conn:
             filas = conn.execute(
                 """UPDATE conversacion c SET atencion='AUTOMATICA', revision=c.revision+1
@@ -177,10 +180,12 @@ class Cola:
                 AND NOT EXISTS (SELECT 1 FROM pase_humano p JOIN alerta_pase a ON a.pase_id=p.id
                                 WHERE p.conversacion_id=c.id AND p.estado='ABIERTO' AND a.estado='PROGRAMADA')
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
+                AND NOT EXISTS (SELECT 1 FROM pase_humano p WHERE p.conversacion_id=c.id
+                                AND p.estado<>'CERRADO' AND p.motivo=%s)
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
                      AND m.direccion='SALIENTE' AND m.procedencia='VIVO') < now() - make_interval(mins => %s)
                 RETURNING c.id,c.ambito""",
-                (minutos,),
+                (INVITACION_EX, minutos),
             ).fetchall()
             for fila in filas:
                 pases().cerrar(conn, fila, "bot")

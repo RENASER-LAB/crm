@@ -38,6 +38,7 @@ export const MOTIVOS_PASE: Readonly<Record<string, string>> = {
   cita_sin_horarios: 'Quiere una cita y no hay horarios',
   respaldo: 'El bot no supo responder',
   regla_dm: 'Una regla de redes lo pasó al equipo',
+  invitacion_ex: 'Respondió a la invitación a postular',
 };
 
 const MOTIVO_NEUTRO = 'Necesita a una persona';

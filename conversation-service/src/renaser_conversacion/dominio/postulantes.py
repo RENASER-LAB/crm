@@ -501,6 +501,13 @@ class PostulantesEX:
                     RETURNING *""",
                     (c["id"],),
                 ).fetchone() | {"interlocutor": interlocutor}
+            # Contestó a la invitación de EX (pase `invitacion_ex`) y ahora postula: vuelve al bot, para que
+            # la confirmación y los avisos salgan (si no, `atencion_humana`).
+            from renaser_conversacion.dominio.recordatorios_ex import devolver_al_bot_si_postula
+
+            devuelta = devolver_al_bot_si_postula(conn, c["id"], postula=True)
+            if devuelta:
+                c = {**c, **devuelta}
             alta = body.motivo == "ACTIVACION" and levantar_baja(
                 conn, ambito, interlocutor, "PORTAL_EX", ACTOR
             )

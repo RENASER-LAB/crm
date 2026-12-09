@@ -71,15 +71,20 @@ class Pases:
         marca: str | None,
         resumen_agente: str | None = None,
         origen: str | None = None,
+        nombre: str | None = None,
+        evento: str | None = None,
     ) -> None:
-        """Abre el pase de la conversación o, si ya hay uno abierto, le cambia motivo y resumen."""
+        """Abre el pase de la conversación o, si ya hay uno abierto, le cambia motivo y resumen. `nombre` y
+        `evento` los da quien ya los sabe (el recordatorio de EX trae nombre y vacante); sin ellos, el nombre
+        captado en la conversación."""
         clave = clasificar(motivo)
         resumen = resumen_de_pase(
             motivo=clave,
-            nombre=self.repositorio.nombre_de(conn, convo["id"]),
+            nombre=nombre or self.repositorio.nombre_de(conn, convo["id"]),
             marca=marca,
             ultimo=ultimo,
             resumen_agente=resumen_agente,
+            evento=evento,
         )
         pase = self.repositorio.abrir_o_actualizar(conn, convo, origen or origen_de(motivo), clave, resumen)
         if pase["nuevo"]:

@@ -8,6 +8,9 @@ class Motivo(NamedTuple):
     siguiente: str  # qué conviene hacer primero
 
 
+# Quien contesta al recordatorio de EX: ese pase no vuelve solo al bot (`Cola.devolver_sin_atender`).
+INVITACION_EX = "invitacion_ex"
+
 MOTIVOS: dict[str, Motivo] = {
     "pago": Motivo("un pago", "revisar el pago y responderle"),
     "captura_pago": Motivo("una captura de pago", "validar la captura en Pagos por validar"),
@@ -22,6 +25,8 @@ MOTIVOS: dict[str, Motivo] = {
     "cita_sin_horarios": Motivo("una cita sin horarios libres", "ofrecerle un horario a mano"),
     "regla_dm": Motivo("una regla de mensajes directos", "leer su mensaje y responder"),
     "respaldo": Motivo("algo que el asistente no pudo resolver", "leer la conversación y responder"),
+    # Contestó al WhatsApp `continuar_postulacion` de EX (invitados de Drive): el bot general no sabe de eso.
+    INVITACION_EX: Motivo("una respuesta a la invitación a postular", "leer su respuesta y contestarle"),
     "otro": Motivo("una consulta que requiere a una persona", "leer la conversación y responder"),
 }
 
