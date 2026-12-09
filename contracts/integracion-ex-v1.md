@@ -157,8 +157,18 @@ no guarda nada.
     por una plataforma de empleo y el mensaje lo dice (aviso de utilidad sobre su propia postulación,
     una sola vez, con BAJA). Cada recordatorio crea su propia autorización `POSTULACION`, válida 24 h y
     solo para ese envío, con evidencia `{texto, version, origen: "EX", tipo: "PLATAFORMA_EMPLEO",
-    alcance: "RECORDATORIO", plataforma, recordatorioId, vacanteId, recibidoEn}`. No crea vínculo: si
-    la persona contesta, la atiende el flujo general.
+    alcance: "RECORDATORIO", plataforma, recordatorioId, vacanteId, recibidoEn}`. No crea vínculo.
+  - **Si la persona contesta**, la atiende una persona del equipo, no el bot: el bot general no sabe de
+    la invitación. Al ingresar el mensaje, si es lo primero que la persona escribe después del
+    recordatorio, el recordatorio es lo último que el bot le escribió (ya salió, no está pendiente ni
+    rechazado) y salió hace menos de 30 días, la conversación pasa a `PENDIENTE_HUMANO` sin respuesta del
+    bot, con un pase de motivo `invitacion_ex` («Respondió a la invitación a postular»; el resumen lleva
+    el nombre y la vacante del recordatorio) y sus alertas de siempre. Ese pase **no vuelve solo al bot**
+    por tiempo (`CONVERSATION_DEVOLVER_AL_BOT_MIN` no lo toca): solo cuando alguien del equipo lo
+    devuelve o lo cierra; después, lo que escriba lo atiende el bot como siempre. No aplica a la BAJA
+    (se procesa igual que siempre) ni a quien tiene un vínculo activo o una espera vigente de EX (su
+    flujo de postulante sigue igual). Mientras espera a una persona, otro recordatorio a ese número
+    responde `503 atencion_humana` (reintentable), como con cualquier conversación atendida.
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
   - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por

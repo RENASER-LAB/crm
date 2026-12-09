@@ -23,6 +23,15 @@ rechaza se sabe al despachar y le llega a EX como resultado RECHAZADO. Todo lo d
 (configuración o estado: plantilla sin aprobar, sin sincronizar o con otra finalidad, número pausado, tope
 por hora, una persona del equipo atendiendo…): `503` reintentable con el motivo en `code`, sin guardar
 nada, para que el reintento de EX con el mismo `recordatorioId`, ya arreglado, salga normalmente.
+
+**Si la persona contesta** («gracias por el interés», «retiro mi candidatura»…), el bot general no sabe de
+qué le hablan: la conversación pasa a una persona del equipo sin que el bot diga nada
+(`pasar_a_persona_si_responde`, al ingresar el mensaje). La regla: es el **primer** mensaje de la persona
+después del recordatorio, el recordatorio es lo **último** que el bot le escribió (o sea, nada del bot
+después) y salió hace menos de `RESPUESTA_VIGENTE`. Ese pase (motivo `invitacion_ex`) no vuelve solo al
+bot por tiempo: solo cuando alguien del equipo lo devuelve o lo cierra. La BAJA se procesa antes, como
+siempre, y no pasa a nadie; tampoco quien ya tiene su propio flujo de postulante (vínculo activo o espera
+vigente de EX).
 """
 
 from datetime import timedelta
@@ -34,6 +43,7 @@ from psycopg.types.json import Jsonb
 from renaser_conversacion.dominio.contrato_ex import RecordatorioEX
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.pase_motivos import INVITACION_EX
 from renaser_conversacion.dominio.postulantes import PostulantesEX, _auditar, cuenta_ex, interlocutor_de
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -47,6 +57,9 @@ BASE_LEGAL = (
     "utilidad sobre su propia postulación, una sola vez, con la opción BAJA."
 )
 VERSION_BASE_LEGAL = "ex-v97-invitados-1"
+# Hasta cuándo una respuesta se toma como respuesta al recordatorio (y pasa a una persona). Pasado eso, sin
+# nada más del bot en medio, la persona escribe por otra cosa y la atiende el bot como a cualquiera.
+RESPUESTA_VIGENTE = timedelta(days=30)
 # Lo que depende de la persona y no se arregla reintentando: el recordatorio queda consumido (OMITIDO) y
 # EX lo guarda como FALLIDO. Solo estos motivos dan un 4xx.
 DEFINITIVOS = {"baja": ("SUPRIMIDO", "Ese número escribió BAJA al bot", 409)}
@@ -254,3 +267,73 @@ class RecordatoriosEX:
                 momento + VIGENCIA,
             ),
         ).fetchone()
+
+
+def responde_al_recordatorio(conn, conversacion_id, mensaje_id) -> dict | None:
+    """El recordatorio al que contesta `mensaje_id` (recién ingresado), o None. Ver la regla arriba: el
+    recordatorio salió (o pudo salir) y es el último mensaje del bot, `mensaje_id` es lo primero que la
+    persona escribe después y la persona no tiene un vínculo activo ni una espera vigente de EX (eso es de
+    su propio flujo de postulante)."""
+    return conn.execute(
+        """SELECT r.recordatorio_id,r.parametros FROM recordatorio_ex r
+        JOIN envio e ON e.id=r.envio_id JOIN mensaje s ON s.id=e.mensaje_id
+        JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+        WHERE r.conversacion_id=%(c)s AND r.estado='ENCOLADO'
+        AND e.estado NOT IN ('PENDIENTE','RECHAZADO') AND s.created_at>now()-%(vigente)s
+        AND s.secuencia=(SELECT max(secuencia) FROM mensaje WHERE conversacion_id=%(c)s
+                         AND direccion='SALIENTE' AND procedencia='VIVO')
+        AND NOT EXISTS(SELECT 1 FROM mensaje m WHERE m.conversacion_id=%(c)s AND m.direccion='ENTRANTE'
+                       AND m.procedencia='VIVO' AND m.secuencia>s.secuencia AND m.id<>%(m)s)
+        AND NOT EXISTS(SELECT 1 FROM vinculo_postulante v WHERE v.ambito=c.ambito
+                       AND v.telefono='+'||i.interlocutor AND v.estado='ACTIVO')
+        AND NOT EXISTS(SELECT 1 FROM espera_postulante w WHERE w.ambito=c.ambito
+                       AND w.telefono='+'||i.interlocutor AND w.caduca_en>now())
+        ORDER BY s.secuencia DESC LIMIT 1""",
+        {"c": conversacion_id, "m": mensaje_id, "vigente": RESPUESTA_VIGENTE},
+    ).fetchone()
+
+
+def pasar_a_persona_si_responde(conn, conversacion_id, mensaje_id, texto: str | None) -> bool:
+    """Al ingresar un mensaje que no es BAJA, en la transacción del ingreso: si contesta al recordatorio,
+    la conversación espera a una persona (PENDIENTE_HUMANO, pase `invitacion_ex`) y el bot no responde.
+    Solo desde AUTOMATICA: si ya la tiene o la espera alguien del equipo, no cambia nada."""
+    from renaser_conversacion.dominio.atencion import auditar
+    from renaser_conversacion.infraestructura.pases import pases
+
+    c = conn.execute(
+        """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+        WHERE c.id=%s""",
+        (conversacion_id,),
+    ).fetchone()
+    if c["atencion"] != "AUTOMATICA" or c["equipo"]:
+        return False
+    recordatorio = responde_al_recordatorio(conn, conversacion_id, mensaje_id)
+    if not recordatorio:
+        return False
+    conn.execute(
+        """UPDATE conversacion SET atencion='PENDIENTE_HUMANO',operador_id=NULL,worker_token=NULL,
+        lease_until=NULL,revision=revision+1 WHERE id=%s""",
+        (conversacion_id,),
+    )
+    auditar(
+        conn,
+        c,
+        "canal",
+        "atencion:derivar",
+        {
+            "origen": "respuesta_recordatorio_ex",
+            "recordatorio_id": str(recordatorio["recordatorio_id"]),
+            "message_id": str(mensaje_id),
+        },
+    )
+    parametros = recordatorio["parametros"] or {}
+    pases().abrir(
+        conn,
+        c,
+        motivo=INVITACION_EX,
+        ultimo=texto,
+        marca=None,
+        nombre=parametros.get("nombre"),
+        evento=parametros.get("vacante"),
+    )
+    return True

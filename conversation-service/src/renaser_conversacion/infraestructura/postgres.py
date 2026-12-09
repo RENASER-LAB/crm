@@ -317,6 +317,11 @@ class Almacen:
                     dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
                 if baja:
                     self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
+                else:
+                    # Contesta al recordatorio de EX a un invitado: pasa a una persona y el bot no responde.
+                    from renaser_conversacion.dominio.recordatorios_ex import pasar_a_persona_si_responde
+
+                    pasar_a_persona_si_responde(conn, convo["id"], mid, texto)
                 resultado["aceptados"] += 1
             for acuse in acuses or []:
                 cuenta = cuentas[acuse["cuenta_externa"]]

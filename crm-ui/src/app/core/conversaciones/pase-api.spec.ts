@@ -44,6 +44,7 @@ describe('PaseApi (spec 042, U-01)', () => {
     expect(textoDeMotivo({ motivo: 'x', motivo_texto: 'Texto del bot' })).toBe('Texto del bot');
     expect(textoDeMotivo({ motivo: 'captura_pago' })).toBe(MOTIVOS_PASE['captura_pago']);
     expect(textoDeMotivo({ motivo: 'inventado' })).toBe('Necesita a una persona');
+    expect(textoDeMotivo({ motivo: 'invitacion_ex' })).toBe('Respondió a la invitación a postular');
   });
 
   it('cuenta los minutos de espera sin bajar de 0', () => {
