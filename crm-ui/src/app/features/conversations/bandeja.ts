@@ -64,6 +64,7 @@ import {
   cuerpoMensaje,
   estadoConversacion,
   estadoEntrega,
+  etiquetaPostulante,
   etiquetaResponsable,
   opcionesMensaje,
   telefonoLegible,
@@ -174,6 +175,7 @@ type Lector = { get(nombre: string): string | null };
                 <span class="cv-fila-pie">
                   @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
+                  @if (postulante(c); as po) { <app-etiqueta class="postulante" [texto]="po" tono="info" /> }
                   @if (c.pase; as p) { <app-etiqueta class="motivo-pase" [texto]="motivoPase(p)" tono="aviso" /> }
                   <app-scorecard-chip [conversacionId]="c.conversation_id" [compacto]="true" />
                   @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
@@ -203,6 +205,7 @@ type Lector = { get(nombre: string): string | null };
               <h2 class="cv-hilo-titulo">{{ nombre(c) }}</h2>
               @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
               <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
+              @if (postulante(c); as po) { <app-etiqueta class="postulante" [texto]="po" tono="info" /> }
               @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
               @if (numeroDe(c); as nd) { <app-etiqueta [texto]="nd" tono="neutro" /> }
               @if (responsable(c); as r) { <span class="responsable">{{ r }}</span> }
@@ -716,6 +719,9 @@ export class BandejaConversaciones implements OnInit {
   }
   protected estado(c: ConversacionBandejaApi) {
     return estadoConversacion(c.state, !!c.importada);
+  }
+  protected postulante(c: ConversacionBandejaApi): string | null {
+    return etiquetaPostulante(c);
   }
   protected responsable(c: ConversacionBandejaApi): string | null {
     return etiquetaResponsable(c.responsable);

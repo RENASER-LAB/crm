@@ -6248,6 +6248,8 @@ components:
         cuenta_usuario: { type: string, nullable: true, maxLength: 64, description: '@usuario de NUESTRA cuenta de red a la que escribió la persona; null en WhatsApp' }
         nombre: { type: string, nullable: true, maxLength: 80, description: 'Nombre público de la persona en la red (Messenger), si Meta lo dio. Nunca un correo' }
         importada: { type: boolean, description: 'Traída de Meta, sin mensajes en vivo de la persona y sin que nadie la tomara: el bot no la atiende (state sigue AUTOMATICA). La consola la muestra como «Importada» y no entra en «Las atiende el bot»' }
+        postulante: { type: boolean, description: 'De un postulante de EX: fuera de la bandeja por defecto (vista «Postulantes»), de las métricas y de Contactos' }
+        iniciada_por_bot: { type: boolean, description: 'Spec 045: la empezó el bot, porque EX vinculó el número por el portal sin que la persona hubiera escrito. La consola la muestra como «Postulante · la empezó el bot»' }
         origen:
           type: object
           nullable: true
