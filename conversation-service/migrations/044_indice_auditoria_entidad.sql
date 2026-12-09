@@ -1,0 +1,13 @@
+-- Índice para «el último evento de auditoría de esta conversación». `auditoria` solo tenía su PK y
+-- dos consultas la recorrían entera:
+--   * recordatorios_ex._estado_del_pase (PR #140): en cada mensaje entrante y cada vinculación de una
+--     conversación cuyo último pase invitacion_ex está CERRADO.
+--   * atencion (ventana de 24 h de una toma): al escribir un operador fuera de la ventana.
+-- Las dos filtran ambito=… AND entidad=… y ordenan por created_at DESC LIMIT 1; la acción se filtra
+-- sobre las pocas filas de esa entidad, así que no entra en la clave.
+--
+-- El runner aplica todas las migraciones en una sola transacción, así que aquí no cabe CONCURRENTLY:
+-- este CREATE INDEX toma SHARE sobre auditoria (se puede leer; los INSERT esperan) mientras dura.
+-- IF NOT EXISTS deja la puerta a crearlo antes a mano con CREATE INDEX CONCURRENTLY y el mismo nombre;
+-- entonces esta migración no hace nada.
+CREATE INDEX IF NOT EXISTS auditoria_entidad_idx ON auditoria (ambito, entidad, created_at DESC);
