@@ -291,7 +291,9 @@ def responde_al_recordatorio(conn, conversacion_id, mensaje_id) -> dict | None:
                          AND direccion='SALIENTE' AND procedencia='VIVO')
         AND NOT EXISTS(SELECT 1 FROM mensaje m WHERE m.conversacion_id=%(c)s AND m.direccion='ENTRANTE'
                        AND m.procedencia='VIVO' AND m.secuencia>s.secuencia AND m.id<>%(m)s
-                       AND NOT """ + GESTO_SQL + """)
+                       AND NOT """
+        + GESTO_SQL
+        + """)
         AND NOT EXISTS(SELECT 1 FROM vinculo_postulante v WHERE v.ambito=c.ambito
                        AND v.telefono='+'||i.interlocutor AND v.estado='ACTIVO')
         AND NOT EXISTS(SELECT 1 FROM espera_postulante w WHERE w.ambito=c.ambito
@@ -385,12 +387,15 @@ def devolver_al_bot_si_postula(conn, conversacion_id, *, hasta: int | None = Non
     ).fetchone()
     if not pase or pase["motivo"] != INVITACION_EX or pase["estado"] == "ATENDIDO":
         return None
-    if not postula and not conn.execute(
-        """SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s AND estado='ACTIVO'
+    if (
+        not postula
+        and not conn.execute(
+            """SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s AND estado='ACTIVO'
         UNION ALL SELECT 1 FROM espera_postulante WHERE ambito=%(a)s AND telefono=%(t)s
         AND caduca_en>now()""",
-        {"a": c["ambito"], "t": "+" + c["interlocutor"]},
-    ).fetchone():
+            {"a": c["ambito"], "t": "+" + c["interlocutor"]},
+        ).fetchone()
+    ):
         return None
     actualizada = conn.execute(
         """UPDATE conversacion SET atencion='AUTOMATICA',operador_id=NULL,worker_token=NULL,lease_until=NULL,

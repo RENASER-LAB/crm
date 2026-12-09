@@ -324,7 +324,9 @@ class Almacen:
                     # bot para el flujo de postulantes; si contesta a la invitación, pasa a una persona.
                     from renaser_conversacion.dominio import recordatorios_ex
 
-                    recordatorios_ex.devolver_al_bot_si_postula(conn, convo["id"], hasta=secuencia - 1)
+                    # Una reacción, un sticker o un formulario tampoco abren turno al volver al bot.
+                    hasta = secuencia if sin_turno else secuencia - 1
+                    recordatorios_ex.devolver_al_bot_si_postula(conn, convo["id"], hasta=hasta)
                     recordatorios_ex.pasar_a_persona_si_responde(
                         conn, convo["id"], mid, texto, gesto=es_gesto(entrada.tipo, texto), al_dia=al_dia
                     )

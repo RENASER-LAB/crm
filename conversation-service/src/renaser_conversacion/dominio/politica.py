@@ -43,9 +43,7 @@ def es_gesto(tipo: str, texto: str | None) -> bool:
 
 
 # `es_gesto` para un alias `m` de la tabla `mensaje`.
-GESTO_SQL = (
-    "(m.tipo IN ('reaction','sticker') OR (m.tipo='text' AND coalesce(m.texto,'') !~ '[[:alnum:]?]'))"
-)
+GESTO_SQL = "(m.tipo IN ('reaction','sticker') OR (m.tipo='text' AND coalesce(m.texto,'') !~ '[[:alnum:]?]'))"
 
 
 def es_baja_de_lista(tipo: str, contenido: dict | None) -> bool:

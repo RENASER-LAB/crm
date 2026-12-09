@@ -404,6 +404,18 @@ async def test_si_alguien_del_equipo_la_tomo_se_respeta(almacen, api, operador, 
     assert [p["estado"] for p in pases(almacen)] == ["ATENDIDO"]
 
 
+@pytest.mark.parametrize("tipo,texto,contenido", GESTOS[:2])
+async def test_postula_y_solo_reacciona_vuelve_al_bot_sin_contestar_la_reaccion(
+    almacen, api, operador, tipo, texto, contenido
+):
+    contesto_a_la_invitacion(almacen, api, operador, "PENDIENTE_HUMANO")
+    anunciar(almacen)
+    almacen.ingresar([mensaje("w1", texto, tipo=tipo, contenido=contenido)])
+    assert conversacion(almacen)["atencion"] == "AUTOMATICA"
+    hizo, ia = await un_turno(almacen)
+    assert not hizo and ia.llamadas == 0
+
+
 async def test_sin_postular_el_pase_de_la_invitacion_sigue_esperando(almacen, api):
     recordar(almacen, api)
     almacen.ingresar([mensaje("r1", "Gracias por el interés")])
