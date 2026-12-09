@@ -188,6 +188,40 @@ async def test_solo_vuelve_si_alguien_del_equipo_la_devuelve_y_entonces_contesta
     assert len(pases(almacen)) == 1
 
 
+async def test_si_la_cierra_rige_la_regla_de_las_cerradas_y_no_contesta_el_bot(almacen, api, operador):
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("r1", "Gracias por el interés")])
+    comando(almacen, operador, "TOMAR")
+    comando(almacen, operador, "CERRAR")
+    assert conversacion(almacen)["atencion"] == "CERRADA"
+    assert [p["estado"] for p in pases(almacen)] == ["CERRADO"]
+    # Cerrada, otro recordatorio de EX es reintentable (como con cualquier conversación cerrada).
+    r = llamar(api, RUTA, recordatorio(vacante="Otra vacante", vacante_id=31))
+    assert (r.status_code, r.json()["code"]) == (503, "atencion_humana")
+    # Si vuelve a escribir, reabre esperando a quien la cerró; el bot no contesta.
+    almacen.ingresar([mensaje("r2", "Hola de nuevo")])
+    c = conversacion(almacen)
+    assert c["atencion"] == "PENDIENTE_HUMANO" and c["operador_id"] is not None
+    hizo, ia = await un_turno(almacen)
+    assert not hizo and ia.llamadas == 0
+
+
+@pytest.mark.parametrize(
+    "tipo,contenido",
+    [
+        ("image", {"image": {"id": "medio-1", "mime_type": "image/jpeg"}}),
+        ("reaction", {"reaction": {"message_id": "wamid.x", "emoji": "👍"}}),
+    ],
+)
+async def test_lo_que_no_es_texto_tambien_pasa_a_una_persona(almacen, api, tipo, contenido):
+    recordar(almacen, api)
+    almacen.ingresar([mensaje("x1", "", tipo=tipo, contenido=contenido)])
+    assert conversacion(almacen)["atencion"] == "PENDIENTE_HUMANO"
+    assert [p["motivo"] for p in pases(almacen)] == ["invitacion_ex"]
+    hizo, ia = await un_turno(almacen)
+    assert not hizo and ia.llamadas == 0
+
+
 # ------------------------------------------------------------------ la BAJA, igual que siempre
 
 

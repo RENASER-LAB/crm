@@ -165,10 +165,12 @@ no guarda nada.
     bot, con un pase de motivo `invitacion_ex` («Respondió a la invitación a postular»; el resumen lleva
     el nombre y la vacante del recordatorio) y sus alertas de siempre. Ese pase **no vuelve solo al bot**
     por tiempo (`CONVERSATION_DEVOLVER_AL_BOT_MIN` no lo toca): solo cuando alguien del equipo lo
-    devuelve o lo cierra; después, lo que escriba lo atiende el bot como siempre. No aplica a la BAJA
-    (se procesa igual que siempre) ni a quien tiene un vínculo activo o una espera vigente de EX (su
-    flujo de postulante sigue igual). Mientras espera a una persona, otro recordatorio a ese número
-    responde `503 atencion_humana` (reintentable), como con cualquier conversación atendida.
+    devuelve o lo cierra. Si lo **devuelve**, lo que escriba después lo atiende el bot como siempre; si
+    lo **cierra**, rige la regla de las conversaciones cerradas (si vuelve a escribir, la conversación
+    reabre esperando a quien la cerró, sin bot). No aplica a la BAJA (se procesa igual que siempre) ni a
+    quien tiene un vínculo activo o una espera vigente de EX (su flujo de postulante sigue igual).
+    Mientras espera a una persona, y también mientras la conversación siga cerrada, otro recordatorio a
+    ese número responde `503 atencion_humana` (reintentable), como con cualquier conversación atendida.
   - **La plantilla** tiene que estar en `plantilla_autorizada` aprobada, vigente y con finalidad
     `POSTULACION` (la sincronización con Meta la crea como `TRAMITE`; ver `meta/plantillas/README.md`).
   - `202` solo si el envío quedó en cola. Cada invitación admite un solo WhatsApp y EX da por
