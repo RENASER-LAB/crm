@@ -114,10 +114,15 @@ class Despachador:
         with self.almacen.conexion() as conn:
             # Spec 041: una burbuja del agente sale a su hora (`no_antes_de`); sin hora (NULL) sale ya, en el
             # orden de siempre.
+            # Spec 045: un aviso de EX (`ex:`) no sale mientras espera la confirmación de activación (`exa:`)
+            # de su conversación, aunque las dos se encolaran en la misma transacción.
             envio = conn.execute("""SELECT e.* FROM envio e WHERE e.estado='PENDIENTE'
                 AND (e.no_antes_de IS NULL OR e.no_antes_de<=now())
                 AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=e.conversacion_id
                   AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                AND NOT (e.idempotency_key LIKE 'ex:%' AND EXISTS(SELECT 1 FROM envio conf
+                  WHERE conf.conversacion_id=e.conversacion_id AND conf.estado='PENDIENTE'
+                  AND conf.idempotency_key LIKE 'exa:%'))
                 ORDER BY coalesce(e.no_antes_de,e.created_at) LIMIT 1""").fetchone()
             if not envio:
                 return False
@@ -147,8 +152,11 @@ class Despachador:
                 """SELECT * FROM envio WHERE id=%s AND estado='PENDIENTE'
                 AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=%s
                     AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                AND NOT (idempotency_key LIKE 'ex:%%' AND EXISTS(SELECT 1 FROM envio conf
+                    WHERE conf.conversacion_id=%s AND conf.estado='PENDIENTE'
+                    AND conf.idempotency_key LIKE 'exa:%%'))
                 FOR UPDATE SKIP LOCKED""",
-                (envio["id"], convo["id"]),
+                (envio["id"], convo["id"], convo["id"]),
             ).fetchone()
             if envio is None:
                 return False
@@ -213,6 +221,19 @@ class Despachador:
             )
             if razon == "plantilla_no_aprobada" and plantilla is None:
                 razon = self._plantilla_faltante(conn, envio, cuenta) or razon
+            if (
+                not razon
+                and str(envio["idempotency_key"]).startswith("ex:")
+                and convo["ultima_entrada"] is None
+                and not conn.execute(
+                    """SELECT 1 FROM envio WHERE conversacion_id=%s AND idempotency_key LIKE 'exa:%%'
+                    AND estado='ACEPTADO'""",
+                    (convo["id"],),
+                ).fetchone()
+            ):
+                # Spec 045: a quien nunca escribió no le llega un aviso de EX antes de `avisos_activados`.
+                # Si la confirmación no salió (rechazada), el aviso tampoco sale.
+                razon = "sin_confirmacion"
             if str(envio["idempotency_key"]).startswith("exr:"):
                 razon = motivo_aviso_final(razon, aut, momento, self.almacen.settings.ex_version)
             medio = None

@@ -843,6 +843,11 @@ class ResumenConversacion(Contrato):
     nombre: Annotated[str, Field(max_length=80)] | None = None
     # Traída de Meta y sin tráfico en vivo: el bot no la atiende. La consola la muestra como «Importada».
     importada: bool = False
+    # De un postulante de EX (spec 007): fuera de la bandeja por defecto, de las métricas y de los contactos.
+    postulante: bool = False
+    # Spec 045: la empezó el bot (EX la vinculó por el portal sin que la persona hubiera escrito). La consola
+    # la muestra como «Postulante · la empezó el bot».
+    iniciada_por_bot: bool = False
     # Coexistencia (spec 025): el dueño escribió desde su celular y el bot calla en este chat hasta esta hora.
     celular_hasta: FechaUTC | None = None
     # El pase a una persona que sigue vigente (spec 042); None si la conversación no espera a nadie.

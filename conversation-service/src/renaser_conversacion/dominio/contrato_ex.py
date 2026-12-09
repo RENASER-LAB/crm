@@ -138,6 +138,9 @@ class VinculacionAceptada(Contrato):
     """Las postulaciones del cuerpo que quedaron con vínculo activo (también las que ya lo tenían)."""
 
     postulaciones: list[PostulacionVinculada]
+    # Spec 045: true solo si en ESTA llamada el bot encoló `avisos_activados` (plantilla o texto). EX muestra
+    # «Te mandamos un WhatsApp para confirmarlo» solo con true.
+    confirmacionEnviada: bool = False
 
 
 # El bot llama a EX.
