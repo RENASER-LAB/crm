@@ -348,3 +348,47 @@ const POR_CODIGO: Record<string, string> = {
 export function textoDeFallo(fallo: Pick<FalloBandeja, 'codigo' | 'message'>): string {
   return (fallo.codigo && POR_CODIGO[fallo.codigo]) || fallo.message;
 }
+
+// ------------------------------------------------------------------ archivos (spec 048)
+
+export type TipoMedio = 'imagen' | 'sticker' | 'video' | 'audio' | 'documento';
+
+export interface MedioMensaje {
+  tipo: TipoMedio;
+  /** El nombre del archivo, solo en los documentos. */
+  nombre: string | null;
+}
+
+const CLAVES_MEDIO: readonly [string, TipoMedio][] = [
+  ['image', 'imagen'], ['sticker', 'sticker'], ['video', 'video'], ['audio', 'audio'], ['document', 'documento'],
+];
+
+/**
+ * El archivo que trae un mensaje ENTRANTE (imagen, sticker, video, audio o documento), o `null` si no trae ninguno o si lo
+ * mandó el bot o el equipo (de esos no hay nada que bajar de Meta).
+ */
+export function medioDeMensaje(m: Pick<MensajeBandeja, 'content' | 'direction'>): MedioMensaje | null {
+  if (m.direction !== 'ENTRANTE') return null;
+  const c = objeto(m.content) ?? {};
+  for (const [clave, tipo] of CLAVES_MEDIO) {
+    if (c['type'] === clave || objeto(c[clave])) {
+      return { tipo, nombre: tipo === 'documento' ? (texto(objeto(c[clave])?.['filename']) ?? texto(c['filename'])) : null };
+    }
+  }
+  return null;
+}
+
+/** La leyenda que acompaña a un archivo, si la hay. */
+export function leyendaDeMedio(m: Pick<MensajeBandeja, 'content'>): string | null {
+  const c = objeto(m.content) ?? {};
+  for (const [clave] of CLAVES_MEDIO) {
+    const l = texto(objeto(c[clave])?.['caption']);
+    if (l) return l;
+  }
+  return texto(c['caption']);
+}
+
+/** Dónde el CRM sirve el archivo de un mensaje entrante (la misma sesión: sirve en `<img>` y `<video>`). */
+export function urlDeMedio(conversacionId: string, mensajeId: string): string {
+  return `/api/bandeja/conversaciones/${encodeURIComponent(conversacionId)}/mensajes/${encodeURIComponent(mensajeId)}/medio`;
+}

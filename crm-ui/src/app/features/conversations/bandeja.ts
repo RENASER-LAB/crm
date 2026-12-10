@@ -55,6 +55,7 @@ import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { PaseHumanoTarjeta } from './pase-humano';
 import { ScorecardChip } from './scorecard-chip';
+import { MedioMensaje } from './medio-mensaje';
 import { Responder } from './responder';
 import {
   atendidaDesdeCelular,
@@ -62,6 +63,7 @@ import {
   esEco,
   esImportado,
   cuerpoMensaje,
+  leyendaDeMedio,
   estadoConversacion,
   estadoEntrega,
   etiquetaPostulante,
@@ -92,7 +94,7 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder, ScorecardChip],
+  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder, ScorecardChip, MedioMensaje],
   providers: [ConversacionAbierta],
   template: `
     <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
@@ -252,6 +254,7 @@ type Lector = { get(nombre: string): string | null };
               <li [class.saliente]="m.direction === 'SALIENTE'" [class.problema]="entrega(m)?.problema">
                 <div class="cv-burbuja">
                   <span class="autor">{{ autor(m) }}@if (eco(m)) { <app-etiqueta class="eco" texto="desde el celular" tono="info" /> }</span>
+                  <app-medio-mensaje [conversacionId]="c.conversation_id" [mensaje]="m" [leyenda]="leyenda(m)" />
                   <p class="cv-texto">{{ cuerpo(m) }}</p>
                   @if (opciones(m); as o) {
                     @if (o.length) { <p class="opciones">{{ o.join(' · ') }}</p> }
@@ -740,6 +743,9 @@ export class BandejaConversaciones implements OnInit {
   }
   protected cuerpo(m: MensajeBandeja): string {
     return cuerpoMensaje(m);
+  }
+  protected leyenda(m: MensajeBandeja): string | null {
+    return leyendaDeMedio(m);
   }
   protected opciones(m: MensajeBandeja): string[] {
     return opcionesMensaje(m);

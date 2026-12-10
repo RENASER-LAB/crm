@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { EstadoAtencion, FalloBandeja, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import {
   autorMensaje,
+  leyendaDeMedio,
+  medioDeMensaje,
+  urlDeMedio,
   esImportado,
   cuerpoMensaje,
   estadoConversacion,
@@ -192,5 +195,28 @@ describe('historia importada de Meta', () => {
     expect(esImportado({ content: { type: 'text', body: 'Hola' } })).toBe(false);
     expect(esImportado({ content: { importado: 'true' } })).toBe(false);
     expect(esImportado({})).toBe(false);
+  });
+});
+
+describe('archivos de un mensaje (spec 048)', () => {
+  const entrante = (content: Record<string, unknown>) => ({ direction: 'ENTRANTE' as const, content });
+
+  it('reconoce cada tipo en lo que manda WhatsApp', () => {
+    expect(medioDeMensaje(entrante({ type: 'image', image: { id: 'a' } }))?.tipo).toBe('imagen');
+    expect(medioDeMensaje(entrante({ type: 'sticker', sticker: { id: 'a' } }))?.tipo).toBe('sticker');
+    expect(medioDeMensaje(entrante({ type: 'video', video: { id: 'a' } }))?.tipo).toBe('video');
+    expect(medioDeMensaje(entrante({ type: 'audio', audio: { id: 'a' } }))?.tipo).toBe('audio');
+    expect(medioDeMensaje(entrante({ type: 'document', document: { id: 'a', filename: 'temario.pdf' } }))).toEqual({ tipo: 'documento', nombre: 'temario.pdf' });
+  });
+
+  it('un texto o un mensaje saliente no tiene archivo', () => {
+    expect(medioDeMensaje(entrante({ type: 'text', text: { body: 'hola' } }))).toBeNull();
+    expect(medioDeMensaje({ direction: 'SALIENTE', content: { type: 'image', image: { id: 'a' } } })).toBeNull();
+  });
+
+  it('lee la leyenda y arma la URL del CRM escapando los ids', () => {
+    expect(leyendaDeMedio({ content: { type: 'image', image: { caption: 'Mi voucher' } } })).toBe('Mi voucher');
+    expect(leyendaDeMedio({ content: { type: 'image', image: {} } })).toBeNull();
+    expect(urlDeMedio('c1', 'm/1')).toBe('/api/bandeja/conversaciones/c1/mensajes/m%2F1/medio');
   });
 });
