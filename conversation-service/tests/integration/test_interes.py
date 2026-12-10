@@ -1,5 +1,6 @@
 """Spec 026: `POST /v1/interes` y la respuesta de la persona a un ofrecimiento de la landing."""
 
+import copy
 import json
 from datetime import timedelta
 from uuid import uuid4
@@ -561,3 +562,78 @@ async def test_el_sobre_interes_respuesta_llega_al_crm_en_su_ruta(banco, almacen
     )
     assert body["payload"]["respuesta"] == "NO" and body["payload"]["subject_ref"]["interlocutor"] == TELEFONO
     assert not await InteresRespuestas(almacen, cliente).una_vez()
+
+
+# Spec 046: la difusión con la plantilla invitacion_evento va por /v1/interes con el permiso de la difusión.
+EVIDENCIA_EXCEL = {"archivo": "lista-diciembre.xlsx", "fila": "7", "importado_por": "equipo"}
+
+
+def _cuerpo_difusion(banco, origen="IMPORTADO_ACEPTO", evidencia=None):
+    liderazgo = banco.campana(CODIGO_A, "Taller de liderazgo")
+    aprobar(banco.almacen, banco.cuenta, "invitacion_evento", ("1", "2", "3"))
+    cuerpo = pedido(banco.cuenta, [dict(liderazgo, dia="sáb 15/11 18:00", precio=None, etapa="DIA")])
+    cuerpo["plantilla"]["name"] = "invitacion_evento"
+    cuerpo["consentimiento"] = {
+        "version": "excel-v1",
+        "texto": "Aceptó recibir mensajes de RENASER",
+        "aceptado_en": "2026-12-01T15:00:00Z",
+        "origen": origen,
+        "evidencia": EVIDENCIA_EXCEL if evidencia is None else evidencia,
+    }
+    return cuerpo
+
+
+@pytest.mark.parametrize("origen", ["IMPORTADO_ACEPTO", "INSCRITO_EVENTO"])
+def test_la_difusion_manda_invitacion_evento_con_botones_y_cita_su_evidencia(
+    almacen, cuenta, api, token, banco, origen
+):
+    cuerpo = _cuerpo_difusion(banco, origen)
+    r = ofrecer(api, token, cuerpo)
+    assert r.status_code == 200 and r.json()["resultado"] == "PLANTILLA", r.json()
+    with almacen.conexion() as conn:
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+        envio = conn.execute("SELECT contenido FROM envio").fetchone()
+        aut = conn.execute("SELECT finalidad,evidencia FROM autorizacion_envio").fetchone()
+    contenido = envio["contenido"]
+    assert contenido["name"] == "invitacion_evento"
+    assert contenido["quick_replies"] == [f"INTERES_SI:{oferta['id']}", f"INTERES_NO:{oferta['id']}"]
+    evidencia = aut["evidencia"]
+    assert aut["finalidad"] == "CAMPANA"
+    assert (evidencia["origen"], evidencia["version"]) == (origen, "excel-v1")
+    assert evidencia["evidencia"] == EVIDENCIA_EXCEL
+    assert evidencia["interes_mensaje_id"] == cuerpo["interes_mensaje_id"]
+
+
+def test_la_difusion_con_evidencia_en_blanco_no_envia_ni_autoriza(almacen, cuenta, api, token, banco):
+    cuerpo = _cuerpo_difusion(banco, evidencia={"archivo": "lista.xlsx", "fila": "  "})
+    r = ofrecer(api, token, cuerpo).json()
+    assert (r["resultado"], r["motivo"]) == ("RECHAZADO", "sin_permiso")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT 1 FROM autorizacion_envio").fetchone() is None
+    assert envios(almacen) == []
+
+
+def test_el_contrato_exige_evidencia_con_los_origenes_de_difusion_y_no_con_los_otros(
+    almacen, cuenta, api, token, banco
+):
+    base = _cuerpo_difusion(banco)
+    for evidencia in ({}, None):
+        cuerpo = copy.deepcopy(base)
+        del cuerpo["consentimiento"]["evidencia"]
+        if evidencia is not None:
+            cuerpo["consentimiento"]["evidencia"] = evidencia
+        assert ofrecer(api, token, cuerpo).status_code == 422
+    landing = pedido(cuenta, [evento()])
+    landing["consentimiento"]["evidencia"] = {"archivo": "x"}
+    assert ofrecer(api, token, landing).status_code == 422
+
+
+async def test_tocar_si_en_una_invitacion_de_difusion_inscribe_con_el_codigo_de_la_campana(banco):
+    cuerpo = _cuerpo_difusion(banco)
+    assert ofrecer(banco.api, banco.token, cuerpo).json()["resultado"] == "PLANTILLA"
+    despachar(banco.almacen, banco.canal)
+    with banco.almacen.conexion() as conn:
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+    enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
+    assert enviado["body"].startswith("¡Genial, Ana!")
+    assert banco.atribuciones() == [CODIGO_A]

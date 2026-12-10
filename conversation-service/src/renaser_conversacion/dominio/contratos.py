@@ -427,15 +427,30 @@ class PlantillaInteres(Contrato):
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
 
 
+ORIGENES_DE_DIFUSION = ("IMPORTADO_ACEPTO", "INSCRITO_EVENTO")
+
+
 class ConsentimientoInteres(Contrato):
     """La casilla que marcó la persona en la landing (constitución I): el CRM la guarda y la manda tal
     cual, para que la autorización del bot cite el texto y la versión que aceptó. Con `ESCRIBIO_AL_NUMERO`
-    (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba."""
+    (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba. Con
+    `IMPORTADO_ACEPTO` o `INSCRITO_EVENTO` (spec 046, difusión) el permiso es el de la lista importada o el de
+    la inscripción, y `evidencia` dice de dónde sale."""
 
     version: str = Field(min_length=1, max_length=40)
     texto: str = Field(min_length=1, max_length=600)
     aceptado_en: FechaUTC
-    origen: Literal["LANDING", "ESCRIBIO_AL_NUMERO"]
+    origen: Literal["LANDING", "ESCRIBIO_AL_NUMERO", "IMPORTADO_ACEPTO", "INSCRITO_EVENTO"]
+    evidencia: dict[str, str] | None = Field(default=None, max_length=30)
+
+    @model_validator(mode="after")
+    def evidencia_segun_origen(self):
+        de_difusion = self.origen in ORIGENES_DE_DIFUSION
+        if de_difusion and not self.evidencia:
+            raise ValueError("Los orígenes de difusión exigen evidencia")
+        if not de_difusion and self.evidencia is not None:
+            raise ValueError("Solo los orígenes de difusión llevan evidencia")
+        return self
 
 
 class SolicitudInteres(Contrato):

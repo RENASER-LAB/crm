@@ -16,14 +16,18 @@ from renaser_conversacion.dominio.contratos import (
     SolicitudEnvio,
 )
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
-from renaser_conversacion.dominio.interes_envio import motivo_legible, solicitud_de_envio
+from renaser_conversacion.dominio.interes_envio import (
+    SIN_PERMISO,
+    evidencia_valida,
+    motivo_legible,
+    solicitud_de_envio,
+)
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura import difusiones, ofertas_interes
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
-SIN_PERMISO = "sin_permiso"
 # Cuánto puede esperar en la cola un envío de la difusión: pasado esto ya no se manda.
 VIGENCIA_ENVIO = timedelta(hours=1)
 VIGENCIA_AUTORIZACION = timedelta(days=1)
@@ -36,13 +40,6 @@ def _resultado(fila: dict) -> ResultadoDifusion:
         envio_id=fila["envio_id"],
         retry_after=fila["reintentar_desde"],
     )
-
-
-def evidencia_valida(body: SolicitudDifusion) -> bool:
-    """Hay evidencia y ninguno de sus datos está en blanco. El contrato ya exige que no sea vacía; aquí se
-    comprueba otra vez porque es lo único que separa un envío masivo de un envío sin permiso."""
-    evidencia = body.consentimiento.evidencia
-    return bool(evidencia) and all(str(valor).strip() for valor in evidencia.values())
 
 
 class Difusion:
@@ -100,7 +97,7 @@ class Difusion:
             return _resultado(previo)
         if suprimida(conn, cuenta["ambito"], body.interlocutor):
             return self._cerrar(conn, body, interes.SUPRIMIDO, None)
-        if not evidencia_valida(body):
+        if not evidencia_valida(body.consentimiento.evidencia):
             return self._cerrar(conn, body, interes.RECHAZADO, SIN_PERMISO)
         c = EnviosCRM._conversacion(conn, cuenta, body.interlocutor)
         solicitud_id = nuevo_id()
