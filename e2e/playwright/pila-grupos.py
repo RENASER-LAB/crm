@@ -145,6 +145,8 @@ def main() -> None:
          # Coach (spec 043, coach.spec.ts): habilitado, pero cada marca nace con sus interruptores apagados. El informe se programa y
          # la medición de las 48 h corre cada minuto (en producción: lunes a las 7:00 y cada hora).
          # El código (c:…) de una campaña solo se reconoce con renaser.campanas.bot, como en producción.
+         # Difusión con plantilla (spec 046, difusiones.spec.ts): nace apagada en producción; en el ensayo, encendida.
+         "--renaser.difusiones.habilitado=true",
          "--renaser.campanas.bot=true", "--renaser.coach.habilitado=true", "--renaser.coach.cron-informe=0 * * * * *", "--renaser.coach.intervalo=2s",
          "--renaser.experimentos.cron-medicion=0 * * * * *",
          # Propiedades extra del CRM que pide una prueba (p. ej. E2E_CRM_EXTRA="--renaser.campanas.bot=true").

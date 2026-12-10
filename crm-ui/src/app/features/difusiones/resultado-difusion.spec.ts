@@ -52,6 +52,17 @@ describe('ResultadoDifusion', () => {
     expect(q('difusion-motivos')?.textContent).toContain('Plantilla no aprobada');
   });
 
+  it('el estado EN_CURSO del CRM se lee «En curso» y sigue refrescando', async () => {
+    await abrir({ ...base, estado: 'EN_CURSO' });
+    expect(q('difusion-estado')?.textContent).toContain('En curso');
+  });
+
+  it('si la plantilla no cuenta respuestas, «Respondieron» sale vacío y no en 0', async () => {
+    await abrir({ ...base, respondieron: null });
+    const dd = Array.from(raiz.querySelectorAll('#difusion-cifras div')).find((d) => d.textContent?.includes('Respondieron'))!;
+    expect(dd.querySelector('dd')?.textContent?.trim()).toBe('—');
+  });
+
   it('mientras haya en espera se refresca cada 10 s', async () => {
     await abrir(base);
     await vi.advanceTimersByTimeAsync(INTERVALO_RESULTADO_MS + 10);

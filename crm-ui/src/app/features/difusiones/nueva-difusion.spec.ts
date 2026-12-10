@@ -235,4 +235,40 @@ describe('NuevaDifusion', () => {
     expect(q('dif-sin-nombre')?.textContent).toContain('Hola amigo, el taller');
     expect(q('dif-burbuja')?.textContent).toContain('Hola Ana');
   });
+
+  it('con invitacion_evento pide el evento: sin elegirlo no hay vista previa ni se puede enviar', async () => {
+    const invitacion = { nombre: 'invitacion_evento', idioma: 'es', categoria: 'MARKETING', cuerpo: 'Hola {{1}}, te invitamos a {{2}}, el {{3}}.', variables: 3, botones: ['Sí, inscribirme', 'Ahora no'] };
+    await abrir([invitacion]);
+    poner('dif-plantilla', 'invitacion_evento|es', 'change');
+    await repintar();
+    http.expectOne('/api/admin/eventos?marcaId=m1').flush([{ id: 'e1', nombre: 'Masterclass' }]);
+    await repintar();
+    poner('dif-var-2-texto', 'Masterclass');
+    poner('dif-var-3-texto', 'sáb 20/12');
+    (q('dif-lista-l1') as HTMLInputElement).click();
+    await repintar();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    expect(http.match(`${BASE}/vista-previa`).length).toBe(0);
+    expect(q('dif-evento-requerido')?.textContent).toContain('elige cuál');
+    expect((q('dif-enviar') as HTMLButtonElement).disabled).toBe(true);
+    poner('dif-evento', 'e1', 'change');
+    await repintar();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    const r = http.expectOne(`${BASE}/vista-previa`);
+    expect((r.request.body as PedidoDifusion).eventoId).toBe('e1');
+    r.flush({ ...VISTA, fuera: { ...VISTA.fuera, inscritos: 4 } });
+    await repintar();
+    expect(q('dif-evento-requerido')).toBeNull();
+    expect(q('dif-fuera')?.textContent).toContain('4 ya inscritos en el evento');
+  });
+
+  it('con otra plantilla no pide evento ni lo manda', async () => {
+    await abrir();
+    await completar();
+    expect(q('dif-evento')).toBeNull();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    const r = http.expectOne(`${BASE}/vista-previa`);
+    expect('eventoId' in (r.request.body as object)).toBe(false);
+    r.flush(VISTA);
+  });
 });

@@ -6,7 +6,7 @@ import { formatoFechaHora } from '../../shared/fechas';
 /** Cada cuánto se vuelve a preguntar mientras queden mensajes en espera o por salir. */
 export const INTERVALO_RESULTADO_MS = 10000;
 
-const ESTADOS: Record<string, string> = { PENDIENTE: 'Pendiente', ENVIANDO: 'Enviando', TERMINADA: 'Terminada', CANCELADA: 'Cancelada' };
+const ESTADOS: Record<string, string> = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', ENVIANDO: 'Enviando', TERMINADA: 'Terminada', CANCELADA: 'Cancelada' };
 
 /** «sin_permiso» → «Sin permiso». Lo que el CRM mande y no conozcamos se lee igual de bien. */
 export function motivoLegible(codigo: string): string {
@@ -45,7 +45,7 @@ export function motivoLegible(codigo: string): string {
           <div><dt>Enviados</dt><dd>{{ d.enviados }}</dd></div>
           <div><dt>No enviados</dt><dd>{{ d.noEnviados }}</dd></div>
           <div><dt>En espera</dt><dd>{{ d.enEspera }}</dd></div>
-          <div><dt>Respondieron</dt><dd>{{ d.respondieron }}</dd></div>
+          <div><dt>Respondieron</dt><dd>{{ d.respondieron ?? '—' }}</dd></div>
         </dl>
         @if (motivos().length) {
           <div id="difusion-motivos">

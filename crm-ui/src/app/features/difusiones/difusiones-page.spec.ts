@@ -43,6 +43,11 @@ describe('DifusionesPage', () => {
     expect(fila.getAttribute('href')).toBe('/difusiones/d1');
   });
 
+  it('el estado EN_CURSO del CRM se lee «En curso»', async () => {
+    await abrir([{ ...FILA, estado: 'EN_CURSO' }]);
+    expect(q('[data-difusion="d1"]')?.textContent).toContain('En curso');
+  });
+
   it('tiene los botones «Nueva difusión» e «Importar lista»', async () => {
     await abrir();
     expect(q('#difusion-nueva')?.getAttribute('href')).toBe('/difusiones/nueva');

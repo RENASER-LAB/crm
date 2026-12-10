@@ -57,13 +57,20 @@ export interface PedidoDifusion {
   /** Lo que se escribe cuando falta el nombre. */
   respaldoNombre: string;
   fuentes: { listas: string[]; inscritosAnteriores: boolean };
+  /** Solo con la plantilla `invitacion_evento`: a qué evento se invita (obligatorio con ella). */
+  eventoId?: string;
 }
+
+/** La plantilla que invita a un evento y por eso pide cuál. */
+export const PLANTILLA_INVITACION = 'invitacion_evento';
 
 export interface QuienesQuedanFuera {
   baja: number;
   postulante: number;
   noAcepto: number;
   repetidos: number;
+  /** Ya inscritos en el evento al que se invita (solo con `invitacion_evento`). */
+  inscritos?: number;
 }
 
 export interface VistaPreviaDifusion {
@@ -72,7 +79,7 @@ export interface VistaPreviaDifusion {
   ejemplo: string;
 }
 
-export type EstadoDifusion = 'PENDIENTE' | 'ENVIANDO' | 'TERMINADA' | 'CANCELADA' | string;
+export type EstadoDifusion = 'PENDIENTE' | 'EN_CURSO' | 'ENVIANDO' | 'TERMINADA' | 'CANCELADA' | string;
 
 export interface ResumenDifusion {
   id: string;
@@ -83,7 +90,8 @@ export interface ResumenDifusion {
   enviados: number;
   noEnviados: number;
   enEspera: number;
-  respondieron: number;
+  /** Nulo si la plantilla no tiene un botón ligado a una respuesta (solo las invitaciones a un evento cuentan). */
+  respondieron: number | null;
 }
 
 export interface DetalleDifusion extends ResumenDifusion {
@@ -93,7 +101,7 @@ export interface DetalleDifusion extends ResumenDifusion {
 
 /** Hay más por salir: el resultado se refresca solo. */
 export function sigueEnCurso(d: Pick<ResumenDifusion, 'estado' | 'enEspera'>): boolean {
-  return d.enEspera > 0 || d.estado === 'PENDIENTE' || d.estado === 'ENVIANDO';
+  return d.enEspera > 0 || d.estado === 'PENDIENTE' || d.estado === 'EN_CURSO' || d.estado === 'ENVIANDO';
 }
 
 /** El texto de un fallo del CRM: su mensaje, o uno general. */

@@ -3,11 +3,13 @@ import { Router, RouterLink } from '@angular/router';
 import {
   DifusionesApi,
   ListaImportada,
+  PLANTILLA_INVITACION,
   PedidoDifusion,
   PlantillaAprobada,
   VistaPreviaDifusion,
   errorDeDifusion,
 } from '../../core/difusiones/difusiones-api';
+import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
 import { Marca, MarcasApi } from '../../core/marcas/marcas';
 import { Numero, NumerosApi, etiquetaNumero } from '../../core/numeros/numeros-api';
 import { nuevoId } from '../../shared/id';
@@ -126,6 +128,17 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
         }
       }
 
+      @if (esInvitacion()) {
+        <div class="campo">
+          <label for="dif-evento"><span>Evento al que invitas</span></label>
+          <select id="dif-evento" [disabled]="ocupado()" (change)="eventoId.set($any($event.target).value)">
+            <option value="" [selected]="!eventoId()">Elige un evento</option>
+            @for (e of eventos(); track e.id) { <option [value]="e.id" [selected]="e.id === eventoId()">{{ e.nombre }}</option> }
+          </select>
+          @if (!eventoId()) { <p class="aviso peque" id="dif-evento-requerido" role="status">Esta plantilla invita a un evento: elige cuál para poder enviarla.</p> }
+        </div>
+      }
+
       <fieldset class="fuentes">
         <legend class="etiqueta">A quiénes</legend>
         @for (l of listas(); track l.id) {
@@ -216,6 +229,7 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
     .peque { font-size: var(--fs-sm); }
     .cuerpo-plantilla { white-space: pre-wrap; padding: var(--e-3); background: var(--superficie-2); border-radius: var(--r-md); }
     .error { color: var(--peligro); font-size: var(--fs-sm); }
+    .aviso { color: var(--texto-sec); }
     .publico { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.15rem; transition: opacity 160ms ease-out; }
     .publico.calculando { opacity: 0.5; }
     .cifra { font-size: clamp(3rem, 2rem + 6vw, 4.5rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -256,6 +270,7 @@ export class NuevaDifusion implements OnDestroy {
   private readonly marcasApi = inject(MarcasApi);
   private readonly numerosApi = inject(NumerosApi);
   private readonly router = inject(Router);
+  private readonly eventosApi = inject(GestionEventos);
 
   protected readonly etiqueta = etiquetaNumero;
   protected readonly clave = clavePlantilla;
@@ -275,6 +290,8 @@ export class NuevaDifusion implements OnDestroy {
   protected readonly respaldoVisible = computed(() => (this.respaldo() === TOKEN_TELEFONO ? TEXTO_TELEFONO : this.respaldo()));
   protected readonly listasElegidas = signal<string[]>([]);
   protected readonly inscritos = signal(false);
+  protected readonly eventos = signal<EventoAdminResumen[]>([]);
+  protected readonly eventoId = signal('');
 
   protected readonly cargando = signal(true);
   protected readonly cargandoPlantillas = signal(false);
@@ -287,6 +304,7 @@ export class NuevaDifusion implements OnDestroy {
   protected readonly errorEnvio = signal<string | null>(null);
 
   protected readonly plantilla = computed(() => this.plantillas().find((p) => clavePlantilla(p) === this.plantillaClave()) ?? null);
+  protected readonly esInvitacion = computed(() => this.plantilla()?.nombre === PLANTILLA_INVITACION);
   protected readonly indices = computed(() => Array.from({ length: this.plantilla()?.variables ?? 0 }, (_, i) => i + 1));
   protected readonly usaNombre = computed(() => this.indices().some((n) => this.valorDe(n).modo === 'nombre'));
   protected readonly numeroElegido = computed(() => this.numeros().find((n) => n.id === this.cuentaId()) ?? null);
@@ -300,6 +318,7 @@ export class NuevaDifusion implements OnDestroy {
       f.postulante ? plural(f.postulante, 'postulante', 'postulantes') : '',
       f.noAcepto ? `${f.noAcepto} que no aceptó` : '',
       f.repetidos ? plural(f.repetidos, 'repetido', 'repetidos') : '',
+      f.inscritos ? plural(f.inscritos, 'ya inscrito en el evento', 'ya inscritos en el evento') : '',
     ].filter(Boolean).join(', ');
   });
 
@@ -311,10 +330,12 @@ export class NuevaDifusion implements OnDestroy {
     const variables = variablesDe(p.variables, this.valores());
     if (!variables) return null;
     if (this.usaNombre() && !this.respaldo().trim()) return null;
+    if (this.esInvitacion() && !this.eventoId()) return null;
     return {
       marcaId: this.marcaId(), cuentaId: this.cuentaId(), plantilla: p.nombre, idioma: p.idioma, variables,
       respaldoNombre: this.respaldo().trim(),
       fuentes: { listas: this.listasElegidas(), inscritosAnteriores: this.inscritos() },
+      ...(this.esInvitacion() ? { eventoId: this.eventoId() } : {}),
     };
   });
   protected readonly puedeEnviar = computed(
@@ -374,6 +395,7 @@ export class NuevaDifusion implements OnDestroy {
   private async cargarListas(): Promise<void> {
     this.listas.set([]);
     this.listasElegidas.set([]);
+    if (this.esInvitacion()) void this.cargarEventos();
     try {
       this.listas.set(await this.api.listas(this.marcaId()));
     } catch (e) {
@@ -399,6 +421,17 @@ export class NuevaDifusion implements OnDestroy {
     void this.cargarListas();
   }
 
+  /** Los eventos de la marca, para la plantilla que invita a uno. */
+  private async cargarEventos(): Promise<void> {
+    this.eventos.set([]);
+    this.eventoId.set('');
+    try {
+      this.eventos.set(await this.eventosApi.listar(false, this.marcaId()));
+    } catch (e) {
+      this.errorCarga.set(errorDeDifusion(e, 'No se pudieron cargar los eventos.'));
+    }
+  }
+
   protected elegirNumero(id: string): void {
     this.cuentaId.set(id);
     void this.cargarPlantillas();
@@ -407,6 +440,7 @@ export class NuevaDifusion implements OnDestroy {
   protected elegirPlantilla(clave: string): void {
     this.plantillaClave.set(clave);
     const p = this.plantillas().find((x) => clavePlantilla(x) === clave);
+    if (p?.nombre === PLANTILLA_INVITACION && this.eventos().length === 0) void this.cargarEventos();
     const valores: Record<string, ValorVariable> = {};
     for (let n = 1; n <= (p?.variables ?? 0); n++) valores[String(n)] = { modo: n === 1 ? 'nombre' : 'texto', texto: '' };
     this.valores.set(valores);
