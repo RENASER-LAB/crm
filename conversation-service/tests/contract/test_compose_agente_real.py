@@ -3,6 +3,7 @@
 El 2 dic se encendió CONVERSATION_AGENTE_MODO=real y el bot no arrancó: con el lease por defecto (30 s) no se
 cumple `lease > agente_timeout + 3 × crm_timeout + 5` (20 + 6 + 5 = 31), y el compose no pasaba el lease.
 Las pruebas del agente siempre fijaban lease_seconds=60: nadie probó la combinación de producción."""
+
 from __future__ import annotations
 
 import re

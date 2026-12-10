@@ -1,0 +1,225 @@
+"""Spec 046: `Difusion.recibir` y `POST /v1/difusion`: plantilla aprobada a quien tiene permiso, nada a quien
+no, y siempre idempotente por `difusion_envio_id`."""
+
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from renaser_conversacion.api.app import crear_app
+from renaser_conversacion.dominio.contratos import SolicitudDifusion
+from renaser_conversacion.dominio.difusion import Difusion
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.meta import MetaFake
+from renaser_conversacion.workers.envios import Despachador
+
+TELEFONO = "51999999001"
+
+
+@pytest.fixture
+def api(almacen, cuenta):
+    with almacen.conexion() as conn:
+        # El horario de contacto no es lo que se prueba aquí (salvo el caso que lo cambia).
+        conn.execute(
+            "INSERT INTO calendario_contacto(cuenta_id,hora_inicio,hora_fin) VALUES(%s,'00:00','23:59:59')",
+            (cuenta["id"],),
+        )
+    with TestClient(crear_app(almacen.settings, almacen)) as client:
+        yield client
+
+
+@pytest.fixture
+def token(almacen, cuenta):
+    return Autenticacion(almacen).alta_servicio(cuenta["ambito"], ["channel:send"], [cuenta["id"]])
+
+
+@pytest.fixture
+def principal(almacen, token):
+    return Autenticacion(almacen).servicio(token)
+
+
+def aprobar(almacen, cuenta, nombre="promo_taller", finalidad="CAMPANA", estado="APROBADA"):
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,variables,
+            fuente,valid_until) VALUES(%s,%s,%s,%s,'es',%s,%s,%s,'fixture',%s)""",
+            (
+                nuevo_id(),
+                cuenta["ambito"],
+                cuenta["id"],
+                nombre,
+                estado,
+                finalidad,
+                ["1", "2"],
+                ahora() + timedelta(days=30),
+            ),
+        )
+
+
+def pedido(cuenta, interlocutor=TELEFONO, nombre="Ana", **cambios):
+    cuerpo = {
+        "account_id": str(cuenta["id"]),
+        "interlocutor": interlocutor,
+        "nombre": nombre,
+        "difusion_envio_id": str(nuevo_id()),
+        "plantilla": {"name": "promo_taller", "language": "es", "variables": {"1": nombre, "2": "el sábado"}},
+        "consentimiento": {
+            "origen": "IMPORTADO_ACEPTO",
+            "texto": "Aceptó recibir mensajes de RENASER",
+            "version": "excel-v1",
+            "aceptado_en": "2026-12-01T15:00:00Z",
+            "evidencia": {"archivo": "lista-diciembre.xlsx", "fila": "7", "importado_por": "equipo"},
+        },
+    }
+    return cuerpo | cambios
+
+
+def difundir(almacen, principal, cuerpo, clave=None):
+    body = SolicitudDifusion.model_validate(cuerpo)
+    return Difusion(almacen).recibir(principal, body, clave or cuerpo["difusion_envio_id"])
+
+
+def envios(almacen):
+    with almacen.conexion() as conn:
+        return conn.execute("SELECT * FROM envio ORDER BY created_at").fetchall()
+
+
+def autorizaciones(almacen):
+    with almacen.conexion() as conn:
+        return conn.execute("SELECT * FROM autorizacion_envio ORDER BY created_at").fetchall()
+
+
+def despachar(almacen):
+    canal = MetaFake()
+    while Despachador(almacen, canal).una_vez():
+        pass
+    return canal
+
+
+def dar_de_baja(almacen, cuenta):
+    with almacen.conexion() as conn:
+        conn.execute(
+            "INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia) "
+            "VALUES(%s,%s,%s,'BAJA','canal')",
+            (nuevo_id(), cuenta["ambito"], TELEFONO),
+        )
+
+
+def test_una_plantilla_de_marketing_sale_con_autorizacion_de_campana_y_la_evidencia(
+    almacen, cuenta, api, principal
+):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    r = difundir(almacen, principal, cuerpo)
+    assert r.resultado == "PLANTILLA" and r.envio_id and r.motivo is None
+    [envio] = envios(almacen)
+    assert (envio["estado"], str(envio["id"])) == ("PENDIENTE", str(r.envio_id))
+    contenido = envio["contenido"]
+    assert (contenido["type"], contenido["name"], contenido["language"]) == ("template", "promo_taller", "es")
+    assert contenido["variables"] == {"1": "Ana", "2": "el sábado"}
+    # Sin botones propios: si la plantilla trae los de Meta, la respuesta entra como mensaje normal.
+    assert not contenido.get("quick_replies")
+    [aut] = autorizaciones(almacen)
+    assert aut["finalidad"] == "CAMPANA" and aut["estado"] == "VIGENTE"
+    evidencia = aut["evidencia"]
+    assert (evidencia["origen"], evidencia["version"]) == ("IMPORTADO_ACEPTO", "excel-v1")
+    assert evidencia["texto"] == cuerpo["consentimiento"]["texto"]
+    assert evidencia["aceptado_en"].startswith("2026-12-01T15:00:00")
+    assert evidencia["evidencia"] == cuerpo["consentimiento"]["evidencia"]
+    assert evidencia["difusion_envio_id"] == cuerpo["difusion_envio_id"]
+    assert len(despachar(almacen).enviados) == 1
+
+
+def test_una_plantilla_de_trámite_sale_sin_autorizacion_de_campana(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta, finalidad="TRAMITE")
+    r = difundir(almacen, principal, pedido(cuenta))
+    assert r.resultado == "PLANTILLA", r
+    assert {a["finalidad"] for a in autorizaciones(almacen)} == {"TRAMITE"}
+
+
+def test_sin_evidencia_se_rechaza_sin_enviar_ni_autorizar(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    cuerpo["consentimiento"]["evidencia"] = {"archivo": "lista.xlsx", "fila": "  "}
+    r = difundir(almacen, principal, cuerpo)
+    assert (r.resultado, r.motivo) == ("RECHAZADO", "sin_permiso")
+    assert envios(almacen) == [] and autorizaciones(almacen) == []
+
+
+def test_una_evidencia_vacia_tampoco_se_envia_aunque_se_salte_el_contrato(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    body = SolicitudDifusion.model_validate(pedido(cuenta))
+    body.consentimiento.evidencia = {}
+    r = Difusion(almacen).recibir(principal, body, str(body.difusion_envio_id))
+    assert (r.resultado, r.motivo) == ("RECHAZADO", "sin_permiso")
+    assert envios(almacen) == [] and autorizaciones(almacen) == []
+
+
+def test_con_la_baja_responde_suprimido_sin_enviar(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    dar_de_baja(almacen, cuenta)
+    r = difundir(almacen, principal, pedido(cuenta))
+    assert r.resultado == "SUPRIMIDO" and envios(almacen) == [] and autorizaciones(almacen) == []
+
+
+def test_la_misma_clave_dos_veces_envia_uno_solo(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    primera = difundir(almacen, principal, cuerpo)
+    segunda = difundir(almacen, principal, cuerpo)
+    assert primera == segunda and primera.resultado == "PLANTILLA"
+    assert len(envios(almacen)) == 1 and len(autorizaciones(almacen)) == 1
+
+
+def test_un_cuerpo_distinto_con_la_misma_clave_es_conflicto(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    difundir(almacen, principal, cuerpo)
+    otro = cuerpo | {"nombre": "Beto"}
+    with pytest.raises(ErrorDominio) as error:
+        difundir(almacen, principal, otro)
+    assert (error.value.code, error.value.status) == ("idempotencia_conflicto", 409)
+    assert len(envios(almacen)) == 1
+
+
+def test_sin_la_plantilla_aprobada_en_la_cuenta_se_rechaza_con_el_nombre_del_numero(
+    almacen, cuenta, api, principal
+):
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET nombre='Kelin Merma',revision=revision+1 WHERE id=%s", (cuenta["id"],)
+        )
+    aprobar(almacen, cuenta, estado="EN_REVISION")
+    r = difundir(almacen, principal, pedido(cuenta))
+    assert (r.resultado, r.motivo) == ("RECHAZADO", "Falta la plantilla en la cuenta de Kelin Merma")
+    # La puerta común deja constancia del rechazo, pero nada sale.
+    assert {e["estado"] for e in envios(almacen)} == {"RECHAZADO"}
+    assert not despachar(almacen).enviados
+
+
+def test_fuera_de_horario_devuelve_retry_after_y_al_repetir_se_reevalua(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    with almacen.conexion() as conn:
+        conn.execute("UPDATE calendario_contacto SET hora_inicio='00:00',hora_fin='00:01'")
+    cuerpo = pedido(cuenta)
+    primera = difundir(almacen, principal, cuerpo)
+    assert primera.resultado == "RECHAZADO" and primera.motivo == "calendario_fuera_de_horario"
+    assert primera.retry_after is not None
+    with almacen.conexion() as conn:
+        conn.execute("UPDATE calendario_contacto SET hora_inicio='00:00',hora_fin='23:59:59'")
+    segunda = difundir(almacen, principal, cuerpo)
+    assert segunda.resultado == "PLANTILLA", segunda
+    assert len([a for a in autorizaciones(almacen) if a["finalidad"] == "CAMPANA"]) == 1
+
+
+def test_solo_la_credencial_de_servicio_puede_difundir(almacen, cuenta, api, principal):
+    with pytest.raises(ErrorDominio) as error:
+        difundir(almacen, {"id": nuevo_id(), "scopes": [], "cuentas": []}, pedido(cuenta))
+    assert error.value.status == 403
+
+
+def test_la_clave_debe_ser_el_difusion_envio_id(almacen, cuenta, api, principal):
+    with pytest.raises(ErrorDominio) as error:
+        difundir(almacen, principal, pedido(cuenta), clave=str(nuevo_id()))
+    assert (error.value.code, error.value.status) == ("clave_invalida", 422)
