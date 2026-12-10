@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.conversationclient;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 import java.time.Clock;
 import java.time.Duration;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -119,6 +120,24 @@ public final class BandejaFalsa implements BandejaConversacion {
         c.mensajes.add(m);
         return m;
     }
+
+    /** Una imagen pequeña de prueba para cualquier mensaje entrante de una conversación; 404 si no hay. */
+    @Override
+    public synchronized Medio medio(UUID conversacion, UUID mensaje) {
+        Conv c = conversaciones.get(conversacion);
+        boolean existe = c != null && c.mensajes.stream().anyMatch(m -> mensaje.toString().equals(m.path("message_id").asString())
+                && "ENTRANTE".equals(m.path("direction").asString()));
+        if (!existe) {
+            byte[] cuerpo = "{\"code\":\"medio_no_disponible\"}".getBytes(StandardCharsets.UTF_8);
+            return new Medio(404, "application/json", String.valueOf(cuerpo.length), null, new java.io.ByteArrayInputStream(cuerpo));
+        }
+        return new Medio(200, "image/png", String.valueOf(PNG_DE_PRUEBA.length), "inline; filename=\"prueba.png\"",
+                new java.io.ByteArrayInputStream(PNG_DE_PRUEBA));
+    }
+
+    /** PNG de 1×1 píxel. */
+    static final byte[] PNG_DE_PRUEBA = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==");
 
     @Override public UUID cuenta() { return cuenta; }
 

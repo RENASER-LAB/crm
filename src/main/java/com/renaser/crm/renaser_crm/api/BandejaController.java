@@ -22,6 +22,11 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -224,6 +229,31 @@ public class BandejaController {
     public ResponseEntity<JsonNode> mensajes(@PathVariable UUID id, @RequestParam(required = false) String cursor,
                                              @RequestParam(defaultValue = "50") int limit) {
         return pasar(bot.mensajes(id, cursor, limit));
+    }
+
+    /**
+     * El archivo que mandó la persona (spec 048, FR-004): el bot lo descarga de Meta y el CRM lo pasa tal cual, en
+     * streaming y con la credencial de la consola; copia Content-Type, Content-Length y Content-Disposition. 404, 413 y 503
+     * del bot pasan con su cuerpo. Los ids deben ser UUID (400 si no).
+     */
+    @GetMapping("/conversaciones/{id}/mensajes/{mensajeId}/medio")
+    public ResponseEntity<Resource> medio(@PathVariable String id, @PathVariable String mensajeId) {
+        UUID conversacion, mensaje;
+        try {
+            conversacion = UUID.fromString(id);
+            mensaje = UUID.fromString(mensajeId);
+        } catch (IllegalArgumentException e) {
+            byte[] cuerpo = json.writeValueAsBytes(json.createObjectNode().put("code", "id_invalido")
+                    .put("message", "El id de la conversación y el del mensaje deben ser UUID."));
+            return ResponseEntity.status(400).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON)
+                    .body(new ByteArrayResource(cuerpo));
+        }
+        BandejaConversacion.Medio m = bot.medio(conversacion, mensaje);
+        var respuesta = ResponseEntity.status(m.status()).cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_TYPE, m.tipo());
+        if (m.longitud() != null) respuesta.header(HttpHeaders.CONTENT_LENGTH, m.longitud());
+        if (m.disposicion() != null) respuesta.header(HttpHeaders.CONTENT_DISPOSITION, m.disposicion());
+        return respuesta.body(new InputStreamResource(m.cuerpo()));
     }
 
     /** El pase a una persona de la conversación (spec 042, R19): tal cual lo da el bot; 404 si no espera a nadie. */
