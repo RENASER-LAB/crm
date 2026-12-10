@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MarcasApi, avisoDePermisos, estadoConProblema, etiquetaEstado, etiquetaTipo, mensajeDeError } from './marcas';
+import { MarcasApi, avisoDePermisos, errorDeLogo, estadoConProblema, etiquetaEstado, etiquetaTipo, mensajeDeError } from './marcas';
 
 describe('MarcasApi', () => {
   let api: MarcasApi;
@@ -43,6 +43,58 @@ describe('MarcasApi', () => {
     expect(r.request.body).toEqual({ marcaId: null });
     r.flush(null, { status: 204, statusText: 'No Content' });
     await p;
+  });
+});
+
+describe('logo de la marca (spec 038)', () => {
+  let api: MarcasApi;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    api = TestBed.inject(MarcasApi);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('sube el archivo en el campo «archivo», lo quita y arma la dirección', async () => {
+    const archivo = new File([new Uint8Array(4)], 'logo.png', { type: 'image/png' });
+    const p = api.subirLogo('m1', archivo);
+    const r = http.expectOne('/api/admin/marcas/m1/logo');
+    expect(r.request.method).toBe('POST');
+    expect((r.request.body as FormData).get('archivo')).toBeInstanceOf(File);
+    r.flush({ id: 'm1', tieneLogo: true });
+    expect((await p).tieneLogo).toBe(true);
+
+    const q = api.quitarLogo('m1');
+    const d = http.expectOne('/api/admin/marcas/m1/logo');
+    expect(d.request.method).toBe('DELETE');
+    d.flush(null, { status: 204, statusText: 'No Content' });
+    await q;
+
+    expect(api.urlLogo('m1')).toBe('/api/admin/marcas/m1/logo');
+    expect(api.urlLogo('m1', 3)).toBe('/api/admin/marcas/m1/logo?v=3');
+  });
+
+  it('la voz viaja en el cuerpo al crear y editar', async () => {
+    const a = api.editar('m1', { nombre: 'Y', voz: 'Cercana' });
+    const r = http.expectOne('/api/admin/marcas/m1');
+    expect(r.request.body.voz).toBe('Cercana');
+    r.flush({ id: 'm1' });
+    await a;
+  });
+
+  it('rechaza antes de subir lo que no es PNG o JPG, o pesa más de 5 MB', () => {
+    expect(errorDeLogo({ type: 'image/png', size: 100 })).toBeNull();
+    expect(errorDeLogo({ type: 'image/jpeg', size: 100 })).toBeNull();
+    expect(errorDeLogo({ type: 'text/html', size: 100 })).toContain('PNG o JPG');
+    expect(errorDeLogo({ type: 'image/png', size: 6 * 1024 * 1024 })).toContain('5 MB');
+  });
+
+  it('traduce archivo_invalido y marca_archivada', () => {
+    expect(mensajeDeError(new HttpErrorResponse({ status: 400, error: { code: 'archivo_invalido', message: 'crudo' } }))).toContain('PNG o JPG');
+    expect(mensajeDeError(new HttpErrorResponse({ status: 409, error: { code: 'marca_archivada' } }))).toContain('archivada');
   });
 });
 

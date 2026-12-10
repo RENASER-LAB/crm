@@ -1,0 +1,23 @@
+{
+  "name": "cita_preparacion",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, para tu cita ten en cuenta lo siguiente: {{2}}. Gracias.",
+      "example": {
+        "body_text": [
+          [
+            "María",
+            "lleva tu DNI y una libreta"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}

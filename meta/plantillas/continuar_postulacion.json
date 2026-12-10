@@ -1,0 +1,42 @@
+{
+  "name": "continuar_postulacion",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Estado de tu postulación"
+    },
+    {
+      "type": "BODY",
+      "text": "Hola, *{{1}}*. Te escribe *RENASER Consulting*.\n\nRecibimos tu postulación al puesto de *{{2}}*, enviada por {{3}}.\n\n📌 *Estado:* pendiente de completar.\n\nEstos son los pasos de tu proceso:\n\n1️⃣ *CV:* súbelo en el portal de postulantes.\n2️⃣ *Perfil Integral:* respóndelo para que conozcamos tu experiencia y tu forma de trabajar.\n3️⃣ *Prueba técnica:* si avanzas a esa etapa, ahí muestras cómo resolverías situaciones del puesto.\n\nPuedes completar tu postulación desde el botón.",
+      "example": {
+        "body_text": [
+          [
+            "Ana",
+            "Asistente Contable",
+            "Computrabajo"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Completar postulación",
+          "url": "https://ex.renaser.pe/vacantes/{{1}}",
+          "example": [
+            "https://ex.renaser.pe/vacantes/44"
+          ]
+        }
+      ]
+    }
+  ]
+}

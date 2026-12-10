@@ -388,11 +388,12 @@ async def test_otros_adjuntos_se_reconocen_y_derivan_sin_descargarse(almacen, cu
     canal = CanalMediosFake()
     assert await procesador(almacen, privado, canal=canal).una_vez() is False
     assert not canal.llamadas
-    assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
     if tipo == "sticker":
-        # Un sticker no es un trámite: se agradece y se ofrece el menú, sin pasar a una persona.
-        assert salientes(almacen)[0].startswith("¡Gracias! 😊") and atencion(almacen) == "AUTOMATICA"
+        # Un sticker no pide respuesta (como una reacción): el bot no abre un turno ni pasa a una persona.
+        assert not await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
+        assert salientes(almacen) == [] and atencion(almacen) == "AUTOMATICA"
     else:
+        assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
         # Imágenes, documentos y videos (comprobantes, por ejemplo) los revisa alguien del equipo.
         assert salientes(almacen) == [ADJUNTO_DERIVADO]
         assert atencion(almacen) == "PENDIENTE_HUMANO"

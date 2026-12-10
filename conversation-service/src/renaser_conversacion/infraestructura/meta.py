@@ -10,11 +10,24 @@ def id_medio(contenido: dict) -> str | None:
     return None
 
 
+def cuerpo_escribiendo(mensaje_entrante: str) -> dict:
+    """El indicador «escribiendo…» de WhatsApp Cloud: va ligado al mensaje que la persona escribió (lo marca
+    como leído) y dura hasta que sale la respuesta o pasan 25 segundos. Solo para texto."""
+    return {
+        "messaging_product": "whatsapp",
+        "status": "read",
+        "message_id": mensaje_entrante,
+        "typing_indicator": {"type": "text"},
+    }
+
+
 class MetaFake:
     """Canal de ensayo. Nunca llama a Meta ni utiliza un teléfono real."""
 
     def __init__(self, fallar: bool = False):
         self.fallar = fallar
+        # «Escribiendo…» pedidos al canal de ensayo (spec 041): los ids de los mensajes que se atendían.
+        self.escribiendo_a: list[str] = []
         self.enviados = {}
         # Imágenes privadas recibidas por el canal de ensayo: bytes, nunca URL.
         self.imagenes = {}
@@ -34,6 +47,9 @@ class MetaFake:
             self.imagenes[provider_id] = medio
         self.enviados[provider_id] = envio["contenido"]
         return provider_id
+
+    def escribiendo(self, envio: dict) -> None:
+        self.escribiendo_a.append(envio["entrante"])
 
 
 class RechazoCanal(Exception):
@@ -122,6 +138,17 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
                     "sub_type": "quick_reply",
                     "index": str(indice),
                     "parameters": [{"type": "payload", "payload": payload}],
+                }
+            )
+        # El botón de URL dinámica va después de las respuestas rápidas (en `continuar_postulacion` es el
+        # único): Meta pega el sufijo a la URL aprobada.
+        if sufijo := contenido.get("url_button"):
+            componentes.append(
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    "index": str(len(contenido.get("quick_replies") or ())),
+                    "parameters": [{"type": "text", "text": sufijo}],
                 }
             )
         if componentes:
@@ -241,6 +268,19 @@ class MetaCloud:
         if not mensajes or not mensajes[0].get("id"):
             raise RuntimeError("Meta aceptó sin devolver wamid")
         return mensajes[0]["id"]
+
+    def escribiendo(self, envio: dict) -> None:
+        """Mejor esfuerzo: si Meta no lo acepta no pasa nada (la pausa de la burbuja sigue ahí)."""
+        token = envio.get("token") or self.token
+        try:
+            self.http.post(
+                self._url(envio["cuenta_externa"], "messages"),
+                headers={"Authorization": f"Bearer {token}"},
+                json=cuerpo_escribiendo(envio["entrante"]),
+                timeout=min(self.timeout, 3),
+            )
+        except Exception:  # noqa: S110
+            pass
 
 
 def canal_configurado(settings):

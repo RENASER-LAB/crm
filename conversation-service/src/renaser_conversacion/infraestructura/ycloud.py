@@ -148,6 +148,18 @@ class YCloud:
             raise RuntimeError("YCloud aceptó sin devolver wamid")
         return datos["wamid"]
 
+    def escribiendo(self, envio: dict) -> None:
+        """«Escribiendo…» (ruta de YCloud para marcar leído y mostrar el indicador del mensaje entrante).
+        Mejor esfuerzo: sin soporte o ante cualquier error no hace nada ni se reintenta."""
+        try:
+            self.http.post(
+                f"{self.base_url}/whatsapp/inboundMessages/{envio['entrante']}/typingIndicator",
+                headers=self._cabeceras(),
+                timeout=min(self.timeout, 3),
+            )
+        except Exception:  # noqa: S110
+            pass
+
 
 class SelectorWhatsApp:
     """Elige el canal de cada envío según la `via` de su cuenta. Sin canal YCloud configurado, una cuenta
@@ -165,6 +177,12 @@ class SelectorWhatsApp:
         if via != "meta":
             raise RechazoCanal("via_desconocida")
         return self.meta.enviar(envio)
+
+    def escribiendo(self, envio: dict) -> None:
+        canal = self.ycloud if (envio.get("via") or "meta") == "ycloud" else self.meta
+        pedir = getattr(canal, "escribiendo", None)
+        if pedir is not None:
+            pedir(envio)
 
 
 def ycloud_configurado(settings, http=None):

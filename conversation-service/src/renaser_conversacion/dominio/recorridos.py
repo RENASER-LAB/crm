@@ -160,6 +160,7 @@ MARCADORES = (
     "como_llegar",
     "precio",
     "enlace_pago",
+    "enlace",
     "grupo",
     "quien_dirige",
 )
@@ -202,7 +203,12 @@ def campana_publicada(publicaciones: list[dict], campana_id) -> dict | None:
     for p in publicaciones:
         contenido = p.get("contenido") or {}
         facts = contenido.get("facts") or {}
-        if contenido.get("type") == "CAMPANA" and str(facts.get("campana_id")) == str(campana_id):
+        # Una variante repite los hechos de su campaña con otro código: por id manda la madre.
+        if (
+            contenido.get("type") == "CAMPANA"
+            and not facts.get("variante_id")
+            and str(facts.get("campana_id")) == str(campana_id)
+        ):
             return facts
     return None
 
@@ -249,6 +255,8 @@ def datos_de_campana(publicaciones: list[dict], campana_id, grupo_url: str = "")
         lugar = dias[0].get("lugar") or evento.get("lugar") or {}
         partes = [p for p in (lugar.get("sede"), lugar.get("direccion")) if p]
         datos["lugar"] = ", ".join(dict.fromkeys(partes)) or campana.get("ciudad")
+        # Spec 039 (C5): el enlace de la sesión en línea es del día (como la sede); el del primer día manda.
+        datos["enlace"] = lugar.get("enlace_virtual")
     else:
         datos["lugar"] = campana.get("ciudad")
     return {k: str(v).strip() for k, v in datos.items() if v not in (None, "") and str(v).strip()}
@@ -435,7 +443,13 @@ class Recorridos:
 
     @staticmethod
     def _version_por_codigo(s: Situacion):
-        return next((v for v in s.versiones.values() if s.codigo and v["codigo"] == s.codigo), None)
+        version = next((v for v in s.versiones.values() if s.codigo and v["codigo"] == s.codigo), None)
+        if version is None and s.codigo and s.campana_del_codigo:
+            # El código es de una variante (spec 037): su recorrido es el de su campaña madre.
+            version = next(
+                (v for v in s.versiones.values() if str(v["campana_id"]) == str(s.campana_del_codigo)), None
+            )
+        return version
 
     def _retirada(self, s: Situacion, rec: dict) -> str | None:
         """Por qué la campaña de un recorrido ya no rige: la retiraron (sin versión vigente) o venció."""
@@ -750,13 +764,20 @@ class Recorridos:
             version = s.versiones.get(d.campana_id)
             if version is None and d.campana_id not in s.recorridos:
                 return None
-            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version)
+            # Spec 039: un recorrido que se abre con la frase de entrada de la campaña dispara sus flujos.
+            desde_frase = bool(s.codigo) and (
+                (version is not None and version["codigo"] == s.codigo)
+                or str(s.campana_del_codigo) == str(d.campana_id)
+            )
+            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version, desde_frase)
             definicion = _definicion(rec)
             paso = definicion.paso(rec["paso"]) or definicion.paso(definicion.inicio)
             propuesta = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
             return propuesta or derivar("recorrido_dato_faltante")
 
-    def _abrir_o_retomar(self, conn, turno: dict, campana_id, version: dict) -> dict:
+    def _abrir_o_retomar(
+        self, conn, turno: dict, campana_id, version: dict, desde_frase: bool = False
+    ) -> dict:
         previo = conn.execute(
             """SELECT r.*,v.definicion,v.tipo FROM recorrido r
             JOIN recorrido_version v ON v.campana_id=r.campana_id AND v.version=r.version
@@ -803,11 +824,32 @@ class Recorridos:
             ),
         )
         self.registrar(conn, rid, "ABIERTO", a=inicio.id, mensaje_id=turno["entradas"][-1]["id"])
+        if desde_frase:
+            self._disparar_flujos(conn, rid, turno, campana_id)
         return conn.execute(
             """SELECT r.*,v.definicion,v.tipo FROM recorrido r JOIN recorrido_version v
             ON v.campana_id=r.campana_id AND v.version=r.version WHERE r.id=%s""",
             (rid,),
         ).fetchone()
+
+    def _disparar_flujos(self, conn, recorrido_id, turno: dict, campana_id) -> None:
+        """FRASE_ENTRADA (spec 039): se programa en la misma transacción que abre el recorrido, anclada al
+        mensaje con la frase. Solo corren los flujos encendidos; sin `flujos` no hace nada."""
+        # Import tardío: el módulo de flujos usa los marcadores y pasos de este.
+        from renaser_conversacion.dominio.flujos_recorrido import FlujosRecorrido
+
+        entrada = turno["entradas"][-1]
+        t = ahora()
+        FlujosRecorrido(self.almacen).disparar(
+            conn,
+            recorrido_id,
+            turno["ambito"],
+            campana_id,
+            "FRASE_ENTRADA",
+            entrada["id"],
+            t,
+            base_en=entrada.get("occurred_at") or t,
+        )
 
     @staticmethod
     def _anotar_turno(conn, recorrido_id, turno: dict):

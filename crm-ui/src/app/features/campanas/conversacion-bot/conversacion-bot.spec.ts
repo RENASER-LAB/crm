@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { campanaDePrueba } from '../../../core/campanas/campanas-prueba';
-import { ConversacionBotCampana, RecorridoDefinicion } from '../../../core/recorridos/recorridos-api';
+import { ConversacionBotCampana, RecorridoDefinicion, seguimientoSugerido, tiempoLlano } from '../../../core/recorridos/recorridos-api';
 import { ConversacionBot, ESPERA_GUARDAR_MS, datosDeVista, lineaDeVersion, versionAnterior } from './conversacion-bot';
 
 const BASE = '/api/admin/campanas/c1/recorrido';
@@ -142,6 +142,26 @@ describe('ConversacionBot', () => {
     expect(texto()).toContain('Guardado');
   });
 
+  it('la pestaña Automatizaciones guarda los flujos dentro del borrador, apagados', async () => {
+    await montar(flujo());
+    expect(boton('Automatizaciones')).toBeTruthy();
+    vi.useFakeTimers();
+    boton('Automatizaciones').click();
+    f.detectChanges();
+    expect(el.querySelector('#msg-bienvenida')).toBeNull();
+    boton('Nueva automatización').click();
+    f.detectChanges();
+    vi.advanceTimersByTime(ESPERA_GUARDAR_MS + 1);
+    vi.useRealTimers();
+    const r = http.expectOne({ method: 'PUT', url: `${BASE}/borrador` });
+    expect(r.request.body.definicion.flujos).toEqual([
+      { id: 'flujo-1', nombre: 'Automatización 1', activo: false, disparador: { tipo: 'INSCRIPCION_CONFIRMADA' }, pasos: [] },
+    ]);
+    r.flush(flujo({ borradorRevision: 2 }));
+    await asentar();
+    http.match('/api/admin/plantillas').forEach((x) => x.flush([]));
+  });
+
   it('avisa al instante si el texto no cabe en WhatsApp o un botón no dice a dónde va', async () => {
     await montar(flujo());
     vi.useFakeTimers();
@@ -214,6 +234,125 @@ describe('ConversacionBot', () => {
     http.expectOne(`${BASE}/flujo`).flush(flujo());
     await asentar();
     expect(el.querySelector('.faltas')!.textContent).toContain('Escribe el mensaje de «Detalles».');
+  });
+
+  describe('seguimiento si no responde', () => {
+    const conSeg = () => flujo({ borrador: { ...definicion(), seguimiento: seguimientoSugerido() } });
+
+    async function montarConSeg() {
+      await montar(conSeg());
+      // Hay pasos de plantilla: se piden las aprobadas una sola vez.
+      http.expectOne('/api/admin/plantillas').flush([
+        { nombre: 'invitacion_evento', estado: 'APROBADA' }, { nombre: 'ultimo_aviso_evento', estado: 'APROBADA' },
+        { nombre: 'otra_pendiente', estado: 'EN_REVISION' }, { nombre: 'recordatorio_evento', estado: 'APROBADA' },
+      ]);
+      await asentar();
+    }
+
+    function guardarYLeer(): RecorridoDefinicion {
+      vi.advanceTimersByTime(ESPERA_GUARDAR_MS + 1);
+      vi.useRealTimers();
+      const r = http.expectOne({ method: 'PUT', url: `${BASE}/borrador` });
+      r.flush(flujo({ borradorRevision: 2 }));
+      return r.request.body.definicion as RecorridoDefinicion;
+    }
+
+    it('el tiempo se dice en llano', () => {
+      expect([15, 180, 1200, 2880, 5760, 90].map(tiempoLlano)).toEqual(['15 min', '3 h', '20 h', 'Día 2', 'Día 4', '1 h 30 min']);
+    });
+
+    it('sin seguimiento ofrece «Agregar seguimiento» y no pide plantillas', async () => {
+      await montar(flujo());
+      expect(texto()).toContain('Seguimiento si no responde');
+      expect(boton('Agregar seguimiento')).toBeTruthy();
+      expect(el.querySelector('[role="switch"]')).toBeNull();
+    });
+
+    it('agregar crea los cinco pasos sugeridos, apagado, y lo guarda en el borrador', async () => {
+      await montar(flujo());
+      vi.useFakeTimers();
+      boton('Agregar seguimiento').click();
+      f.detectChanges();
+      const sw = el.querySelector<HTMLInputElement>('[role="switch"]')!;
+      expect(sw.checked).toBe(false);
+      expect(texto()).toContain('Viene apagado hasta que Kelin confirme los textos.');
+      expect([...el.querySelectorAll('.tiempo')].map((x) => x.textContent)).toEqual(['15 min', '3 h', '20 h', 'Día 2', 'Día 4']);
+      expect(el.querySelectorAll('[data-seg]')).toHaveLength(5);
+      expect(boton('Agregar seguimiento')).toBeUndefined(); // máximo 5 pasos: no hay cómo agregar otro
+      const sug = seguimientoSugerido();
+      expect(sug.pasos.map((x) => [x.tras_minutos, x.tipo, x.plantilla ?? x.variantes!.length])).toEqual(
+        [[15, 'TEXTO', 2], [180, 'TEXTO', 1], [1200, 'TEXTO', 1], [2880, 'PLANTILLA', 'invitacion_evento'], [5760, 'PLANTILLA', 'ultimo_aviso_evento']]);
+      const d = guardarYLeer();
+      expect(d.seguimiento).toEqual(sug);
+      expect(d.pasos).toEqual(definicion().pasos); // los pasos existentes no se tocan
+      http.expectOne('/api/admin/plantillas').flush([]);
+      await asentar();
+    });
+
+    it('la vista previa llena {nombre} y los datos de la campaña; la plantilla se muestra con su nombre', async () => {
+      await montarConSeg();
+      const p1 = el.querySelector('[data-seg="0"]')!;
+      expect(p1.textContent).toContain('María, ¿te llegaron bien los detalles? 😊');
+      expect(p1.textContent).toContain('mié, 16 set');
+      expect(el.querySelector('[data-seg="3"] select')).toBeTruthy();
+      expect(el.querySelector('[data-seg="3"] .burbuja')!.textContent).toContain('invitacion_evento');
+    });
+
+    it('editar una variante cambia solo esa y se incluye en el guardado', async () => {
+      await montarConSeg();
+      vi.useFakeTimers();
+      escribir('[data-seg="0"] .variante:nth-of-type(2) textarea', 'Hola {nombre}, ¿seguimos?');
+      const d = guardarYLeer();
+      expect(d.seguimiento!.pasos[0].variantes).toEqual(['{nombre}, ¿te llegaron bien los detalles? 😊', 'Hola {nombre}, ¿seguimos?']);
+      expect(d.seguimiento!.pasos[1].variantes).toEqual(['Te guardé tu lugar para el {{fecha}}. ¿Te lo confirmo?']);
+    });
+
+    it('un texto admite de 1 a 3 variantes', async () => {
+      await montarConSeg();
+      vi.useFakeTimers();
+      const paso = () => el.querySelector('[data-seg="0"]')!;
+      [...paso().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Otro texto'))!.click();
+      f.detectChanges();
+      expect(paso().querySelectorAll('textarea')).toHaveLength(3);
+      expect([...paso().querySelectorAll('button')].some((b) => b.textContent?.includes('Otro texto'))).toBe(false);
+      paso().querySelector<HTMLButtonElement>('button[aria-label^="Quitar el texto 3"]')!.click();
+      paso().querySelector<HTMLButtonElement>('button[aria-label^="Quitar el texto 2"]')!.click();
+      f.detectChanges();
+      expect(paso().querySelectorAll('textarea')).toHaveLength(1);
+      expect(paso().querySelector('button[aria-label^="Quitar el texto"]')).toBeNull(); // la última no se quita
+      vi.useRealTimers();
+      vi.clearAllTimers();
+    });
+
+    it('elegir otra plantilla: solo las aprobadas, y se guarda', async () => {
+      await montarConSeg();
+      vi.useFakeTimers();
+      const sel = el.querySelector<HTMLSelectElement>('[data-seg="4"] select')!;
+      expect([...sel.options].map((o) => o.value)).toEqual(['invitacion_evento', 'ultimo_aviso_evento', 'recordatorio_evento']);
+      sel.value = 'recordatorio_evento';
+      sel.dispatchEvent(new Event('change'));
+      f.detectChanges();
+      const d = guardarYLeer();
+      expect(d.seguimiento!.pasos[4]).toEqual({ tras_minutos: 5760, tipo: 'PLANTILLA', plantilla: 'recordatorio_evento' });
+    });
+
+    it('activar y desactivar el interruptor se guarda', async () => {
+      await montarConSeg();
+      vi.useFakeTimers();
+      const sw = () => el.querySelector<HTMLInputElement>('[role="switch"]')!;
+      sw().checked = true;
+      sw().dispatchEvent(new Event('change'));
+      f.detectChanges();
+      let d = guardarYLeer();
+      expect(d.seguimiento!.activo).toBe(true);
+      await asentar();
+      vi.useFakeTimers();
+      sw().checked = false;
+      sw().dispatchEvent(new Event('change'));
+      f.detectChanges();
+      d = guardarYLeer();
+      expect(d.seguimiento!.activo).toBe(false);
+    });
   });
 
   describe('con versiones publicadas', () => {

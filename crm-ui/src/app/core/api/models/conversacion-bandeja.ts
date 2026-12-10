@@ -28,6 +28,11 @@ export interface ConversacionBandeja {
   importada?: boolean;
 
   /**
+   * Spec 045: la empezó el bot, porque EX vinculó el número por el portal sin que la persona hubiera escrito. La consola la muestra como «Postulante · la empezó el bot»
+   */
+  iniciada_por_bot?: boolean;
+
+  /**
    * Teléfono, como lo da el bot (solo dígitos)
    */
   interlocutor: string;
@@ -49,6 +54,11 @@ export interface ConversacionBandeja {
 'reglaId'?: string | null;
 };
   pending?: boolean;
+
+  /**
+   * De un postulante de EX: fuera de la bandeja por defecto (vista «Postulantes»), de las métricas y de Contactos
+   */
+  postulante?: boolean;
 
   /**
    * Red de origen si la persona vino de una red

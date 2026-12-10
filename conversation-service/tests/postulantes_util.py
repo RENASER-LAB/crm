@@ -73,6 +73,31 @@ def revocacion(telefono=TELEFONO, ref="post-A", motivo="DEJAR_DE_RECIBIR") -> di
     return {"telefono": telefono, "postulacionRef": ref, "motivo": motivo}
 
 
+def vinculacion(telefono=TELEFONO, refs=("post-A",), motivo="ACTIVACION", nombre="Ana") -> dict:
+    """`POST /v1/ex/vinculaciones` (spec 034): EX vincula sin mensaje al encender los avisos en el portal."""
+    return {
+        "telefono": telefono,
+        "nombre": nombre,
+        "motivo": motivo,
+        "postulaciones": [{"postulacionRef": r, "vacante": f"Vacante {r}"} for r in refs],
+        "consentimiento": {"texto": CONSENTIMIENTO, "version": "2.0", "aceptadoEn": ahora().isoformat()},
+    }
+
+
+def recordatorio(
+    telefono=TELEFONO, recordatorio_id=None, plataforma="Indeed", vacante_id=29, **cambios
+) -> dict:
+    """`POST /v1/ex/recordatorios` (V97 de EX): el WhatsApp a un invitado de Drive que no postuló."""
+    return {
+        "recordatorioId": str(recordatorio_id or nuevo_id()),
+        "telefono": telefono,
+        "nombre": "Ana",
+        "vacante": "Asistente contable",
+        "vacanteId": vacante_id,
+        "plataforma": plataforma,
+    } | cambios
+
+
 def anunciar(almacen, telefono=TELEFONO, ref="post-A", horas: float = 24):
     PostulantesEX(almacen).esperar(EsperaEX.model_validate(espera(telefono, ref, horas)))
 
@@ -117,12 +142,15 @@ class EXHttp:
 
     def __init__(self):
         self.peticiones: list[tuple[str, dict]] = []
+        self.anuncios: list[tuple[str, dict]] = []
         self.colas: dict[str, list] = {}
         # Fábricas: una respuesta httpx no se reutiliza entre peticiones.
         self.por_defecto = {
             "/vinculos": lambda: vinculo_ok("post-A"),
             "/novedades": lambda: httpx.Response(200, json={"novedades": [novedad()]}),
             "/bajas": lambda: httpx.Response(204),
+            "/anuncios": lambda: httpx.Response(200, json={"esperas": []}),
+            "/recordatorios/resultado": lambda: httpx.Response(204),
         }
 
     def responder(self, ruta: str, *respuestas):
@@ -143,7 +171,11 @@ class EXHttp:
             request.content,
         )
         ruta = path.removeprefix(PREFIJO).removeprefix(PREFIJO_V2)
-        self.peticiones.append((ruta, json.loads(request.content)))
+        # La búsqueda de anuncios perdidos va aparte: precede a casi cualquier turno y las pruebas de
+        # cada flujo miran sus propias llamadas.
+        (self.anuncios if ruta == "/anuncios" else self.peticiones).append(
+            (ruta, json.loads(request.content))
+        )
         cola = self.colas.get(ruta)
         respuesta = cola.pop(0) if cola else self.por_defecto[ruta]
         if isinstance(respuesta, Exception):

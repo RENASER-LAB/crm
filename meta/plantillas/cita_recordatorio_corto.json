@@ -1,0 +1,34 @@
+{
+  "name": "cita_recordatorio_corto",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, tu cita empieza pronto: {{2}} con {{3}}. Enlace: {{4}}. Hasta pronto.",
+      "example": {
+        "body_text": [
+          [
+            "María",
+            "jueves 12 de marzo a las 19:00",
+            "Kelin",
+            "https://ejemplo.pe/cita"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "QUICK_REPLY",
+          "text": "Reagendar"
+        }
+      ]
+    }
+  ]
+}

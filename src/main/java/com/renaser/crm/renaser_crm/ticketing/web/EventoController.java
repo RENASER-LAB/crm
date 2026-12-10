@@ -32,7 +32,7 @@ public class EventoController {
     public List<EventoResumen> listar() {
         // Solo los publicados y no archivados: esta lista es la que ve el público en /pase. Un evento en
         // borrador se gestiona en /api/admin/eventos.
-        return eventos.findAllByOrderByCreadoEnDesc().stream()
+        return eventos.findAllReales().stream()
                 .filter(Evento::isDisponible)
                 .map(evento -> new EventoResumen(evento.getId(), evento.getSlug(),
                         evento.getNombre(), evento.getSede(), evento.getDireccion(),

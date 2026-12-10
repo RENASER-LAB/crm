@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Campana,
   CampanaGuardar,
@@ -11,9 +11,12 @@ import {
 } from '../../core/campanas/campanas-api';
 import { EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
-import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
+import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas, compartidoCon } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
+import { DestinoVariable, VariablesCampana } from './variables-campana';
+import { CalendarioGrupos } from '../grupos/calendario-grupos';
+import { LeccionesCampana } from '../lecciones/lecciones-campana';
 import { SelectorGrupo } from './selector-grupo';
 import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { ListaPublicar } from './lista-publicar';
@@ -69,7 +72,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, VariablesCampana, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor, CalendarioGrupos, LeccionesCampana],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -101,7 +104,7 @@ export function condicionesDeCampana(c: Campana): string {
           @if (edicion()?.id === c.id) {
             <h2 class="sr-only">Editar «{{ c.nombre }}»</h2>
             <app-campana-form [inicial]="edicion()!.formulario" [etiqueta]="'Editar ' + c.nombre" [ocupado]="ocupado()"
-                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas" [conQuienDirige]="true"
+                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas" [diaCompartidoCon]="edicion()!.compartidoCon" [conQuienDirige]="true"
                               [quienDelEvento]="evento()?.quienDirige ?? null"
                               (guardar)="guardarEdicion(c, $event)" (cancelar)="edicion.set(null)" />
           } @else {
@@ -156,6 +159,15 @@ export function condicionesDeCampana(c: Campana): string {
                               (guardarSaludo)="guardarSaludo(c, $event)" (irAConversacion)="abrirConversacion(c.id)"
                               (irAGrupo)="enfocarGrupo(c.id)" />
 
+          <details class="variables" (toggle)="alternarVariables(c.id, $event)">
+            <summary>Variables de la campaña</summary>
+            @if (variablesAbiertas().has(c.id)) {
+              <div class="extra">
+                <app-variables-campana [campana]="c" [refresco]="refrescoGrupo() + refrescoBot()" (ir)="irAVariable(c, $event)" />
+              </div>
+            }
+          </details>
+
           <details class="conversacion" [open]="conversaciones().has(c.id)" (toggle)="alternarConversacion(c.id, $event)">
             <summary>Conversación del bot</summary>
             @if (conversaciones().has(c.id)) {
@@ -167,6 +179,21 @@ export function condicionesDeCampana(c: Campana): string {
             <summary>Al confirmarse (bienvenida)</summary>
             @if (bienvenidas().has(c.id)) {
               <div class="extra"><app-bienvenida-editor dueno="campana" [id]="c.id" /></div>
+            }
+          </details>
+
+          <!-- Spec 044: lo que se publica en los grupos y las lecciones por interno; cada uno pide sus datos al abrirse. -->
+          <details class="calendario-grupos" (toggle)="alternarExtra('grupos', c.id, $event)">
+            <summary>Calendario de grupos</summary>
+            @if (extrasAbiertos().has('grupos:' + c.id)) {
+              <div class="extra"><app-calendario-grupos [campanaId]="c.id" [marcaId]="evento()?.marcaId ?? null" /></div>
+            }
+          </details>
+
+          <details class="lecciones" (toggle)="alternarExtra('lecciones', c.id, $event)">
+            <summary>Lecciones</summary>
+            @if (extrasAbiertos().has('lecciones:' + c.id)) {
+              <div class="extra"><app-lecciones-campana [campanaId]="c.id" [marcaId]="evento()?.marcaId ?? null" /></div>
             }
           </details>
 
@@ -235,6 +262,7 @@ export class CampanasEvento {
   private readonly api = inject(CampanasApi);
   private readonly gestion = inject(GestionEventos);
   private readonly ruta = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly host = inject(ElementRef<HTMLElement>);
 
   protected readonly eventoId = this.ruta.snapshot.paramMap.get('id') ?? '';
@@ -249,13 +277,19 @@ export class CampanasEvento {
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<{ texto: string; malo: boolean; recargar?: boolean } | null>(null);
 
-  protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
+  protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean; compartidoCon: string[] } | null>(null);
   protected readonly confirmandoArchivar = signal<string | null>(null);
   /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
   /** Campañas con «Al confirmarse» abierto: la bienvenida se pide al abrirlo. */
   protected readonly bienvenidas = signal<Set<string>>(new Set());
+
+  /** «Calendario de grupos» y «Lecciones» abiertos, como `grupos:<campaña>` o `lecciones:<campaña>` (spec 044). */
+  protected readonly extrasAbiertos = signal<Set<string>>(new Set());
+
+  /** Campañas con «Variables» abierto: el resumen se pide al abrirlo. */
+  protected readonly variablesAbiertas = signal<Set<string>>(new Set());
 
   /** Campañas con «Conversación del bot» abierta: se pide al abrirla. */
   protected readonly conversaciones = signal<Set<string>>(new Set());
@@ -314,6 +348,43 @@ export class CampanasEvento {
     });
   }
 
+  protected alternarVariables(id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.variablesAbiertas.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  /** Cada «Completar» de «Variables» lleva al lugar donde se edita esa variable. */
+  protected irAVariable(c: Campana, destino: DestinoVariable): void {
+    if (destino === 'editar') this.empezarEdicion(c);
+    else if (destino === 'grupo') this.enfocarGrupo(c.id);
+    else if (destino === 'flyer') void this.router.navigate(['/campanas', c.id, 'flyer']);
+    else if (destino === 'bienvenida') {
+      this.bienvenidas.update((s) => new Set(s).add(c.id));
+      queueMicrotask(() => {
+        const d = (this.host.nativeElement as HTMLElement).querySelector<HTMLDetailsElement>(`[data-campana="${c.id}"] details.bienvenida`);
+        if (d) d.open = true;
+        d?.scrollIntoView?.({ block: 'start' });
+      });
+    } else {
+      (this.host.nativeElement as HTMLElement).querySelector(`[data-campana="${c.id}"] app-lista-publicar`)?.scrollIntoView?.({ block: 'start' });
+    }
+  }
+
+  protected alternarExtra(cual: 'grupos' | 'lecciones', id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.extrasAbiertos.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(`${cual}:${id}`);
+      else n.delete(`${cual}:${id}`);
+      return n;
+    });
+  }
+
   protected alternarBienvenida(id: string, e: Event): void {
     const abierto = (e.target as HTMLDetailsElement).open;
     this.bienvenidas.update((s) => {
@@ -347,7 +418,7 @@ export class CampanasEvento {
   }
 
   protected empezarEdicion(c: Campana): void {
-    this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c) });
+    this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c), compartidoCon: compartidoCon(c) });
   }
 
   protected async guardarEdicion(c: Campana, f: FormularioCampana): Promise<void> {

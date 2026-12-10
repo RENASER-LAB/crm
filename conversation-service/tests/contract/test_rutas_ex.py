@@ -6,12 +6,30 @@ import time
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from postulantes_util import aviso, cabeceras, cuerpo_json, espera, evento, llamar, revocacion
+from postulantes_util import (
+    aviso,
+    cabeceras,
+    cuerpo_json,
+    espera,
+    evento,
+    llamar,
+    recordatorio,
+    revocacion,
+    vinculacion,
+)
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.settings import Settings
 
-RUTAS = {"/v1/ex/esperas": espera(), "/v1/ex/avisos": aviso(), "/v1/ex/revocaciones": revocacion()}
+RUTAS = {
+    "/v1/ex/esperas": espera(),
+    "/v1/ex/avisos": aviso(),
+    "/v1/ex/revocaciones": revocacion(),
+    # Spec 034 (AC-10): la misma firma y el mismo orden de rechazos que el resto de `/v1/ex/*`.
+    "/v1/ex/vinculaciones": vinculacion(),
+    # V97 de EX: el recordatorio a un invitado de Drive, con la misma firma y el mismo orden de rechazos.
+    "/v1/ex/recordatorios": recordatorio(),
+}
 
 
 def app(modo: str, version: int = 1) -> TestClient:
@@ -22,11 +40,18 @@ def app(modo: str, version: int = 1) -> TestClient:
     )
 
 
-@pytest.mark.parametrize("ruta", RUTAS)
+@pytest.mark.parametrize("ruta", [r for r in RUTAS if r != "/v1/ex/recordatorios"])
 def test_apagado_responde_404_aunque_la_firma_valga(ruta):
     with app("disabled") as client:
         r = llamar(client, ruta, RUTAS[ruta])
     assert r.status_code == 404 and r.json()["code"] == "ruta_no_disponible"
+
+
+def test_recordatorios_con_ex_apagado_responde_503_reintentable():
+    # EX toma un 404 como definitivo y quemaría la invitación: apagado, el recordatorio se reintenta.
+    with app("disabled") as client:
+        r = llamar(client, "/v1/ex/recordatorios", RUTAS["/v1/ex/recordatorios"])
+    assert r.status_code == 503 and r.json()["code"] == "ruta_no_disponible" and r.json()["retryable"]
 
 
 @pytest.mark.parametrize("ruta", RUTAS)
@@ -67,6 +92,23 @@ def test_sin_firma_valida_responde_401_antes_de_validar(ruta):
         ("/v1/ex/avisos", aviso() | {"vacante": "x" * 61}),
         ("/v1/ex/avisos", aviso(texto="x" * 1001)),
         ("/v1/ex/revocaciones", revocacion(motivo="OTRO")),
+        # Spec 034: sin postulaciones, motivo desconocido, teléfono mal formado o consentimiento sin texto.
+        ("/v1/ex/vinculaciones", vinculacion(refs=())),
+        ("/v1/ex/vinculaciones", vinculacion(motivo="OTRO")),
+        ("/v1/ex/vinculaciones", vinculacion(telefono="51987654321")),
+        (
+            "/v1/ex/vinculaciones",
+            vinculacion() | {"consentimiento": vinculacion()["consentimiento"] | {"texto": ""}},
+        ),
+        ("/v1/ex/vinculaciones", vinculacion() | {"extra": True}),
+        # V97: sin celular, con un id que no es UUID, vacanteId como texto o un campo de más.
+        ("/v1/ex/recordatorios", {k: v for k, v in recordatorio().items() if k != "telefono"}),
+        ("/v1/ex/recordatorios", recordatorio(telefono="")),
+        ("/v1/ex/recordatorios", recordatorio(recordatorio_id="no-es-uuid")),
+        ("/v1/ex/recordatorios", recordatorio(vacante_id="29")),
+        ("/v1/ex/recordatorios", recordatorio(plataforma="")),
+        ("/v1/ex/recordatorios", recordatorio(vacante="x" * 61)),
+        ("/v1/ex/recordatorios", recordatorio() | {"extra": True}),
     ],
 )
 def test_cuerpo_firmado_que_no_vale_es_400_validacion(ruta, cuerpo):
@@ -88,10 +130,17 @@ def test_contrato_publica_las_rutas_aunque_esten_apagadas():
     raiz = Path(__file__).resolve().parents[3] / "contracts"
     publicado = yaml.safe_load((raiz / "openapi-conversation.yaml").read_text())
     diseno = yaml.safe_load((raiz / "openapi-chatbot-integration.yaml").read_text())
-    for ruta, codigo in (("/v1/ex/esperas", "204"), ("/v1/ex/avisos", "202"), ("/v1/ex/revocaciones", "204")):
+    for ruta, codigo in (
+        ("/v1/ex/esperas", "204"),
+        ("/v1/ex/avisos", "202"),
+        ("/v1/ex/revocaciones", "204"),
+        ("/v1/ex/vinculaciones", "200"),
+        ("/v1/ex/recordatorios", "202"),
+    ):
         operacion = publicado["paths"][ruta]["post"]
         assert schema["paths"][ruta]["post"]["responses"] == operacion["responses"]
-        assert {"400", "401", "404", codigo} <= set(operacion["responses"])
+        apagado = "503" if ruta == "/v1/ex/recordatorios" else "404"
+        assert {"400", "401", apagado, codigo} <= set(operacion["responses"])
         assert (
             operacion["requestBody"]["content"]["application/json"]["schema"]["additionalProperties"] is False
         )

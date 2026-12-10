@@ -57,6 +57,8 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
     // El selector «Marca» del alta y las cuentas de la lista para publicar (spec 029, fase 2).
     http.match('/api/admin/marcas').forEach((r) => r.flush([]));
+    // «Empezar desde un playbook» del alta (spec 039).
+    http.match('/api/admin/playbooks').forEach((r) => r.flush([]));
     http.match('/api/admin/cuentas-meta').forEach((r) => r.flush({ cuentas: [], permisosFaltantes: [] }));
     http.verify({ ignoreCancelled: true });
   });

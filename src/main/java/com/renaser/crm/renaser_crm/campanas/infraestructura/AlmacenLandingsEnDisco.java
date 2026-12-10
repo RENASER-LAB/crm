@@ -34,6 +34,15 @@ public class AlmacenLandingsEnDisco implements AlmacenLandings {
         }
     }
 
+    @Override
+    public void borrar(String clave) {
+        try {
+            Files.deleteIfExists(resolver(clave));
+        } catch (IOException e) {
+            throw new AlmacenNoDisponibleException("No se pudo borrar " + clave, e);
+        }
+    }
+
     /** Una clave nunca sale de la carpeta, aunque lleve {@code ..}. */
     private Path resolver(String clave) {
         Path destino = raiz.resolve(clave).normalize();

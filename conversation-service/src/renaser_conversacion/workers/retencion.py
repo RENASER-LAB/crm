@@ -62,6 +62,14 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
         ("tarea_seguimiento", "DELETE FROM tarea_seguimiento WHERE conversacion_id=ANY(%(ids)s)"),
         ("comando_atencion", "DELETE FROM comando_atencion WHERE conversacion_id=ANY(%(ids)s)"),
         ("ejecucion_ia", "DELETE FROM ejecucion_ia WHERE conversacion_id=ANY(%(ids)s)"),
+        # Spec 042: pase, alertas y capturas de pago son datos de la persona (la imagen sale con `medio`).
+        (
+            "alerta_pase",
+            "DELETE FROM alerta_pase WHERE pase_id IN "
+            "(SELECT id FROM pase_humano WHERE conversacion_id=ANY(%(ids)s))",
+        ),
+        ("pase_humano", "DELETE FROM pase_humano WHERE conversacion_id=ANY(%(ids)s)"),
+        ("pago_captura_revision", "DELETE FROM pago_captura_revision WHERE conversacion_id=ANY(%(ids)s)"),
         ("observacion", "DELETE FROM observacion WHERE conversacion_id=ANY(%(ids)s)"),
         ("atribucion_campana", "DELETE FROM atribucion_campana WHERE conversacion_id=ANY(%(ids)s)"),
         ("flujo_respuesta", "DELETE FROM flujo_respuesta WHERE conversacion_id=ANY(%(ids)s)"),
@@ -84,6 +92,12 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
         (
             "evento_resultado_ex",
             "DELETE FROM evento_resultado_ex WHERE conversacion_id=ANY(%(ids)s) "
+            "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
+        ),
+        # V97 de EX: el recordatorio a un invitado referencia su envío y la conversación.
+        (
+            "recordatorio_ex",
+            "DELETE FROM recordatorio_ex WHERE conversacion_id=ANY(%(ids)s) "
             "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
         ),
         ("vinculo_postulante", "DELETE FROM vinculo_postulante WHERE conversacion_id=ANY(%(ids)s)"),
@@ -149,8 +163,8 @@ class Retencion:
                     "DELETE FROM aviso_ex WHERE ambito=%s AND telefono=%s", (ambito, telefono)
                 ).rowcount
             )
-            # Spec 014: el resultado consultable y los eventos finales de ese número.
-            for tabla in ("evento_resultado_ex", "postulacion_ex"):
+            # Spec 014: el resultado consultable y los eventos finales de ese número; V97: sus recordatorios.
+            for tabla in ("evento_resultado_ex", "postulacion_ex", "recordatorio_ex"):
                 conteos[tabla] = (
                     conteos.get(tabla, 0)
                     + conn.execute(

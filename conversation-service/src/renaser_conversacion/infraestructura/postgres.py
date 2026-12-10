@@ -7,6 +7,7 @@ from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio.campanas import CODIGO, registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
+from renaser_conversacion.dominio.gestos import SIN_RESPUESTA, es_gesto
 from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
 from renaser_conversacion.dominio.interes_ingreso import registrar_respuesta as registrar_interes
 from renaser_conversacion.dominio.modelos import (
@@ -119,6 +120,36 @@ class Almacen:
                 (provider_id, referencia or ""),
             ).fetchone()
         return fila["cuenta_externa"] if fila else None
+
+    def registrar_baja(self, conn, ambito: str, interlocutor: str) -> None:
+        """La persona no recibe más mensajes (la baja de siempre; spec 041, FR-61): `supresion`, sus envíos
+        pendientes rechazados con `baja` y sus seguimientos cancelados, en la transacción de quien llama."""
+        nueva = conn.execute(
+            """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
+            VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
+            RETURNING id""",
+            (nuevo_id(), ambito, interlocutor),
+        ).fetchone()
+        conn.execute(
+            """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
+            FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
+            AND e.estado='PENDIENTE'""",
+            (ambito, interlocutor),
+        )
+        conn.execute(
+            """UPDATE tarea_seguimiento t SET estado='CANCELADA',revision=t.revision+1
+            FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE t.conversacion_id=c.id AND t.ambito=%s AND i.interlocutor=%s
+            AND t.estado IN ('PENDIENTE','ASIGNADA')""",
+            (ambito, interlocutor),
+        )
+        if nueva:
+            # Postulantes de EX: cada vez que el número entra en `supresion` (spec 034); una BAJA
+            # repetida sin alta de por medio no lo vuelve a disparar.
+            from renaser_conversacion.dominio.postulantes import al_suprimir
+
+            al_suprimir(conn, self, ambito, interlocutor)
 
     def ingresar(
         self,
@@ -272,7 +303,9 @@ class Almacen:
                 # Un formulario respondido no pide respuesta del bot: si no había nada pendiente, no
                 # abre un turno (sí abre la ventana de 24 h, como cualquier mensaje de la persona).
                 al_dia = convo["procesada_hasta"] >= convo["ultima_entrada_secuencia"]
-                procesada = secuencia if es_formulario(entrada.tipo, entrada.contenido) and al_dia else None
+                # Una reacción o un sticker tampoco (el bot no contesta a un 👍).
+                sin_turno = es_formulario(entrada.tipo, entrada.contenido) or entrada.tipo in SIN_RESPUESTA
+                procesada = secuencia if sin_turno and al_dia else None
                 conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
                     procesada_hasta=coalesce(%s,procesada_hasta),
@@ -282,33 +315,22 @@ class Almacen:
                 # La baja escrita y «🔕 Dejar de recibir» de la lista de postulantes (spec 014) son la misma.
                 baja = es_baja(entrada.texto) or es_baja_de_lista(entrada.tipo, entrada.contenido)
                 if not baja:
+                    # Spec 034: con una espera vigente de EX, alta inmediata (PORTAL_EX); si no, la de la 032.
+                    alta_por_espera(conn, cuenta, entrada.remitente, mid)
                     dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
                 if baja:
-                    nueva = conn.execute(
-                        """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
-                        VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
-                        RETURNING id""",
-                        (nuevo_id(), cuenta["ambito"], entrada.remitente),
-                    ).fetchone()
-                    conn.execute(
-                        """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
-                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                        WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
-                        AND e.estado='PENDIENTE'""",
-                        (cuenta["ambito"], entrada.remitente),
-                    )
-                    conn.execute(
-                        """UPDATE tarea_seguimiento t SET estado='CANCELADA',revision=t.revision+1
-                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                        WHERE t.conversacion_id=c.id AND t.ambito=%s AND i.interlocutor=%s
-                        AND t.estado IN ('PENDIENTE','ASIGNADA')""",
-                        (cuenta["ambito"], entrada.remitente),
-                    )
-                    if nueva:
-                        # Postulantes de EX: solo la primera vez que el número se suprime (spec 007).
-                        from renaser_conversacion.dominio.postulantes import al_suprimir
+                    self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
+                else:
+                    # Recordatorio de EX a un invitado: si ya postuló (espera o vínculo), su chat vuelve al
+                    # bot para el flujo de postulantes; si contesta a la invitación, pasa a una persona.
+                    from renaser_conversacion.dominio import recordatorios_ex
 
-                        al_suprimir(conn, self, cuenta["ambito"], entrada.remitente)
+                    # Una reacción, un sticker o un formulario tampoco abren turno al volver al bot.
+                    hasta = secuencia if sin_turno else secuencia - 1
+                    recordatorios_ex.devolver_al_bot_si_postula(conn, convo["id"], hasta=hasta)
+                    recordatorios_ex.pasar_a_persona_si_responde(
+                        conn, convo["id"], mid, texto, gesto=es_gesto(entrada.tipo, texto), al_dia=al_dia
+                    )
                 resultado["aceptados"] += 1
             for acuse in acuses or []:
                 cuenta = cuentas[acuse["cuenta_externa"]]
@@ -503,3 +525,49 @@ def dar_de_alta(conn, ambito: str, interlocutor: str, texto: str | None, mensaje
         (nuevo_id(), ambito, str(baja["id"]), Jsonb({"motivo": motivo})),
     )
     return motivo
+
+
+def levantar_baja(conn, ambito: str, interlocutor: str, motivo: str, actor: str, mensaje_id=None) -> bool:
+    """Levanta la baja por un motivo ya decidido (spec 034: `PORTAL_EX`). Como `dar_de_alta`, la baja queda en
+    `supresion_alta` y se audita `supresion:alta`. False si el número no estaba dado de baja."""
+    baja = conn.execute(
+        "SELECT * FROM supresion WHERE ambito=%s AND interlocutor=%s FOR UPDATE", (ambito, interlocutor)
+    ).fetchone()
+    if not baja:
+        return False
+    conn.execute(
+        """INSERT INTO supresion_alta(id,ambito,interlocutor,motivo_baja,procedencia_baja,baja_at,motivo_alta,
+        mensaje_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            nuevo_id(),
+            ambito,
+            interlocutor,
+            baja["motivo"],
+            baja["procedencia"],
+            baja["created_at"],
+            motivo,
+            mensaje_id,
+        ),
+    )
+    conn.execute("DELETE FROM supresion WHERE id=%s", (baja["id"],))
+    conn.execute(
+        """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+        VALUES(%s,%s,%s,'supresion:alta',%s,%s)""",
+        (nuevo_id(), ambito, actor, str(baja["id"]), Jsonb({"motivo": motivo})),
+    )
+    return True
+
+
+def alta_por_espera(conn, cuenta: dict, interlocutor: str, mensaje_id) -> bool:
+    """Spec 034: quien está de baja y escribe con una espera vigente de EX (la anunció el portal porque pidió
+    los avisos por WhatsApp) se da de alta en el acto con `PORTAL_EX`, sin esperar las 24 h. El turno sigue
+    como un primer mensaje: el paso de postulantes ve la espera y llama a `/vinculos`. Si EX responde un
+    error, el alta queda hecha igual: la persona escribió desde el portal pidiéndolo."""
+    espera = conn.execute(
+        """SELECT 1 FROM espera_postulante WHERE ambito=%s AND cuenta_id=%s AND telefono=%s
+        AND caduca_en>now() LIMIT 1""",
+        (cuenta["ambito"], cuenta["id"], "+" + interlocutor),
+    ).fetchone()
+    return bool(espera) and levantar_baja(
+        conn, cuenta["ambito"], interlocutor, "PORTAL_EX", "canal", mensaje_id
+    )

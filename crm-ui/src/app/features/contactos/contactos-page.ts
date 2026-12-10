@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, resource, signal } from '@angular/core';
 import { DatePipe, Location } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Campana, CampanasApi } from '../../core/campanas/campanas-api';
 import {
   ContactosApi,
   ETAPAS,
@@ -45,6 +46,12 @@ const POR_PAGINA = 50;
           <option [value]="e.id">{{ e.nombre }}</option>
         }
       </select>
+      @if (filtro().eventoId) {
+        <select aria-label="Campaña" [value]="filtro().campanaId ?? ''" (change)="poner('campanaId', $any($event.target).value)">
+          <option value="">Todas las campañas</option>
+          @for (c of campanas.value() ?? []; track c.id) { <option [value]="c.id">{{ c.nombre }}</option> }
+        </select>
+      }
       <select aria-label="Temperatura" [value]="filtro().temperatura ?? ''"
               (change)="poner('temperatura', $any($event.target).value)">
         <option value="">Cualquier temperatura</option>
@@ -166,6 +173,7 @@ const POR_PAGINA = 50;
 })
 export class ContactosPage {
   private readonly api = inject(ContactosApi);
+  private readonly campanasApi = inject(CampanasApi);
   private readonly gestion = inject(GestionEventos);
   private readonly location = inject(Location, { optional: true });
 
@@ -177,6 +185,11 @@ export class ContactosPage {
   );
 
   protected readonly eventos = resource<EventoAdminResumen[], unknown>({ loader: () => this.gestion.listar() });
+  /** Las campañas del evento elegido (el filtro por campaña solo aparece con un evento). */
+  protected readonly campanas = resource<Campana[], string | undefined>({
+    params: () => this.filtro().eventoId ?? undefined,
+    loader: ({ params }) => this.campanasApi.listar(params).catch(() => []),
+  });
   protected readonly etiquetas = resource<EtiquetaUso[], unknown>({ loader: () => this.api.etiquetasEnUso() });
 
   protected readonly lista = resource<PaginaContactos, FiltroContactos>({
@@ -188,7 +201,7 @@ export class ContactosPage {
 
   protected readonly vacio = computed(() => {
     const f = this.filtro();
-    return f.q || f.eventoId || f.etapa || f.etiqueta || f.temperatura
+    return f.q || f.eventoId || f.campanaId || f.etapa || f.etiqueta || f.temperatura
       ? 'Nadie coincide con estos filtros.'
       : 'Todavía no hay contactos. Aparecen solos cuando alguien escribe o se inscribe.';
   });
@@ -200,9 +213,15 @@ export class ContactosPage {
     });
   }
 
-  protected poner(clave: 'q' | 'eventoId' | 'etapa' | 'etiqueta' | 'temperatura', valor: string): void {
+  protected poner(clave: 'q' | 'eventoId' | 'campanaId' | 'etapa' | 'etiqueta' | 'temperatura', valor: string): void {
     const limpio = clave === 'etiqueta' ? limpiarEtiqueta(valor) : clave === 'q' ? valor : valor.trim();
-    this.filtro.update((f) => ({ ...f, [clave]: clave === 'q' ? limpio : limpio || null, page: 0 }));
+    this.filtro.update((f) => ({
+      ...f,
+      [clave]: clave === 'q' ? limpio : limpio || null,
+      // La campaña es de un evento: al cambiar de evento se suelta.
+      ...(clave === 'eventoId' ? { campanaId: null } : {}),
+      page: 0,
+    }));
   }
 
   protected pagina(delta: number): void {

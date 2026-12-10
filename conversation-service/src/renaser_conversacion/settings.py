@@ -103,6 +103,73 @@ class Settings(BaseSettings):
     # repositorio (infraestructura/ex_fake_contextos.json); sin fixture, el contexto por defecto.
     ex_fake_contexto: str = ""
 
+    # Agente con IA (spec 041). Apagado por defecto: sin ello el bot se comporta exactamente como hoy.
+    # `real` llama a `agente_url` (servicio de modelos, red interna); `falso` es el modelo en proceso.
+    agente_modo: Literal["apagado", "real", "falso"] = "apagado"
+    agente_url: str = ""
+    agente_token: SecretStr = SecretStr("")
+    agente_timeout_s: float = Field(default=20, gt=0, le=60)
+    agente_trabajadores: int = Field(default=4, ge=1, le=16)
+    agente_pausa_min_s: float = Field(default=2, ge=0, le=10)
+    agente_pausa_max_s: float = Field(default=6, ge=1, le=20)
+
+    # Alertas del pase a una persona (spec 042, R20). Apagadas por defecto: `falso` solo registra (no encola
+    # ningún envío) y `real` envía las plantillas aprobadas por la cola de siempre.
+    alertas_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Publicador asistido de grupos (spec 044, G2). Apagado por defecto: `falso` solo registra y `real`
+    # entrega el mensaje a la administradora con la cola de siempre.
+    publicador_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Aviso al CRM de que la persona respondió, para que entregue su lección pendiente (spec 044, G5, FR-21).
+    lecciones_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Pedido de resumen, permiso y video del testimonio (spec 044, G6 y G7). Apagado por defecto.
+    testimonios_modo: Literal["apagado", "falso", "real"] = "apagado"
+    # Coach de conversaciones (spec 043, R24). Apagado por defecto: no lee, no califica y no gasta.
+    # `falso` usa el juez falso en proceso; `real` llama al servicio de modelos con su sesión de suscripción.
+    coach_modo: Literal["apagado", "falso", "real"] = "apagado"
+    coach_tope_diario: int = Field(default=200, ge=1, le=10000)  # calificaciones con modelo por día de Lima
+
+    # Cuántos días se guarda la imagen de una captura de pago (spec 042, A-03); se borra antes al resolverla.
+    captura_retencion_dias: int = Field(default=30, ge=1, le=365)
+
+    @model_validator(mode="after")
+    def validar_alertas(self):
+        if self.environment == "production" and self.alertas_modo == "falso":
+            raise ValueError("Producción no admite el modo falso de las alertas")
+        return self
+
+    @model_validator(mode="after")
+    def validar_modos_de_ensayo_de_grupos(self):
+        for nombre in ("publicador_modo", "testimonios_modo", "lecciones_modo"):
+            if self.environment == "production" and getattr(self, nombre) == "falso":
+                raise ValueError(f"Producción no admite el modo falso ({nombre})")
+        return self
+
+    @model_validator(mode="after")
+    def validar_coach(self):
+        if self.coach_modo == "real" and not (self.agente_url and self.agente_token.get_secret_value()):
+            raise ValueError("El coach real exige el servicio de modelos: CONVERSATION_AGENTE_URL y _TOKEN")
+        if self.environment == "production" and self.coach_modo == "falso":
+            raise ValueError("Producción no admite el modo falso del coach")
+        return self
+
+    @model_validator(mode="after")
+    def validar_agente(self):
+        if self.agente_modo == "apagado":
+            return self
+        if self.agente_pausa_min_s > self.agente_pausa_max_s:
+            raise ValueError("La pausa mínima del agente no puede superar a la máxima")
+        if self.lease_seconds <= self.agente_timeout_s + self.crm_timeout_s * 3 + 5:
+            raise ValueError("El lease debe cubrir el modelo del agente, el CRM y la escritura con margen")
+        if self.agente_modo == "real":
+            url = httpx.URL(self.agente_url or "http://")
+            if not self.agente_url or url.username or url.password or url.query or url.fragment:
+                raise ValueError("El agente real exige el origen del servicio de modelos sin credenciales")
+            if not self.agente_token.get_secret_value():
+                raise ValueError("El agente real exige CONVERSATION_AGENTE_TOKEN")
+        if self.environment == "production" and self.agente_modo == "falso":
+            raise ValueError("Producción no admite el modelo falso del agente")
+        return self
+
     @model_validator(mode="after")
     def validar_produccion(self):
         if self.lease_seconds <= self.model_timeout_s + 2:

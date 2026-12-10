@@ -5,6 +5,7 @@ import {
   esImportado,
   cuerpoMensaje,
   estadoConversacion,
+  etiquetaPostulante,
   estadoEntrega,
   etiquetaResponsable,
   motivoSinRespuesta,
@@ -42,6 +43,15 @@ describe('estado «Importada»', () => {
     expect(estadoConversacion('AUTOMATICA').texto).toBe('La atiende el bot');
     // Si una persona la tomó, manda su estado real.
     expect(estadoConversacion('TOMADA', true).texto).toBe('Tomada');
+  });
+});
+
+describe('etiqueta de postulante (spec 045)', () => {
+  it('la que empezó el bot se distingue de un postulante que escribió primero y de un lead', () => {
+    expect(etiquetaPostulante({ postulante: true, iniciada_por_bot: true })).toBe('Postulante · la empezó el bot');
+    expect(etiquetaPostulante({ postulante: true, iniciada_por_bot: false })).toBe('Postulante');
+    expect(etiquetaPostulante({ postulante: false })).toBeNull();
+    expect(etiquetaPostulante({})).toBeNull();
   });
 });
 

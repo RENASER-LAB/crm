@@ -3,8 +3,9 @@
 import base64
 import binascii
 import hashlib
+import re
 from datetime import UTC, time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import (
@@ -16,11 +17,15 @@ from pydantic import (
     JsonValue,
     SerializerFunctionWrapHandler,
     WithJsonSchema,
+    field_validator,
     model_serializer,
     model_validator,
 )
 
+from renaser_conversacion.dominio.contrato_flujos import FlujoRecorrido, validar_flujos
+from renaser_conversacion.dominio.contrato_material import validar_audio
 from renaser_conversacion.dominio.modelos import digest
+from renaser_conversacion.dominio.proposito import MAXIMO_REFERENCIA, es_proposito
 
 MAX_IMAGEN = 524288  # Mismo tope que medio_saliente: una entrada QR pesa unos pocos KiB.
 
@@ -153,7 +158,7 @@ class MedioEnlace(SinOpcionalesVacios):
     Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename` solo en un documento.
     """
 
-    kind: Literal["image", "video", "document"]
+    kind: Literal["image", "video", "document", "audio"]
     link: str = Field(min_length=12, max_length=2048, pattern=r"^https://[^\s]+$")
     filename: str | None = Field(default=None, min_length=1, max_length=240)
 
@@ -161,6 +166,7 @@ class MedioEnlace(SinOpcionalesVacios):
     def nombre_solo_en_documento(self):
         if self.filename is not None and self.kind != "document":
             raise ValueError("Solo un documento lleva nombre de archivo")
+        validar_audio(self.kind, self.filename)
         return self
 
 
@@ -178,11 +184,16 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     quick_replies: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
         default=None, min_length=1, max_length=3
     )
+    # El sufijo del botón de URL dinámica de la plantilla (`…/vacantes/{{1}}` de `continuar_postulacion`).
+    # Solo caracteres que no cambian la ruta: ni barras, ni parámetros, ni fragmento.
+    url_button: str | None = Field(default=None, min_length=1, max_length=256, pattern=r"^[A-Za-z0-9._~-]+$")
 
     @model_validator(mode="after")
     def una_cabecera(self):
         if self.header_image is not None and self.header_media is not None:
             raise ValueError("Una plantilla lleva una sola cabecera")
+        if self.header_media is not None:
+            validar_audio(self.header_media.kind, None, cabecera=True)
         return self
 
 
@@ -197,6 +208,11 @@ class ContenidoMedio(MedioEnlace):
 
     type: Literal["media"]
     caption: str | None = Field(default=None, min_length=1, max_length=1024)
+
+    @model_validator(mode="after")
+    def audio_sin_pie(self):
+        validar_audio(self.kind, self.filename, self.caption)
+        return self
 
 
 class ContenidoUbicacion(Contrato):
@@ -265,6 +281,16 @@ class SolicitudEnvio(Contrato):
     # Spec 012: para registrar la decisión del calendario de contacto por campaña y evento.
     campaign_id: UUID | None = None
     event_id: UUID | None = None
+    # Spec 044 (D-05): para qué es este envío, así el bot sabe a qué responde la persona. Opcionales.
+    purpose: str | None = None
+    purpose_ref: Annotated[str, Field(max_length=MAXIMO_REFERENCIA)] | None = None
+
+    @field_validator("purpose")
+    @classmethod
+    def proposito_conocido(cls, valor):
+        if not es_proposito(valor):
+            raise ValueError("Propósito de envío desconocido")
+        return valor
 
     @model_validator(mode="after")
     def sujeto_coherente(self):
@@ -651,7 +677,7 @@ class ResultadoAplicacion(Contrato):
 
 
 class Conocimiento(SinOpcionalesVacios):
-    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS"]
+    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS", "MARCA", "DOCUMENTO"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)
@@ -673,9 +699,10 @@ class Publicacion(Contrato):
     @model_validator(mode="after")
     def vigencia_dinamica(self):
         # Un recorrido (y el catálogo de grupos, spec 013) rige hasta que el CRM lo retire o publique
-        # otra versión: no caduca solo.
+        # otra versión: no caduca solo. Lo mismo la marca (spec 038): rige hasta que se archive o cambie, y
+        # el documento del segundo cerebro (spec 041).
         if (
-            self.content.type not in ("FAQ", "RECORRIDO", "GRUPOS")
+            self.content.type not in ("FAQ", "RECORRIDO", "GRUPOS", "MARCA", "DOCUMENTO")
             and not self.retired
             and self.valid_until is None
         ):
@@ -779,6 +806,25 @@ class AsistenciaCRM(Contrato):
     as_of: FechaUTC
 
 
+class AlertaDelPase(Contrato):
+    nivel: Annotated[int, Field(ge=1, le=3)]
+    responsable: Annotated[str, Field(max_length=120)]
+    estado: Literal["PROGRAMADA", "ENVIADA", "OMITIDA", "FALLIDA"]
+    motivo: Annotated[str, Field(max_length=120)] | None = None
+    enviada_en: FechaUTC | None = None
+
+
+class PaseDeConversacion(Contrato):
+    """Por qué la conversación espera a una persona (spec 042): motivo, 3 líneas y las alertas del pase."""
+
+    motivo: Annotated[str, Field(max_length=60)]
+    motivo_texto: Annotated[str, Field(max_length=120)]
+    resumen: Annotated[list[Annotated[str, Field(max_length=140)]], Field(min_length=1, max_length=3)]
+    estado: Literal["ABIERTO", "ATENDIDO"]
+    abierto_en: FechaUTC
+    alertas: list[AlertaDelPase] = []
+
+
 class ResumenConversacion(Contrato):
     conversation_id: IdNuevo
     account_id: IdNuevo
@@ -798,8 +844,44 @@ class ResumenConversacion(Contrato):
     nombre: Annotated[str, Field(max_length=80)] | None = None
     # Traída de Meta y sin tráfico en vivo: el bot no la atiende. La consola la muestra como «Importada».
     importada: bool = False
+    # De un postulante de EX (spec 007): fuera de la bandeja por defecto, de las métricas y de los contactos.
+    postulante: bool = False
+    # Spec 045: la empezó el bot (EX la vinculó por el portal sin que la persona hubiera escrito). La consola
+    # la muestra como «Postulante · la empezó el bot».
+    iniciada_por_bot: bool = False
     # Coexistencia (spec 025): el dueño escribió desde su celular y el bot calla en este chat hasta esta hora.
     celular_hasta: FechaUTC | None = None
+    # El pase a una persona que sigue vigente (spec 042); None si la conversación no espera a nadie.
+    pase: PaseDeConversacion | None = None
+
+
+class CapturaPendiente(Contrato):
+    """Una captura de pago que espera a quien la valide (spec 042). `registro_id` es el id del asistente."""
+
+    id: IdNuevo
+    registro_id: UUID | None = None
+    campana_id: UUID | None = None
+    estado: Literal["PENDIENTE", "VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    creada_en: FechaUTC
+    con_imagen: bool
+
+
+class PaginaCapturas(Contrato):
+    items: list[CapturaPendiente]
+
+
+class ResolverCaptura(Contrato):
+    # SIN_CUPO: el pago se validó pero ya no hay cupo; el pase sigue con una persona (devolución).
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    por: Annotated[str, Field(min_length=1, max_length=120)]
+    nota: Annotated[str, Field(max_length=200)] | None = None
+
+
+class ResultadoCaptura(Contrato):
+    id: IdNuevo
+    estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
+    resuelta_en: FechaUTC
+    resuelta_por: Annotated[str, Field(max_length=120)]
 
 
 class MensajeListado(Contrato):
@@ -988,10 +1070,59 @@ class PasoRecorrido(Contrato):
     recordatorio: RecordatorioRecorrido | None = None
 
 
+_VARIABLE_SEGUIMIENTO = re.compile(r"\{nombre\}|\{\{\s*(?:evento|fecha|hora)\s*\}\}")
+
+
+class PasoSeguimiento(Contrato):
+    """Un mensaje de seguimiento si la persona no responde (spec 036, R5)."""
+
+    tras_minutos: int = Field(ge=15, le=10080)
+    tipo: Literal["TEXTO", "PLANTILLA"]
+    variantes: list[str] | None = Field(default=None, min_length=1, max_length=3)
+    plantilla: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,512}$")
+    ab: bool = False  # spec 043: «medir A/B»; solo un texto con exactamente 2 variantes
+
+    @model_validator(mode="after")
+    def coherente(self):
+        if self.ab and (self.tipo != "TEXTO" or len(self.variantes or []) != 2):
+            raise ValueError("El A/B es de un paso de texto con exactamente 2 variantes")
+        if self.tipo == "TEXTO":
+            if self.plantilla is not None or not self.variantes:
+                raise ValueError("Un paso de texto lleva variantes y no plantilla")
+            for variante in self.variantes:
+                if not variante.strip() or len(variante) > 600:
+                    raise ValueError("Cada variante tiene de 1 a 600 caracteres")
+                if len(variante.strip().splitlines()) > 3:
+                    raise ValueError("Cada variante tiene como máximo 3 líneas")
+                if re.search(r"[{}]", _VARIABLE_SEGUIMIENTO.sub("", variante)):
+                    raise ValueError("Variables permitidas: {nombre} {{evento}} {{fecha}} {{hora}}")
+        elif self.variantes is not None or self.plantilla is None:
+            raise ValueError("Un paso de plantilla lleva plantilla y no variantes")
+        return self
+
+
+class SeguimientoRecorrido(Contrato):
+    """Bloque opcional de la definición: apagado por defecto; hasta 5 pasos con tiempos crecientes."""
+
+    activo: bool = False
+    pasos: list[PasoSeguimiento] = Field(max_length=5)
+
+    @model_validator(mode="after")
+    def crecientes(self):
+        tiempos = [p.tras_minutos for p in self.pasos]
+        if any(b <= a for a, b in zip(tiempos, tiempos[1:], strict=False)):
+            raise ValueError("Los tiempos del seguimiento deben ser estrictamente crecientes")
+        return self
+
+
 class DefinicionRecorrido(Contrato):
     tipo: Literal["GRATUITO", "PAGADO"]
     inicio: IdRecorrido
     pasos: list[PasoRecorrido] = Field(min_length=1, max_length=12)
+    seguimiento: SeguimientoRecorrido | None = None
+    flujos: list[FlujoRecorrido] | None = (
+        None  # spec 039, R4: opcional; sin él la definición es la de siempre
+    )
 
     @model_validator(mode="after")
     def coherente(self):
@@ -1006,6 +1137,8 @@ class DefinicionRecorrido(Contrato):
             for opcion in paso.opciones:
                 if opcion.accion.tipo == "IR_A_PASO" and opcion.accion.paso not in ids:
                     raise ValueError("Una opción salta a un paso que no existe")
+        if self.flujos:
+            validar_flujos(self.flujos, tipo=self.tipo, pasos_ids=set(ids), etapas=get_args(EstadoCanonico))
         return self
 
     def paso(self, paso_id: str) -> PasoRecorrido | None:

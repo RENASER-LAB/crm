@@ -57,9 +57,10 @@ public class ContactosAdminController {
     }
 
     /**
-     * @param etapa       NUEVO, INTERESADO, INSCRITO, CONFIRMADO, ASISTIO o PERDIDO; con
+     * @param etapa       NUEVO, INTERESADO, INSCRITO, CONFIRMADO, ASISTIO, CITA, CLIENTE o PERDIDO; con
      *                    {@code eventoId}, la de ese evento; sin él, la más avanzada que siga viva
      * @param temperatura FRIO, TIBIO o CALIENTE
+     * @param campanaId   solo quienes llegaron de esa campaña (con {@code eventoId}, en ese evento)
      */
     @GetMapping
     public ContactoPage listar(@RequestParam(required = false) String q,
@@ -67,10 +68,11 @@ public class ContactosAdminController {
                                @RequestParam(required = false) String etapa,
                                @RequestParam(required = false) String etiqueta,
                                @RequestParam(required = false) String temperatura,
+                               @RequestParam(required = false) UUID campanaId,
                                @RequestParam(defaultValue = "0") int page,
                                @RequestParam(defaultValue = "50") int size) {
         return contactos.listar(new ContactosService.Filtro(q, eventoId, valor(EtapaOportunidad.class, etapa, "etapa"),
-                ContactosService.etiquetaParaFiltro(etiqueta), valor(Temperatura.class, temperatura, "temperatura")),
+                ContactosService.etiquetaParaFiltro(etiqueta), valor(Temperatura.class, temperatura, "temperatura"), campanaId),
                 page, size);
     }
 

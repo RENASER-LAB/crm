@@ -21,15 +21,16 @@ public class IntegracionConversacionController {
     private final RecorridosConversacion recorridos;
     private final CobrosConversacion cobros;
     private final InteresRespuestasConversacion interes;
+    private final ExperimentosConversacion experimentos;
     public IntegracionConversacionController(IntegracionCredenciales credenciales, JsonContrato json,
             OperacionesConversacion operaciones, ConsultasConversacion consultas, ObservacionesConversacion observaciones,
             PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas,
             AtribucionesConversacion atribuciones, FlujosConversacion flujos, RecorridosConversacion recorridos,
-            CobrosConversacion cobros, InteresRespuestasConversacion interes) {
+            CobrosConversacion cobros, InteresRespuestasConversacion interes, ExperimentosConversacion experimentos) {
         this.credenciales = credenciales; this.json = json; this.operaciones = operaciones; this.consultas = consultas;
         this.observaciones = observaciones; this.publicaciones = publicaciones; this.proyecciones = proyecciones;
         this.entradas = entradas; this.atribuciones = atribuciones; this.flujos = flujos; this.recorridos = recorridos;
-        this.cobros = cobros; this.interes = interes;
+        this.cobros = cobros; this.interes = interes; this.experimentos = experimentos;
     }
     /** Entradas QR (PNG en base64) de una operación aplicada; nunca se cachean. */
     @GetMapping("/operaciones/{operation_id}/entradas")
@@ -115,6 +116,12 @@ public class IntegracionConversacionController {
     public JsonNode interesRespuesta(@RequestHeader(value = "Authorization", required = false) String token,
             @PathVariable UUID event_id, @RequestParam UUID account_id) {
         return interes.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
+    }
+    /** A esta persona le salió la variante X de un paso A/B (spec 043): el CRM guarda su etapa de ese momento y mide a las 48 h. */
+    @PostMapping("/experimentos/envios")
+    public JsonNode experimentoEnvio(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestHeader("Idempotency-Key") String clave, @RequestBody byte[] cuerpo) {
+        return experimentos.registrar(credenciales.autenticar(token, "crm:capture"), json.leer(cuerpo));
     }
     /** Respuesta de un WhatsApp Flow (encuesta, días) recibida por el servicio (PAR-04). */
     @PostMapping("/flujos")

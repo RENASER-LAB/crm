@@ -35,8 +35,11 @@ public class CuentasDeMeta {
     private final NumerosWhatsApp numeros;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final org.springframework.context.ApplicationEventPublisher eventos;
 
-    public CuentasDeMeta(RepositorioDeMarcas repositorio, NumerosWhatsApp numeros, AuditoriaService auditoria, Clock reloj) {
+    public CuentasDeMeta(RepositorioDeMarcas repositorio, NumerosWhatsApp numeros, AuditoriaService auditoria, Clock reloj,
+                         org.springframework.context.ApplicationEventPublisher eventos) {
+        this.eventos = eventos;
         this.repositorio = repositorio;
         this.numeros = numeros;
         this.auditoria = auditoria;
@@ -92,6 +95,8 @@ public class CuentasDeMeta {
             throw new RechazoConCodigoException(503, "bot_no_disponible", "El bot no contesta: no se puede asignar el número ahora.");
         }
         repositorio.asignarNumero(cuentaId, marcaId, reloj.instant());
+        // Spec 040 (C8): los clientes del número cambian con su marca; quien los empuja al bot reconcilia ese número.
+        eventos.publishEvent(new com.renaser.crm.renaser_crm.shared.events.NumeroDeMarcaCambiado(cuentaId, marcaId));
         return true;
     }
 }

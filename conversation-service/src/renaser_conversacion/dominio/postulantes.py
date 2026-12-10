@@ -20,11 +20,17 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio import postulantes_chat as chat
 from renaser_conversacion.dominio.atencion import auditar
-from renaser_conversacion.dominio.contrato_ex import AvisoEX, EsperaEX, EventoResultadoEX, RevocacionEX
+from renaser_conversacion.dominio.contrato_ex import (
+    AvisoEX,
+    EsperaEX,
+    EventoResultadoEX,
+    RevocacionEX,
+    VinculacionEX,
+)
 from renaser_conversacion.dominio.contratos import SobreIntegracion
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
-from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto, levantar_baja
 
 MODELO = "postulantes-v1"
 ACTOR = "ex"
@@ -38,7 +44,18 @@ PLANTILLAS = {
     "PRUEBA_DISPONIBLE": "prueba_disponible_postulante",
     "POSTULACION_AVANZA": "avance_postulacion",
     "PRUEBA_MAS_TIEMPO": "prueba_disponible_postulante",
+    # Spec 034: la confirmación de `POST /v1/ex/vinculaciones` con ACTIVACION, con 1 = nombre de pila.
+    "ACTIVACION": "avisos_activados",
 }
+# Las mismas palabras que `avisos_activados` (cuerpo y pie), para cuando la ventana de 24 h está abierta.
+TEXTO_ACTIVACION = (
+    "Hola {nombre}, listo: te avisaremos por aquí de tus procesos de selección y puedes escribirnos si "
+    "tienes dudas. Responde BAJA para dejar de recibir estos mensajes."
+)
+# Una vinculación sin mensaje no tiene wamid: el vínculo guarda de dónde vino.
+WAMID_PORTAL = "portal-ex:{motivo}"
+# Vínculos cerrados que una vinculación no reabre (la postulación terminó o EX borró sus datos).
+NO_SE_REABREN = ("PROCESO_TERMINADO", "BORRADO_DATOS")
 VIGENCIA_AUTORIZACION = timedelta(days=365)
 TERMINADO_RECIENTE = timedelta(days=30)
 VENTANA = timedelta(hours=24)
@@ -52,6 +69,21 @@ SIN_PROCESOS = (
 SIN_EX = chat.SIN_EX
 # Revocaciones que cancelan también el aviso final pendiente (C-7). PROCESO_TERMINADO no: es un cierre.
 CANCELAN_AVISO_FINAL = ("DEJAR_DE_RECIBIR", "CAMBIO_CELULAR", "BORRADO_DATOS")
+
+
+# Una confirmación (`avisos_activados` o su texto) que salió o va a salir: no rechazada.
+CONFIRMACION_VIVA = ("PENDIENTE", "DESPACHANDO", "ACEPTADO", "INCIERTO")
+
+
+def confirmada(conn, conversacion_id) -> bool:
+    """Spec 045: si la conversación ya tiene una confirmación de activación que salió o va a salir."""
+    return bool(
+        conn.execute(
+            """SELECT 1 FROM envio WHERE conversacion_id=%s AND idempotency_key LIKE 'exa:%%'
+            AND estado=ANY(%s)""",
+            (conversacion_id, list(CONFIRMACION_VIVA)),
+        ).fetchone()
+    )
 
 
 def telefono_de(interlocutor: str) -> str:
@@ -235,6 +267,7 @@ def aplicar_vinculo(conn, turno: dict, efectos: EfectosVinculo) -> bool:
                 efectos.wamid,
             ),
         )
+        reabrir_postulacion(conn, ambito, ref)
         auditar(
             conn,
             turno,
@@ -247,20 +280,25 @@ def aplicar_vinculo(conn, turno: dict, efectos: EfectosVinculo) -> bool:
 
 
 def al_suprimir(conn, almacen, ambito: str, interlocutor: str) -> bool:
-    """En la transacción del ingreso, solo la primera vez que el número se suprime.
+    """En la transacción del ingreso, cada vez que el número entra en `supresion` (también tras un alta de
+    la 032 o de la spec 034); una BAJA repetida mientras sigue suprimido no la vuelve a llamar.
 
-    Si el número tiene o tuvo un vínculo (o espera uno), cierra sus vínculos (motivo BAJA), revoca sus
-    autorizaciones POSTULACION, borra sus esperas y encola el aviso a EX (`baja_ex`), que procesa
-    `BajasEX`. El trabajo conserva el número, como la supresión.
+    Si el número tiene o tuvo un vínculo (o espera uno, o recibió un recordatorio de invitado), cierra sus
+    vínculos (motivo BAJA), revoca sus autorizaciones POSTULACION, borra sus esperas y encola el aviso a EX
+    (`baja_ex`), que procesa `BajasEX`. El trabajo conserva el número, como la supresión.
     """
     # Import tardío: la cola depende del almacén, que llama aquí durante el ingreso.
     from renaser_conversacion.workers.cola import ColaIntegracion
 
     telefono = telefono_de(interlocutor)
+    # También quien recibió un recordatorio de invitado (V97 de EX): su BAJA llega a EX, que no le vuelve a
+    # escribir por otra invitación, y revoca la autorización del recordatorio si aún no salió.
     tuvo = conn.execute(
-        """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%s AND telefono=%s)
-        OR EXISTS(SELECT 1 FROM espera_postulante WHERE ambito=%s AND telefono=%s) AS si""",
-        (ambito, telefono, ambito, telefono),
+        """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+        OR EXISTS(SELECT 1 FROM espera_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+        OR EXISTS(SELECT 1 FROM recordatorio_ex WHERE ambito=%(a)s AND telefono=%(t)s
+          AND estado='ENCOLADO') AS si""",
+        {"a": ambito, "t": telefono},
     ).fetchone()["si"]
     if not tuvo:
         return False
@@ -311,6 +349,18 @@ def al_suprimir(conn, almacen, ambito: str, interlocutor: str) -> bool:
     ColaIntegracion(almacen).encolar(sobre, conn=conn)
     _auditar(conn, ambito, "ex:baja_encolada", entidad, {"vinculos_cerrados": len(cerrados)})
     return True
+
+
+def reabrir_postulacion(conn, ambito: str, ref: str) -> None:
+    """Spec 034: un vínculo nuevo es un consentimiento nuevo. Levanta la cancelación que dejaron una BAJA o
+    una revocación anteriores, para que sus avisos finales vuelvan a salir. `BORRADO_DATOS` no se levanta
+    (esa postulación no se vuelve a vincular)."""
+    conn.execute(
+        """UPDATE postulacion_ex SET cancelado_en=NULL,cancelado_motivo=NULL,revision=revision+1
+        WHERE ambito=%s AND postulacion_ref=%s AND cancelado_en IS NOT NULL
+        AND cancelado_motivo IS DISTINCT FROM 'BORRADO_DATOS'""",
+        (ambito, ref),
+    )
 
 
 def cancelar_avisos_finales(
@@ -403,6 +453,279 @@ class PostulantesEX:
                 },
             )
 
+    def vincular(self, body: VinculacionEX) -> tuple[list[str], bool]:
+        """Spec 034: vincula sin mensaje las postulaciones de un número. Devuelve las del cuerpo que quedan
+        con vínculo activo y si en esta llamada se encoló `avisos_activados` (spec 045). Idempotente por
+        teléfono y postulación.
+
+        - Spec 045: si el número nunca escribió al bot, el bot crea su identidad y su conversación
+          (`iniciada_por='EX'`, de postulante) y la primera vez que lo vincula encola `avisos_activados`,
+          también con `NUEVA_POSTULACION`: es lo primero que le llega.
+        - `NUEVA_POSTULACION` con el número de baja: `409 SUPRIMIDO`, sin cambios.
+        - `ACTIVACION`: levanta la baja (`PORTAL_EX`), vincula y encola `avisos_activados` (texto con la
+          ventana abierta), como mucho una en 24 h.
+        Una postulación con su vínculo cerrado por `PROCESO_TERMINADO` o `BORRADO_DATOS` no se reabre."""
+        interlocutor = interlocutor_de(body.telefono)
+        with self.almacen.conexion() as conn:
+            cuenta = cuenta_ex(conn)
+            ambito = cuenta["ambito"]
+            bloquear_sujeto(conn, ambito, interlocutor)
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (cuenta["id"],)
+            ).fetchone()
+            suprimido = bool(
+                conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s", (ambito, interlocutor)
+                ).fetchone()
+            )
+            if suprimido and body.motivo == "NUEVA_POSTULACION":
+                raise ErrorDominio("SUPRIMIDO", "Ese número está dado de baja", 409)
+            refs = list(dict.fromkeys(p.postulacionRef for p in body.postulaciones))
+            ignoradas = [ref for ref in refs if self._no_se_reabre(conn, ambito, ref)]
+            # Si ninguna se puede vincular, a un número sin conversación no se le crea una vacía.
+            c = self._conversacion_del_numero(conn, cuenta, interlocutor, crear=len(ignoradas) < len(refs))
+            if c is None:
+                _auditar(
+                    conn,
+                    ambito,
+                    "ex:vinculacion",
+                    "sin_conversacion",
+                    {"motivo": body.motivo, "vinculadas": [], "ignoradas": ignoradas, "creada": False},
+                )
+                return [], False
+            # Nunca habló con el bot (sin mensajes suyos). Vinculado, es de un postulante, no un lead.
+            nunca_escribio = c["ultima_entrada"] is None
+            if nunca_escribio and not c["postulante"]:
+                c = conn.execute(
+                    """UPDATE conversacion SET postulante=true,revision=revision+1 WHERE id=%s
+                    RETURNING *""",
+                    (c["id"],),
+                ).fetchone() | {"interlocutor": interlocutor}
+            # Contestó a la invitación de EX (pase `invitacion_ex`) y ahora postula: vuelve al bot, para que
+            # la confirmación y los avisos salgan (si no, `atencion_humana`).
+            from renaser_conversacion.dominio.recordatorios_ex import devolver_al_bot_si_postula
+
+            devuelta = devolver_al_bot_si_postula(conn, c["id"], postula=True)
+            if devuelta:
+                c = {**c, **devuelta}
+            alta = body.motivo == "ACTIVACION" and levantar_baja(
+                conn, ambito, interlocutor, "PORTAL_EX", ACTOR
+            )
+            visto = self._dar_por_visto_lo_de_la_baja(conn, c) if alta else None
+            if visto:
+                # Lo que sigue (vínculos, confirmación) escribe con la revisión nueva de la conversación.
+                c = {**c, **visto}
+            sin_contestar = visto is not None
+            vinculadas, creadas, autorizacion = [], [], None
+            for ref in refs:
+                if ref in ignoradas:
+                    continue
+                activo = conn.execute(
+                    """SELECT autorizacion_id FROM vinculo_postulante WHERE ambito=%s AND telefono=%s
+                    AND postulacion_ref=%s AND estado='ACTIVO'""",
+                    (ambito, body.telefono, ref),
+                ).fetchone()
+                autorizacion_id = (
+                    activo["autorizacion_id"] if activo else self._crear_vinculo(conn, cuenta, c, body, ref)
+                )
+                if not activo:
+                    creadas.append(ref)
+                autorizacion = autorizacion or autorizacion_id
+                vinculadas.append(ref)
+            # La primera vez que el bot vincula un número con el que nunca habló, lo primero que le llega es
+            # `avisos_activados`, también con NUEVA_POSTULACION (spec 045).
+            confirmar = body.motivo == "ACTIVACION" or (nunca_escribio and not confirmada(conn, c["id"]))
+            confirmacion = (
+                self._confirmar_activacion(conn, cuenta, c, body.nombre, autorizacion) if confirmar else None
+            )
+            _auditar(
+                conn,
+                ambito,
+                "ex:vinculacion",
+                c["id"],
+                {
+                    "motivo": body.motivo,
+                    "alta": alta,
+                    "sin_contestar_de_la_baja": sin_contestar,
+                    "vinculadas": vinculadas,
+                    "creadas": creadas,
+                    "ignoradas": ignoradas,
+                    "consentimiento_version": body.consentimiento.version,
+                    "confirmacion": confirmacion,
+                    "iniciada_por": c["iniciada_por"],
+                    "nunca_escribio": nunca_escribio,
+                },
+            )
+        return vinculadas, bool(confirmacion and confirmacion["estado"] == "PENDIENTE")
+
+    @staticmethod
+    def _no_se_reabre(conn, ambito: str, ref: str) -> bool:
+        """La postulación terminó (`PROCESO_TERMINADO`) o EX borró sus datos: una vinculación no la reabre."""
+        return bool(
+            conn.execute(
+                """SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND postulacion_ref=%(r)s
+                AND motivo_cierre=ANY(%(m)s)
+                UNION ALL SELECT 1 FROM postulacion_ex WHERE ambito=%(a)s AND postulacion_ref=%(r)s
+                AND cancelado_motivo='BORRADO_DATOS'""",
+                {"a": ambito, "r": ref, "m": list(NO_SE_REABREN)},
+            ).fetchone()
+        )
+
+    @staticmethod
+    def _conversacion_del_numero(conn, cuenta: dict, interlocutor: str, crear: bool = True) -> dict | None:
+        """La conversación del número con la cuenta de EX, bloqueada. Si no existe (nunca escribió al bot),
+        la crea con su identidad, marcada como iniciada por el bot desde EX (spec 045). Dos vinculaciones a la
+        vez comparten el lock del sujeto y los ON CONFLICT dejan una identidad y una conversación. Con
+        `crear=False` solo la busca."""
+        if not crear:
+            return conn.execute(
+                """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                WHERE c.ambito=%s AND c.cuenta_id=%s AND i.interlocutor=%s FOR UPDATE OF c""",
+                (cuenta["ambito"], cuenta["id"], interlocutor),
+            ).fetchone()
+        conn.execute(
+            """INSERT INTO identidad_canal(id,ambito,cuenta_id,interlocutor)
+            VALUES(%s,%s,%s,%s) ON CONFLICT(ambito,cuenta_id,interlocutor) DO NOTHING""",
+            (nuevo_id(), cuenta["ambito"], cuenta["id"], interlocutor),
+        )
+        identidad = conn.execute(
+            "SELECT id FROM identidad_canal WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s",
+            (cuenta["ambito"], cuenta["id"], interlocutor),
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO conversacion(id,ambito,cuenta_id,identidad_id,postulante,iniciada_por)
+            VALUES(%s,%s,%s,%s,true,'EX') ON CONFLICT(ambito,cuenta_id,identidad_id) DO NOTHING""",
+            (nuevo_id(), cuenta["ambito"], cuenta["id"], identidad["id"]),
+        )
+        return conn.execute(
+            """SELECT c.*,i.interlocutor FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE c.identidad_id=%s FOR UPDATE OF c""",
+            (identidad["id"],),
+        ).fetchone()
+
+    @staticmethod
+    def _dar_por_visto_lo_de_la_baja(conn, c: dict) -> dict | None:
+        """Lo que la persona escribió estando de baja nunca se contestó, y encender los avisos en el portal no
+        es un mensaje suyo: se da por visto. Si no, al levantar la baja el bot abriría un turno con un mensaje
+        de días atrás, la IA podía pasarlo a una persona del equipo y esa atención callaba la confirmación
+        (`atencion_humana`). Pasó el 02/12/2026 con un «quiero mi entrada» de nueve días antes. Devuelve la
+        conversación actualizada, o None si no había nada sin contestar."""
+        if c["ultima_entrada_secuencia"] <= c["procesada_hasta"] or c["worker_token"]:
+            return None
+        return conn.execute(
+            """UPDATE conversacion SET procesada_hasta=ultima_entrada_secuencia,revision=revision+1
+            WHERE id=%s RETURNING *""",
+            (c["id"],),
+        ).fetchone()
+
+    def _crear_vinculo(self, conn, cuenta: dict, c: dict, body: VinculacionEX, ref: str):
+        """El vínculo ACTIVO y su autorización POSTULACION, con el consentimiento del portal de evidencia."""
+        consentimiento = body.consentimiento
+        evidencia = {
+            "texto": consentimiento.texto,
+            "version": consentimiento.version,
+            "aceptadoEn": consentimiento.aceptadoEn.isoformat(),
+            "origen": "EX",
+            "tipo": "WHATSAPP",
+            "postulacionRef": ref,
+            "via": "PORTAL",
+            "motivo": body.motivo,
+        }
+        autorizacion_id, vinculo_id = nuevo_id(), nuevo_id()
+        conn.execute(
+            """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,
+            valid_until) VALUES(%s,%s,%s,%s,'POSTULACION',%s,%s)""",
+            (
+                autorizacion_id,
+                c["ambito"],
+                cuenta["id"],
+                c["interlocutor"],
+                Jsonb(evidencia),
+                ahora() + VIGENCIA_AUTORIZACION,
+            ),
+        )
+        conn.execute(
+            """INSERT INTO vinculo_postulante(id,ambito,cuenta_id,conversacion_id,autorizacion_id,telefono,
+            postulacion_ref,wamid) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                vinculo_id,
+                c["ambito"],
+                cuenta["id"],
+                c["id"],
+                autorizacion_id,
+                body.telefono,
+                ref,
+                WAMID_PORTAL.format(motivo=body.motivo),
+            ),
+        )
+        reabrir_postulacion(conn, c["ambito"], ref)
+        _auditar(
+            conn,
+            c["ambito"],
+            "ex:vinculo_creado",
+            c["id"],
+            {
+                "vinculo_id": str(vinculo_id),
+                "autorizacion_id": str(autorizacion_id),
+                "postulacionRef": ref,
+                "motivo": body.motivo,
+            },
+        )
+        return autorizacion_id
+
+    def _confirmar_activacion(self, conn, cuenta: dict, c: dict, nombre: str, autorizacion_id):
+        """`avisos_activados` o, con la ventana abierta, su texto. No otra en 24 h. Devuelve qué pasó, para
+        la auditoría: `{estado, motivo, envio_id}`."""
+        if autorizacion_id is None:
+            return {"estado": "OMITIDA", "motivo": "sin_vinculo"}
+        if conn.execute(
+            """SELECT 1 FROM envio WHERE conversacion_id=%s AND idempotency_key LIKE 'exa:%%'
+            AND estado<>'RECHAZADO' AND created_at>now()-%s""",
+            (c["id"], VENTANA),
+        ).fetchone():
+            return {"estado": "OMITIDA", "motivo": "ya_confirmada"}
+        momento = ahora()
+        cierre = c["ultima_entrada"] + VENTANA if c["ultima_entrada"] else None
+        plantilla = None
+        if cierre is not None and cierre - momento >= MARGEN_VENTANA:
+            contenido, valid_until = (
+                {"type": "text", "body": TEXTO_ACTIVACION.format(nombre=nombre)},
+                cierre,
+            )
+        else:
+            contenido = {
+                "type": "template",
+                "name": PLANTILLAS["ACTIVACION"],
+                "language": "es",
+                "variables": {"1": nombre},
+            }
+            valid_until = momento + VENTANA
+            plantilla = conn.execute(
+                """SELECT * FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id=%s
+                AND nombre=%s AND idioma='es' FOR SHARE""",
+                (cuenta["ambito"], cuenta["id"], PLANTILLAS["ACTIVACION"]),
+            ).fetchone()
+            if not plantilla or plantilla["estado"] != "APROBADA" or plantilla["valid_until"] <= momento:
+                # La activación vale igual; solo no sale la confirmación.
+                return {"estado": "OMITIDA", "motivo": "plantilla_no_aprobada"}
+        aut = conn.execute(
+            "SELECT * FROM autorizacion_envio WHERE id=%s FOR SHARE", (autorizacion_id,)
+        ).fetchone()
+        clave = f"exa:{nuevo_id()}"
+        envio = self._crear_envio(
+            conn,
+            cuenta,
+            c,
+            aut,
+            contenido,
+            valid_until,
+            plantilla,
+            clave,
+            digest(contenido),
+            {"activacion": True},
+        )
+        return {"estado": envio["estado"], "motivo": envio["motivo"], "envio_id": str(envio["id"])}
+
     def avisar(self, body: AvisoEX) -> UUID:
         """Idempotente por `avisoId`: igual responde lo mismo; con otro contenido, `409 aviso_distinto`."""
         huella = digest(body.model_dump(mode="json"))
@@ -443,6 +766,8 @@ class PostulantesEX:
                 if hoy >= TOPE_DIARIO
                 else None
             )
+            if motivo is None and not self._confirmar_antes_del_aviso(conn, cuenta, vinculo, body.nombre):
+                motivo = "sin_confirmacion"
             envio = None if motivo else self._encolar(conn, cuenta, vinculo, body, huella)
             try:
                 with conn.transaction():
@@ -485,6 +810,18 @@ class PostulantesEX:
                 },
             )
         return body.avisoId
+
+    def _confirmar_antes_del_aviso(self, conn, cuenta: dict, vinculo: dict, nombre: str) -> bool:
+        """Spec 045: a un número que nunca escribió al bot ningún aviso le llega antes de `avisos_activados`.
+        Si no tiene una confirmación que salió o va a salir, se intenta encolar ahora (va primero: el
+        despachador no saca un aviso de EX mientras su confirmación espera). Devuelve si el aviso puede
+        encolarse; si la confirmación no puede salir (plantilla no aprobada), el aviso queda OMITIDO."""
+        c = self._conversacion(conn, vinculo["conversacion_id"])
+        if c["ultima_entrada"] is not None or confirmada(conn, c["id"]):
+            return True
+        resultado = self._confirmar_activacion(conn, cuenta, c, nombre, vinculo["autorizacion_id"])
+        _auditar(conn, c["ambito"], "ex:confirmacion_antes_del_aviso", c["id"], resultado)
+        return resultado["estado"] in CONFIRMACION_VIVA
 
     def _encolar(self, conn, cuenta: dict, vinculo: dict, body: AvisoEX, huella: str) -> dict:
         """Molde de `EnviosCRM.solicitar`: mensaje saliente, envío POSTULACION y política común."""
@@ -765,8 +1102,9 @@ class PostulantesEX:
             suprimido = conn.execute(
                 "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s", (ambito, interlocutor)
             ).fetchone()
-            revocado = (fila is not None and fila["cancelado_en"] is not None) or any(
-                v["motivo_cierre"] in (*CANCELAN_AVISO_FINAL, "BAJA") for v in vinculos
+            # Solo cuenta el último vínculo: uno cerrado antes de volver a activar los avisos ya no manda.
+            revocado = (fila is not None and fila["cancelado_en"] is not None) or bool(
+                vinculos and vinculos[0]["motivo_cierre"] in (*CANCELAN_AVISO_FINAL, "BAJA")
             )
             vinculo = activo if body.tipo == "CONVOCATORIA_CERRADA" else activo or terminado
             hoy = conn.execute(

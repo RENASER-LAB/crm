@@ -173,6 +173,34 @@ class RecorridosAdminControllerIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("spec 039: los flujos viajan en la versión publicada, con otra huella, y vuelven al volver a la versión")
+    void flujosEnLaVersionPublicada() throws Exception {
+        JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
+        JsonNode v1 = leer(publicar("Sin flujos", Uuid7.nuevo()).andExpect(status().isCreated()));
+        ObjectNode conFlujos = (ObjectNode) def.deepCopy();
+        conFlujos.set("flujos", json.readTree("""
+                [{"id":"gracias","nombre":"Gracias","activo":false,"disparador":{"tipo":"INSCRIPCION_CONFIRMADA"},
+                  "pasos":[{"tipo":"ESPERAR","minutos":15},
+                           {"tipo":"CONDICION","condicion":"RESPONDIO",
+                            "si":[{"tipo":"ENVIAR_TEXTO","variantes":["Gracias {nombre}"]}],
+                            "no":[{"tipo":"MARCAR_ETAPA","etapa":"INTERES"}]}]}]"""));
+        guardar(conFlujos, 1, Uuid7.nuevo()).andExpect(status().isOk());
+        JsonNode v2 = leer(publicar("Con flujos", Uuid7.nuevo()).andExpect(status().isCreated()));
+
+        assertThat(v2.path("definicion").path("flujos").get(0).path("id").asString()).isEqualTo("gracias");
+        assertThat(v2.path("huella").asString()).isNotEqualTo(v1.path("huella").asString());
+        // Volver a la 1: la vigente es la que no tiene flujos, y la 2 los conserva.
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1,\"motivo\":\"prueba\"}"))
+                .andExpect(status().isOk());
+        JsonNode vista = flujo();
+        assertThat(vista.path("versionVigente").asInt()).isEqualTo(1);
+        for (JsonNode ver : vista.path("versiones")) {
+            assertThat(ver.path("definicion").has("flujos")).isEqualTo(ver.path("numero").asInt() == 2);
+        }
+    }
+
+    @Test
     @DisplayName("lo escrito a mano que no es de la campaña se avisa al guardar y bloquea publicar, con lo que falta")
     void validacionBloqueaPublicar() throws Exception {
         JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
@@ -188,6 +216,41 @@ class RecorridosAdminControllerIT extends PruebaDeIntegracion {
         assertThat(rechazo.path("lista").asBoolean()).isFalse();
         assertThat(rechazo.path("faltas").size()).isEqualTo(guardada.path("avisos").size());
         assertThat(jdbc.sql("select count(*) from crm.recorrido_version").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("seguimiento (spec 036): la plantilla lo trae apagado, se guarda y se publica; sin el bloque todo sigue igual; uno mal formado no se guarda")
+    void seguimientoGuardarYPublicar() throws Exception {
+        JsonNode creada = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated()));
+        JsonNode def = creada.path("borrador");
+        assertThat(def.path("seguimiento").path("activo").asBoolean(true)).isFalse();
+        assertThat(def.path("seguimiento").path("pasos").size()).isEqualTo(5);
+
+        // Publicar con el seguimiento apagado: la versión lo lleva tal cual al bot.
+        JsonNode v1 = leer(publicar("Con seguimiento apagado", Uuid7.nuevo()).andExpect(status().isCreated()));
+        assertThat(v1.path("definicion").path("seguimiento").path("pasos").size()).isEqualTo(5);
+        assertThat(flujo().path("versiones").get(0).path("definicion").path("seguimiento").path("activo").asBoolean(true)).isFalse();
+
+        // Encenderlo con una plantilla sin aprobar impide publicar y dice cuál.
+        ObjectNode encendido = (ObjectNode) def.deepCopy();
+        ((ObjectNode) encendido.get("seguimiento")).put("activo", true);
+        leer(guardar(encendido, 1, Uuid7.nuevo()).andExpect(status().isOk()));
+        JsonNode rechazo = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(rechazo.path("faltas").toString()).contains("seguimiento").contains("invitacion_evento");
+
+        // Un seguimiento mal formado no se guarda.
+        ObjectNode mal = (ObjectNode) def.deepCopy();
+        ((ObjectNode) mal.get("seguimiento").get("pasos").get(1)).put("tras_minutos", 10);
+        JsonNode invalida = leer(guardar(mal, 2, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(invalida.path("faltas").get(0).path("campo").asString()).isEqualTo("seguimiento");
+
+        // Compatibilidad: un recorrido sin el bloque se guarda y se publica como antes, sin inventarle uno.
+        ObjectNode viejo = (ObjectNode) def.deepCopy();
+        viejo.remove("seguimiento");
+        ((ObjectNode) viejo.get("pasos").get(0).get("mensaje")).put("texto", "Hola, soy el bot de {{evento}}.");
+        guardar(viejo, 2, Uuid7.nuevo()).andExpect(status().isOk());
+        JsonNode v2 = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isCreated()));
+        assertThat(v2.path("definicion").has("seguimiento")).isFalse();
     }
 
     @Test

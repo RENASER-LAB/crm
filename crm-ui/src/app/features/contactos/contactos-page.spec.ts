@@ -34,6 +34,7 @@ describe('ContactosPage', () => {
     const f = TestBed.createComponent(ContactosPage);
     f.detectChanges();
     http.expectOne('/api/admin/eventos').flush([{ id: 'e1', nombre: 'Dirige tu Vida' }]);
+    if (query['evento']) http.expectOne('/api/admin/eventos/' + query['evento'] + '/campanas').flush([{ id: 'ca1', nombre: 'Riqueza gratis' }]);
     http.expectOne('/api/admin/contactos/etiquetas').flush([{ etiqueta: 'vip', personas: 1 }]);
     const pedida = http.expectOne((r) => r.url === '/api/admin/contactos');
     const params = pedida.request.params;
@@ -43,7 +44,7 @@ describe('ContactosPage', () => {
         contacto({ id: 'k2', nombre: null, telefono: '+51 9** *** 002', etapa: 'NUEVO', temperatura: 'FRIO', eventos: [], etiquetas: [], conversacionId: null }),
       ],
       total: 2,
-      conteos: { todas: 2, NUEVO: 1, INTERESADO: 0, INSCRITO: 0, CONFIRMADO: 1, ASISTIO: 0, PERDIDO: 0 },
+      conteos: { todas: 2, NUEVO: 1, INTERESADO: 0, INSCRITO: 0, CONFIRMADO: 1, ASISTIO: 0, CITA: 0, CLIENTE: 0, PERDIDO: 0 },
     });
     await f.whenStable();
     f.detectChanges();
@@ -60,7 +61,7 @@ describe('ContactosPage', () => {
     expect(el.querySelector('a[href="/contactos/k1"]')).not.toBeNull();
 
     const chips = [...el.querySelectorAll('.chip')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
-    expect(chips).toEqual(['Todas 2', 'Nuevo 1', 'Interesado 0', 'Inscrito 0', 'Confirmado 1', 'Asistió 0', 'Perdido 0']);
+    expect(chips).toEqual(['Todas 2', 'Nuevo 1', 'Interesado 0', 'Inscrito 0', 'Confirmado 1', 'Asistió 0', 'Cita 0', 'Cliente 0', 'Perdido 0']);
   });
 
   it('los filtros de la URL llegan a la API, y tocar una etapa vuelve a pedir la lista', async () => {
@@ -75,5 +76,23 @@ describe('ContactosPage', () => {
     await f.whenStable();
     f.detectChanges();
     expect(el.textContent).toContain('Nadie coincide con estos filtros.');
+  });
+
+  it('las etapas Cita y Cliente son filtros, y la campaña se filtra dentro de un evento', async () => {
+    const { f, el } = await pintar({ evento: 'e1' });
+    const campana = el.querySelector<HTMLSelectElement>('select[aria-label="Campaña"]')!;
+    campana.value = 'ca1';
+    campana.dispatchEvent(new Event('change'));
+    TestBed.tick();
+    http.expectOne((r) => r.url === '/api/admin/contactos' && r.params.get('campanaId') === 'ca1')
+      .flush({ items: [], total: 0, conteos: {} });
+    await f.whenStable();
+    f.detectChanges();
+
+    [...el.querySelectorAll<HTMLButtonElement>('.chip')].find((c) => c.textContent?.includes('Cita'))?.click();
+    TestBed.tick();
+    const p = http.expectOne((r) => r.url === '/api/admin/contactos' && r.params.get('etapa') === 'CITA');
+    expect(p.request.params.get('campanaId')).toBe('ca1');
+    p.flush({ items: [], total: 0, conteos: {} });
   });
 });

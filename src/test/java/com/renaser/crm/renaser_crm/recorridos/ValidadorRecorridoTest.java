@@ -190,6 +190,19 @@ class ValidadorRecorridoTest {
                 .anyMatch(x -> x.contains("este evento es gratuito"));
     }
 
+    @Test
+    @DisplayName("spec 039: {{enlace}} sin enlace de la sesión bloquea; con enlace pasa")
+    void marcadorEnlaceDeLaSesion() {
+        var sinEnlace = mensajes(validador.completo(unPaso("GRATUITO", "Entra en {{enlace}}"), "GRATUITO", GRATIS));
+        assertThat(sinEnlace).anyMatch(x -> x.contains("{{enlace}}") && x.contains("no tiene enlace de la sesión"));
+        DatosDeCampana conEnlace = new DatosDeCampana("Masterclass", "GRATIS", null, null, null, null, null, null,
+                true, null, GRATIS.dias(), false, true);
+        assertThat(validador.completo(unPaso("GRATUITO", "Entra en {{enlace}}"), "GRATUITO", conEnlace)).isEmpty();
+        // {{enlace_pago}} no se confunde con {{enlace}}.
+        assertThat(mensajes(validador.completo(unPaso("GRATUITO", "Paga en {{enlace_pago}}"), "GRATUITO", conEnlace)))
+                .noneMatch(x -> x.contains("enlace de la sesión"));
+    }
+
     // ------------------------------------------------------------------ veracidad
 
     @Test
@@ -249,5 +262,108 @@ class ValidadorRecorridoTest {
     void marcadoresNoSonCifras() {
         assertThat(validador.completo(unPaso("GRATUITO", "El {{fecha}} a las {{hora}}, {{precio}}"), "GRATUITO", GRATIS)).hasSize(1)
                 .allMatch(f -> f.mensaje().contains("{{precio}}") && f.mensaje().contains("no tiene precio"));
+    }
+
+    // ------------------------------------------------------------------ seguimiento si no responde (spec 036, R5)
+
+    /** El paso mínimo válido más el bloque de seguimiento dado (JSON). */
+    JsonNode conSeguimiento(String seguimiento) {
+        return json.readTree("""
+                {"tipo":"GRATUITO","inicio":"p1","pasos":[{"id":"p1","titulo":"Bienvenida","estado":"INTERES",
+                "mensaje":{"texto":"Hola"},"opciones":[{"id":"o1","texto":"Gracias","accion":{"tipo":"TERMINAR"}}],"recordatorio":null}],
+                "seguimiento":%s}
+                """.formatted(seguimiento));
+    }
+
+    static String texto(int minutos, String... variantes) {
+        return "{\"tras_minutos\":" + minutos + ",\"tipo\":\"TEXTO\",\"variantes\":["
+                + String.join(",", java.util.Arrays.stream(variantes).map(v -> "\"" + v + "\"").toList()) + "]}";
+    }
+
+    static String plantilla(int minutos, String nombre) {
+        return "{\"tras_minutos\":" + minutos + ",\"tipo\":\"PLANTILLA\",\"plantilla\":\"" + nombre + "\"}";
+    }
+
+    List<Falta> seguimiento(boolean activo, String... pasos) {
+        return validador.forma(conSeguimiento("{\"activo\":" + activo + ",\"pasos\":[" + String.join(",", pasos) + "]}"), "GRATUITO");
+    }
+
+    @Test
+    @DisplayName("un recorrido sin seguimiento sigue siendo válido (compatibilidad hacia atrás)")
+    void sinSeguimiento() {
+        assertThat(validador.completo(unPaso("GRATUITO", "Hola {{evento}}"), "GRATUITO", GRATIS)).isEmpty();
+        assertThat(validador.forma(conSeguimiento("null"), "GRATUITO")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("el seguimiento sugerido es válido, queda apagado y trae los cinco pasos acordados")
+    void seguimientoSugeridoValido() {
+        JsonNode sugerido = new PlantillasRecorrido(json).seguimientoSugerido();
+        assertThat(sugerido.path("activo").asBoolean(true)).isFalse();
+        assertThat(sugerido.path("pasos").size()).isEqualTo(5);
+        assertThat(validador.forma(conSeguimiento(sugerido.toString()), "GRATUITO")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("seguimiento: hasta 5 pasos, tiempos crecientes entre 15 minutos y 7 días")
+    void seguimientoTiempos() {
+        assertThat(seguimiento(true, texto(15, "Hola {nombre}"), texto(60, "a"), texto(120, "b"), texto(240, "c"), texto(10080, "d"))).isEmpty();
+        assertThat(mensajes(seguimiento(true, texto(15, "a"), texto(30, "a"), texto(60, "a"), texto(120, "a"), texto(240, "a"), texto(480, "a"))))
+                .anyMatch(m -> m.contains("demasiados pasos"));
+        assertThat(mensajes(seguimiento(true, texto(14, "a")))).anyMatch(m -> m.contains("15 minutos"));
+        assertThat(mensajes(seguimiento(true, texto(10081, "a")))).anyMatch(m -> m.contains("7 días"));
+        assertThat(mensajes(seguimiento(true, texto(60, "a"), texto(60, "b")))).anyMatch(m -> m.contains("creciendo"));
+        assertThat(mensajes(seguimiento(true, texto(60, "a"), texto(30, "b")))).anyMatch(m -> m.contains("creciendo"));
+        assertThat(seguimiento(false, "{\"tipo\":\"TEXTO\",\"variantes\":[\"a\"]}")).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("seguimiento: el texto lleva 1 a 3 variantes de hasta 3 líneas y 600 letras; la plantilla, un nombre válido")
+    void seguimientoVariantes() {
+        assertThat(seguimiento(true, texto(15, "a", "b", "c"))).isEmpty();
+        assertThat(seguimiento(true, texto(15))).isNotEmpty();
+        assertThat(seguimiento(true, texto(15, "a", "b", "c", "d"))).isNotEmpty();
+        assertThat(mensajes(seguimiento(true, texto(15, "a\\nb\\nc\\nd")))).anyMatch(m -> m.contains("3 líneas"));
+        assertThat(seguimiento(true, texto(15, "a\\nb\\nc"))).isEmpty();
+        assertThat(mensajes(seguimiento(true, texto(15, "x".repeat(601))))).anyMatch(m -> m.contains("600 letras"));
+        assertThat(seguimiento(true, texto(15, "x".repeat(600)))).isEmpty();
+        assertThat(seguimiento(true, plantilla(60, "invitacion_evento"))).isEmpty();
+        assertThat(seguimiento(true, plantilla(60, "Con Mayúsculas"))).isNotEmpty();
+        assertThat(seguimiento(true, "{\"tras_minutos\":60,\"tipo\":\"PLANTILLA\"}")).isNotEmpty();
+        assertThat(seguimiento(true, "{\"tras_minutos\":60,\"tipo\":\"PLANTILLA\",\"plantilla\":\"ok\",\"variantes\":[\"a\"]}")).isNotEmpty();
+        assertThat(seguimiento(true, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"variantes\":[\"a\"],\"plantilla\":\"ok\"}")).isNotEmpty();
+        assertThat(seguimiento(true, "{\"tras_minutos\":60,\"tipo\":\"VOZ\"}")).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("seguimiento: solo {nombre}, {{evento}}, {{fecha}} y {{hora}}")
+    void seguimientoVariables() {
+        assertThat(seguimiento(true, texto(15, "{nombre}, mira {{evento}} el {{fecha}} a las {{ hora }}"))).isEmpty();
+        assertThat(mensajes(seguimiento(true, texto(15, "{{precio}}")))).anyMatch(m -> m.contains("variable que no existe"));
+        assertThat(seguimiento(true, texto(15, "{apellido}"))).isNotEmpty();
+        assertThat(seguimiento(true, texto(15, "{{nombre}}"))).isNotEmpty();
+        assertThat(seguimiento(true, texto(15, "{nombre"))).isNotEmpty();
+    }
+
+    @Test
+    @DisplayName("seguimiento: encendido exige plantillas aprobadas; apagado no bloquea la publicación")
+    void seguimientoPlantillasAprobadas() {
+        JsonNode encendido = conSeguimiento("{\"activo\":true,\"pasos\":[" + plantilla(60, "invitacion_evento") + "]}");
+        assertThat(mensajes(validador.completo(encendido, "GRATUITO", GRATIS))).anyMatch(m -> m.contains("invitacion_evento"));
+        JsonNode apagado = conSeguimiento("{\"activo\":false,\"pasos\":[" + plantilla(60, "invitacion_evento") + "]}");
+        assertThat(validador.completo(apagado, "GRATUITO", GRATIS)).isEmpty();
+        ValidadorRecorrido conAprobada = new ValidadorRecorrido(Set.of("invitacion_evento")::contains);
+        assertThat(conAprobada.completo(encendido, "GRATUITO", GRATIS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("seguimiento «medir A/B» (spec 043): ab:true con 2 variantes de texto se acepta; con 1 o 3, en plantilla o mal marcado se rechaza")
+    void seguimientoMedirAb() {
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"Hola\",\"Qué tal\"]}")).isEmpty();
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":false,\"variantes\":[\"Hola\"]}")).isEmpty();
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"Hola\"]}"))).anyMatch(m -> m.contains("exactamente 2"));
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":true,\"variantes\":[\"a\",\"b\",\"c\"]}"))).anyMatch(m -> m.contains("exactamente 2"));
+        assertThat(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"PLANTILLA\",\"ab\":true,\"plantilla\":\"invitacion_evento\"}")).isNotEmpty();
+        assertThat(mensajes(seguimiento(false, "{\"tras_minutos\":60,\"tipo\":\"TEXTO\",\"ab\":\"si\",\"variantes\":[\"a\",\"b\"]}"))).anyMatch(m -> m.contains("A/B"));
     }
 }

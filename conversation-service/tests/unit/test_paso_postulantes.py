@@ -44,10 +44,21 @@ class Paso(PasoPostulantes):
             "resultados": [],
         } | estado
         self.lecturas = 0
+        self.cuenta_ex = True
+        self.guardadas = []
 
     def _estado(self, turno):
         self.lecturas += 1
         return self.estado
+
+    def _es_cuenta_ex(self, turno):
+        return self.cuenta_ex
+
+    def _guardar_esperas(self, esperas):
+        self.guardadas.extend(esperas)
+        self.estado = self.estado | {
+            "esperas": [*self.estado["esperas"], *(e.postulacionRef for e in esperas)]
+        }
 
 
 def entrada(n: int, tipo="text", texto=None, opcion=None) -> dict:
@@ -97,11 +108,99 @@ def boton(id_boton: str = "menu:inscribir", **opciones) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_sin_espera_ni_vinculo_no_actua_ni_llama():
+async def test_sin_espera_ni_vinculo_no_actua_y_solo_busca_un_anuncio_perdido():
     ex, ia = EXHttp(), IA()
     for t in (texto("hola"), lista("proceso"), boton(), texto("¿cómo va mi postulación?", modo=True)):
         assert await Paso(ex.cliente(), ia).atender(t) is None
-    assert ex.peticiones == [] and ia.contextos == []
+    # Los dos textos preguntan a EX por un anuncio que no llegó; la lista y el botón, no.
+    assert ex.peticiones == [] and len(ex.anuncios) == 2 and ia.contextos == []
+
+
+def espera_json(ref: str) -> dict:
+    return {
+        "telefono": TELEFONO,
+        "postulacionRef": ref,
+        "caducaEn": (ahora() + timedelta(hours=20)).isoformat(),
+        "consentimiento": {
+            "tipo": "WHATSAPP",
+            "version": "v1",
+            "texto": "Acepto que me escriban por WhatsApp",
+            "aceptadoEn": ahora().isoformat(),
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_un_anuncio_que_no_llego_se_recoge_y_vincula_antes_de_contestar():
+    ex = (
+        EXHttp()
+        .responder("/anuncios", httpx.Response(200, json={"esperas": [espera_json("post-A")]}))
+        .responder("/vinculos", vinculo_ok("post-A", nombre="Luis"))
+    )
+    paso = Paso(ex.cliente(), IA())
+    propuesta, efectos = await paso.atender(texto("Hola, quiero saber cómo va mi postulación"))
+    assert len(ex.anuncios) == 1 and ex.rutas() == ["/vinculos"]
+    assert [e.postulacionRef for e in paso.guardadas] == ["post-A"]
+    assert propuesta.respuesta.startswith("¡Hola, Luis! 👋 Ya estamos conectados.")
+    assert not propuesta.derivar
+    assert efectos.vinculo.postulaciones == ("post-A",) and efectos.vinculo.marcar
+
+
+@pytest.mark.asyncio
+async def test_sin_anuncio_no_vuelve_a_preguntar_a_ex_por_un_rato():
+    ex = EXHttp()
+    paso = Paso(ex.cliente(), IA())
+    assert await paso.atender(texto("Hola")) is None
+    assert await paso.atender(texto("quiero inscribirme")) is None
+    assert len(ex.anuncios) == 1 and ex.peticiones == []
+
+
+@pytest.mark.asyncio
+async def test_ex_caido_al_recoger_sigue_el_flujo_general_y_espera_antes_de_reintentar():
+    ex = EXHttp().responder("/anuncios", httpx.ConnectError("caído"))
+    paso = Paso(ex.cliente(), IA())
+    assert await paso.atender(texto("Hola")) is None
+    assert await paso.atender(texto("Hola")) is None
+    assert len(ex.anuncios) == 1 and paso.guardadas == []
+
+
+@pytest.mark.asyncio
+async def test_un_vinculado_que_pulso_el_boton_para_otra_vacante_la_vincula_aunque_el_anuncio_no_llegara():
+    ex = (
+        EXHttp()
+        .responder("/anuncios", httpx.Response(200, json={"esperas": [espera_json("post-B")]}))
+        .responder("/vinculos", vinculo_ok("post-A", "post-B", nombre="Ana"))
+    )
+    paso = Paso(ex.cliente(), IA(), activos=["post-A"])
+    propuesta, efectos = await paso.atender(texto("Hola"))
+    assert len(ex.anuncios) == 1 and ex.rutas() == ["/vinculos"]
+    assert efectos.vinculo.postulaciones == ("post-A", "post-B")
+
+
+@pytest.mark.asyncio
+async def test_un_ex_sin_la_ruta_de_anuncios_no_se_consulta_en_cada_mensaje():
+    ex = EXHttp().responder("/anuncios", httpx.Response(404, json={"detail": "Not Found"}))
+    paso = Paso(ex.cliente(), IA())
+    assert await paso.atender(texto("Hola")) is None
+    assert await paso.atender(texto("Hola otra vez")) is None
+    assert len(ex.anuncios) == 1
+
+
+@pytest.mark.asyncio
+async def test_otra_cuenta_no_recoge_anuncios():
+    ex = EXHttp()
+    paso = Paso(ex.cliente(), IA())
+    paso.cuenta_ex = False
+    assert await paso.atender(texto("Hola")) is None
+    assert ex.peticiones == [] and ex.anuncios == []
+
+
+@pytest.mark.asyncio
+async def test_una_respuesta_de_anuncios_fuera_de_contrato_no_guarda_nada():
+    ex = EXHttp().responder("/anuncios", httpx.Response(200, json={"esperas": [{"telefono": "x"}]}))
+    paso = Paso(ex.cliente(), IA())
+    assert await paso.atender(texto("Hola")) is None
+    assert paso.guardadas == []
 
 
 @pytest.mark.asyncio

@@ -27,8 +27,10 @@ import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from renaser_conversacion.dominio.contrato_ex import (
+    AnunciosEX,
     ContextoEX,
     ErrorEX,
+    EsperaEX,
     ListadoEX,
     NovedadesEX,
     NovedadEX,
@@ -37,6 +39,7 @@ from renaser_conversacion.dominio.contrato_ex import (
     PeticionVinculo,
     PostulacionEX,
     RechazoVinculo,
+    ResultadoRecordatorio,
     SinAccesoEX,
     VinculoEX,
 )
@@ -187,6 +190,15 @@ class ClienteEX:
             raise _protocolo()
         raise self._rechazo(response)
 
+    async def anuncios(self, telefono) -> list[EsperaEX]:
+        """Los anuncios vigentes del número que no llegaron al bot; EX los deja confirmados."""
+        response = await self._post("/anuncios", PeticionTelefono(telefono=telefono))
+        if response.status_code == 200:
+            return self._leer(response, AnunciosEX).esperas
+        if response.status_code < 300:
+            raise _protocolo()
+        raise self._rechazo(response)
+
     async def novedades(self, telefono) -> list[NovedadEX]:
         response = await self._post("/novedades", PeticionTelefono(telefono=telefono))
         if response.status_code == 200:
@@ -197,6 +209,12 @@ class ClienteEX:
 
     async def baja(self, telefono) -> None:
         response = await self._post("/bajas", PeticionTelefono(telefono=telefono))
+        if response.status_code >= 300:
+            raise self._rechazo(response)
+
+    async def resultado_recordatorio(self, peticion: ResultadoRecordatorio) -> None:
+        """V97 de EX: cómo terminó en Meta un recordatorio a un invitado. `204` también si EX no lo conoce."""
+        response = await self._post("/recordatorios/resultado", peticion)
         if response.status_code >= 300:
             raise self._rechazo(response)
 
@@ -224,7 +242,8 @@ class ExFake:
 
     `/vinculos` devuelve, con una espera vigente, una postulación y una novedad por cada espera
     vigente (y por cada vínculo ya activo, como el EX real); sin espera, `404 SIN_ANUNCIO`.
-    `/novedades` devuelve una novedad por vínculo activo. `/bajas` responde `204` y queda registrada.
+    `/novedades` devuelve una novedad por vínculo activo. `/bajas` responde `204` y queda registrada, igual
+    que `/recordatorios/resultado` (V97 de EX).
     `/contexto` (v2, spec 014): ver `infraestructura/ex_simulado.py`.
     """
 
@@ -239,6 +258,7 @@ class ExFake:
     def __init__(self, almacen, version: int = 1, fixtures: str = ""):
         self.almacen = almacen
         self.bajas: list[str] = []
+        self.resultados_recordatorios: list[ResultadoRecordatorio] = []
         self.version = version
         self.fixtures = ex_simulado.cargar_fixtures(fixtures)
 
@@ -277,6 +297,10 @@ class ExFake:
     async def baja(self, telefono) -> None:
         self.bajas.append(PeticionTelefono(telefono=telefono).telefono)
         logger.info("EX simulado: baja registrada (%s en total)", len(self.bajas))
+
+    async def resultado_recordatorio(self, peticion: ResultadoRecordatorio) -> None:
+        self.resultados_recordatorios.append(ResultadoRecordatorio.model_validate(peticion.model_dump()))
+        logger.info("EX simulado: resultado de recordatorio %s", peticion.resultado)
 
     def _contexto(self, peticion: PeticionContexto) -> ListadoEX | ContextoEX | SinAccesoEX:
         momento = ahora()

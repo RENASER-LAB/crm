@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.conocimiento;
 
+import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.time.Clock;
@@ -44,20 +45,24 @@ public class GestionFaq {
      * Lo que llega de la consola (FaqNueva / FaqCambio del contrato). {@code publico} («Para quién», spec 014) es
      * opcional: sin él, {@code GENERAL}, como todas las que existían.
      */
-    public record Cuerpo(String pregunta, List<String> palabras, String respuesta, String publico) {
+    public record Cuerpo(String pregunta, List<String> palabras, String respuesta, String publico, UUID marcaId) {
 
         public Cuerpo(String pregunta, List<String> palabras, String respuesta) {
-            this(pregunta, palabras, respuesta, null);
+            this(pregunta, palabras, respuesta, null, null);
+        }
+
+        public Cuerpo(String pregunta, List<String> palabras, String respuesta, String publico) {
+            this(pregunta, palabras, respuesta, publico, null);
         }
     }
 
     /** Lo que ve la consola. {@code elBotLaConoce}: el bot ya consultó el feed con esta revisión. */
     public record Vista(UUID id, String pregunta, List<String> palabras, String respuesta, String publico, long revision,
-                        boolean retirada, String aprobadaPor, Instant aprobadaEn, Boolean elBotLaConoce) {
+                        boolean retirada, String aprobadaPor, Instant aprobadaEn, Boolean elBotLaConoce, UUID marcaId) {
 
         static Vista de(ConocimientoFaq f, Boolean elBotLaConoce) {
             return new Vista(f.id(), f.pregunta(), f.palabras(), f.respuesta(), f.publico(), f.revision(), f.retirada(),
-                    f.aprobadaPor(), f.aprobadaEn(), elBotLaConoce);
+                    f.aprobadaPor(), f.aprobadaEn(), elBotLaConoce, f.marcaId());
         }
     }
 
@@ -110,8 +115,14 @@ public class GestionFaq {
         this.tx = new TransactionTemplate(transacciones);
     }
 
+    /** Las generales: las que no son de ninguna marca. */
     public List<ConocimientoFaq> todas() {
         return repositorio.todas();
+    }
+
+    /** El cerebro de una marca (spec 038). */
+    public List<ConocimientoFaq> deLaMarca(UUID marcaId) {
+        return repositorio.deLaMarca(marcaId);
     }
 
     /** La pregunta como está, o 404. */
@@ -126,8 +137,9 @@ public class GestionFaq {
             return tx.execute(estado -> {
                 var previa = repositorio.buscar(id);
                 if (previa.isPresent()) return repeticion(previa.get(), limpio);
+                exigirMarcaActiva(limpio.marcaId());
                 ConocimientoFaq nueva = new ConocimientoFaq(id, limpio.pregunta(), limpio.palabras(), limpio.respuesta(), 1,
-                        false, ACTOR, ahora(), null, limpio.publico());
+                        false, ACTOR, ahora(), null, limpio.publico(), limpio.marcaId());
                 repositorio.insertar(nueva);
                 auditar(FAQ_PUBLICADA, nueva);
                 return nueva;
@@ -160,7 +172,7 @@ public class GestionFaq {
             }
             if (igual) return actual;
             ConocimientoFaq nueva = new ConocimientoFaq(id, limpio.pregunta(), limpio.palabras(), limpio.respuesta(),
-                    actual.revision() + 1, false, ACTOR, ahora(), actual.importadaDe(), limpio.publico());
+                    actual.revision() + 1, false, ACTOR, ahora(), actual.importadaDe(), limpio.publico(), actual.marcaId());
             if (!repositorio.actualizar(nueva, actual.revision())) {
                 throw new FaqEnConflicto("revision_obsoleta", "Otra persona cambió esta pregunta. Recarga para ver sus cambios.", null);
             }
@@ -176,7 +188,7 @@ public class GestionFaq {
                     .orElseThrow(() -> new RecursoNoEncontradoException("Esa pregunta ya no existe."));
             if (actual.retirada()) return;
             ConocimientoFaq retirada = new ConocimientoFaq(id, actual.pregunta(), actual.palabras(), actual.respuesta(),
-                    actual.revision() + 1, true, ACTOR, ahora(), actual.importadaDe(), actual.publico());
+                    actual.revision() + 1, true, ACTOR, ahora(), actual.importadaDe(), actual.publico(), actual.marcaId());
             repositorio.actualizar(retirada, actual.revision());
             auditar(FAQ_RETIRADA, retirada);
         });
@@ -188,9 +200,22 @@ public class GestionFaq {
     }
 
     private ConocimientoFaq repeticion(ConocimientoFaq previa, Cuerpo limpio) {
-        if (previa.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta(), limpio.publico())) return previa;
+        if (previa.mismoContenido(limpio.pregunta(), limpio.palabras(), limpio.respuesta(), limpio.publico(), limpio.marcaId())) {
+            return previa;
+        }
         throw new FaqEnConflicto("clave_reutilizada",
                 "Esa solicitud ya se usó con otros datos. Vuelve a pulsar «Guardar».", null);
+    }
+
+    /** Una pregunta de marca solo se crea en una marca que existe (404) y no está archivada (409). */
+    private void exigirMarcaActiva(UUID marcaId) {
+        if (marcaId == null) return;
+        boolean archivada = repositorio.marcaArchivada(marcaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Esa marca no existe."));
+        if (archivada) {
+            throw new RechazoConCodigoException(409, "marca_archivada",
+                    "La marca está archivada: restáurala para agregarle preguntas.");
+        }
     }
 
     private void auditar(String accion, ConocimientoFaq f) {
@@ -198,6 +223,7 @@ public class GestionFaq {
         detalle.put("revision", f.revision());
         detalle.put("pregunta", f.pregunta());
         detalle.put("publico", f.publico());
+        if (f.marcaId() != null) detalle.put("marcaId", f.marcaId().toString());
         detalle.put("aprobadaPor", f.aprobadaPor());
         auditoria.registrar(f.aprobadaPor(), accion, "FAQ", f.id(), null, json.writeValueAsString(detalle));
     }
@@ -253,7 +279,7 @@ public class GestionFaq {
             errores.put("publico", "Elige para quién es: «Todos» o «Postulantes de EX».");
         }
         if (!errores.isEmpty()) throw new FaqInvalida(errores);
-        return new Cuerpo(pregunta, palabras, respuesta, publico);
+        return new Cuerpo(pregunta, palabras, respuesta, publico, cuerpo.marcaId());
     }
 
     /** Letras como las cuenta la base ({@code char_length}), no unidades UTF-16. */

@@ -83,7 +83,9 @@ public final class BandejaFalsa implements BandejaConversacion {
         ObjectNode n = json.createObjectNode().put("id", id.toString()).put("phone_number_id", "fake-" + visible)
                 .put("nombre", nombre).put("numero_visible", visible).put("proposito", proposito).putNull("bienvenida")
                 .putNull("guia").put("estado", "ACTIVO").put("principal", principal).put("coexistencia", !principal)
-                .putNull("ultimo_aviso").put("revision", 1);
+                .putNull("ultimo_aviso").put("revision", 1).putNull("asistente_nombre").putNull("asistente_tono")
+                .putNull("asistente_foto");
+        n.putArray("asistente_notas_voz");
         numeros.put(id, n);
     }
 
@@ -161,6 +163,56 @@ public final class BandejaFalsa implements BandejaConversacion {
         return ok(r);
     }
 
+    // ------------------------------------------------------------------ flujos del recorrido (spec 039)
+
+    private final List<ObjectNode> ejecucionesFalsas = new ArrayList<>();
+
+    /** Un flujo cualquiera se simula con sus dos ramas; «inexistente» no existe. Nada se escribe ni se envía. */
+    @Override
+    public synchronized Respuesta simularFlujo(UUID campana, String flujo) {
+        if ("inexistente".equals(flujo)) return error(404, "flujo_no_encontrado", "Ese flujo no está en la versión vigente.");
+        ObjectNode r = json.createObjectNode().put("flujo", flujo).put("nombre", flujo).put("activo", false);
+        ArrayNode pasos = r.putArray("pasos");
+        pasos.addObject().put("paso", 0).put("tipo", "CONDICION").putNull("rama").put("en_minutos", 15)
+                .put("descripcion", "¿Respondió?").putNull("resumen").put("estado", "SALDRIA").putNull("motivo");
+        pasos.addObject().put("paso", 1).put("tipo", "ENVIAR_TEXTO").put("rama", "si").put("en_minutos", 15)
+                .put("descripcion", "Envía un texto").put("resumen", "Texto de prueba").put("estado", "SALDRIA").putNull("motivo");
+        pasos.addObject().put("paso", 2).put("tipo", "ENVIAR_TEXTO").put("rama", "no").put("en_minutos", 15)
+                .put("descripcion", "Envía un texto").put("resumen", "Texto de prueba").put("estado", "OMITIDO")
+                .put("motivo", "ventana_cerrada");
+        return ok(r);
+    }
+
+    @Override
+    public synchronized Respuesta ejecucionesDeFlujo(UUID campana, String flujo, int pagina) {
+        ObjectNode r = json.createObjectNode();
+        ArrayNode items = r.putArray("items");
+        ejecucionesFalsas.stream().filter(e -> flujo.equals(e.path("flujo").asString())).forEach(items::add);
+        r.putNull("siguiente");
+        return ok(r);
+    }
+
+    @Override
+    public synchronized Respuesta ejecutarFlujo(UUID campana, String flujo, UUID recorrido, String clave) {
+        if ("apagado".equals(flujo)) return error(409, "flujo_apagado", "El flujo está apagado: enciéndelo para ejecutarlo.");
+        boolean repetida = ejecucionesFalsas.stream().anyMatch(e -> Objects.equals(clave, e.path("clave").asString(null)));
+        if (!repetida) {
+            ejecucionesFalsas.add(json.createObjectNode().put("flujo", flujo).put("clave", clave)
+                    .put("recorrido_id", recorrido.toString()).put("persona", "+51 ••• ••• 123").put("paso", 0)
+                    .put("descripcion", "Envía un texto").put("estado", "PENDIENTE").putNull("motivo")
+                    .put("hora", Instant.now().toString()).put("prueba", true));
+        }
+        return new Respuesta(202, json.createObjectNode().put("filas", repetida ? 0 : 1));
+    }
+
+    @Override
+    public synchronized Respuesta personasDelRecorrido(UUID campana) {
+        ObjectNode r = json.createObjectNode();
+        r.putArray("items").addObject().put("recorrido_id", "00000000-0000-7000-8000-000000000f01")
+                .put("nombre", "Persona de prueba").put("telefono_enmascarado", "+51 ••• ••• 123");
+        return ok(r);
+    }
+
     /** El registro integrado falso: el code «invalido» se rechaza; cualquier otro conecta (o reconecta) a Kelin. */
     @Override
     public synchronized Respuesta conectarNumero(JsonNode b, String clave) {
@@ -180,13 +232,28 @@ public final class BandejaFalsa implements BandejaConversacion {
         if (n.path("revision").asLong() != revision) {
             return error(409, "revision_desactualizada", "El número cambió; actualiza la lista");
         }
-        if ("MARCA".equals(cambio.path("proposito").asString("")) && !cambio.path("guia").isString()
-                && !n.path("guia").isString()) {
-            return error(422, "marca_sin_guia", "Un número de marca necesita su guía");
+        // Como el bot (spec 038): cuatro propósitos, MARCA es el nombre viejo de VENTAS, y todos menos EVENTOS piden guía.
+        String proposito = cambio.path("proposito").asString(n.path("proposito").asString("EVENTOS"));
+        if ("MARCA".equals(proposito)) proposito = "VENTAS";
+        if (!List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE").contains(proposito)) {
+            return error(422, "proposito_invalido", "Ese propósito no existe");
         }
-        for (String campo : List.of("nombre", "numero_visible", "proposito", "bienvenida", "guia", "estado")) {
+        boolean guiaPropia = cambio.has("guia") ? cambio.path("guia").isString() && !cambio.path("guia").asString().isBlank()
+                : n.path("guia").isString() && !n.path("guia").asString().isBlank();
+        if (!"EVENTOS".equals(proposito) && !guiaPropia) {
+            return error(422, "proposito_sin_guia", "Un número de este propósito necesita su guía");
+        }
+        if (cambio.path("asistente_nombre").asString("").length() > 40 || cambio.path("asistente_tono").asString("").length() > 60) {
+            return error(422, "asistente_invalido", "El nombre del asistente llega a 40 letras y el tono a 60");
+        }
+        if (cambio.path("asistente_notas_voz").size() > 5) {
+            return error(422, "demasiadas_notas", "Hasta 5 notas de voz");
+        }
+        for (String campo : List.of("nombre", "numero_visible", "bienvenida", "guia", "estado", "asistente_nombre",
+                "asistente_tono", "asistente_foto", "asistente_notas_voz")) {
             if (cambio.has(campo)) n.set(campo, cambio.get(campo));
         }
+        if (cambio.has("proposito")) n.put("proposito", proposito);
         n.put("revision", revision + 1);
         return ok(n.deepCopy());
     }

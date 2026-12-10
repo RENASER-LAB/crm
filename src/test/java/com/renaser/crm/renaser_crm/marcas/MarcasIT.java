@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -183,6 +184,97 @@ class MarcasIT extends PruebaDeIntegracion {
         assertThat(cuentas().get("whatsappDisponible").asBoolean()).isFalse();
         String marca = crear("Paraíso Renaser", 201).get("id").asText();
         asignar("whatsapp", NUMERO.toString(), marca, 503);
+    }
+
+    @Test
+    @DisplayName("C1: la voz se crea y se edita; vacía es válida; 2001 caracteres se rechaza; la auditoría no lleva su texto")
+    void vozDeLaMarca() throws Exception {
+        String voz = "Cercana y directa. Habla de tú.";
+        JsonNode m = json.readTree(mvc.perform(post(MARCAS).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", voz))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String id = m.get("id").asText();
+        assertThat(m.get("voz").asText()).isEqualTo(voz);
+        assertThat(m.get("tieneLogo").asBoolean()).isFalse();
+        assertThat(detalle(id).get("voz").asText()).isEqualTo(voz);
+
+        String otra = "Formal, sin emojis.";
+        JsonNode editada = json.readTree(mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", otra))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(editada.get("voz").asText()).isEqualTo(otra);
+
+        // El límite es 2000: justo en el tope pasa, uno más se rechaza sin recortar.
+        mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", "a".repeat(2000)))))
+                .andExpect(status().isOk());
+        String rechazo = mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(java.util.Map.of("nombre", "Marca de prueba", "voz", "a".repeat(2001)))))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(rechazo).get("code").asText()).isEqualTo("voz_invalida");
+        assertThat(detalle(id).get("voz").asText()).hasSize(2000);
+
+        // Vacía es válida: la marca queda sin voz.
+        mvc.perform(put(MARCAS + "/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Marca de prueba\",\"voz\":\"   \"}")).andExpect(status().isOk());
+        assertThat(detalle(id).has("voz")).isFalse();
+
+        // La auditoría dice que la voz cambió, nunca lo que dice.
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion in ('MARCA_CREADA','MARCA_ACTUALIZADA')")
+                .query(String.class).list()).isNotEmpty().allSatisfy(d -> assertThat(d)
+                        .doesNotContain(voz).doesNotContain(otra).doesNotContain("aaaa"));
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where detalle like '%voz cambiada%'").query(Long.class).single())
+                .isGreaterThanOrEqualTo(3L);
+    }
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+    private org.springframework.test.web.servlet.ResultActions subirLogo(String id, String tipo, byte[] bytes) throws Exception {
+        return mvc.perform(multipart(MARCAS + "/" + id + "/logo")
+                .file(new org.springframework.mock.web.MockMultipartFile("archivo", "logo.png", tipo, bytes)));
+    }
+
+    @Test
+    @DisplayName("C1: el logo se sube, se lee con su tipo, se reemplaza y se quita; tipo o tamaño malo da 400; archivada da 409")
+    void logoDeLaMarca() throws Exception {
+        String id = crear("Marca con logo", 201).get("id").asText();
+        mvc.perform(get(MARCAS + "/" + id + "/logo")).andExpect(status().isNotFound());
+
+        JsonNode subida = json.readTree(subirLogo(id, "image/png", PNG).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString());
+        assertThat(subida.get("tieneLogo").asBoolean()).isTrue();
+        var leido = mvc.perform(get(MARCAS + "/" + id + "/logo")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(leido.getContentType()).isEqualTo("image/png");
+        assertThat(leido.getContentAsByteArray()).isEqualTo(PNG);
+
+        // Reemplazar deja el nuevo; la clave cambia (el archivo anterior queda en el almacén).
+        String claveVieja = jdbc.sql("select logo_clave from crm.marca where id = ?").param(UUID.fromString(id)).query(String.class).single();
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0};
+        subirLogo(id, "image/jpeg", jpeg).andExpect(status().isOk());
+        assertThat(jdbc.sql("select logo_clave from crm.marca where id = ?").param(UUID.fromString(id)).query(String.class).single())
+                .isNotEqualTo(claveVieja);
+        assertThat(mvc.perform(get(MARCAS + "/" + id + "/logo")).andReturn().getResponse().getContentType()).isEqualTo("image/jpeg");
+
+        // Tipo no permitido, imagen que no lo es y archivo de más de 5 MB.
+        assertThat(json.readTree(subirLogo(id, "text/html", "<script>1</script>".getBytes()).andExpect(status().isBadRequest())
+                .andReturn().getResponse().getContentAsString()).get("code").asText()).isEqualTo("archivo_invalido");
+        subirLogo(id, "image/png", "<script>1</script>".getBytes()).andExpect(status().isBadRequest());
+        byte[] grande = new byte[5 * 1024 * 1024 + 1];
+        System.arraycopy(PNG, 0, grande, 0, PNG.length);
+        subirLogo(id, "image/png", grande).andExpect(status().isBadRequest());
+        assertThat(detalle(id).get("tieneLogo").asBoolean()).isTrue();
+
+        mvc.perform(delete(MARCAS + "/" + id + "/logo")).andExpect(status().isNoContent());
+        assertThat(detalle(id).get("tieneLogo").asBoolean()).isFalse();
+        mvc.perform(get(MARCAS + "/" + id + "/logo")).andExpect(status().isNotFound());
+
+        // Archivada: ni sube ni quita.
+        accion(id, "archivar");
+        assertThat(json.readTree(subirLogo(id, "image/png", PNG).andExpect(status().isConflict()).andReturn().getResponse()
+                .getContentAsString()).get("code").asText()).isEqualTo("marca_archivada");
+        mvc.perform(delete(MARCAS + "/" + id + "/logo")).andExpect(status().isConflict());
+        subirLogo(UUID.randomUUID().toString(), "image/png", PNG).andExpect(status().isNotFound());
+        assertThat(contar("MARCA_LOGO_ACTUALIZADO")).isEqualTo(3L);
     }
 
     // ------------------------------------------------------------------ ayudas

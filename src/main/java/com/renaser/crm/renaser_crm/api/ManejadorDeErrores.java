@@ -40,6 +40,25 @@ public class ManejadorDeErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorDeErrores.class);
 
+    /** 422 con un mensaje en llano por campo (spec 044): la consola lo pone junto a cada campo. */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ErroresPorCampoException.class)
+    public ProblemDetail erroresPorCampo(com.renaser.crm.renaser_crm.shared.ErroresPorCampoException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        problema.setProperty("campos", e.campos());
+        return problema;
+    }
+
+    /** 409 con su código y lo vigente (spec 044): {@code revision_obsoleta}, {@code clave_reutilizada}… */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ConflictoConActualException.class)
+    public ProblemDetail conflictoConActual(com.renaser.crm.renaser_crm.shared.ConflictoConActualException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problema.setProperty("code", e.codigo());
+        if (e.actual() != null) {
+            problema.setProperty("actual", e.actual());
+        }
+        return problema;
+    }
+
     /** {@code 422 {code, message}} — los tres rechazos de negocio del intake. */
     @ExceptionHandler(IntakeRechazadoException.class)
     public ResponseEntity<ErrorCodeResponse> intakeRechazado(IntakeRechazadoException e) {
@@ -83,6 +102,14 @@ public class ManejadorDeErrores {
         log.info("Rechazo {}: {}", e.getCodigo(), e.getMessage());
         return ResponseEntity.status(e.getEstado())
                 .body(java.util.Map.of("code", e.getCodigo(), "message", e.getMessage()));
+    }
+
+    /** 502: el almacén de archivos (S3 o disco) no respondió. Nada cambió en la base (spec 038). */
+    @ExceptionHandler(com.renaser.crm.renaser_crm.shared.ports.AlmacenDeArchivos.AlmacenNoDisponibleException.class)
+    public ResponseEntity<java.util.Map<String, String>> almacenNoDisponible(RuntimeException e) {
+        log.warn("Almacén de archivos no disponible: {}", e.toString());
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(java.util.Map.of("code", "almacen_no_disponible",
+                "message", "El almacén de archivos no respondió. No se cambió nada; vuelve a intentarlo en un momento"));
     }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)

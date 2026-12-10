@@ -78,7 +78,7 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
     private static Map<String, Object> objetoMedio(MedioPorEnlace medio, String pie) {
         Map<String, Object> objeto = new LinkedHashMap<>();
         objeto.put("link", medio.enlace());
-        if (pie != null && !pie.isBlank()) {
+        if (pie != null && !pie.isBlank() && medio.tipo() != MedioPorEnlace.Tipo.AUDIO) {
             objeto.put("caption", pie);
         }
         if (medio.tipo() == MedioPorEnlace.Tipo.DOCUMENTO && medio.nombreArchivo() != null) {

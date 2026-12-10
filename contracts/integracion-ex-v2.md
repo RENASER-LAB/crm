@@ -74,6 +74,8 @@ con zona y lectura de respuestas que tolera campos nuevos pero rechaza las que i
   motivo `PROCESO_TERMINADO`; y crea **un** aviso pendiente solo si `aviso.autorizado`,
   `caducaEn` no ha pasado, no hay BAJA ni supresión del número, y no hay una revocación de esa
   postulación por `DEJAR_DE_RECIBIR`, `CAMBIO_CELULAR` o `BORRADO_DATOS` (llegue antes o después).
+  Un vínculo nuevo de esa postulación (spec 034: avisos reactivados desde el portal o un nuevo
+  mensaje con su espera) deja sin efecto la BAJA o la revocación anteriores, salvo `BORRADO_DATOS`.
   Un evento con revisión menor queda registrado sin aviso (`revision_anterior`). Un
   `CONVOCATORIA_CERRADA` posterior a un resultado final no crea aviso (`resultado_final_vigente`).
 - **C-6. Autorización final.** EX pone `aviso.autorizado: true` solo si el vínculo estaba

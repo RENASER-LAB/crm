@@ -257,7 +257,7 @@ aws s3api put-bucket-encryption --bucket "$BUCKET" --server-side-encryption-conf
 
 **Permiso del rol de la instancia** (el mismo rol que ya usa ECR y SSM). Lo mínimo:
 leer y escribir bajo `campanas/`. Sin `DeleteObject` ni `ListBucket`: una versión
-nunca se reescribe ni se borra.
+nunca se reescribe ni se borra (la única excepción son los videos de testimonio, que se explican abajo).
 
 ```bash
 ROL=renaser-crm-ec2                 # el rol del perfil de instancia
@@ -268,6 +268,23 @@ aws iam put-role-policy --role-name "$ROL" --policy-name renaser-landings \
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject"],
       "Resource": "arn:aws:s3:::'"$BUCKET"'/campanas/*"
+    }]
+  }'
+```
+
+**Testimonios (spec 044, G7 y G8): el rol necesita también `s3:DeleteObject`.** Los videos de testimonio se guardan privados en
+`marcas/<marca>/testimonios/…` y, cuando la persona retira su permiso, el CRM los **borra a los 7 días**. Sin ese permiso el borrado falla (el
+CRM lo deja en el registro como error `testimonios.borrado_fallo`) y el video de quien retiró su permiso **sigue guardado**. En producción
+agrega al rol de la instancia, además de lo de arriba:
+
+```bash
+aws iam put-role-policy --role-name "$ROL" --policy-name renaser-testimonios \
+  --policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::'"$BUCKET"'/marcas/*/testimonios/*"
     }]
   }'
 ```

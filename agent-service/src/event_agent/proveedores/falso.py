@@ -64,6 +64,10 @@ def _fmt(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else f"{v:.2f}"
 
 
+# El chat de ventas (spec 041) tiene su propio doble: `falso_chat.ProveedorFalsoChat`, que `seleccion.crear_proveedor_chat`
+# registra para el mismo modo AGENTES_AUTH=falso.
+
+
 class ProveedorFalso:
     async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
         seg = _RE_SEG.search(usuario)

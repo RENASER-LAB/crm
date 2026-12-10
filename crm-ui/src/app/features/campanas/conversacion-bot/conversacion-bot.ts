@@ -1,4 +1,5 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import type { RecorridoFlujo } from '../../../core/api/models';
 import { Campana } from '../../../core/campanas/campanas-api';
 import { errorLegible } from '../../../core/eventos/gestion-eventos';
 import {
@@ -11,10 +12,13 @@ import {
   ErrorConversacion,
   MAX_BOTON,
   MAX_BOTON_LISTA,
+  MAX_PASOS_SEGUIMIENTO,
   MAX_TEXTO,
+  MAX_VARIANTES_SEGUIMIENTO,
   RecorridoDefinicion,
   RecorridoOpcion,
   RecorridoPaso,
+  RecorridoSeguimientoPaso,
   RecorridosApi,
   TipoConversacion,
   accionesDe,
@@ -25,11 +29,16 @@ import {
   marcadoresDe,
   maxBotones,
   queHace,
+  seguimientoSugerido,
+  tiempoLlano,
   vistaPrevia,
+  vistaSeguimiento,
 } from '../../../core/recorridos/recorridos-api';
+import { PlantillasApi } from '../../../core/plantillas/plantillas-api';
 import { formatoDia } from '../../../shared/fechas';
 import { nuevoId } from '../../../shared/id';
 import { Etiqueta } from '../../../shared/ui/etiqueta';
+import { Automatizaciones } from './automatizaciones';
 
 type EstadoGuardado = 'limpio' | 'pendiente' | 'guardando' | 'guardado' | 'error';
 
@@ -66,6 +75,7 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     precio: c.precio != null ? `${c.moneda === 'USD' ? 'US$' : 'S/'} ${c.precio}` : null,
     quien_dirige: c.quienDirige ?? null,
     enlace_pago: c.enlacePago ?? null,
+    enlace: dia?.enlaceVirtual?.trim() || null,
     grupo: null,
   };
 }
@@ -81,7 +91,7 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
  */
 @Component({
   selector: 'app-conversacion-bot',
-  imports: [Etiqueta],
+  imports: [Etiqueta, Automatizaciones],
   template: `
     <section class="conv" aria-labelledby="t-conv">
       <div class="cabecera">
@@ -114,6 +124,18 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
           <small class="muted">Te sugerimos la de {{ sugerido() === 'PAGADO' ? 'pago' : 'evento gratuito' }}, porque así es esta campaña.</small>
         </div>
       } @else {
+        <div class="pestanas" role="tablist" aria-label="Qué quieres editar">
+          <button type="button" role="tab" id="tab-mensajes" [attr.aria-selected]="pestana() === 'mensajes'" [class.activa]="pestana() === 'mensajes'"
+                  (click)="pestana.set('mensajes')">Mensajes</button>
+          <button type="button" role="tab" id="tab-auto" [attr.aria-selected]="pestana() === 'automatizaciones'" [class.activa]="pestana() === 'automatizaciones'"
+                  (click)="pestana.set('automatizaciones')">Automatizaciones</button>
+        </div>
+
+        @if (pestana() === 'automatizaciones') {
+          <app-automatizaciones [campanaId]="campana().id" [flujos]="def()!.flujos ?? []" [tipo]="tipo()" [pasos]="def()!.pasos"
+                                [faltas]="flujo()?.avisos ?? []" [guardando]="guardado() === 'pendiente' || guardado() === 'guardando'"
+                                (cambio)="cambiarFlujos($event)" />
+        } @else {
         <p class="muted ayuda">Estos son los mensajes que el bot manda, en orden. Cambia los textos y los botones; no se usa
           hasta que pulses «Publicar cambios».</p>
 
@@ -203,6 +225,56 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
           }
         </ol>
 
+        <section class="seg" aria-labelledby="t-seg">
+          <h4 id="t-seg">Seguimiento si no responde</h4>
+          @if (def()!.seguimiento; as sg) {
+            <label class="interruptor">
+              <input type="checkbox" role="switch" [checked]="sg.activo" (change)="alternarSeguimiento($event)" />
+              <span>Activo</span>
+            </label>
+            <small class="muted">Viene apagado hasta que Kelin confirme los textos.</small>
+            <ol class="pasos-seg">
+              @for (sp of sg.pasos; track $index; let i = $index) {
+                <li class="paso-seg" [attr.data-seg]="i">
+                  <strong class="tiempo">{{ tiempoLlano(sp.tras_minutos) }}</strong>
+                  @if (sp.tipo === 'TEXTO') {
+                    @for (v of sp.variantes ?? []; track $index; let j = $index) {
+                      <div class="variante">
+                        <textarea rows="2" [value]="v" [attr.aria-label]="'Texto ' + (j + 1) + ' del seguimiento de ' + tiempoLlano(sp.tras_minutos)"
+                                  (input)="cambiarVariante(i, j, $event)"></textarea>
+                        @if ((sp.variantes?.length ?? 0) > 1) {
+                          <button type="button" class="chico peligro" (click)="quitarVariante(i, j)"
+                                  [attr.aria-label]="'Quitar el texto ' + (j + 1) + ' de ' + tiempoLlano(sp.tras_minutos)">Quitar</button>
+                        }
+                      </div>
+                    }
+                    @if ((sp.variantes?.length ?? 0) < maxVariantes) {
+                      <button type="button" class="chico" (click)="agregarVariante(i)">+ Otro texto</button>
+                    }
+                  } @else {
+                    <label class="campo">
+                      <span class="etiqueta">Plantilla de WhatsApp</span>
+                      <select [attr.aria-label]="'Plantilla del seguimiento de ' + tiempoLlano(sp.tras_minutos)" (change)="cambiarPlantillaSeg(i, $event)">
+                        @for (n of nombresPlantilla(sp); track n) {
+                          <option [value]="n" [selected]="n === sp.plantilla">{{ n }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  <div class="wa" aria-label="Así lo vería la persona">
+                    @for (t of vistasSeg(sp); track $index) { <p class="burbuja">{{ t }}</p> }
+                  </div>
+                </li>
+              }
+            </ol>
+          } @else {
+            <p class="muted">Si la persona no responde, el bot le escribe de nuevo a los 15 min, 3 h, 20 h y a los días 2 y 4.</p>
+            <div class="acciones"><button type="button" (click)="agregarSeguimiento()">Agregar seguimiento</button></div>
+          }
+        </section>
+
+        }
+
         <div class="guardado" aria-live="polite">
           <span class="estado-guardado" [attr.data-estado]="guardado()">{{ textoGuardado() }}</span>
           @if (errorGuardado(); as e) { <span class="error">{{ e }}</span> }
@@ -210,13 +282,17 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
 
         @if (!confirmando()) {
           <div class="acciones">
-            <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
-                    (click)="confirmando.set('publicar')">Publicar cambios</button>
-            @if (anterior(); as ant) {
-              <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
-            }
-            @if (flujo()?.versionVigente != null) {
-              <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+            @if (esModelo()) {
+              <small class="muted">Es el modelo de fábrica: los cambios se guardan solos y no se publican.</small>
+            } @else {
+              <button type="button" class="primary grande" [disabled]="!hayCambios() || publicando() || guardado() === 'guardando'"
+                      (click)="confirmando.set('publicar')">Publicar cambios</button>
+              @if (anterior(); as ant) {
+                <button type="button" (click)="confirmando.set('volver')">Volver a la versión anterior</button>
+              }
+              @if (flujo()?.versionVigente != null) {
+                <button type="button" class="enlace" (click)="confirmando.set('quitar')">Que el bot responda como siempre</button>
+              }
             }
           </div>
           @if (!hayCambios() && flujo()?.versionVigente != null) {
@@ -297,6 +373,9 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     .vacio { display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-3); border: 1px dashed var(--borde-fuerte); border-radius: var(--r-md); }
     .vacio p { margin: 0; max-width: 65ch; }
     .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+    .pestanas { display: flex; gap: var(--e-1); border-bottom: 1px solid var(--borde); }
+    .pestanas button { min-height: 2.5rem; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; font-weight: 600; color: var(--texto-sec); }
+    .pestanas button.activa { color: var(--texto); border-bottom-color: var(--tinta); }
     .conv button:not(.enlace) { min-height: 2.5rem; }
     .conv .chico { min-height: 2.5rem; padding: 0.3rem 0.7rem; font-size: var(--fs-sm); }
     .grande { min-height: 3rem; font-size: var(--fs-md); }
@@ -324,6 +403,18 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
     .burbuja { margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--superficie); border: 1px solid var(--borde); white-space: pre-wrap; overflow-wrap: anywhere; }
     .wa-botones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-1); }
     .wa-botones li { text-align: center; padding: var(--e-2); border-radius: var(--r-sm); background: var(--superficie); border: 1px solid var(--borde); color: var(--acento); font-weight: 600; }
+    .seg { display: flex; flex-direction: column; gap: var(--e-2); padding: var(--e-3); border: 1px solid var(--borde); border-radius: var(--r-md); background: var(--superficie); }
+    .seg h4 { margin: 0; font-size: var(--fs-md); }
+    .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); min-height: 2.5rem; font-weight: 600; }
+    .interruptor input { width: 1.25rem; height: 1.25rem; }
+    .pasos-seg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
+    .paso-seg { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e-2); padding: var(--e-2) var(--e-3); border-radius: var(--r-sm); background: var(--superficie-2);
+                animation: aparecer 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .paso-seg .variante { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--e-2); width: 100%; }
+    .paso-seg textarea { flex: 1 1 14rem; min-width: 0; }
+    .paso-seg .campo { width: 100%; }
+    .tiempo { font-size: var(--fs-md); }
+    @media (prefers-reduced-motion: reduce) { .paso-seg { animation-name: aparecer-quieto; } }
     .guardado { min-height: 1.5rem; display: flex; flex-wrap: wrap; gap: var(--e-2); font-size: var(--fs-sm); }
     .estado-guardado[data-estado='guardado'] { color: var(--ok-texto); }
     .estado-guardado { color: var(--texto-sec); }
@@ -347,8 +438,11 @@ export function datosDeVista(c: Campana): Record<string, string | null> {
 export class ConversacionBot {
   private readonly api = inject(RecorridosApi);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly plantillasApi = inject(PlantillasApi);
 
   readonly campana = input.required<Campana>();
+  /** La campaña es un playbook de fábrica (spec 039): se edita su borrador, pero no se publica. */
+  readonly esModelo = input(false);
   /** Cambió lo que usa el bot: la lista para publicar debe volver a mirar. */
   readonly cambio = output<void>();
 
@@ -357,6 +451,8 @@ export class ConversacionBot {
     { tipo: 'PAGADO', boton: 'Empezar con la plantilla de evento de pago' },
   ];
   protected readonly maxTexto = MAX_TEXTO;
+  protected readonly maxVariantes = MAX_VARIANTES_SEGUIMIENTO;
+  protected readonly tiempoLlano = tiempoLlano;
   protected readonly campos = Object.keys(CAMPOS) as CampoDato[];
   protected readonly etapaLlana = etapaLlana;
   protected readonly queHace = queHace;
@@ -370,12 +466,16 @@ export class ConversacionBot {
   protected readonly creando = signal<TipoConversacion | null>(null);
   protected readonly guardado = signal<EstadoGuardado>('limpio');
   protected readonly errorGuardado = signal<string | null>(null);
+  protected readonly pestana = signal<'mensajes' | 'automatizaciones'>('mensajes');
   protected readonly confirmando = signal<'publicar' | 'volver' | 'quitar' | null>(null);
   protected readonly publicando = signal(false);
   protected readonly motivo = signal('');
   protected readonly faltasPublicar = signal<string[]>([]);
   protected readonly verWa = signal<Set<string>>(new Set());
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
+  /** Nombres de las plantillas aprobadas del número, para elegir en los pasos de seguimiento; `null` mientras no se piden. */
+  protected readonly plantillasAprobadas = signal<string[] | null>(null);
+  private pidioPlantillas = false;
 
   private temporizador: ReturnType<typeof setTimeout> | null = null;
   private guardandoAhora: Promise<void> | null = null;
@@ -412,6 +512,11 @@ export class ConversacionBot {
       this.campana().id;
       untracked(() => void this.cargar());
     });
+    effect(() => {
+      // Las plantillas se piden una sola vez, y solo si el seguimiento tiene algún paso de plantilla.
+      const hay = this.def()?.seguimiento?.pasos.some((x) => x.tipo === 'PLANTILLA');
+      if (hay) untracked(() => void this.cargarPlantillas());
+    });
     inject(DestroyRef).onDestroy(() => {
       if (this.temporizador) clearTimeout(this.temporizador);
     });
@@ -446,6 +551,31 @@ export class ConversacionBot {
   protected avisosDe(p: RecorridoPaso): string[] {
     const delServidor = (this.flujo()?.avisos ?? []).filter((a) => a.paso === p.id).map((a) => a.mensaje);
     return [...new Set([...avisosLocales(p), ...delServidor])];
+  }
+
+  /** Los textos de la burbuja: cada variante, o la plantilla. */
+  protected vistasSeg(sp: RecorridoSeguimientoPaso): string[] {
+    const datos = datosDeVista(this.campana());
+    return sp.tipo === 'TEXTO'
+      ? (sp.variantes ?? []).map((v) => vistaSeguimiento(v, datos))
+      : [`[Plantilla de WhatsApp «${sp.plantilla}»]`];
+  }
+
+  /** Las aprobadas del número y, si la elegida no está entre ellas, también esa, para no perderla. */
+  protected nombresPlantilla(sp: RecorridoSeguimientoPaso): string[] {
+    const n = new Set(this.plantillasAprobadas() ?? []);
+    if (sp.plantilla) n.add(sp.plantilla);
+    return [...n];
+  }
+
+  private async cargarPlantillas(): Promise<void> {
+    if (this.pidioPlantillas) return;
+    this.pidioPlantillas = true;
+    try {
+      this.plantillasAprobadas.set((await this.plantillasApi.listar()).filter((p) => p.estado === 'APROBADA').map((p) => p.nombre));
+    } catch {
+      this.plantillasAprobadas.set([]); // se sigue viendo la elegida
+    }
   }
 
   protected alternarWa(id: string): void {
@@ -564,6 +694,55 @@ export class ConversacionBot {
       const q = this.paso(d, p);
       q.opciones = [...q.opciones, { id: idDeOpcion(q), texto: 'Hablar con una persona', accion: { tipo: 'DERIVAR' } }];
     });
+  }
+
+  // ------------------------------------------------------------------ automatizaciones (spec 039)
+
+  /** Sin flujos, el bloque no existe: la definición, su huella y el bot quedan como antes. */
+  protected cambiarFlujos(flujos: RecorridoFlujo[]): void {
+    this.editar((d) => {
+      if (flujos.length) d.flujos = flujos;
+      else delete d.flujos;
+    });
+  }
+
+  // ------------------------------------------------------------------ seguimiento si no responde
+
+  protected agregarSeguimiento(): void {
+    this.editar((d) => (d.seguimiento = seguimientoSugerido()));
+  }
+
+  protected alternarSeguimiento(e: Event): void {
+    const activo = (e.target as HTMLInputElement).checked;
+    this.editar((d) => { if (d.seguimiento) d.seguimiento.activo = activo; });
+  }
+
+  private pasoSeg(d: RecorridoDefinicion, i: number): RecorridoSeguimientoPaso {
+    return d.seguimiento!.pasos.slice(0, MAX_PASOS_SEGUIMIENTO)[i];
+  }
+
+  protected cambiarVariante(i: number, j: number, e: Event): void {
+    const t = (e.target as HTMLTextAreaElement).value;
+    this.editar((d) => (this.pasoSeg(d, i).variantes![j] = t));
+  }
+
+  protected agregarVariante(i: number): void {
+    this.editar((d) => {
+      const sp = this.pasoSeg(d, i);
+      if ((sp.variantes?.length ?? 0) < MAX_VARIANTES_SEGUIMIENTO) sp.variantes = [...(sp.variantes ?? []), ''];
+    });
+  }
+
+  protected quitarVariante(i: number, j: number): void {
+    this.editar((d) => {
+      const sp = this.pasoSeg(d, i);
+      if ((sp.variantes?.length ?? 0) > 1) sp.variantes = sp.variantes!.filter((_, k) => k !== j);
+    });
+  }
+
+  protected cambiarPlantillaSeg(i: number, e: Event): void {
+    const n = (e.target as HTMLSelectElement).value;
+    this.editar((d) => (this.pasoSeg(d, i).plantilla = n));
   }
 
   private paso(d: RecorridoDefinicion, p: RecorridoPaso): RecorridoPaso {

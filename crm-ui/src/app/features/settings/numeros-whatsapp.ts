@@ -8,10 +8,19 @@ import {
   FalloNumero,
   Numero,
   NumerosApi,
+  LIMITES_ASISTENTE,
+  PROPOSITOS,
   PropositoNumero,
+  etiquetaProposito,
+  exigeGuia,
   falloNumero,
   numeroLegible,
 } from '../../core/numeros/numeros-api';
+import { Marca, MarcasApi } from '../../core/marcas/marcas';
+import { AgenteNumero } from '../numeros/agente-numero';
+import { EstadoAgente } from '../agentes/estado-agente';
+import { AsistenteArchivos } from './asistente-archivos';
+import { esGuiaSugerida, guiaSugerida } from './guias-por-proposito';
 import { ErrorRegistro, RegistroIntegrado, queFalta } from '../../core/numeros/registro-integrado';
 import { nuevoId } from '../../shared/id';
 import { formatoFechaHora } from '../../shared/fechas';
@@ -44,12 +53,16 @@ export function soloDigitos(texto: string): string {
   return texto.replace(/\D/g, '');
 }
 
-interface Borrador {
+export interface Borrador {
   nombre: string;
   numeroVisible: string;
   proposito: PropositoNumero;
   bienvenida: string;
   guia: string;
+  /** La marca del número; vacío = sin marca. Se guarda por su ruta propia, no con el `PATCH` del número. */
+  marcaId?: string;
+  asistenteNombre?: string;
+  asistenteTono?: string;
 }
 
 function borradorDe(n: Numero): Borrador {
@@ -59,6 +72,8 @@ function borradorDe(n: Numero): Borrador {
     proposito: n.proposito,
     bienvenida: n.bienvenida ?? '',
     guia: n.guia ?? '',
+    asistenteNombre: n.asistenteNombre ?? '',
+    asistenteTono: n.asistenteTono ?? '',
   };
 }
 
@@ -71,7 +86,9 @@ export function erroresDeNumero(b: Borrador): string[] {
   if (digitos && !/^[1-9][0-9]{7,14}$/.test(digitos)) falta.push('El número debe tener de 8 a 15 dígitos, con el prefijo del país (ej.: 51969485100).');
   if (b.bienvenida.trim().length > 600) falta.push('La bienvenida va hasta 600 caracteres.');
   if (b.guia.trim().length > 4000) falta.push('La guía va hasta 4000 caracteres.');
-  if (b.proposito === 'MARCA' && !b.guia.trim()) falta.push('Un número de marca necesita su guía: escribe qué debe contestar el bot.');
+  if (exigeGuia(b.proposito) && !b.guia.trim()) falta.push('Este propósito necesita su guía: escribe qué debe contestar el bot.');
+  if ((b.asistenteNombre ?? '').trim().length > LIMITES_ASISTENTE.nombre) falta.push(`El nombre del asistente va hasta ${LIMITES_ASISTENTE.nombre} caracteres.`);
+  if ((b.asistenteTono ?? '').trim().length > LIMITES_ASISTENTE.tono) falta.push(`El tono va hasta ${LIMITES_ASISTENTE.tono} caracteres.`);
   return falta;
 }
 
@@ -84,23 +101,28 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
   if (b.proposito !== n.proposito) c.proposito = b.proposito;
   if (b.bienvenida.trim() !== (n.bienvenida ?? '')) c.bienvenida = b.bienvenida.trim() || null;
   if (b.guia.trim() !== (n.guia ?? '')) c.guia = b.guia.trim() || null;
+  if (b.asistenteNombre !== undefined && b.asistenteNombre.trim() !== (n.asistenteNombre ?? '')) c.asistenteNombre = b.asistenteNombre.trim() || null;
+  if (b.asistenteTono !== undefined && b.asistenteTono.trim() !== (n.asistenteTono ?? '')) c.asistenteTono = b.asistenteTono.trim() || null;
   return c;
 }
 
 /**
  * «Números de WhatsApp» en Ajustes (spec 025): cada número que atiende el bot, con su estado, su propósito
- * (eventos o marca), «Comprobar conexión» y la edición de su bienvenida y su guía. Los tokens son del bot:
+ * (ventas, eventos, seguimiento o soporte), su marca, «Comprobar conexión», la edición de su bienvenida y su guía, y su asistente
+ * (nombre, tono, foto y notas de voz; spec 038). Los tokens son del bot:
  * esta pantalla nunca los recibe ni los muestra.
  */
 @Component({
   selector: 'app-numeros-whatsapp',
-  imports: [Etiqueta],
+  imports: [Etiqueta, AsistenteArchivos, AgenteNumero, EstadoAgente],
   template: `
     <div class="card bloque">
       <p class="muted ayuda">
         Los números por los que el bot atiende. Cada evento elige por cuáles se inscribe la gente. Un número de
-        <strong>marca</strong> no vende eventos: conversa con su propia guía.
+        <strong>eventos</strong> inscribe y vende; los demás conversan con su propia guía y el cerebro de su marca.
       </p>
+
+      <app-estado-agente />
 
       @if (mensaje(); as m) {
         <p class="aviso" [class.malo]="m.malo" [attr.role]="m.malo ? 'alert' : 'status'">{{ m.texto }}</p>
@@ -134,7 +156,9 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
               </div>
               <div class="chips">
                 <app-etiqueta [texto]="estado(n).texto" [tono]="estado(n).tono" />
-                <app-etiqueta [texto]="n.proposito === 'MARCA' ? 'Marca' : 'Eventos'" tono="info" />
+                <app-etiqueta [texto]="proposito(n.proposito)" tono="info" />
+                @if (marcaDe(n.id); as m) { <app-etiqueta [texto]="m" tono="neutro" /> }
+                @if (n.asistenteNombre) { <app-etiqueta [texto]="'Asistente: ' + n.asistenteNombre" tono="neutro" /> }
                 @if (n.principal) { <app-etiqueta texto="Principal" tono="acento" /> }
                 @if (n.coexistencia) { <app-etiqueta texto="En coexistencia" tono="neutro" /> }
               </div>
@@ -160,6 +184,8 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
                   <button type="button" (click)="cambiarEstado(n, 'ACTIVO')" [disabled]="ocupado(n.id)">Reanudar</button>
                 }
               </div>
+
+              <app-agente-numero [numero]="n" (cambiado)="cargar()" />
 
               @if (resultado(n.id); as r) {
                 <ul class="puntos" [attr.aria-label]="'Comprobación de ' + (n.nombre || 'este número')">
@@ -191,23 +217,53 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
                              placeholder="+51 969 485 100" />
                     </label>
                   </div>
-                  <label class="campo">
-                    <span class="etiqueta">Para qué se usa</span>
-                    <select name="proposito" [value]="b().proposito" (change)="poner('proposito', $event)">
-                      <option value="EVENTOS">Eventos: inscribe y vende</option>
-                      <option value="MARCA">Marca: conversa con su propia guía</option>
-                    </select>
-                  </label>
+                  <div class="par">
+                    <label class="campo">
+                      <span class="etiqueta">Para qué se usa</span>
+                      <select name="proposito" [value]="b().proposito" (change)="cambiarProposito($event)">
+                        @for (p of propositos; track p.valor) {
+                          <option [value]="p.valor" [selected]="b().proposito === p.valor">{{ p.etiqueta }}: {{ p.ayuda }}</option>
+                        }
+                      </select>
+                    </label>
+                    @if (marcas().length) {
+                      <label class="campo">
+                        <span class="etiqueta">Marca</span>
+                        <select name="marca" (change)="poner('marcaId', $event)">
+                          <option value="" [selected]="!b().marcaId">Sin marca</option>
+                          @for (m of marcas(); track m.id) {
+                            <option [value]="m.id" [selected]="b().marcaId === m.id">{{ m.nombre }}</option>
+                          }
+                        </select>
+                      </label>
+                    }
+                  </div>
                   <label class="campo">
                     <span class="etiqueta">Bienvenida <span class="muted">(opcional)</span></span>
                     <textarea name="bienvenida" rows="2" maxlength="600" [value]="b().bienvenida" (input)="poner('bienvenida', $event)"
                               placeholder="Lo primero que lee quien escribe a este número."></textarea>
                   </label>
                   <label class="campo">
-                    <span class="etiqueta">Guía del bot {{ b().proposito === 'MARCA' ? '(obligatoria)' : '(opcional)' }}</span>
+                    <span class="etiqueta">Guía del bot {{ exige(b().proposito) ? '(obligatoria)' : '(opcional)' }}</span>
                     <textarea name="guia" rows="5" maxlength="4000" [value]="b().guia" (input)="poner('guia', $event)"
                               placeholder="Quiénes son, qué ofrecen y cómo conversar. No pongan precios de otros eventos."></textarea>
                   </label>
+                  <fieldset class="asistente">
+                    <legend class="etiqueta">Asistente</legend>
+                    <div class="par">
+                      <label class="campo">
+                        <span class="etiqueta">Nombre <span class="muted">(opcional)</span></span>
+                        <input name="asistenteNombre" [value]="b().asistenteNombre" (input)="poner('asistenteNombre', $event)"
+                               [maxLength]="limites.nombre" placeholder="Cómo se presenta; sin nombre dice «el asistente»" />
+                      </label>
+                      <label class="campo">
+                        <span class="etiqueta">Tono <span class="muted">(opcional)</span></span>
+                        <input name="asistenteTono" [value]="b().asistenteTono" (input)="poner('asistenteTono', $event)"
+                               [maxLength]="limites.tono" placeholder="Ej.: cercano y directo" />
+                      </label>
+                    </div>
+                    <app-asistente-archivos [numero]="n" (cambiado)="cargar()" />
+                  </fieldset>
                   @for (e of erroresForm(); track e) { <p class="error" role="alert">{{ e }}</p> }
                   <div class="acciones">
                     <button type="submit" class="primary" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
@@ -242,12 +298,22 @@ export function cambiosDe(n: Numero, b: Borrador): CambioNumero {
     .editor { display: grid; gap: var(--e-2); border-top: 1px solid var(--borde); padding-top: var(--e-3); }
     .par { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--e-2) var(--e-3); }
     .campo { display: grid; gap: 0.25rem; min-width: 0; }
+    .asistente { display: grid; gap: var(--e-2); border: 1px solid var(--borde); border-radius: var(--r-sm); padding: var(--e-3); margin: 0; min-width: 0; }
     @media (max-width: 640px) { .acciones button { flex: 1 1 auto; } }
   `,
 })
 export class NumerosWhatsapp implements OnInit {
   private readonly api = inject(NumerosApi);
   private readonly registro = inject(RegistroIntegrado);
+  private readonly marcasApi = inject(MarcasApi);
+
+  protected readonly propositos = PROPOSITOS;
+  protected readonly limites = LIMITES_ASISTENTE;
+  protected readonly exige = exigeGuia;
+  protected readonly proposito = etiquetaProposito;
+  /** Marcas vigentes (para el selector) y la marca que tiene cada número (por el id de su cuenta de WhatsApp). */
+  protected readonly marcas = signal<Marca[]>([]);
+  private readonly marcaPorNumero = signal<Record<string, { id: string | null; nombre: string | null }>>({});
 
   protected readonly numeros = signal<Numero[]>([]);
   protected readonly cargando = signal(true);
@@ -266,6 +332,26 @@ export class NumerosWhatsapp implements OnInit {
 
   ngOnInit(): void {
     void this.cargar();
+    void this.cargarMarcas();
+  }
+
+  /** Sin marcas encendidas o sin permiso, la pantalla sigue sin el selector: no es un error del número. */
+  private async cargarMarcas(): Promise<void> {
+    try {
+      const [marcas, cuentas] = await Promise.all([this.marcasApi.listar(), this.marcasApi.cuentas()]);
+      this.marcas.set(marcas.filter((m) => !m.archivada));
+      const mapa: Record<string, { id: string | null; nombre: string | null }> = {};
+      for (const c of cuentas.cuentas) {
+        if (c.tipo === 'whatsapp') mapa[c.id] = { id: c.marcaId ?? null, nombre: c.marcaNombre ?? null };
+      }
+      this.marcaPorNumero.set(mapa);
+    } catch {
+      this.marcas.set([]);
+    }
+  }
+
+  protected marcaDe(numeroId: string): string | null {
+    return this.marcaPorNumero()[numeroId]?.nombre ?? null;
   }
 
   protected async cargar(): Promise<void> {
@@ -399,7 +485,7 @@ export class NumerosWhatsapp implements OnInit {
       this.editando.set(null);
       return;
     }
-    this.b.set(borradorDe(n));
+    this.b.set({ ...borradorDe(n), marcaId: this.marcaPorNumero()[n.id]?.id ?? '' });
     this.erroresForm.set([]);
     this.editando.set(n.id);
   }
@@ -409,20 +495,35 @@ export class NumerosWhatsapp implements OnInit {
     this.b.update((b) => ({ ...b, [campo]: valor }));
   }
 
+  /** Al cambiar el propósito se ofrece la guía sugerida, pero solo si la guía está vacía o es la sugerida sin tocar. */
+  protected cambiarProposito(e: Event): void {
+    const nuevo = (e.target as HTMLSelectElement).value as PropositoNumero;
+    this.b.update((b) => {
+      const libre = !b.guia.trim() || esGuiaSugerida(b.guia);
+      return { ...b, proposito: nuevo, guia: libre ? guiaSugerida(nuevo) : b.guia };
+    });
+  }
+
   protected async guardar(evento: Event, n: Numero): Promise<void> {
     evento.preventDefault();
     const errores = erroresDeNumero(this.b());
     this.erroresForm.set(errores);
     if (errores.length || this.guardando()) return;
     const cambio = cambiosDe(n, this.b());
-    if (!Object.keys(cambio).length) {
+    const marcaNueva = this.b().marcaId ?? '';
+    const marcaCambia = this.marcas().length > 0 && marcaNueva !== (this.marcaPorNumero()[n.id]?.id ?? '');
+    if (!Object.keys(cambio).length && !marcaCambia) {
       this.editando.set(null);
       return;
     }
     this.guardando.set(true);
     this.mensaje.set(null);
     try {
-      await this.api.actualizar(n.id, n.revision, cambio);
+      if (marcaCambia) {
+        await this.marcasApi.asignar('whatsapp', n.id, marcaNueva || null);
+        await this.cargarMarcas();
+      }
+      if (Object.keys(cambio).length) await this.api.actualizar(n.id, n.revision, cambio);
       this.editando.set(null);
       await this.cargar();
       this.mensaje.set({ texto: 'Cambios guardados.', malo: false });

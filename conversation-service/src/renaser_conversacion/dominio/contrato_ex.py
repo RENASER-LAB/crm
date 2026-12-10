@@ -7,6 +7,7 @@ incumple es `ex_protocolo_invalido`. El contexto v2 se lee estricto (ver más ab
 
 from datetime import UTC, timedelta
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -49,6 +50,15 @@ class EsperaEX(Contrato):
     consentimiento: ConsentimientoEX
 
 
+class AnunciosEX(BaseModel):
+    """Respuesta de `POST /anuncios`: los anuncios vigentes del número que EX no pudo empujar al bot
+    (CRM apagado o caído). Cada uno con el mismo cuerpo que `/v1/ex/esperas`; la lista puede ir vacía."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    esperas: list[EsperaEX] = Field(default_factory=list, max_length=50)
+
+
 class AvisoEX(Contrato):
     """`POST /v1/ex/avisos`: un «te toca». `avisoId` (UUIDv7) es la clave de idempotencia."""
 
@@ -73,6 +83,66 @@ class RevocacionEX(Contrato):
     motivo: MotivoRevocacion
 
 
+MotivoVinculacion = Literal["ACTIVACION", "NUEVA_POSTULACION"]
+
+
+class ConsentimientoPortalEX(Contrato):
+    """El consentimiento que la persona firmó en el portal al encender los avisos de WhatsApp."""
+
+    texto: str = Field(min_length=1, max_length=4000)
+    version: str = Field(min_length=1, max_length=32)
+    aceptadoEn: FechaZona
+
+
+class PostulacionVinculacion(Contrato):
+    postulacionRef: RefPostulacion
+    vacante: Vacante
+
+
+class VinculacionEX(Contrato):
+    """`POST /v1/ex/vinculaciones` (spec 034): vincula sin mensaje las postulaciones de un número que ya
+    habló con el bot. `ACTIVACION` (encendió los avisos en el portal) levanta la baja y confirma con
+    `avisos_activados`; `NUEVA_POSTULACION` (postuló con los avisos ya encendidos) solo vincula."""
+
+    telefono: Telefono
+    nombre: Nombre
+    motivo: MotivoVinculacion
+    postulaciones: list[PostulacionVinculacion] = Field(min_length=1, max_length=100)
+    consentimiento: ConsentimientoPortalEX
+
+
+class RecordatorioEX(Contrato):
+    """`POST /v1/ex/recordatorios` (V97 de EX): un WhatsApp, una sola vez, a quien fue invitado por correo
+    desde Drive y a las 24 h no postuló. EX decide a quién, el horario y el tope; el bot solo envía la
+    plantilla `continuar_postulacion`. `recordatorioId` es la clave de idempotencia."""
+
+    recordatorioId: UUID
+    telefono: Telefono
+    nombre: Nombre
+    vacante: Vacante
+    # El sufijo del botón «Completar postulación» (`…/vacantes/{{1}}`): un entero, nunca un texto.
+    vacanteId: int = Field(ge=1, le=9_007_199_254_740_991, strict=True)
+    # «Indeed», «Bumeran» o «una plataforma de empleo»: EX nunca la manda vacía.
+    plataforma: _linea(60)
+
+
+class RecordatorioAceptado(Contrato):
+    recordatorioId: UUID
+
+
+class PostulacionVinculada(Contrato):
+    postulacionRef: RefPostulacion
+
+
+class VinculacionAceptada(Contrato):
+    """Las postulaciones del cuerpo que quedaron con vínculo activo (también las que ya lo tenían)."""
+
+    postulaciones: list[PostulacionVinculada]
+    # Spec 045: true solo si en ESTA llamada el bot encoló `avisos_activados` (plantilla o texto). EX muestra
+    # «Te mandamos un WhatsApp para confirmarlo» solo con true.
+    confirmacionEnviada: bool = False
+
+
 # El bot llama a EX.
 class PeticionVinculo(Contrato):
     telefono: Telefono
@@ -84,6 +154,19 @@ class PeticionVinculo(Contrato):
 
 class PeticionTelefono(Contrato):
     telefono: Telefono
+
+
+ResultadoMeta = Literal["ENTREGADO", "LEIDO", "RECHAZADO"]
+
+
+class ResultadoRecordatorio(Contrato):
+    """`POST /recordatorios/resultado`: cómo terminó en Meta un recordatorio. EX solo lo guarda."""
+
+    recordatorioId: UUID
+    resultado: ResultadoMeta
+    # El error de Meta (o el motivo del bot) de un rechazo; EX guarda hasta 100 caracteres.
+    codigo: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    en: FechaZona
 
 
 class RespuestaEX(BaseModel):

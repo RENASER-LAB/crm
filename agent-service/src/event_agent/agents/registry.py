@@ -17,6 +17,9 @@ from event_agent.agents.asistente_equipo import (
 )
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
 from event_agent.agents.analisis_proyecto import AnalisisProyectoDeps, build_analisis_proyecto_graph
+from event_agent.agents.coach import CoachDeps, build_calificar_graph, build_informe_graph
+from event_agent.agents.conversacion import ConversacionDeps, build_conversacion_graph
+from event_agent.agents.conversacion.despacho import Despacho
 from event_agent.agents.seguimiento import SeguimientoDeps, build_seguimiento_graph
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.feedback.analyst import AnalizadorLLM
@@ -34,7 +37,7 @@ from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar
 from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
 from event_agent.llm import crear_modelo, problema_con_la_clave
-from event_agent.proveedores import ProveedorIA, crear_proveedor
+from event_agent.proveedores import ProveedorIA, crear_proveedor, crear_proveedor_chat, crear_proveedor_coach
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -164,6 +167,36 @@ def armar_seguimiento(settings: Settings, proveedor: ProveedorIA | None = None) 
     return build_seguimiento_graph(SeguimientoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
 
 
+def armar_despacho_chat(settings: Settings, proveedor: ProveedorIA | None = None) -> Despacho:
+    """La cola de admisión del chat de ventas (spec 041): vive tanto como el servicio, porque su candado y su promedio de
+    servicio son del proceso. La clave de API solo entra si hay una configurada."""
+    proveedor = proveedor or crear_proveedor_chat(settings)
+    return Despacho(
+        proveedor, respaldo_clave=getattr(proveedor, "respaldo", None), tope_s=settings.agente_chat_timeout_s,
+        margen_s=settings.agente_chat_margen_s, cola_max=settings.agente_chat_cola_max,
+        s_inicial_s=settings.agente_chat_s_inicial_s, pausa_limite_s=settings.agente_chat_pausa_limite_min * 60,
+        respaldo_saturacion=settings.agente_chat_respaldo_saturacion)
+
+
+def armar_conversacion(settings: Settings, despacho: Despacho | None = None) -> CompiledStateGraph:
+    """El chat de ventas (spec 041): el modelo es la suscripción de ChatGPT con sesión propia, o el falso en pruebas."""
+    despacho = despacho or armar_despacho_chat(settings)
+    return build_conversacion_graph(ConversacionDeps(despacho, timeout_s=settings.agente_chat_timeout_s))
+
+
+def armar_coach_calificar(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
+    """El coach que califica conversaciones (spec 043): el proveedor del chat de ventas (suscripción con sesión propia,
+    respaldo de clave apagado) y el tope del chat. No lee ni cambia ninguna de las dos banderas."""
+    return build_calificar_graph(CoachDeps(proveedor or crear_proveedor_coach(settings), timeout_s=settings.agente_chat_timeout_s))
+
+
+def armar_coach_informe(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
+    """El informe semanal del coach (spec 043): el mismo proveedor que el chat de ventas. Puede tardar más que un turno de chat:
+    lo llama el CRM desde un trabajo en segundo plano, con el tope de los agentes de segundo plano."""
+    return build_informe_graph(CoachDeps(proveedor or crear_proveedor_coach(settings),
+                                         timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 
 def feedback_para_studio() -> CompiledStateGraph:
@@ -204,3 +237,11 @@ def analisis_proyecto_para_studio() -> CompiledStateGraph:
 
 def seguimiento_para_studio() -> CompiledStateGraph:
     return armar_seguimiento(get_settings())
+
+
+def coach_calificar_para_studio() -> CompiledStateGraph:
+    return armar_coach_calificar(get_settings())
+
+
+def coach_informe_para_studio() -> CompiledStateGraph:
+    return armar_coach_informe(get_settings())

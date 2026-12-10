@@ -25,6 +25,7 @@ from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nu
 from renaser_conversacion.dominio.politica import es_baja
 from renaser_conversacion.dominio.vinculo_red import revocar_por_aviso, suprimida, telefono_vinculado
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto, eliminado_despues, guardar_nombre
 
 VENTANA_PRIVADA = timedelta(days=7)
@@ -232,6 +233,7 @@ class IngresoRedes:
                 (convo["id"],),
             )
             auditar(conn, convo, "portero", "atencion:derivar", {"origen": "regla_dm"})
+            pases().abrir(conn, convo, motivo="regla_dm", ultimo=texto, marca=None, origen="PORTERO")
 
     # --- el portero abrió conversación: tras un comentario, un DM, una mención o una historia ---
     def _disparo(self, conn, cuenta, convo, evento, huella) -> None:

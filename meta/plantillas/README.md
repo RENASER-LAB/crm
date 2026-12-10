@@ -84,6 +84,20 @@ done
 Respuesta buena: `{"id":"…","status":"PENDING","category":"UTILITY"}`. `PENDING` es lo correcto:
 queda en cola de revisión de Meta.
 
+## Siete más: alertas del equipo y avisos de la cita (spec 042, 26 nov 2026)
+
+Se crean igual que las demás y las envía a revisión Ricardo. Las dos de alerta llevan en el botón la dirección del panel
+(`REEMPLAZAR_DOMINIO_DEL_PANEL`): se cambia al crearlas. Las cinco de la cita son el texto sugerido de `PlantillasDeAgenda` (una prueba lo compara);
+los nombres son los valores por defecto, la agenda guarda el que elijan.
+
+| Plantilla | Para qué | Variables |
+|---|---|---|
+| `alerta_pase_humano` | Avisar al responsable de que alguien espera a una persona del equipo. | responsable, marca, persona, motivo |
+| `alerta_pase_sin_atender` | Segunda y tercera alerta: lleva minutos sin atención. | responsable, marca, persona, minutos |
+| `cita_confirmacion`, `cita_recordatorio_largo`, `cita_recordatorio_corto` | Confirmación y recordatorios de la cita, con botón «Reagendar». | nombre, fecha y hora, responsable, enlace |
+| `cita_preparacion` | Qué tener en cuenta antes de la cita (sin botón). | nombre, texto de preparación |
+| `cita_reagendar` | Invitar a elegir otro horario tras una cita perdida. | nombre, fecha y hora |
+
 ## Tres más, para pedir aprobación ya (23 sep 2026)
 
 Fuera de las 24 h Meta solo entrega plantillas aprobadas, así que cada mensaje nuevo que se quiera
@@ -114,7 +128,7 @@ flujos personalizables (rama `flujo-personalizado-wip`: «si todavía no confirm
 `recordatorio_confirmacion`»), o un botón de aviso desde la consola para `cambio_evento`. Pedirlas
 ya es para que, cuando eso entre, estén aprobadas.
 
-## Dos para los postulantes de EX (spec 007)
+## Tres para los postulantes de EX (specs 007 y 034)
 
 Los avisos «te toca» que EX le pasa al bot salen como plantilla cuando la ventana de 24 h está
 cerrada o le queda menos de una hora. `{{1}}` es el nombre de pila y `{{2}}` el título de la vacante.
@@ -125,10 +139,42 @@ autenticación.
 |---|---|---|
 | `prueba_disponible_postulante` | Aviso `PRUEBA_DISPONIBLE`: la prueba del puesto ya está disponible. | nombre, vacante |
 | `avance_postulacion` | Aviso `POSTULACION_AVANZA`: la postulación avanzó y le toca el siguiente paso. | nombre, vacante |
+| `avisos_activados` | Confirmación al encender los avisos de WhatsApp en el portal de EX (spec 034). | nombre |
 
-Se crean igual que las de solo texto (`for p in prueba_disponible_postulante avance_postulacion`).
-Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2`
+Se crean igual que las de solo texto (`for p in prueba_disponible_postulante avance_postulacion avisos_activados`).
+Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2` (`avisos_activados`, solo `1`)
 (punto 3 de «Antes de empezar» en `deploy/chatbot-corte-retorno.md`).
+
+## `continuar_postulacion`: el WhatsApp a los invitados de Drive que no postularon (V97 de EX)
+
+Aprobada en Meta el 02/12/2026 (WABA `1895731004722615`, Utility, `es`). La manda el bot cuando EX
+llama a `POST /v1/ex/recordatorios`: una sola vez a quien fue invitado por correo y a las 24 h no
+postuló (`contracts/integracion-ex-v1.md`). Siempre como plantilla, también con la ventana abierta.
+
+| Variable | Qué es |
+|---|---|
+| `{{1}}` del cuerpo | El nombre de pila |
+| `{{2}}` del cuerpo | El título de la vacante |
+| `{{3}}` del cuerpo | `Indeed`, `Bumeran` o «una plataforma de empleo» |
+| `{{1}}` del botón URL «Completar postulación» | `vacanteId`: el bot lo manda como sufijo (`url_button` del contenido) |
+
+El botón abre la página pública de la vacante, **sin token**. El JSON es el que usó
+`Backend-EX/scripts/whatsapp-indeed/crear-plantilla.py` para crearla; si en Meta se editó después, se
+actualiza aquí con el texto aprobado.
+
+**Antes de encenderlo, una vez:** la sincronización con Meta (`workers/plantillas.py`, cada 6 h) crea la
+fila de `plantilla_autorizada` con finalidad `TRAMITE`, y la política exige que la finalidad de la
+plantilla sea la de la autorización (`POSTULACION`). Sin cambiarla, el bot responde a EX
+`503 finalidad_plantilla_invalida` (reintentable, no consume la invitación): EX reintenta unas 5 veces
+en ~42 min y, si sigue igual, la deja `FALLIDO SIN_RESPUESTA`. En la base del bot (esquema del
+servicio de conversaciones), cuando la plantilla ya aparezca sincronizada:
+
+```sql
+UPDATE plantilla_autorizada SET finalidad='POSTULACION', revision=revision+1
+WHERE nombre='continuar_postulacion' AND idioma='es' AND finalidad<>'POSTULACION';
+```
+
+La sincronización no vuelve a tocar la finalidad de una fila que ya existe.
 
 ## `entrada_dia` (spec 021): la entrada de cada día con «¿vienes?»
 

@@ -51,6 +51,13 @@ public class DiaEvento extends EntidadBase {
 
     private Double lng;
 
+    /**
+     * Enlace de la sesión en línea (V69, spec 039). Es del día, como la sede: quien cambia el enlace desde una
+     * campaña lo cambia para todas las que comparten el día. No cuenta como lugar propio.
+     */
+    @Column(name = "enlace_virtual")
+    private String enlaceVirtual;
+
     protected DiaEvento() {
     }
 
@@ -79,6 +86,10 @@ public class DiaEvento extends EntidadBase {
         this.mapsUrl = mapsUrl;
         this.lat = lat;
         this.lng = lng;
+    }
+
+    public void cambiarEnlaceVirtual(String enlaceVirtual) {
+        this.enlaceVirtual = enlaceVirtual;
     }
 
     /** Sede o dirección propias: si no, el día es en el lugar del evento. */
@@ -112,6 +123,10 @@ public class DiaEvento extends EntidadBase {
 
     public String getMapsUrl() {
         return mapsUrl;
+    }
+
+    public String getEnlaceVirtual() {
+        return enlaceVirtual;
     }
 
     public Double getLat() {

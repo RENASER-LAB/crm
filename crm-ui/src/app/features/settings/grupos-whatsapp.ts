@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { GrupoWhatsapp, GruposApi, leerErrorGrupo, resumen, usoEnLlano } from '../../core/grupos/grupos-api';
 import { EstadoVacio } from '../../shared/ui/estado-vacio';
 import { Etiqueta } from '../../shared/ui/etiqueta';
+import { AdministradorasGrupo } from '../grupos/administradoras-grupo';
 import { GrupoForm } from './grupo-form';
 
 /**
@@ -15,7 +16,7 @@ import { GrupoForm } from './grupo-form';
  */
 @Component({
   selector: 'app-grupos-whatsapp',
-  imports: [EstadoVacio, Etiqueta, GrupoForm],
+  imports: [EstadoVacio, Etiqueta, GrupoForm, AdministradorasGrupo],
   template: `
     <div class="card bloque">
       <p class="muted ayuda">
@@ -68,6 +69,8 @@ import { GrupoForm } from './grupo-form';
                 } @else {
                   <div class="acciones">
                     <button type="button" (click)="editando.set(g.id)" [disabled]="ocupado()">Cambiar</button>
+                    <button type="button" class="administradoras" (click)="administradoras.set(administradoras() === g.id ? null : g.id)"
+                            [attr.aria-expanded]="administradoras() === g.id">Administradoras</button>
                     @if (g.activo) {
                       <button type="button" (click)="confirmando.set(g.id)" [disabled]="ocupado()">Quitar</button>
                     } @else {
@@ -77,6 +80,7 @@ import { GrupoForm } from './grupo-form';
                     }
                   </div>
                 }
+                @if (administradoras() === g.id) { <app-administradoras-grupo [grupoId]="g.id" /> }
               }
             </li>
           } @empty {
@@ -133,6 +137,8 @@ export class GruposWhatsapp {
   /** `'nuevo'`, el id del que se cambia, o `null`. */
   protected readonly editando = signal<string | null>(null);
   protected readonly confirmando = signal<string | null>(null);
+  /** El grupo cuya ficha de administradoras está abierta (spec 044). */
+  protected readonly administradoras = signal<string | null>(null);
   protected readonly quitando = signal<string | null>(null);
   protected readonly encendiendo = signal<string | null>(null);
   protected readonly ocupado = computed(

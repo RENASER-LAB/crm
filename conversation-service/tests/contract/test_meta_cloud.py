@@ -86,7 +86,7 @@ def test_bienvenida_por_enlace_firmado_libre_y_en_cabecera_de_plantilla():
     "contenido",
     [
         {"type": "media", "kind": "video", "link": "http://inseguro.pe/v.mp4"},
-        {"type": "media", "kind": "audio", "link": ENLACE},
+        {"type": "media", "kind": "sticker", "link": ENLACE},
         {"type": "media", "kind": "image", "link": ENLACE, "filename": "no.png"},
         {
             "type": "template",

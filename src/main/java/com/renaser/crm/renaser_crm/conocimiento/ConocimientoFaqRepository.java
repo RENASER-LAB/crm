@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
 public class ConocimientoFaqRepository {
 
     private static final String COLUMNAS = """
-            id, pregunta, palabras, respuesta, revision, retirada, aprobada_por, aprobada_en, importada_de, publico""";
+            id, pregunta, palabras, respuesta, revision, retirada, aprobada_por, aprobada_en, importada_de, publico, marca_id""";
 
     private final JdbcClient jdbc;
 
@@ -30,10 +30,26 @@ public class ConocimientoFaqRepository {
         this.jdbc = jdbc;
     }
 
-    /** Las vigentes primero, de la más reciente a la más antigua; luego las retiradas. */
+    /** Las generales (sin marca). Las vigentes primero, de la más reciente a la más antigua; luego las retiradas. */
     public List<ConocimientoFaq> todas() {
-        return jdbc.sql("select " + COLUMNAS + " from crm.conocimiento_faq order by retirada, aprobada_en desc, id desc")
-                .query((rs, i) -> leer(rs)).list();
+        return jdbc.sql("select " + COLUMNAS + " from crm.conocimiento_faq where marca_id is null"
+                + " order by retirada, aprobada_en desc, id desc").query((rs, i) -> leer(rs)).list();
+    }
+
+    /** El cerebro de una marca, en el mismo orden. Nunca mezcla las generales ni las de otra marca. */
+    public List<ConocimientoFaq> deLaMarca(UUID marcaId) {
+        return jdbc.sql("select " + COLUMNAS + " from crm.conocimiento_faq where marca_id = ?"
+                + " order by retirada, aprobada_en desc, id desc").param(marcaId).query((rs, i) -> leer(rs)).list();
+    }
+
+    /**
+     * Si la marca existe y si está archivada. Se lee con SQL propio para no importar el módulo de marcas.
+     *
+     * @return vacío si no existe; {@code true} si está archivada
+     */
+    public Optional<Boolean> marcaArchivada(UUID marcaId) {
+        return jdbc.sql("select archivada_en is not null from crm.marca where id = ?").param(marcaId)
+                .query(Boolean.class).optional();
     }
 
     public Optional<ConocimientoFaq> buscar(UUID id) {
@@ -48,9 +64,9 @@ public class ConocimientoFaqRepository {
     }
 
     public void insertar(ConocimientoFaq f) {
-        jdbc.sql("insert into crm.conocimiento_faq (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("insert into crm.conocimiento_faq (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(f.id(), f.pregunta(), f.palabras().toArray(String[]::new), f.respuesta(), f.revision(), f.retirada(),
-                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.importadaDe(), f.publico())
+                        f.aprobadaPor(), fecha(f.aprobadaEn()), f.importadaDe(), f.publico(), f.marcaId())
                 .update();
     }
 
@@ -68,7 +84,8 @@ public class ConocimientoFaqRepository {
     private static ConocimientoFaq leer(ResultSet rs) throws SQLException {
         return new ConocimientoFaq(rs.getObject("id", UUID.class), rs.getString("pregunta"), palabras(rs.getArray("palabras")),
                 rs.getString("respuesta"), rs.getLong("revision"), rs.getBoolean("retirada"), rs.getString("aprobada_por"),
-                JdbcFechas.instante(rs, "aprobada_en"), rs.getString("importada_de"), rs.getString("publico"));
+                JdbcFechas.instante(rs, "aprobada_en"), rs.getString("importada_de"), rs.getString("publico"),
+                rs.getObject("marca_id", UUID.class));
     }
 
     private static List<String> palabras(Array arreglo) throws SQLException {

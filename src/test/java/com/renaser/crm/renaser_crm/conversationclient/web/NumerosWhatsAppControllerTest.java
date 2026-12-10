@@ -14,7 +14,7 @@ class NumerosWhatsAppControllerTest {
     private JsonNode registro(String appId, String configId, String... perfiles) {
         var entorno = new MockEnvironment();
         entorno.setActiveProfiles(perfiles);
-        var controlador = new NumerosWhatsAppController(null, null, JsonMapper.builder().build(), entorno, appId, configId, "v23.0");
+        var controlador = new NumerosWhatsAppController(null, null, null, JsonMapper.builder().build(), entorno, appId, configId, "v23.0");
         return controlador.registroIntegrado().getBody();
     }
 

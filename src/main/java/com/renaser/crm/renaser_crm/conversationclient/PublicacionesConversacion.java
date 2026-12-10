@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
+import com.renaser.crm.renaser_crm.campanas.FraseEfectiva;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.Evento;
@@ -62,11 +63,14 @@ public class PublicacionesConversacion {
     private final EventoInfoRepository info;
     private final EventConfigSource configuracion;
     private final Clock reloj;
+    private final FactsDeMarca factsDeMarca;
 
     public PublicacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion, EventoRepository eventos,
-            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj) {
+            DiaEventoRepository dias, EventoInfoRepository info, EventConfigSource configuracion, Clock reloj,
+            FactsDeMarca factsDeMarca) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.eventos = eventos;
         this.dias = dias; this.info = info; this.configuracion = configuracion; this.reloj = reloj;
+        this.factsDeMarca = factsDeMarca;
     }
 
     /**
@@ -133,6 +137,9 @@ public class PublicacionesConversacion {
         }
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         grupos().forEach(v -> vigentes.put(v.entidad(), v));
+        marcas().forEach(v -> vigentes.put(v.entidad(), v));
+        // Spec 041: los documentos del segundo cerebro de las marcas con agente.
+        factsDeMarca.documentos().forEach(d -> vigentes.put(d.entidad(), new Vigente(d.entidad(), SIN_EVENTO, d.contenido(), null, "crm:agente", false)));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -214,7 +221,7 @@ public class PublicacionesConversacion {
      */
     private List<Vigente> faqs() {
         return jdbc.sql("""
-                select id, pregunta, palabras, respuesta, revision, aprobada_por, publico from crm.conocimiento_faq
+                select id, pregunta, palabras, respuesta, revision, aprobada_por, publico, marca_id from crm.conocimiento_faq
                 where retirada = false and aprobada_por is not null order by id
                 """).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -228,8 +235,12 @@ public class PublicacionesConversacion {
                         for (Object o : (Object[]) arreglo.getArray()) if (o != null) palabras.add(o.toString());
                     }
                     contenido.put("respuesta", recortar(rs.getString("respuesta")));
-                    contenido.putObject("facts").put("faq_id", id.toString()).put("pregunta", rs.getString("pregunta"))
+                    var facts = contenido.putObject("facts").put("faq_id", id.toString()).put("pregunta", rs.getString("pregunta"))
                             .put("faq_revision", rs.getLong("revision"));
+                    // Spec 038: la pregunta de una marca dice de cuál (su cerebro). Las generales no llevan la clave, así
+                    // que su contenido y su hash no cambian y no se republican.
+                    UUID marca = rs.getObject("marca_id", UUID.class);
+                    if (marca != null) facts.put("marca_id", marca.toString());
                     return new Vigente("faq:" + id, SIN_EVENTO, contenido, null, rs.getString("aprobada_por"), false);
                 }).list();
     }
@@ -261,6 +272,38 @@ public class PublicacionesConversacion {
         if (lista.isEmpty()) return List.of();
         contenido.put("respuesta", "Grupos de WhatsApp (" + lista.size() + ").");
         return List.of(new Vigente("grupos:catalogo", SIN_EVENTO, contenido, null, "crm:grupos", false));
+    }
+
+    /**
+     * Las marcas activas (spec 038): una publicación {@code marca:<id>} por marca, sin caducidad y para cualquier credencial,
+     * con su voz y los números del bot que tiene asignados ({@code facts.cuentas}, ids de {@code cuenta_marca}). El barrido
+     * de {@link #resolver} compara con lo ya publicado: reasignar un número o cambiar la voz republica sola, sin cambios no
+     * anota nada, y una marca archivada ya no está aquí, así que se retira con un tombstone. Se lee por SQL: {@code marcas}
+     * no se importa desde aquí.
+     */
+    private List<Vigente> marcas() {
+        Map<UUID, List<String>> cuentas = new java.util.HashMap<>();
+        jdbc.sql("select cuenta_id, marca_id from crm.cuenta_marca").query((rs, i) -> {
+            cuentas.computeIfAbsent(rs.getObject("marca_id", UUID.class), k -> new java.util.ArrayList<>())
+                    .add(rs.getObject("cuenta_id", UUID.class).toString());
+            return Boolean.TRUE;
+        }).list();
+        return jdbc.sql("select id, nombre, slug, voz from crm.marca where archivada_en is null order by id").query((rs, i) -> {
+            UUID id = rs.getObject("id", UUID.class);
+            ObjectNode contenido = c.json.createObjectNode().put("type", "MARCA");
+            contenido.putArray("palabras");
+            // El contrato exige una respuesta no vacía; el bot no la usa para contestar: lee voz y cuentas de «facts».
+            contenido.put("respuesta", recortar(rs.getString("nombre")));
+            ObjectNode facts = contenido.putObject("facts").put("marca_id", id.toString()).put("nombre", rs.getString("nombre"))
+                    .put("slug", rs.getString("slug"));
+            String voz = rs.getString("voz");
+            if (voz == null) facts.putNull("voz"); else facts.put("voz", voz);
+            ArrayNode lista = facts.putArray("cuentas");
+            cuentas.getOrDefault(id, List.of()).stream().sorted().forEach(lista::add);
+            // Spec 040: material, agendas y mensaje para clientes; cada campo solo si hay algo (el hash de una marca sin nada no cambia).
+            factsDeMarca.completar(id, facts);
+            return new Vigente("marca:" + id, SIN_EVENTO, contenido, null, "crm:marca", false);
+        }).list();
     }
 
     /**
@@ -358,7 +401,7 @@ public class PublicacionesConversacion {
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
                 left join crm.grupo_whatsapp gc on gc.id = c.grupo_whatsapp_id and gc.activo = true
                 left join crm.grupo_whatsapp ge on ge.id = ev.grupo_whatsapp_id and ge.activo = true
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """)
                 .param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
@@ -368,7 +411,7 @@ public class PublicacionesConversacion {
                     ObjectNode hechos = contenido.putObject("facts").put("campana_id", id.toString())
                             .put("evento_id", e.getId().toString()).put("nombre", rs.getString("nombre"))
                             .put("codigo", rs.getString("codigo")).put("ruta_activa", rs.getBoolean("ruta_activa"));
-                    if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    hechos.put("saludo_wa", FraseEfectiva.de(rs.getString("saludo_wa"), rs.getString("nombre")));
                     for (String columna : List.of("ciudad", "como_llegar", "quien_dirige")) {
                         String valor = rs.getString(columna);
                         if (valor != null && !valor.isBlank()) hechos.put(columna, valor);
@@ -400,6 +443,36 @@ public class PublicacionesConversacion {
                     Instant hasta = vigentes.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
                     resultado.add(new Vigente("campana:" + fila.getKey(), e.getId(), fila.getValue(), hasta, "crm:campana-activa",
                             false));
+                    variantesActivas(fila.getKey(), fila.getValue()).forEach(v -> resultado.add(
+                            new Vigente(v.entidad(), e.getId(), v.contenido(), hasta, "crm:campana-activa", false)));
+                });
+        return resultado;
+    }
+
+    /**
+     * R3 (spec 037): cada variante ACTIVA de una campaña activa se publica como una publicación {@code CAMPANA} más
+     * ({@code variante:<id>}): copia de los hechos de su campaña con su propio {@code codigo} (el del enlace del
+     * anuncio) y su propia frase de entrada ({@code saludo_wa} de /variantes/:id; sin frase, la efectiva por defecto con el
+     * nombre de la campaña, como la muestra la consola: no hereda la frase de la campaña). Conserva {@code campana_id}, así que el bot resuelve el código de la
+     * variante a su campaña ({@code campana_del_codigo}) y la frase a ese código, y suma {@code variante_id} y
+     * {@code variante}. Una variante archivada no sale, y el barrido de {@link #resolver} retira la que ya estaba.
+     */
+    private List<Vigente> variantesActivas(UUID campanaId, ObjectNode campana) {
+        var resultado = new ArrayList<Vigente>();
+        jdbc.sql("""
+                select id, nombre, codigo, saludo_wa from crm.campana_variante
+                where campana_id = ? and estado = 'ACTIVA' order by creado_en, id
+                """).param(campanaId).query((org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    ObjectNode contenido = campana.deepCopy();
+                    ObjectNode hechos = (ObjectNode) contenido.path("facts");
+                    hechos.put("codigo", rs.getString("codigo")).put("variante_id", rs.getString("id"))
+                            .put("variante", rs.getString("nombre"));
+                    hechos.remove("saludo_wa");
+                    hechos.put("saludo_wa", FraseEfectiva.de(rs.getString("saludo_wa"), campana.path("facts").path("nombre").asString("")));
+                    contenido.put("respuesta", recortar(rs.getString("nombre") + " · " + campana.path("respuesta").asString("")));
+                    contenido.remove("palabras");
+                    palabras(contenido, rs.getString("nombre"), rs.getString("codigo"));
+                    resultado.add(new Vigente("variante:" + rs.getString("id"), null, contenido, null, "crm:campana-activa", false));
                 });
         return resultado;
     }
@@ -418,7 +491,7 @@ public class PublicacionesConversacion {
                 select c.id, c.nombre, c.codigo, f.tipo, v.numero, v.huella, v.definicion, v.aprobada_por
                 from crm.campana c join crm.recorrido_flujo f on f.campana_id = c.id
                 join crm.recorrido_version v on v.id = f.version_vigente_id
-                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                where c.evento_id = ? and c.estado = 'ACTIVA' and c.playbook is null order by c.id
                 """).param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "RECORRIDO");
@@ -464,6 +537,8 @@ public class PublicacionesConversacion {
         if (l.sede() != null) n.put("sede", l.sede()); else n.putNull("sede");
         if (l.direccion() != null) n.put("direccion", l.direccion()); else n.putNull("direccion");
         if (l.mapsUrl() != null) n.put("maps_url", l.mapsUrl()); else n.putNull("maps_url");
+        // Solo si hay: sin enlace el JSON (y su hash) es el de antes de la spec 039.
+        if (l.tieneEnlaceVirtual()) n.put("enlace_virtual", l.enlaceVirtual().strip());
     }
 
     private static String recortar(String s) {
