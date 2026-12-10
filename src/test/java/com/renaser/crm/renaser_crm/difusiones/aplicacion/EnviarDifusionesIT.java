@@ -266,6 +266,20 @@ class EnviarDifusionesIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("un rechazo «postulante» del bot es definitivo y se cuenta en los motivos")
+    void postulanteRechazadoPorElBot() {
+        UUID id = confirmar.confirmar(pedido(lista(listaDe(2))), "k", "CONSOLA").id();
+        bot.responderCon(new InteresAlBot.Respuesta(Resultado.RECHAZADO, "postulante", null));
+
+        enviar.enviar(Instant.now());
+
+        assertThat(consultas.detalle(id).motivos()).containsEntry("postulante", 2);
+        assertThat(consultas.detalle(id).cifras().respondieron()).isNull();
+    }
+
+    @Autowired ConsultarDifusiones consultas;
+
+    @Test
     @DisplayName("quien pidió la baja a mitad de la difusión no se le pide al bot: NO_ENVIADO por baja")
     void bajaAMitad() {
         confirmar.confirmar(pedido(lista(listaDe(2))), "k", "CONSOLA");

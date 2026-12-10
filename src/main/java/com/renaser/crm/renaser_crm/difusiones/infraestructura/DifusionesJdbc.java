@@ -48,9 +48,9 @@ public class DifusionesJdbc {
                             String campanaCodigo) {
     }
 
-    /** Una difusión con sus cifras: {@code enEspera} es todo lo que sigue PENDIENTE (en la tanda o esperando el calendario). */
+    /** Una difusión con sus cifras ({@code respondieron} es nulo si no hay un evento con botón ligado): {@code enEspera} es todo lo que sigue PENDIENTE (en la tanda o esperando el calendario). */
     public record DifusionResumen(UUID id, String plantilla, Instant creadoEn, int publico, int enviados, int noEnviados,
-                                  int enEspera, int respondieron) {
+                                  int enEspera, Integer respondieron) {
     }
 
     public record ListaResumen(UUID id, String nombre, String archivo, int aceptaron, Instant creadoEn) {
@@ -256,6 +256,30 @@ public class DifusionesJdbc {
                 """).param("m", motivo).param("a", ts(ahora)).param("d", difusionId).update();
     }
 
+    /** Los teléfonos ya inscritos en ese evento. */
+    public Set<String> inscritosDelEvento(UUID eventoId) {
+        return new HashSet<>(jdbc.sql("select telefono_normalizado from crm.asistente where evento_id = :e")
+                .param("e", eventoId).query(String.class).list());
+    }
+
+    // ------------------------------------------------------------------ la respuesta de la persona
+
+    public record DeLaRespuesta(UUID eventoId, String telefono, Long version) {
+    }
+
+    public Optional<DeLaRespuesta> paraResponder(UUID envioId) {
+        return jdbc.sql("""
+                select d.evento_id, e.telefono_normalizado, e.respuesta_version from crm.difusion_envio e
+                join crm.difusion d on d.id = e.difusion_id where e.id = :id
+                """).param("id", envioId).query((rs, n) -> new DeLaRespuesta(rs.getObject("evento_id", UUID.class),
+                rs.getString("telefono_normalizado"), (Long) rs.getObject("respuesta_version"))).optional();
+    }
+
+    public void anotarRespuesta(UUID envioId, String respuesta, long version, Instant ahora) {
+        jdbc.sql("update crm.difusion_envio set respondio = :r, respuesta_version = :v, actualizado_en = :a where id = :id")
+                .param("r", respuesta).param("v", version).param("a", ts(ahora)).param("id", envioId).update();
+    }
+
     public boolean tieneBaja(String telefono) {
         return jdbc.sql("select count(*) from crm.supresion_global where telefono_normalizado = :t").param("t", telefono)
                 .query(Long.class).single() > 0
@@ -268,23 +292,23 @@ public class DifusionesJdbc {
               coalesce(sum(case when e.estado = 'ENVIADO' then 1 else 0 end), 0) as enviados,
               coalesce(sum(case when e.estado = 'NO_ENVIADO' then 1 else 0 end), 0) as no_enviados,
               coalesce(sum(case when e.estado = 'PENDIENTE' then 1 else 0 end), 0) as en_espera,
-              coalesce(sum(case when e.respondio = true then 1 else 0 end), 0) as respondieron
+              coalesce(sum(case when e.respondio is not null then 1 else 0 end), 0) as respondieron, d.evento_id
             from crm.difusion d left join crm.difusion_envio e on e.difusion_id = d.id
             """;
 
     private DifusionResumen resumen(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         return new DifusionResumen(rs.getObject("id", UUID.class), rs.getString("plantilla"),
                 rs.getTimestamp("creado_en").toInstant(), rs.getInt("publico"), rs.getInt("enviados"), rs.getInt("no_enviados"),
-                rs.getInt("en_espera"), rs.getInt("respondieron"));
+                rs.getInt("en_espera"), rs.getObject("evento_id") == null ? null : rs.getInt("respondieron"));
     }
 
     public List<DifusionResumen> difusiones(UUID marcaId) {
-        return jdbc.sql(CIFRAS + " where d.marca_id = :m group by d.id, d.plantilla, d.creado_en order by d.creado_en desc, d.id")
+        return jdbc.sql(CIFRAS + " where d.marca_id = :m group by d.id, d.plantilla, d.creado_en, d.evento_id order by d.creado_en desc, d.id")
                 .param("m", marcaId).query(this::resumen).list();
     }
 
     public Optional<DifusionResumen> difusionConCifras(UUID id) {
-        return jdbc.sql(CIFRAS + " where d.id = :id group by d.id, d.plantilla, d.creado_en").param("id", id)
+        return jdbc.sql(CIFRAS + " where d.id = :id group by d.id, d.plantilla, d.creado_en, d.evento_id").param("id", id)
                 .query(this::resumen).optional();
     }
 

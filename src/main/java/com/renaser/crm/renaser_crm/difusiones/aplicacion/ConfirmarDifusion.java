@@ -84,7 +84,7 @@ public class ConfirmarDifusion {
         if (oferta.isEmpty()) {
             VistaPreviaDeDifusion.valores(pedido, plantilla.variables());
         }
-        var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes());
+        var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes(), oferta.map(o -> pedido.eventoId()).orElse(null));
         if (publico.personas().isEmpty()) {
             throw new RechazoConCodigoException(422, "sin_publico", "Nadie califica para recibir este mensaje.");
         }

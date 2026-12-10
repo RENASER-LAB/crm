@@ -131,7 +131,7 @@ class DifusionesControllerIT extends PruebaDeIntegracion {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.publico").value(2))
                 .andExpect(jsonPath("$.fuera.baja").value(0)).andExpect(jsonPath("$.fuera.postulante").value(0))
-                .andExpect(jsonPath("$.fuera.noAcepto").value(1)).andExpect(jsonPath("$.fuera.repetidos").value(0))
+                .andExpect(jsonPath("$.fuera.inscritos").value(0)).andExpect(jsonPath("$.fuera.noAcepto").value(1)).andExpect(jsonPath("$.fuera.repetidos").value(0))
                 .andExpect(jsonPath("$.ejemplo").value("Hola Ana 👋 Te invitamos a nuestro taller."));
     }
 
@@ -159,7 +159,7 @@ class DifusionesControllerIT extends PruebaDeIntegracion {
         mvc.perform(get(BASE + "/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("TERMINADA")).andExpect(jsonPath("$.enviados").value(2))
                 .andExpect(jsonPath("$.noEnviados").value(0)).andExpect(jsonPath("$.enEspera").value(0))
-                .andExpect(jsonPath("$.respondieron").value(0)).andExpect(jsonPath("$.motivos").isMap());
+                .andExpect(jsonPath("$.respondieron").value((Object) null)).andExpect(jsonPath("$.motivos").isMap());
         assertThat(bot.llamadas()).hasSize(2);
     }
 

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,9 +42,17 @@ public class ArmarPublico {
         this.postulantes = postulantes;
     }
 
-    /** @throws RechazoConCodigoException 422 {@code lista_desconocida} si alguna lista no es de la marca */
-    @Transactional(readOnly = true)
     public PublicoDeDifusion.Resultado armar(UUID marcaId, Fuentes fuentes) {
+        return armar(marcaId, fuentes, null);
+    }
+
+    /**
+     * @param eventoId el evento al que se invita (solo {@code invitacion_evento}): quien ya está inscrito ahí queda fuera;
+     *                 nulo = no se excluye a nadie por inscrito
+     * @throws RechazoConCodigoException 422 {@code lista_desconocida} si alguna lista no es de la marca
+     */
+    @Transactional(readOnly = true)
+    public PublicoDeDifusion.Resultado armar(UUID marcaId, Fuentes fuentes, UUID eventoId) {
         if (jdbc.listasDeLaMarca(marcaId, fuentes.listas()) != fuentes.listas().size()) {
             throw new RechazoConCodigoException(422, "lista_desconocida", "Una de las listas no existe o es de otra marca.");
         }
@@ -56,7 +65,8 @@ public class ArmarPublico {
         if (fuentes.inscritosAnteriores()) {
             candidatos.addAll(inscritosAnteriores(marcaId));
         }
-        return PublicoDeDifusion.armar(candidatos, jdbc.bajas(), postulantes.telefonos());
+        return PublicoDeDifusion.armar(candidatos, jdbc.bajas(), postulantes.telefonos(),
+                eventoId == null ? Set.of() : jdbc.inscritosDelEvento(eventoId));
     }
 
     /** Quien se inscribió en varios eventos cuenta una vez, con su consentimiento más reciente (llegan del más reciente). */

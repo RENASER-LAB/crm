@@ -74,8 +74,10 @@ CREATE TABLE difusion_envio (
     envio_id             text,
     -- A partir de cuándo se vuelve a pedir (calendario de contacto). NULL = ya.
     reintentar_desde     timestamp with time zone,
-    -- La persona contestó después del envío.
-    respondio            boolean NOT NULL DEFAULT false,
+    -- Lo que contestó la persona (SI o NO) al botón de la plantilla y la entity_version del aviso: gana la más alta. Solo
+    -- hay botón ligado en una invitación a un evento (evento_id de la difusión); si no, queda NULL.
+    respondio            text CHECK (respondio IN ('SI', 'NO')),
+    respuesta_version    bigint,
     creado_en            timestamp with time zone NOT NULL,
     actualizado_en       timestamp with time zone NOT NULL,
     CONSTRAINT uq_difusion_envio_telefono UNIQUE (difusion_id, telefono_normalizado)
