@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
+import httpx
 import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -35,7 +36,9 @@ from renaser_conversacion.api import (
     webhook_ycloud,
 )
 from renaser_conversacion.api.esquemas import ErrorEstandar
+from renaser_conversacion.dominio.medio_consola import CacheDeMedios
 from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.infraestructura.medios import CanalMediosFake, CanalMediosMeta
 from renaser_conversacion.infraestructura.meta_registro import registro_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
@@ -53,6 +56,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
         yield
         if owned:
             store.cerrar()
+        if http_medios := getattr(app.state, "http_medios", None):
+            await http_medios.aclose()
 
     app = FastAPI(
         title="Conversación RENASER",
@@ -61,6 +66,17 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
         responses={str(code): {"model": ErrorEstandar} for code in (401, 403, 409, 413, 422, 429, 503)},
     )
     app.state.settings, app.state.almacen = settings, store
+    # Spec 048: los archivos de los clientes en la consola. Con Meta se baja por el canal de los audios;
+    # sin él (o sin token) la ruta responde 503. Las pruebas ponen aquí un canal falso.
+    app.state.http_medios, app.state.canal_medios = None, None
+    if settings.channel_mode == "meta" and settings.meta_token.get_secret_value():
+        app.state.http_medios = httpx.AsyncClient(timeout=settings.meta_timeout_s)
+        app.state.canal_medios = CanalMediosMeta(
+            settings.meta_token.get_secret_value(), settings.meta_api_version, app.state.http_medios
+        )
+    elif settings.channel_mode == "fake":
+        app.state.canal_medios = CanalMediosFake()
+    app.state.cache_medios = CacheDeMedios()
     # Alta y revisión de números en Meta (spec 025): el de ensayo salvo channel_mode=meta.
     app.state.registro = registro_configurado(settings)
 
