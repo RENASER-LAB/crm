@@ -96,5 +96,5 @@ def test_resultado_automatico_en_otro_canal_se_descarta_si_llega_baja(almacen, c
     almacen.ingresar([entrada("baja-principal", "BAJA")])
     assert not cola.completar(turno, Propuesta(respuesta="demo"), "fake")
     with almacen.conexion() as conn:
-        # Sin contar la confirmación de la baja (spec 046, origen BAJA): el resultado descartado no creó envío.
+        # Sin la confirmación de la baja (spec 046, origen BAJA): el resultado descartado no creó envío.
         assert conn.execute("SELECT count(*) AS n FROM envio WHERE origen<>'BAJA'").fetchone()["n"] == 0
