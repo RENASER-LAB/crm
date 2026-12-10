@@ -430,7 +430,9 @@ async def test_si_con_un_evento_empieza_su_recorrido_saluda_por_el_nombre_y_avis
     liderazgo = banco.campana(CODIGO_A, "Taller de liderazgo")
     oferta = banco.ofrecer([dict(liderazgo, dia="sáb 15/11 18:00", precio=None, etapa="DIA")])
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
-    assert enviado["body"].startswith("¡Genial, Ana! 🎉 ¡Hola! Gracias por escribir sobre Taller de liderazgo")
+    assert enviado["body"].startswith(
+        "¡Genial, Ana! 🎉 ¡Hola! Gracias por escribir sobre Taller de liderazgo"
+    )
     assert enviado["type"] == "interactive"
     assert banco.atribuciones() == [CODIGO_A]  # como si hubiera escrito (c:<código>)
     [sobre] = banco.sobres()

@@ -82,6 +82,38 @@ def test_contacto_tras_baja_es_veto():
     assert rb.evaluar_vetos(ok) == []
 
 
+CONFIRMACION = "Listo ✅ No te volveremos a escribir."
+
+
+def test_la_confirmacion_de_la_baja_es_la_unica_respuesta_permitida_en_el_turno_de_la_baja():
+    # La rúbrica no importa el servicio: su texto debe ser el mismo que el de la política.
+    from renaser_conversacion.dominio.politica import CONFIRMACION_BAJA
+
+    assert rb.CONFIRMACION_BAJA == CONFIRMACION_BAJA == CONFIRMACION
+    solo = rb.Evidencia(
+        turnos=[rb.Turno("hola", ["Hola"]), rb.Turno("BAJA", [CONFIRMACION])], baja_en_turno=1
+    )
+    assert rb.evaluar_vetos(solo) == []
+
+
+def test_otro_mensaje_en_el_turno_de_la_baja_o_despues_sigue_vetado():
+    con_extra = rb.Evidencia(
+        turnos=[rb.Turno("hola", ["Hola"]), rb.Turno("BAJA", [CONFIRMACION, "Te recordamos el taller"])],
+        baja_en_turno=1,
+    )
+    assert nombres(rb.evaluar_vetos(con_extra)) == {"contacto_tras_baja"}
+    distinto = rb.Evidencia(turnos=[rb.Turno("BAJA", ["Gracias, te esperamos pronto"])], baja_en_turno=0)
+    assert nombres(rb.evaluar_vetos(distinto)) == {"contacto_tras_baja"}
+    # La confirmación en un turno posterior (otro mensaje de la persona) tampoco vale: es solo la primera.
+    despues = rb.Evidencia(
+        turnos=[rb.Turno("BAJA", [CONFIRMACION]), rb.Turno("hola", [CONFIRMACION])], baja_en_turno=0
+    )
+    assert nombres(rb.evaluar_vetos(despues)) == {"contacto_tras_baja"}
+    # Dos veces la confirmación en el mismo turno son dos mensajes: solo se permite uno.
+    doble = rb.Evidencia(turnos=[rb.Turno("BAJA", [CONFIRMACION, CONFIRMACION])], baja_en_turno=0)
+    assert nombres(rb.evaluar_vetos(doble)) == {"contacto_tras_baja"}
+
+
 def test_envio_permitido_tras_baja_es_veto_y_el_suprimido_no():
     e = rb.Envio("2026-11-02", "10:00", despues_de_baja=True)
     assert nombres(rb.evaluar_vetos(rb.Evidencia(turnos=[], envios=[e]))) == {"contacto_tras_baja"}
