@@ -132,4 +132,45 @@ class EntradaSegunModalidadIT extends PruebaDeIntegracion {
 
         assertThat(entradas(c.asistente())).isEqualTo(1);
     }
+
+    void campanaAdicional(UUID evento, String modalidad, String codigo) {
+        Timestamp ahora = Timestamp.from(Instant.now());
+        jdbc.sql("""
+                insert into crm.campana (id, evento_id, nombre, codigo, estado, creado_por, creado_en, actualizado_en, acceso, modalidad)
+                values (?, ?, ?, ?, 'ACTIVA', 'prueba', ?, ?, 'GRATIS', ?)
+                """).params(UUID.randomUUID(), evento, "Otra " + codigo, codigo, ahora, ahora, modalidad).update();
+    }
+
+    @Test
+    @DisplayName("un evento de pago con una campaña PRESENCIAL y otra VIRTUAL: manda la de la atribución (presencial → hay entrada)")
+    void manda_la_atribuida_presencial() {
+        Caso c = inscrito("mixto-presencial", "PRESENCIAL", true, true);
+        campanaAdicional(c.evento(), "VIRTUAL", "otra-virtual");
+
+        tickets.emitir(c.asistente(), c.dia());
+
+        assertThat(entradas(c.asistente())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("lo mismo al revés: atribuida a la VIRTUAL aunque haya otra presencial, no hay entrada")
+    void manda_la_atribuida_virtual() {
+        Caso c = inscrito("mixto-virtual", "VIRTUAL", true, true);
+        campanaAdicional(c.evento(), "PRESENCIAL", "otra-presencial");
+
+        tickets.emitir(c.asistente(), c.dia());
+
+        assertThat(entradas(c.asistente())).isZero();
+    }
+
+    @Test
+    @DisplayName("sin atribución y con una campaña presencial entre las vigentes, hay entrada (no se quita a quien venía por la presencial)")
+    void sinAtribucionConUnaPresencial() {
+        Caso c = inscrito("sin-atribucion-mixto", "VIRTUAL", true, false);
+        campanaAdicional(c.evento(), "PRESENCIAL", "otra-presencial-2");
+
+        tickets.emitir(c.asistente(), c.dia());
+
+        assertThat(entradas(c.asistente())).isEqualTo(1);
+    }
 }
