@@ -60,8 +60,10 @@ def test_baja_bloquea_respuesta_ya_preparada(almacen, cuenta, faq):
     assert cola.completar(cola.tomar(), Propuesta(respuesta="demo"), "fake")
     almacen.ingresar([entrada("m2", "BAJA")])
     canal = MetaFake()
-    Despachador(almacen, canal).una_vez()
-    assert not canal.enviados
+    while Despachador(almacen, canal).una_vez():
+        pass
+    # Spec 046: lo único que sale tras la baja es su confirmación; la respuesta ya preparada se bloquea.
+    assert [e["body"] for e in canal.enviados.values()] == ["Listo ✅ No te volveremos a escribir."]
 
 
 def test_lease_vencido_no_permite_worker_antiguo(almacen, cuenta, faq):
