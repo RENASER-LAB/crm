@@ -19,8 +19,9 @@ import org.springframework.stereotype.Component;
  * lector CSV: una lista de filas, cada una con sus celdas en texto y la cabecera en la primera. Un {@code .xls} antiguo, un
  * libro protegido o un archivo que no es un libro de Excel se rechazan con 415 y una línea que dice qué hacer.
  *
- * <p>Los números se leen sin notación científica ni decimales de más (un celular es un número para Excel) y una celda con
- * formato de fecha se lee como {@code aaaa-mm-dd}.
+ * <p>Los números se leen sin notación científica ni decimales de más (un celular es un número para Excel); VERDADERO y
+ * FALSO, como «verdadero» y «falso». Una fecha de Excel es un número de serie: quien la usa ({@code FechaDeAceptacion}) lo
+ * entiende. Si la librería informa el formato de la celda como fecha, se lee como {@code aaaa-mm-dd}.
  */
 @Component
 public class LectorDeExcel {
@@ -63,6 +64,9 @@ public class LectorDeExcel {
             }
             BigDecimal limpio = numero.stripTrailingZeros();
             return (limpio.scale() < 0 ? limpio.setScale(0) : limpio).toPlainString();
+        }
+        if (celda.getType() == CellType.BOOLEAN && celda.getValue() instanceof Boolean si) {
+            return si ? "verdadero" : "falso"; // Excel guarda VERDADERO/FALSO como booleano
         }
         String texto = celda.getText();
         return texto == null ? "" : texto;

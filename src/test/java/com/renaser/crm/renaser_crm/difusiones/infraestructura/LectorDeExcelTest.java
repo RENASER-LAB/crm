@@ -58,6 +58,20 @@ class LectorDeExcelTest {
     }
 
     @Test
+    @DisplayName("una casilla VERDADERO de Excel se lee como «verdadero»")
+    void leeBooleanos() throws Exception {
+        var salida = new ByteArrayOutputStream();
+        try (Workbook libro = new Workbook(salida, "prueba", "1.0")) {
+            var hoja = libro.newWorksheet("Lista");
+            hoja.value(0, 0, "acepto");
+            hoja.value(1, 0, true);
+
+        }
+
+        assertThat(lector.leer("lista.xlsx", salida.toByteArray()).get(1)).containsExactly("verdadero");
+    }
+
+    @Test
     @DisplayName("un .xls antiguo se rechaza con 415 y dice qué hacer")
     void rechazaXls() {
         assertThatThrownBy(() -> lector.leer("lista.xls", new byte[] {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0}))
