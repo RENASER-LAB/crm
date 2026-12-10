@@ -69,9 +69,13 @@ VIRTUAL_LISTO = (
 # Con «me llamo», «soy» o «mi nombre es» (o solo el nombre, tras preguntárselo).
 PREFIJO_NOMBRE = re.compile(r"^(?:me llamo|soy|mi nombre es)[\s,:]+(.+?)[.!]?$", re.IGNORECASE)
 # Una palabra suelta que contesta algo distinto a «¿cómo te llamas?».
+# Sin tildes y en minúsculas (se compara así): saludos, «sí/no» y palabras de consulta o de intención.
 NO_ES_NOMBRE = frozenset(
-    "hola holi buenas buenos buen saludos si sí no ok okay oki gracias vale listo dale bueno claro acepto "
-    "inscribirme inscribirse info ayuda menu menú nada".split()
+    """hola holi buenas buenos buen saludos si no ya ok okay oki gracias vale listo dale bueno claro acepto
+    nada se precio precios costo cuesta cuanto cuando donde hora horario horarios fecha fechas link enlace
+    grupo zoom cancelar cancelo quiero quisiera info informacion ayuda asesor menu gratis gratuito pago pagar
+    yape plin transferencia deposito evento eventos masterclass clase clases taller charla inscribirme
+    inscribirse inscripcion inscribo registrarme registro entrada qr como que cual""".split()
 )
 # «soy de Lima», «soy un estudiante»: tras «soy» no sigue un nombre.
 NO_NOMBRE_TRAS_SOY = frozenset("de del un una el la muy tu su estudiante nuevo nueva".split())
@@ -332,8 +336,9 @@ def _vigencia(conn, ambito: str, publicacion_id, op) -> str | None:
 
 
 def _no_es_un_nombre(palabras: list[str]) -> bool:
-    """Lo escrito tras «¿cómo te llamas?» es otra cosa: «ok», «gracias», «no sé», «hola»."""
-    return palabras[0] == "no" or all(p in NO_ES_NOMBRE or p in ("se", "sé") for p in palabras)
+    """Lo escrito tras «¿cómo te llamas?» es otra cosa («ok», «no sé», «precio», «quiero el link»): alguna de
+    sus palabras es de consulta o de intención. Se compara sin tildes."""
+    return any(sin_tildes(p) in NO_ES_NOMBRE for p in palabras)
 
 
 def _facts_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> dict | None:
@@ -854,6 +859,17 @@ class HerramientasNegocio:
     def _pidio_nombre(self, turno) -> bool:
         return self._ultimo_saliente(turno) in PIDEN_NOMBRE
 
+    def _nombre_que_escribio(self, turno) -> tuple[str, str] | None:
+        """El nombre que escribió tras pedírselo o, si se le preguntó «¿Te inscribo como X?», el de 2 o más
+        palabras que da en vez de tocar «Otro nombre»."""
+        entradas = turno["entradas"]
+        if self._pidio_nombre(turno):
+            return self._nombre_literal(entradas, True)
+        if self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
+            escrito = (entradas[-1].get("texto") or "") if entradas[-1]["tipo"] == "text" else ""
+            return self._nombre_literal(entradas, len(escrito.split()) >= 2)
+        return self._nombre_literal(entradas, False)
+
     def _confirmo_nombre(self, turno) -> bool:
         """Se le preguntó «¿Te inscribo como …?» y contesta con un «sí» escrito."""
         if not self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
@@ -908,9 +924,10 @@ class HerramientasNegocio:
             if len(slug) >= 3 and slug in texto:
                 return True
         if self._pidio_nombre(turno):
-            literal = self._nombre_literal(turno["entradas"], True)
-            return literal is not None or self._intento_de_nombre(turno)
-        return self._confirmo_nombre(turno)
+            return self._nombre_literal(turno["entradas"], True) is not None or self._intento_de_nombre(turno)
+        if self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
+            return self._confirmo_nombre(turno) or self._nombre_que_escribio(turno) is not None
+        return False
 
     @staticmethod
     def _intento_de_nombre(turno) -> bool:
@@ -998,7 +1015,7 @@ class HerramientasNegocio:
                 """SELECT 1 FROM observacion WHERE conversacion_id=%s AND campo='nombre' LIMIT 1""",
                 (turno["id"],),
             ).fetchone()
-        literal = self._nombre_literal(turno["entradas"], self._pidio_nombre(turno))
+        literal = self._nombre_que_escribio(turno)
         conocido = None
         if not literal and not observado:
             conocido = self._nombre_conocido(turno)

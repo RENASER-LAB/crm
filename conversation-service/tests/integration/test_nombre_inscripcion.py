@@ -161,6 +161,84 @@ async def test_ningun_texto_del_flujo_menciona_el_crm(mundo):
     assert any((s["texto"] or "") == "Un momento ⏳ estoy reservando tu lugar" for s in salientes(almacen))
 
 
+@pytest.mark.parametrize(
+    "dicho",
+    [
+        "Precio",
+        "Cuándo",
+        "Cancelar",
+        "Quiero",
+        "Info",
+        "Grupo",
+        "Link",
+        "Zoom",
+        "Yape",
+        "Gratis",
+        "¿Cuánto cuesta",
+        "Horario",
+    ],
+)
+async def test_una_palabra_de_consulta_no_se_toma_por_nombre(mundo, dicho):
+    almacen, pub, crm, canal, turnos = mundo
+    almacen.ingresar([texto("m1", SALUDO)])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    almacen.ingresar([texto("m2", dicho)])
+    await turnos.una_vez()
+    assert nombre_observado(almacen) is None
+    assert salientes(almacen)[-1]["texto"] != PEDIR_NOMBRE
+
+
+@pytest.mark.parametrize("nombre", ["Lali", "Rosa", "Ana", "Luz", "Mía", "José", "Álex", "Ximena"])
+async def test_los_nombres_reales_cortos_siguen_valiendo(mundo, nombre):
+    almacen, pub, crm, canal, turnos = mundo
+    almacen.ingresar([texto("m1", SALUDO)])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    almacen.ingresar([texto("m2", nombre)])
+    await turnos.una_vez()
+    assert nombre_observado(almacen) == nombre
+
+
+async def test_tras_la_confirmacion_un_nombre_de_dos_palabras_vale_como_otro_nombre(mundo):
+    almacen, pub, crm, canal, turnos = mundo
+    almacen.ingresar([con_perfil("m1", SALUDO, "Ana Pérez")])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    almacen.ingresar([texto("m2", "Rosa Quispe")])
+    await turnos.una_vez()
+    assert nombre_observado(almacen) == "Rosa Quispe"
+    assert CONSENTIMIENTO in salientes(almacen)[-1]["contenido"]["body"]
+
+
+async def test_tras_la_confirmacion_una_sola_palabra_que_no_es_si_no_cambia_el_nombre(mundo):
+    almacen, pub, crm, canal, turnos = mundo
+    almacen.ingresar([con_perfil("m1", SALUDO, "Ana Pérez")])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    almacen.ingresar([texto("m2", "Precio")])
+    await turnos.una_vez()
+    assert nombre_observado(almacen) is None
+
+
+async def test_el_nombre_de_una_difusion_de_otra_cuenta_no_se_usa(almacen, cuenta):
+    pub, evento, dias = publicar(almacen, cuenta)
+    otra = almacen.crear_cuenta(cuenta["ambito"], "222", "NUEVO")
+    with almacen.conexion() as con:
+        # Con dos números, los eventos sin números propios son del principal.
+        con.execute("UPDATE cuenta_canal SET principal=true,revision=revision+1 WHERE id=%s", (cuenta["id"],))
+        con.execute(
+            """INSERT INTO difusion_envio(id,ambito,cuenta_id,interlocutor,payload_hash,nombre)
+            VALUES(%s,%s,%s,'51999999001','h','Nombre De Otra Cuenta')""",
+            (nuevo_id(), cuenta["ambito"], otra["id"]),
+        )
+    crm = CRMFicticio(cuenta["id"])
+    turnos = Turnos(almacen, SinModelo(), HerramientasNegocio(almacen, crm))
+    almacen.ingresar([texto("m1", SALUDO)])
+    await turnos.una_vez()
+    assert salientes(almacen)[-1]["texto"] == PEDIR_NOMBRE
+
+
 # --- B4: campaña virtual (el CRM lo dice con `campana_virtual` en el resultado de INSCRIBIR) ---------
 
 
