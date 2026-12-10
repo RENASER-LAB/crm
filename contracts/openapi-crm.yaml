@@ -4339,7 +4339,7 @@ components:
           additionalProperties: { type: string }
           description: 'Por número: «1», «2»… Un texto fijo o «{nombre}» (el primer nombre). Ninguna puede quedar vacía'
           example: { '1': '{nombre}', '2': 'nuestro taller del sábado' }
-        respaldoNombre: { type: string, nullable: true, description: 'Lo que va donde {nombre} si la persona no tiene nombre; obligatorio si se usa {nombre}' }
+        respaldoNombre: { type: string, nullable: true, description: 'Lo que va donde {nombre} si la persona no tiene nombre. El token exacto {telefono} pone su número nacional de 9 dígitos con espacios (987 654 321); cualquier otro texto va tal cual; sin él, «de nuevo»' }
         fuentes:
           type: object
           required: [listas, inscritosAnteriores]

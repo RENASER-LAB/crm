@@ -187,6 +187,19 @@ class EnviarDifusionesIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("con el respaldo {telefono}, quien no tiene nombre recibe su número nacional con espacios")
+    void respaldoTelefono() {
+        UUID lista = lista("telefono,acepto\n987654321,sí\n");
+        var p = new PedidoDeDifusion(PARAISO, NUMERO, "taller_abierto", "es", Map.of("1", "{nombre}", "2", "x"), "{telefono}",
+                new Fuentes(List.of(lista), false));
+        confirmar.confirmar(p, "k", "CONSOLA");
+
+        enviar.enviar(Instant.now());
+
+        assertThat(bot.llamadas().getFirst().plantilla().variables()).containsEntry("1", "987 654 321");
+    }
+
+    @Test
     @DisplayName("tandas de 20 por vuelta: 25 personas salen 20 y luego 5")
     void tandasDeVeinte() {
         confirmar.confirmar(pedido(lista(listaDe(25))), "k", "CONSOLA");

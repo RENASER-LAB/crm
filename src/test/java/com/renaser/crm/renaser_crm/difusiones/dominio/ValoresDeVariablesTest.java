@@ -45,10 +45,42 @@ class ValoresDeVariablesTest {
     }
 
     @Test
-    @DisplayName("usar {nombre} sin texto de respaldo se rechaza")
-    void nombreSinRespaldo() {
-        assertThatThrownBy(() -> ValoresDeVariables.de(Map.of("1", "{nombre}"), " ", 1))
-                .isInstanceOf(ValoresDeVariables.Invalidos.class).hasMessageContaining("respaldo");
+    @DisplayName("sin texto de respaldo, donde falta el nombre va «de nuevo»")
+    void respaldoPorDefecto() {
+        assertThat(ValoresDeVariables.de(Map.of("1", "{nombre}"), " ", 1).para(null)).containsEntry("1", "de nuevo");
+        assertThat(ValoresDeVariables.de(Map.of("1", "{nombre}"), null, 1).para("")).containsEntry("1", "de nuevo");
+    }
+
+    @Test
+    @DisplayName("el respaldo {telefono} pone el número nacional de 9 dígitos con espacios a quien no tiene nombre")
+    void respaldoTelefono() {
+        var valores = ValoresDeVariables.de(Map.of("1", "{nombre}"), "{telefono}", 1);
+
+        assertThat(valores.para(null, "+51987654321")).containsEntry("1", "987 654 321");
+        assertThat(valores.para(" ", "+51987654321")).containsEntry("1", "987 654 321");
+    }
+
+    @Test
+    @DisplayName("quien tiene nombre usa su nombre aunque el respaldo sea {telefono}")
+    void conNombreNoUsaElRespaldo() {
+        assertThat(ValoresDeVariables.de(Map.of("1", "{nombre}"), "{telefono}", 1).para("Rosa Díaz", "+51987654321"))
+                .containsEntry("1", "Rosa");
+    }
+
+    @Test
+    @DisplayName("{telefono} sin teléfono conocido cae en «de nuevo»; un número de otro país queda con su código")
+    void telefonoSinNumeroOExtranjero() {
+        var valores = ValoresDeVariables.de(Map.of("1", "{nombre}"), "{telefono}", 1);
+
+        assertThat(valores.para(null)).containsEntry("1", "de nuevo");
+        assertThat(valores.para(null, "+5491155551234")).containsEntry("1", "+5491155551234");
+    }
+
+    @Test
+    @DisplayName("cualquier otro texto de respaldo se usa tal cual")
+    void otroRespaldoTalCual() {
+        assertThat(ValoresDeVariables.de(Map.of("1", "{nombre}"), "{Telefono} amiga", 1).para(null, "+51987654321"))
+                .containsEntry("1", "{Telefono} amiga");
     }
 
     @Test

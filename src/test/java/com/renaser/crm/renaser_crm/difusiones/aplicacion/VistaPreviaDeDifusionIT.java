@@ -89,15 +89,11 @@ class VistaPreviaDeDifusionIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("una variable vacía o {nombre} sin respaldo se rechaza con 422")
+    @DisplayName("una variable vacía o que falta se rechaza con 422")
     void variablesInvalidas() {
         UUID lista = lista("telefono,acepto\n987654321,sí\n");
 
         assertThatThrownBy(() -> vistaPrevia.de(pedido(lista, Map.of("1", "{nombre}"))))
-                .isInstanceOfSatisfying(RechazoConCodigoException.class, e -> assertThat(e.getCodigo()).isEqualTo("variables_invalidas"));
-        var sinRespaldo = new PedidoDeDifusion(PARAISO, NUMERO, "taller_abierto", "es", Map.of("1", "{nombre}", "2", "x"), " ",
-                new Fuentes(List.of(lista), false));
-        assertThatThrownBy(() -> vistaPrevia.de(sinRespaldo))
                 .isInstanceOfSatisfying(RechazoConCodigoException.class, e -> assertThat(e.getCodigo()).isEqualTo("variables_invalidas"));
     }
 

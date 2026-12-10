@@ -119,7 +119,7 @@ public class EnviarDifusiones {
     private boolean pedir(Pendiente p, Aprobada plantilla, Instant ahora) {
         Map<String, String> valores;
         try {
-            valores = ValoresDeVariables.de(json.mapa(p.variables()), p.respaldoNombre(), plantilla.variables()).para(p.nombre());
+            valores = ValoresDeVariables.de(json.mapa(p.variables()), p.respaldoNombre(), plantilla.variables()).para(p.nombre(), p.telefono());
         } catch (ValoresDeVariables.Invalidos e) {
             jdbc.noEnviado(p.id(), null, "variables_invalidas", ahora);
             return false;
