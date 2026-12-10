@@ -67,6 +67,12 @@ export const routes: Routes = [
       import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
   },
   {
+    // Pestaña «Invitar» del evento: invitar por WhatsApp a quienes ya escribieron al número (spec 034).
+    path: 'eventos/:id/invitar',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/eventos/invitar-evento').then((m) => m.InvitarEvento),
+  },
+  {
     // Los playbooks de fábrica (spec 039): los modelos con que se empieza una campaña nueva.
     path: 'playbooks',
     canActivate: [conSesion],
@@ -240,6 +246,27 @@ export const routes: Routes = [
     canActivate: [conSesion],
     loadComponent: () =>
       import('./features/plantillas/plantillas-page').then((m) => m.PlantillasPage),
+  },
+  {
+    // Difusión con plantilla (spec 046): importar una lista de quienes aceptaron y enviarles una plantilla aprobada.
+    path: 'difusiones',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/difusiones/difusiones-page').then((m) => m.DifusionesPage),
+  },
+  {
+    path: 'difusiones/importar',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/difusiones/importar-lista').then((m) => m.ImportarLista),
+  },
+  {
+    path: 'difusiones/nueva',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/difusiones/nueva-difusion').then((m) => m.NuevaDifusion),
+  },
+  {
+    path: 'difusiones/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/difusiones/resultado-difusion').then((m) => m.ResultadoDifusion),
   },
   {
     path: 'ajustes',

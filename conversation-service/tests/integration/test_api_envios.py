@@ -176,7 +176,10 @@ def test_baja_rechaza_en_la_admision(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1"), entrada("m2", "BAJA")])
     r = enviar(api, token, solicitud(cuenta, content=plantilla(almacen, cuenta)))
     assert r.status_code == 202 and r.json()["execution"] == "RECHAZADO" and r.json()["reason"] == "baja"
-    assert despachar(almacen).enviados == {}
+    # Spec 046: lo único que sale tras la baja es su confirmación; el envío pedido se rechazó.
+    assert [e["body"] for e in despachar(almacen).enviados.values()] == [
+        "Listo ✅ No te volveremos a escribir."
+    ]
 
 
 def test_ventana_cerrada_rechaza_texto_y_admite_plantilla_aprobada(almacen, cuenta, api, token):

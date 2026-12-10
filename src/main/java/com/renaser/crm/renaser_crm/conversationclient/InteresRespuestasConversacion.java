@@ -1,8 +1,10 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
+import com.renaser.crm.renaser_crm.difusiones.RespuestasDeDifusion;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres.Respuesta;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres.Resultado;
+import com.renaser.crm.renaser_crm.invitaciones.RespuestasDeInvitacion;
 import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
@@ -24,11 +26,16 @@ public class InteresRespuestasConversacion {
     private final JsonContrato c;
     private final CoordinacionCRM coordinacion;
     private final RespuestasDeInteres respuestas;
+    private final RespuestasDeInvitacion invitaciones;
+    private final RespuestasDeDifusion difusiones;
     private final Clock reloj;
 
     public InteresRespuestasConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
-            RespuestasDeInteres respuestas, Clock reloj) {
-        this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.respuestas = respuestas; this.reloj = reloj;
+            RespuestasDeInteres respuestas, RespuestasDeInvitacion invitaciones, RespuestasDeDifusion difusiones,
+            Clock reloj) {
+        this.difusiones = difusiones;
+        this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.respuestas = respuestas;
+        this.invitaciones = invitaciones; this.reloj = reloj;
     }
 
     @Transactional
@@ -58,8 +65,19 @@ public class InteresRespuestasConversacion {
                 }).optional();
         if (guardado.isPresent()) return guardado.get();
 
-        Resultado resultado = respuestas.responder(mensaje, c.telefono(s, "interlocutor"), respuesta, p::alcanza,
-                c.revision(n, "entity_version"));
+        // Una invitación a un evento (spec 034) usa este mismo aviso: su id es el interes_mensaje_id.
+        String telefono = c.telefono(s, "interlocutor");
+        long version = c.revision(n, "entity_version");
+        Resultado resultado = switch (invitaciones.responder(mensaje, telefono, respuesta == Respuesta.SI, p::alcanza, version)) {
+            case APLICADO -> Resultado.APLICADO;
+            case IGNORADO -> Resultado.IGNORADO;
+            case NO_ES_INVITACION -> switch (difusiones.responder(mensaje, telefono, respuesta == Respuesta.SI, p::alcanza, version)) {
+                // Una difusión con evento (spec 046) usa este mismo aviso: su id es el id del envío.
+                case APLICADO -> Resultado.APLICADO;
+                case IGNORADO -> Resultado.IGNORADO;
+                case NO_ES_DIFUSION -> respuestas.responder(mensaje, telefono, respuesta, p::alcanza, version);
+            };
+        };
         // El bot valida esta respuesta con el contrato de las observaciones (APLICADO|RECHAZADO|CONFLICTO|INTERVENCION y
         // una revisión): un aviso que no cambió nada (mensaje desconocido, de otro celular o de una versión vieja) también
         // es «aplicado», con la razón «ignorado», para que el bot lo dé por entregado y no lo reintente.

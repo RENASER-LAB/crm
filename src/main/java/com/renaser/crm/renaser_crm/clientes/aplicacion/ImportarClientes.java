@@ -2,6 +2,8 @@ package com.renaser.crm.renaser_crm.clientes.aplicacion;
 
 import com.renaser.crm.renaser_crm.clientes.dominio.ClienteDeMarca;
 import com.renaser.crm.renaser_crm.clientes.dominio.OrigenDeCliente;
+import com.renaser.crm.renaser_crm.shared.LectorCsv;
+import com.renaser.crm.renaser_crm.shared.NombreDeColumna;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
@@ -11,7 +13,6 @@ import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.ports.ConsultaDeMarcas;
 import java.nio.charset.StandardCharsets;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -71,9 +72,9 @@ public class ImportarClientes {
             throw new RechazoConCodigoException(415, "formato_no_admitido",
                     "Por ahora solo se admite CSV: en Excel usa «Guardar como» y elige «CSV UTF-8 (delimitado por comas)».");
         }
-        List<List<String>> tabla = leerCsv(new String(contenido, StandardCharsets.UTF_8));
+        List<List<String>> tabla = LectorCsv.leer(new String(contenido, StandardCharsets.UTF_8));
         if (tabla.isEmpty()) throw new RechazoConCodigoException(422, "columnas_faltantes", "El archivo está vacío.");
-        List<String> cabecera = tabla.getFirst().stream().map(ImportarClientes::clave).toList();
+        List<String> cabecera = tabla.getFirst().stream().map(NombreDeColumna::clave).toList();
         int colTelefono = cabecera.indexOf("telefono"), colPrograma = cabecera.indexOf("programa"), colFecha = cabecera.indexOf("fecha");
         if (colTelefono < 0 || colPrograma < 0) {
             throw new RechazoConCodigoException(422, "columnas_faltantes", "Faltan columnas: el archivo necesita «telefono» y «programa» (y, si quieres, «fecha» y «nombre»).");
@@ -146,40 +147,5 @@ public class ImportarClientes {
                 return null;
             }
         }
-    }
-
-    /** El nombre de una columna sin tildes, en minúsculas y sin espacios: «Teléfono» y «telefono» son la misma. */
-    private static String clave(String c) {
-        return Normalizer.normalize(c == null ? "" : c, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
-    }
-
-    /** CSV de la vida real: BOM, comillas con separadores y saltos dentro, y separador coma o punto y coma según la cabecera. */
-    static List<List<String>> leerCsv(String texto) {
-        if (texto.startsWith("﻿")) texto = texto.substring(1);
-        int fin = texto.indexOf('\n');
-        String primera = fin < 0 ? texto : texto.substring(0, fin);
-        char separador = primera.chars().filter(c -> c == ';').count() > primera.chars().filter(c -> c == ',').count() ? ';' : ',';
-        List<List<String>> tabla = new ArrayList<>();
-        List<String> fila = new ArrayList<>();
-        StringBuilder celda = new StringBuilder();
-        boolean comillas = false;
-        for (int i = 0; i < texto.length(); i++) {
-            char c = texto.charAt(i);
-            if (comillas) {
-                if (c == '"') {
-                    if (i + 1 < texto.length() && texto.charAt(i + 1) == '"') { celda.append('"'); i++; } else comillas = false;
-                } else celda.append(c);
-            } else if (c == '"') comillas = true;
-            else if (c == separador) { fila.add(celda.toString()); celda.setLength(0); }
-            else if (c == '\n' || c == '\r') {
-                if (c == '\r' && i + 1 < texto.length() && texto.charAt(i + 1) == '\n') i++;
-                fila.add(celda.toString());
-                celda.setLength(0);
-                tabla.add(fila);
-                fila = new ArrayList<>();
-            } else celda.append(c);
-        }
-        if (celda.length() > 0 || !fila.isEmpty()) { fila.add(celda.toString()); tabla.add(fila); }
-        return tabla.stream().filter(f -> !(f.size() == 1 && f.getFirst().isBlank())).toList();
     }
 }

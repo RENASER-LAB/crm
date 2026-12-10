@@ -61,6 +61,18 @@ def reciente_de_la_conversacion(conn, conversacion_id) -> dict | None:
     ).fetchone()
 
 
+def ultima_entrada_de(conn, cuenta: dict, interlocutor: str) -> dict | None:
+    """El último mensaje ENTRANTE de esta persona en ESTA cuenta (`id` y `occurred_at`); None si nunca
+    escribió al número."""
+    return conn.execute(
+        """SELECT m.id,m.occurred_at FROM mensaje m JOIN conversacion c ON c.id=m.conversacion_id
+        JOIN identidad_canal i ON i.id=c.identidad_id
+        WHERE m.cuenta_id=%s AND c.cuenta_id=%s AND i.interlocutor=%s AND m.direccion='ENTRANTE'
+        ORDER BY m.occurred_at DESC, m.secuencia DESC LIMIT 1""",
+        (cuenta["id"], cuenta["id"], interlocutor),
+    ).fetchone()
+
+
 def estado_de(conn, cuenta: dict, interlocutor: str, t: datetime) -> tuple[Estado, dict | None]:
     """Lo que la decisión necesita saber, y la conversación si existe."""
     convo = conn.execute(

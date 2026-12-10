@@ -44,8 +44,22 @@ public interface InteresAlBot {
                      ConsentimientoAceptado consentimiento) {
     }
 
-    /** La autorización que cita el bot: versión y texto exactos, cuándo se aceptó (ISO-8601 con zona) y desde dónde. */
-    record ConsentimientoAceptado(String version, String texto, String aceptadoEn, String origen) {
+    /**
+     * La autorización que cita el bot: versión y texto exactos, cuándo se aceptó (ISO-8601 con zona) y desde dónde.
+     *
+     * @param evidencia texto por clave (archivo y fila, o el asistente) para los orígenes de la difusión
+     *                  ({@code IMPORTADO_ACEPTO}, {@code INSCRITO_EVENTO}); vacío en los demás
+     */
+    record ConsentimientoAceptado(String version, String texto, String aceptadoEn, String origen,
+                                  Map<String, String> evidencia) {
+
+        public ConsentimientoAceptado {
+            evidencia = evidencia == null ? Map.of() : Map.copyOf(evidencia);
+        }
+
+        public ConsentimientoAceptado(String version, String texto, String aceptadoEn, String origen) {
+            this(version, texto, aceptadoEn, origen, Map.of());
+        }
     }
 
     enum Resultado { PLANTILLA, MENSAJE, OMITIDO_YA_CONVERSA, SUPRIMIDO, RECHAZADO }

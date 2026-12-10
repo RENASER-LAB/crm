@@ -99,7 +99,7 @@ def test_la_lista_muestra_dia_y_precio_o_gratis_con_los_limites_de_whatsapp():
     ]
     contenido = interes_textos.lista(oferta, eventos, "Ana")
     filas = contenido.rows
-    assert contenido.body.startswith("¡Genial, Ana!")
+    assert contenido.body.startswith("¡Genial, Ana! 🎉")
     assert [f.id for f in filas] == [f"INTERES_EV:{oferta}:{n}" for n in range(3)]
     assert all(len(f.title) <= 24 and len(f.description) <= 72 for f in filas)
     assert filas[0].description == "sáb 15/11 18:00 · S/ 30.00"
@@ -113,10 +113,16 @@ def test_la_lista_corta_en_diez_filas():
 
 
 def test_el_saludo_va_delante_del_cuerpo_si_cabe():
-    assert interes_textos.con_saludo("Hola", "Hola", "¡Genial, Ana!") == (
-        "¡Genial, Ana! Hola",
-        "¡Genial, Ana! Hola",
+    assert interes_textos.con_saludo("Hola", "Hola", "¡Genial, Ana! 🎉") == (
+        "¡Genial, Ana! 🎉 Hola",
+        "¡Genial, Ana! 🎉 Hola",
     )
     largo = "x" * 1020
-    assert interes_textos.con_saludo("x", largo, "¡Genial, Ana!")[1] == largo
-    assert interes_textos.respuesta_no("Ana") == "Entendido, Ana. Si cambias de idea, escríbenos por aquí. 🙌"
+    assert interes_textos.con_saludo("x", largo, "¡Genial, Ana! 🎉")[1] == largo
+    assert interes_textos.respuesta_no("Ana") == "¡Entendido, Ana! 🙌 Si cambias de idea, aquí estamos."
+
+
+def test_los_textos_de_si_y_ahora_no_sin_nombre_no_dejan_huecos():
+    assert interes_textos.saludo("Ana") == "¡Genial, Ana! 🎉"
+    assert interes_textos.saludo("") == "¡Genial! 🎉"
+    assert interes_textos.respuesta_no("") == "¡Entendido! 🙌 Si cambias de idea, aquí estamos."

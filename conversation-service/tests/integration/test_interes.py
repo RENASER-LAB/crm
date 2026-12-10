@@ -1,5 +1,6 @@
 """Spec 026: `POST /v1/interes` y la respuesta de la persona a un ofrecimiento de la landing."""
 
+import copy
 import json
 from datetime import timedelta
 from uuid import uuid4
@@ -8,6 +9,7 @@ import httpx
 import pytest
 from conftest import entrada
 from fastapi.testclient import TestClient
+from postulantes_util import anunciar
 from pydantic import SecretStr
 from recorridos_util import CODIGO_A, CODIGO_B, Mundo, gratuita
 
@@ -189,6 +191,61 @@ def test_un_evento_de_pago_sin_conversacion_sale_como_plantilla_comercial_con_su
     assert decision == {"clase": "COMERCIAL", "decision": "PERMITIDO"}
     canal = despachar(almacen)
     assert len(canal.enviados) == 1
+
+
+def _cuerpo_escribio(cuenta):
+    cuerpo = pedido(cuenta, [evento()])
+    cuerpo["consentimiento"] = {
+        "version": "invitacion-v1",
+        "texto": "Escribió antes a este número y se le invita a un evento.",
+        "aceptado_en": "2026-11-20T15:00:00Z",
+        "origen": "ESCRIBIO_AL_NUMERO",
+    }
+    return cuerpo
+
+
+def test_quien_escribio_hace_tres_dias_recibe_plantilla_y_la_autorizacion_cita_su_mensaje(
+    almacen, cuenta, api, token
+):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    almacen.ingresar([entrada("viejo1", "hola, quiero info")])
+    with almacen.conexion() as conn:
+        hace3 = ahora() - timedelta(days=3)
+        conn.execute("UPDATE mensaje SET occurred_at=%s,revision=revision+1", (hace3,))
+        conn.execute("UPDATE conversacion SET ultima_entrada=%s,revision=revision+1", (hace3,))
+        mensaje = conn.execute("SELECT id,occurred_at FROM mensaje WHERE direccion='ENTRANTE'").fetchone()
+    cuerpo = _cuerpo_escribio(cuenta)
+    r = ofrecer(api, token, cuerpo)
+    assert r.status_code == 200 and r.json()["resultado"] == "PLANTILLA", r.json()
+    with almacen.conexion() as conn:
+        evidencia = conn.execute("SELECT evidencia FROM autorizacion_envio").fetchone()["evidencia"]
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+    assert evidencia["origen"] == "ESCRIBIO_AL_NUMERO"
+    assert evidencia["texto"] == cuerpo["consentimiento"]["texto"]
+    assert evidencia["version"] == "invitacion-v1"
+    assert evidencia["aceptado_en"].startswith("2026-11-20T15:00:00")
+    assert evidencia["mensaje_id"] == str(mensaje["id"])
+    assert evidencia["ultima_entrada"] == mensaje["occurred_at"].isoformat()
+    assert evidencia["interes_mensaje_id"] == cuerpo["interes_mensaje_id"]
+    assert evidencia["oferta_id"] == str(oferta["id"])
+
+
+def test_quien_nunca_escribio_al_numero_se_rechaza_sin_crear_autorizacion(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    r = ofrecer(api, token, _cuerpo_escribio(cuenta))
+    assert r.status_code == 200
+    assert (r.json()["resultado"], r.json()["motivo"]) == ("RECHAZADO", "nunca_escribio")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM autorizacion_envio").fetchone()["n"] == 0
+        oferta = conn.execute("SELECT resultado,motivo,estado FROM oferta_interes").fetchone()
+    assert oferta == {"resultado": "RECHAZADO", "motivo": "nunca_escribio", "estado": "NO_ENVIADA"}
+    assert envios(almacen) == []
+
+
+def test_un_origen_desconocido_no_pasa_el_contrato(almacen, cuenta, api, token):
+    cuerpo = pedido(cuenta, [evento()])
+    cuerpo["consentimiento"]["origen"] = "OTRO"
+    assert ofrecer(api, token, cuerpo).status_code == 422
 
 
 def test_un_evento_gratuito_con_dia_usa_la_plantilla_del_dia(almacen, cuenta, api, token):
@@ -374,7 +431,9 @@ async def test_si_con_un_evento_empieza_su_recorrido_saluda_por_el_nombre_y_avis
     liderazgo = banco.campana(CODIGO_A, "Taller de liderazgo")
     oferta = banco.ofrecer([dict(liderazgo, dia="sáb 15/11 18:00", precio=None, etapa="DIA")])
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
-    assert enviado["body"].startswith("¡Genial, Ana! ¡Hola! Gracias por escribir sobre Taller de liderazgo")
+    assert enviado["body"].startswith(
+        "¡Genial, Ana! 🎉 ¡Hola! Gracias por escribir sobre Taller de liderazgo"
+    )
     assert enviado["type"] == "interactive"
     assert banco.atribuciones() == [CODIGO_A]  # como si hubiera escrito (c:<código>)
     [sobre] = banco.sobres()
@@ -399,7 +458,7 @@ async def test_si_con_un_evento_de_pago_tambien_empieza_su_recorrido(banco):
     pago = {"evento_id": str(banco.mundo.eventos[CODIGO_A]), "campana_codigo": CODIGO_A, "nombre": "Taller"}
     oferta = banco.ofrecer([dict(pago, dia=None, precio="S/ 30.00", etapa="DATOS")])
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}")
-    assert enviado["body"].startswith("¡Genial, Ana!")
+    assert enviado["body"].startswith("¡Genial, Ana! 🎉")
     assert banco.atribuciones() == [CODIGO_A]
 
 
@@ -413,7 +472,7 @@ async def test_si_con_varios_muestra_la_lista_y_elegir_una_fila_empieza_ese_reco
         ]
     )
     lista = await banco.tocar(f"INTERES_SI:{oferta['id']}")
-    assert lista["type"] == "interactive" and lista["body"].startswith("¡Genial, Ana!")
+    assert lista["type"] == "interactive" and lista["body"].startswith("¡Genial, Ana! 🎉")
     assert [(f["title"], f["description"]) for f in lista["rows"]] == [
         ("Taller de liderazgo", "sáb 15/11 · Gratis"),
         ("Charla de finanzas", "dom 16/11 · S/ 30.00"),
@@ -422,10 +481,10 @@ async def test_si_con_varios_muestra_la_lista_y_elegir_una_fila_empieza_ese_reco
     elegido = await banco.tocar(
         f"INTERES_EV:{oferta['id']}:1", tipo="interactive", texto="Charla de finanzas"
     )
-    assert elegido["body"].startswith("¡Genial, Ana!") and banco.atribuciones() == [CODIGO_B]
+    assert elegido["body"].startswith("¡Genial, Ana! 🎉") and banco.atribuciones() == [CODIGO_B]
     # Después de terminar uno puede pedir el otro.
     otro = await banco.tocar(f"INTERES_EV:{oferta['id']}:0", tipo="interactive", texto="Taller de liderazgo")
-    assert otro["body"].startswith("¡Genial, Ana!") and banco.atribuciones() == [CODIGO_B, CODIGO_A]
+    assert otro["body"].startswith("¡Genial, Ana! 🎉") and banco.atribuciones() == [CODIGO_B, CODIGO_A]
     respuestas = [InteresRespuestaCRM.model_validate(s["payload"]) for s in banco.sobres()]
     assert [(r.respuesta, str(r.evento_id) if r.evento_id else None) for r in respuestas] == [
         ("SI", None),
@@ -439,7 +498,7 @@ async def test_ahora_no_responde_corto_y_avisa_al_crm(banco):
     a = banco.campana(CODIGO_A, "Taller de liderazgo")
     oferta = banco.ofrecer([dict(a, dia=None, precio=None, etapa="DATOS")])
     enviado = await banco.tocar(f"INTERES_NO:{oferta['id']}", texto="Ahora no")
-    assert enviado["body"] == "Entendido, Ana. Si cambias de idea, escríbenos por aquí. 🙌"
+    assert enviado["body"] == "¡Entendido, Ana! 🙌 Si cambias de idea, aquí estamos."
     [sobre] = banco.sobres()
     assert (sobre["payload"]["respuesta"], sobre["payload"].get("evento_id")) == ("NO", None)
     assert banco.atribuciones() == []
@@ -506,3 +565,94 @@ async def test_el_sobre_interes_respuesta_llega_al_crm_en_su_ruta(banco, almacen
     )
     assert body["payload"]["respuesta"] == "NO" and body["payload"]["subject_ref"]["interlocutor"] == TELEFONO
     assert not await InteresRespuestas(almacen, cliente).una_vez()
+
+
+# Spec 046: la difusión con la plantilla invitacion_evento va por /v1/interes con el permiso de la difusión.
+EVIDENCIA_EXCEL = {"archivo": "lista-diciembre.xlsx", "fila": "7", "importado_por": "equipo"}
+
+
+def _cuerpo_difusion(banco, origen="IMPORTADO_ACEPTO", evidencia=None):
+    liderazgo = banco.campana(CODIGO_A, "Taller de liderazgo")
+    aprobar(banco.almacen, banco.cuenta, "invitacion_evento", ("1", "2", "3"))
+    cuerpo = pedido(banco.cuenta, [dict(liderazgo, dia="sáb 15/11 18:00", precio=None, etapa="DIA")])
+    cuerpo["plantilla"]["name"] = "invitacion_evento"
+    cuerpo["consentimiento"] = {
+        "version": "excel-v1",
+        "texto": "Aceptó recibir mensajes de RENASER",
+        "aceptado_en": "2026-12-01T15:00:00Z",
+        "origen": origen,
+        "evidencia": EVIDENCIA_EXCEL if evidencia is None else evidencia,
+    }
+    return cuerpo
+
+
+@pytest.mark.parametrize("origen", ["IMPORTADO_ACEPTO", "INSCRITO_EVENTO"])
+def test_la_difusion_manda_invitacion_evento_con_botones_y_cita_su_evidencia(
+    almacen, cuenta, api, token, banco, origen
+):
+    cuerpo = _cuerpo_difusion(banco, origen)
+    r = ofrecer(api, token, cuerpo)
+    assert r.status_code == 200 and r.json()["resultado"] == "PLANTILLA", r.json()
+    with almacen.conexion() as conn:
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+        envio = conn.execute("SELECT contenido FROM envio").fetchone()
+        aut = conn.execute("SELECT finalidad,evidencia FROM autorizacion_envio").fetchone()
+    contenido = envio["contenido"]
+    assert contenido["name"] == "invitacion_evento"
+    assert contenido["quick_replies"] == [f"INTERES_SI:{oferta['id']}", f"INTERES_NO:{oferta['id']}"]
+    evidencia = aut["evidencia"]
+    assert aut["finalidad"] == "CAMPANA"
+    assert (evidencia["origen"], evidencia["version"]) == (origen, "excel-v1")
+    assert evidencia["evidencia"] == EVIDENCIA_EXCEL
+    assert evidencia["interes_mensaje_id"] == cuerpo["interes_mensaje_id"]
+
+
+def test_la_difusion_con_evidencia_en_blanco_no_envia_ni_autoriza(almacen, cuenta, api, token, banco):
+    cuerpo = _cuerpo_difusion(banco, evidencia={"archivo": "lista.xlsx", "fila": "  "})
+    r = ofrecer(api, token, cuerpo).json()
+    assert (r["resultado"], r["motivo"]) == ("RECHAZADO", "sin_permiso")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT 1 FROM autorizacion_envio").fetchone() is None
+    assert envios(almacen) == []
+
+
+def test_el_contrato_exige_evidencia_con_los_origenes_de_difusion_y_no_con_los_otros(
+    almacen, cuenta, api, token, banco
+):
+    base = _cuerpo_difusion(banco)
+    for evidencia in ({}, None):
+        cuerpo = copy.deepcopy(base)
+        del cuerpo["consentimiento"]["evidencia"]
+        if evidencia is not None:
+            cuerpo["consentimiento"]["evidencia"] = evidencia
+        assert ofrecer(api, token, cuerpo).status_code == 422
+    landing = pedido(cuenta, [evento()])
+    landing["consentimiento"]["evidencia"] = {"archivo": "x"}
+    assert ofrecer(api, token, landing).status_code == 422
+
+
+async def test_tocar_si_en_una_invitacion_de_difusion_inscribe_con_el_codigo_de_la_campana(banco):
+    cuerpo = _cuerpo_difusion(banco)
+    assert ofrecer(banco.api, banco.token, cuerpo).json()["resultado"] == "PLANTILLA"
+    despachar(banco.almacen, banco.canal)
+    with banco.almacen.conexion() as conn:
+        oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
+    enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
+    assert enviado["body"].startswith("¡Genial, Ana! 🎉")
+    assert banco.atribuciones() == [CODIGO_A]
+
+
+def test_la_difusion_por_interes_rechaza_a_un_postulante_sin_enviar(almacen, cuenta, api, token, banco):
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, _cuerpo_difusion(banco)).json()
+    assert (r["resultado"], r["motivo"]) == ("RECHAZADO", "postulante")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT 1 FROM autorizacion_envio").fetchone() is None
+    assert envios(almacen) == []
+
+
+def test_la_landing_no_se_ve_afectada_por_la_regla_de_postulantes(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, pedido(cuenta, [evento()])).json()
+    assert r["resultado"] == "PLANTILLA", r

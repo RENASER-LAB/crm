@@ -56,6 +56,8 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/cuentas-meta', etiqueta: 'Cuentas de Meta', icono: 'enlace' },
       { ruta: '/landings', etiqueta: 'Landings', icono: 'landings' },
       { ruta: '/plantillas', etiqueta: 'Plantillas', icono: 'plantillas' },
+      // Una plantilla aprobada a las personas de una lista que aceptaron recibirla (spec 046).
+      { ruta: '/difusiones', etiqueta: 'Difusiones', icono: 'conversaciones' },
       // Los modelos de fábrica con que se empieza una campaña (spec 039).
       { ruta: '/playbooks', etiqueta: 'Playbooks', icono: 'plantillas' },
     ],

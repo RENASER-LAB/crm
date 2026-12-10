@@ -27,6 +27,17 @@ let siguiente = 0;
       width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto;
       padding: var(--e-5); display: flex; flex-direction: column; gap: var(--e-3);
       background: var(--superficie); border-radius: var(--r-lg); box-shadow: var(--sombra-2);
+      animation: entra-caja 200ms var(--ease-out) both;
+    }
+    .velo { animation: entra-velo 200ms var(--ease-out) both; }
+    /* Entra desde scale(0.96) y opacidad 0 (nunca desde 0); el translate mantiene la caja centrada. */
+    @keyframes entra-caja {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(0.96); }
+      to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+    @keyframes entra-velo { from { opacity: 0; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .caja { animation-name: entra-velo; }
     }
     h2 { margin: 0; font-size: 1.1rem; }
   `,

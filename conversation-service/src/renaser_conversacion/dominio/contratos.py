@@ -427,14 +427,30 @@ class PlantillaInteres(Contrato):
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
 
 
+ORIGENES_DE_DIFUSION = ("IMPORTADO_ACEPTO", "INSCRITO_EVENTO")
+
+
 class ConsentimientoInteres(Contrato):
     """La casilla que marcó la persona en la landing (constitución I): el CRM la guarda y la manda tal
-    cual, para que la autorización del bot cite el texto y la versión que aceptó."""
+    cual, para que la autorización del bot cite el texto y la versión que aceptó. Con `ESCRIBIO_AL_NUMERO`
+    (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba. Con
+    `IMPORTADO_ACEPTO` o `INSCRITO_EVENTO` (spec 046, difusión) el permiso es el de la lista importada o el de
+    la inscripción, y `evidencia` dice de dónde sale."""
 
     version: str = Field(min_length=1, max_length=40)
     texto: str = Field(min_length=1, max_length=600)
     aceptado_en: FechaUTC
-    origen: Literal["LANDING"]
+    origen: Literal["LANDING", "ESCRIBIO_AL_NUMERO", "IMPORTADO_ACEPTO", "INSCRITO_EVENTO"]
+    evidencia: dict[str, str] | None = Field(default=None, max_length=30)
+
+    @model_validator(mode="after")
+    def evidencia_segun_origen(self):
+        de_difusion = self.origen in ORIGENES_DE_DIFUSION
+        if de_difusion and not self.evidencia:
+            raise ValueError("Los orígenes de difusión exigen evidencia")
+        if not de_difusion and self.evidencia is not None:
+            raise ValueError("Solo los orígenes de difusión llevan evidencia")
+        return self
 
 
 class SolicitudInteres(Contrato):
@@ -453,6 +469,48 @@ class SolicitudInteres(Contrato):
 
 class ResultadoInteres(Contrato):
     resultado: Literal["PLANTILLA", "MENSAJE", "OMITIDO_YA_CONVERSA", "SUPRIMIDO", "RECHAZADO"]
+    motivo: str | None = None
+    envio_id: IdNuevo | None = None
+    # Con un rechazo del calendario de contacto: el siguiente momento en que sí se permite.
+    retry_after: FechaUTC | None = None
+
+
+class ConsentimientoDifusion(Contrato):
+    """El permiso que respalda una difusión con plantilla (spec 046), tal como lo guarda el CRM: la lista que
+    el equipo importó con su «acepto» o la inscripción a un evento. `evidencia` cita de dónde sale (archivo y
+    fila, o asistente y fecha); el bot la guarda en la autorización de campaña."""
+
+    origen: Literal["IMPORTADO_ACEPTO", "INSCRITO_EVENTO"]
+    texto: str = Field(min_length=1, max_length=600)
+    version: str = Field(min_length=1, max_length=40)
+    aceptado_en: FechaUTC
+    evidencia: dict[str, str] = Field(min_length=1, max_length=30)
+
+
+class SolicitudDifusion(Contrato):
+    """Lo que el CRM le pide al bot enviar, con una plantilla aprobada, a una persona de una difusión (spec
+    046). Siempre plantilla: nunca mensaje interactivo."""
+
+    account_id: IdNuevo
+    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    # Sin nombre en la lista: el respaldo («de nuevo») ya va dentro de la variable (spec 046, A-09).
+    nombre: str | None = Field(default=None, min_length=1, max_length=120)
+    difusion_envio_id: IdNuevo
+    plantilla: PlantillaInteres
+    # La categoría de Meta de la plantilla, tal como la conoce el CRM; el bot la deja anotada con el permiso.
+    categoria: Literal["MARKETING", "UTILITY", "AUTHENTICATION"] | None = None
+    consentimiento: ConsentimientoDifusion
+
+    @field_validator("plantilla")
+    @classmethod
+    def variables_llenas(cls, plantilla: PlantillaInteres) -> PlantillaInteres:
+        if any(not valor.strip() for valor in plantilla.variables.values()):
+            raise ValueError("Ninguna variable de la plantilla puede ser vacía")
+        return plantilla
+
+
+class ResultadoDifusion(Contrato):
+    resultado: Literal["PLANTILLA", "SUPRIMIDO", "RECHAZADO"]
     motivo: str | None = None
     envio_id: IdNuevo | None = None
     # Con un rechazo del calendario de contacto: el siguiente momento en que sí se permite.
