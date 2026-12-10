@@ -35,6 +35,25 @@ export function variablesDe(cantidad: number, valores: Record<string, ValorVaria
   return salida;
 }
 
+/** Lo que el CRM reemplaza por el número de 9 dígitos de la persona. */
+export const TOKEN_TELEFONO = '{telefono}';
+export const RESPALDO_INICIAL = 'de nuevo';
+const TEXTO_TELEFONO = 'El número de la persona';
+const TELEFONO_MUESTRA = '987 654 321';
+/** El nombre con que el CRM llena el ejemplo de la vista previa. */
+export const NOMBRE_MUESTRA = 'Ana';
+const RESPALDOS_RAPIDOS: readonly { etiqueta: string; valor: string }[] = [
+  { etiqueta: RESPALDO_INICIAL, valor: RESPALDO_INICIAL },
+  { etiqueta: '👋', valor: '👋' },
+  { etiqueta: TEXTO_TELEFONO, valor: TOKEN_TELEFONO },
+];
+
+/** El ejemplo cuando la persona no tiene nombre: el nombre de muestra se cambia por el respaldo. */
+export function ejemploSinNombre(ejemplo: string, respaldo: string): string {
+  const texto = respaldo.trim() === TOKEN_TELEFONO ? TELEFONO_MUESTRA : respaldo.trim();
+  return ejemplo.replaceAll(NOMBRE_MUESTRA, texto);
+}
+
 const clavePlantilla = (p: Pick<PlantillaAprobada, 'nombre' | 'idioma'>) => `${p.nombre}|${p.idioma}`;
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -94,8 +113,14 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
             }
             @if (usaNombre()) {
               <label class="campo"><span>Si falta el nombre, escribir</span>
-                <input id="dif-respaldo" type="text" maxlength="40" placeholder="Ej.: amigo" [value]="respaldo()" [disabled]="ocupado()"
-                       (input)="respaldo.set($any($event.target).value)" /></label>
+                <input id="dif-respaldo" type="text" maxlength="40" [value]="respaldoVisible()" [disabled]="ocupado()"
+                       (input)="escribirRespaldo($any($event.target).value)" /></label>
+              <div class="rapidos" role="group" aria-label="Opciones rápidas">
+                @for (r of rapidos; track r.valor) {
+                  <button type="button" class="rapido" [id]="'dif-respaldo-' + $index" [attr.aria-pressed]="respaldo() === r.valor" [disabled]="ocupado()"
+                          (click)="respaldo.set(r.valor)">{{ r.etiqueta }}</button>
+                }
+              </div>
             }
           </fieldset>
         }
@@ -142,6 +167,10 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
               </div>
             }
           </div>
+          @if (usaNombre() && respaldo().trim()) {
+            <p class="sin-nombre" id="dif-sin-nombre"><span class="muted">Si no tiene nombre:</span>
+              @for (t of tramosSinNombre(); track $index) {@if (t.negrita) {<strong>{{ t.texto }}</strong>} @else {{{ t.texto }}}}</p>
+          }
         } @else {
           <p class="muted" role="status">Calculando a cuántas personas llegará…</p>
         }
@@ -198,6 +227,10 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
     .botones-wa { display: grid; gap: var(--e-1); }
     .botones-wa span { text-align: center; padding: var(--e-2); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-md);
                        color: var(--acento-texto); font-size: var(--fs-sm); font-weight: 600; }
+    .rapidos { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+    .rapido { padding: 0 var(--e-3); min-width: 2.75rem; }
+    .rapido[aria-pressed='true'] { border-color: var(--tinta); font-weight: 600; }
+    .sin-nombre { display: grid; gap: 0.15rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); padding: var(--e-3); border: 1px dashed var(--borde); border-radius: var(--r-md); }
     .resumen { margin: 0; display: grid; gap: var(--e-2); }
     .resumen div { display: flex; justify-content: space-between; gap: var(--e-3); }
     .resumen dt { color: var(--texto-sec); }
@@ -236,7 +269,10 @@ export class NuevaDifusion implements OnDestroy {
   protected readonly cuentaId = signal('');
   protected readonly plantillaClave = signal('');
   protected readonly valores = signal<Record<string, ValorVariable>>({});
-  protected readonly respaldo = signal('');
+  protected readonly respaldo = signal(RESPALDO_INICIAL);
+  protected readonly rapidos = RESPALDOS_RAPIDOS;
+  /** En el campo el token se lee como «El número de la persona». */
+  protected readonly respaldoVisible = computed(() => (this.respaldo() === TOKEN_TELEFONO ? TEXTO_TELEFONO : this.respaldo()));
   protected readonly listasElegidas = signal<string[]>([]);
   protected readonly inscritos = signal(false);
 
@@ -255,6 +291,7 @@ export class NuevaDifusion implements OnDestroy {
   protected readonly usaNombre = computed(() => this.indices().some((n) => this.valorDe(n).modo === 'nombre'));
   protected readonly numeroElegido = computed(() => this.numeros().find((n) => n.id === this.cuentaId()) ?? null);
   protected readonly tramos = computed(() => tramosWhatsApp(this.vista()?.ejemplo ?? ''));
+  protected readonly tramosSinNombre = computed(() => tramosWhatsApp(ejemploSinNombre(this.vista()?.ejemplo ?? '', this.respaldo())));
   protected readonly textoFuera = computed(() => {
     const f = this.vista()?.fuera;
     if (!f) return '';
@@ -373,6 +410,10 @@ export class NuevaDifusion implements OnDestroy {
     const valores: Record<string, ValorVariable> = {};
     for (let n = 1; n <= (p?.variables ?? 0); n++) valores[String(n)] = { modo: n === 1 ? 'nombre' : 'texto', texto: '' };
     this.valores.set(valores);
+  }
+
+  protected escribirRespaldo(texto: string): void {
+    this.respaldo.set(texto.trim() === TEXTO_TELEFONO ? TOKEN_TELEFONO : texto);
   }
 
   protected valorDe(n: number): ValorVariable {

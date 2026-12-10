@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PedidoDifusion } from '../../core/difusiones/difusiones-api';
-import { DEBOUNCE_VISTA_MS, NuevaDifusion, variablesDe } from './nueva-difusion';
+import { DEBOUNCE_VISTA_MS, NuevaDifusion, ejemploSinNombre, variablesDe } from './nueva-difusion';
 
 const BASE = '/api/admin/difusiones';
 const MARCAS = [{ id: 'm1', nombre: 'Escuela', slug: 'e', iniciales: 'E', color: '#000', archivada: false, cuentas: 1 }];
@@ -24,6 +24,15 @@ describe('variablesDe', () => {
   });
   it('devuelve nulo si un texto fijo está vacío', () => {
     expect(variablesDe(1, { '1': { modo: 'texto', texto: ' ' } })).toBeNull();
+  });
+});
+
+describe('ejemploSinNombre', () => {
+  it('cambia el nombre de muestra por el respaldo', () => {
+    expect(ejemploSinNombre('Hola *Ana*, hola Ana', 'de nuevo')).toBe('Hola *de nuevo*, hola de nuevo');
+  });
+  it('con {telefono} usa un número de muestra con espacios', () => {
+    expect(ejemploSinNombre('Hola Ana', '{telefono}')).toBe('Hola 987 654 321');
   });
 });
 
@@ -176,5 +185,54 @@ describe('NuevaDifusion', () => {
     await repintar();
     expect((q('dif-enviar') as HTMLButtonElement).disabled).toBe(true);
     expect(q('dif-publico-vacio')).not.toBeNull();
+  });
+
+  it('el respaldo viene con «de nuevo» y no hace falta escribirlo', async () => {
+    await abrir();
+    poner('dif-plantilla', 'promo|es', 'change');
+    await repintar();
+    expect((q('dif-respaldo') as HTMLInputElement).value).toBe('de nuevo');
+    poner('dif-var-2-texto', 'sábado');
+    (q('dif-lista-l1') as HTMLInputElement).click();
+    await repintar();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    const r = http.expectOne(`${BASE}/vista-previa`);
+    expect((r.request.body as PedidoDifusion).respaldoNombre).toBe('de nuevo');
+    r.flush(VISTA);
+  });
+
+  it('los botones rápidos cambian el respaldo; «El número de la persona» manda {telefono} y se ve legible', async () => {
+    await abrir();
+    await completar();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    http.expectOne(`${BASE}/vista-previa`).flush(VISTA);
+    await repintar();
+    const botones = Array.from(raiz.querySelectorAll('.rapido')).map((b) => b.textContent?.trim());
+    expect(botones).toEqual(['de nuevo', '👋', 'El número de la persona']);
+    (q('dif-respaldo-2') as HTMLButtonElement).click();
+    await repintar();
+    expect((q('dif-respaldo') as HTMLInputElement).value).toBe('El número de la persona');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    const r = http.expectOne(`${BASE}/vista-previa`);
+    expect((r.request.body as PedidoDifusion).respaldoNombre).toBe('{telefono}');
+    r.flush(VISTA);
+    await repintar();
+    expect(q('dif-sin-nombre')?.textContent).toContain('Si no tiene nombre:');
+    expect(q('dif-sin-nombre')?.textContent).toContain('987 654 321');
+    (q('dif-respaldo-1') as HTMLButtonElement).click();
+    await repintar();
+    expect((q('dif-respaldo') as HTMLInputElement).value).toBe('👋');
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    http.expectOne(`${BASE}/vista-previa`).flush(VISTA);
+  });
+
+  it('se puede escribir un texto propio y la segunda línea lo usa', async () => {
+    await abrir();
+    await completar();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_VISTA_MS + 10);
+    http.expectOne(`${BASE}/vista-previa`).flush(VISTA);
+    await repintar();
+    expect(q('dif-sin-nombre')?.textContent).toContain('Hola amigo, el taller');
+    expect(q('dif-burbuja')?.textContent).toContain('Hola Ana');
   });
 });
