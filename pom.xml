@@ -49,6 +49,12 @@
 			<artifactId>fastexcel</artifactId>
 			<version>0.19.0</version>
 		</dependency>
+		<!-- leer el .xlsx que sube el equipo (spec 046, difusión con plantilla): misma familia y versión que fastexcel -->
+		<dependency>
+			<groupId>org.dhatim</groupId>
+			<artifactId>fastexcel-reader</artifactId>
+			<version>0.19.0</version>
+		</dependency>
 
 		<!-- migraciones: V1 hora 0, V2 P1, V3 P2.
 		     En Spring Boot 4 la autoconfiguración de Flyway vive en el starter;
