@@ -36,9 +36,11 @@ public interface DifusionAlBot {
      * @param cuentaId        la cuenta del bot (el número) por la que sale; nula = el principal
      * @param interlocutor    el celular solo con dígitos y código de país, como lo conoce el bot
      * @param difusionEnvioId es también la {@code Idempotency-Key}
+     * @param categoria       la categoría de Meta de la plantilla ({@code MARKETING}, {@code UTILITY} o
+     *                        {@code AUTHENTICATION}); nula si no se conoce
      */
     record Solicitud(UUID cuentaId, String interlocutor, String nombre, UUID difusionEnvioId, Plantilla plantilla,
-                     Consentimiento consentimiento) {
+                     Consentimiento consentimiento, String categoria) {
     }
 
     /** @throws NoDisponible si el bot no contestó algo utilizable */

@@ -65,6 +65,9 @@ public interface DifusionConversacion extends DifusionAlBot {
                 n.put("nombre", s.nombre().strip());
             }
             n.put("difusion_envio_id", s.difusionEnvioId().toString());
+            if (s.categoria() != null) {
+                n.put("categoria", s.categoria());
+            }
             ObjectNode plantilla = n.putObject("plantilla").put("name", s.plantilla().nombre())
                     .put("language", s.plantilla().idioma());
             ObjectNode variables = plantilla.putObject("variables");

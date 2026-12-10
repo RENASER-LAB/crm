@@ -39,7 +39,7 @@ class DifusionConversacionTest {
         var permiso = new Consentimiento("IMPORTADO_ACEPTO", "texto aceptado", "difusion-importada-v1", "2026-12-10T15:00:00Z",
                 Map.of("archivo", "lista.xlsx", "fila", "7"));
         return new Solicitud(cuenta, "51987654321", "Ana", envio,
-                new Plantilla("taller_abierto", "es", Map.of("1", "Ana", "2", "el taller")), permiso);
+                new Plantilla("taller_abierto", "es", Map.of("1", "Ana", "2", "el taller")), permiso, "MARKETING");
     }
 
     @Test
@@ -61,6 +61,7 @@ class DifusionConversacionTest {
         assertThat(c.path("plantilla").path("name").asString()).isEqualTo("taller_abierto");
         assertThat(c.path("plantilla").path("language").asString()).isEqualTo("es");
         assertThat(c.path("plantilla").path("variables").path("2").asString()).isEqualTo("el taller");
+        assertThat(c.path("categoria").asString()).isEqualTo("MARKETING");
         var consentimiento = c.path("consentimiento");
         assertThat(consentimiento.path("origen").asString()).isEqualTo("IMPORTADO_ACEPTO");
         assertThat(consentimiento.path("texto").asString()).isEqualTo("texto aceptado");
@@ -78,10 +79,21 @@ class DifusionConversacionTest {
                 Map.of("archivo", "lista.xlsx", "fila", "8"));
         for (String vacio : new String[] {"", "   ", null}) {
             cliente.pedir(new Solicitud(null, "51987654322", vacio, UUID.randomUUID(),
-                    new Plantilla("taller_abierto", "es", Map.of("1", "de nuevo", "2", "el taller")), permiso));
+                    new Plantilla("taller_abierto", "es", Map.of("1", "de nuevo", "2", "el taller")), permiso, null));
         }
 
         assertThat(bot.recibidas).hasSize(3).allSatisfy(p -> assertThat(json.readTree(p.cuerpo()).has("nombre")).isFalse());
+    }
+
+    @Test
+    @DisplayName("sin categoría conocida no manda «categoria»: el bot la deja en blanco")
+    void sinCategoriaNoMandaElCampo() throws Exception {
+        bot.responder("POST /v1/difusion", 200, "{\"resultado\":\"PLANTILLA\"}");
+        cliente.pedir(new Solicitud(null, "51987654322", "Ana", UUID.randomUUID(),
+                new Plantilla("taller_abierto", "es", Map.of("1", "Ana")),
+                new Consentimiento("IMPORTADO_ACEPTO", "t", "v", "2026-12-10T15:00:00Z", Map.of("archivo", "l.xlsx")), null));
+
+        assertThat(json.readTree(bot.recibidas.getFirst().cuerpo()).has("categoria")).isFalse();
     }
 
     @Test

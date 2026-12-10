@@ -138,9 +138,22 @@ public class EnviarDifusiones {
         var consentimiento = new DifusionAlBot.Consentimiento(p.origen(), p.permisoTexto(), p.permisoVersion(),
                 p.permisoAceptadoEn().toString(), json.mapa(p.evidencia()));
         var solicitud = new DifusionAlBot.Solicitud(p.cuentaId(), p.telefono().replace("+", ""), p.nombre(), p.id(),
-                new DifusionAlBot.Plantilla(p.plantilla(), p.idioma(), valores), consentimiento);
+                new DifusionAlBot.Plantilla(p.plantilla(), p.idioma(), valores), consentimiento, categoriaDeMeta(plantilla.categoria()));
         anotar(p, bot.pedir(solicitud), ahora);
         return true;
+    }
+
+    /** La categoría de la consola (UTILIDAD, MARKETING, AUTENTICACION) con el nombre que usa Meta y el bot; nula si no se reconoce. */
+    static String categoriaDeMeta(String categoria) {
+        if (categoria == null) {
+            return null;
+        }
+        return switch (categoria.strip().toUpperCase(java.util.Locale.ROOT)) {
+            case "MARKETING" -> "MARKETING";
+            case "UTILIDAD" -> "UTILITY";
+            case "AUTENTICACION" -> "AUTHENTICATION";
+            default -> null;
+        };
     }
 
     /**
