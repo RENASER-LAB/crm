@@ -59,7 +59,11 @@ public interface DifusionConversacion extends DifusionAlBot {
         private ObjectNode cuerpo(Solicitud s) {
             ObjectNode n = json.createObjectNode();
             n.put("account_id", (s.cuentaId() != null ? s.cuentaId() : principal.get()).toString());
-            n.put("interlocutor", s.interlocutor()).put("nombre", s.nombre());
+            n.put("interlocutor", s.interlocutor());
+            if (s.nombre() != null && !s.nombre().isBlank()) {
+                // Sin nombre en la lista no se manda: el respaldo («de nuevo») ya va dentro de la variable (spec 046, A-09).
+                n.put("nombre", s.nombre().strip());
+            }
             n.put("difusion_envio_id", s.difusionEnvioId().toString());
             ObjectNode plantilla = n.putObject("plantilla").put("name", s.plantilla().nombre())
                     .put("language", s.plantilla().idioma());

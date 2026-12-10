@@ -71,6 +71,20 @@ class DifusionConversacionTest {
     }
 
     @Test
+    @DisplayName("a una persona sin nombre en la lista no le manda «nombre»: el respaldo ya va en la variable (A-09)")
+    void sinNombreNoMandaElCampo() throws Exception {
+        bot.responder("POST /v1/difusion", 200, "{\"resultado\":\"PLANTILLA\"}");
+        var permiso = new Consentimiento("IMPORTADO_ACEPTO", "texto aceptado", "difusion-importada-v1", "2026-12-10T15:00:00Z",
+                Map.of("archivo", "lista.xlsx", "fila", "8"));
+        for (String vacio : new String[] {"", "   ", null}) {
+            cliente.pedir(new Solicitud(null, "51987654322", vacio, UUID.randomUUID(),
+                    new Plantilla("taller_abierto", "es", Map.of("1", "de nuevo", "2", "el taller")), permiso));
+        }
+
+        assertThat(bot.recibidas).hasSize(3).allSatisfy(p -> assertThat(json.readTree(p.cuerpo()).has("nombre")).isFalse());
+    }
+
+    @Test
     @DisplayName("con la cuenta de otro número manda esa cuenta")
     void mandaLaCuentaPedida() throws Exception {
         UUID otra = UUID.randomUUID();
