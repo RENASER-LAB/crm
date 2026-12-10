@@ -266,6 +266,9 @@ public final class Acciones {
     public static final String CLIENTE_PUESTO = "CLIENTE_PUESTO";
     public static final String CLIENTE_QUITADO = "CLIENTE_QUITADO";
     public static final String CLIENTES_IMPORTADOS = "CLIENTES_IMPORTADOS";
+    /** Difusión con plantilla (spec 046). El detalle solo lleva conteos, nunca teléfonos. */
+    public static final String LISTA_IMPORTADA = "LISTA_IMPORTADA";
+    public static final String DIFUSION_CREADA = "DIFUSION_CREADA";
     public static final String MARCA_MENSAJE_CLIENTE_ACTUALIZADO = "MARCA_MENSAJE_CLIENTE_ACTUALIZADO";
     /** Agente con IA por marca (spec 041). El detalle nunca lleva el texto de las instrucciones, ni teléfonos, ni lo que la persona dijo. */
     public static final String AGENTE_VERSION_CREADA = "AGENTE_VERSION_CREADA";
