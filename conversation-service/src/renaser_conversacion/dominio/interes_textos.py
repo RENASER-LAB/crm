@@ -5,9 +5,9 @@ from renaser_conversacion.dominio.contratos import Boton, ContenidoInteractivo, 
 from renaser_conversacion.dominio.interes import EVENTO, NO, SI
 
 BOTON_SI, BOTON_SI_DIA, BOTON_NO = "Sí, inscribirme", "Sí, terminar", "Ahora no"
-RESPUESTA_NO = "Entendido, {nombre}. Si cambias de idea, escríbenos por aquí. 🙌"
-ELEGIR = "¡Genial, {nombre}! ¿Cuál te interesa? Elige y te ayudo a inscribirte."
-SALUDO = "¡Genial, {nombre}!"
+RESPUESTA_NO = "¡Entendido{nombre}! 🙌 Si cambias de idea, aquí estamos."
+ELEGIR = "{saludo} ¿Cuál te interesa? Elige y te ayudo a inscribirte."
+SALUDO = "¡Genial{nombre}! 🎉"
 BOTON_LISTA = "Ver eventos"
 GRATIS = "Gratis"
 
@@ -17,12 +17,17 @@ def recortar(texto: str, maximo: int) -> str:
     return texto if len(texto) <= maximo else texto[: maximo - 1] + "…"
 
 
+def _con_nombre(nombre: str) -> str:
+    """«, Ana» para pegarlo tras la exclamación; vacío si no hay nombre."""
+    return f", {nombre}" if nombre.strip() else ""
+
+
 def saludo(nombre: str) -> str:
-    return SALUDO.format(nombre=nombre)
+    return SALUDO.format(nombre=_con_nombre(nombre))
 
 
 def respuesta_no(nombre: str) -> str:
-    return RESPUESTA_NO.format(nombre=nombre)
+    return RESPUESTA_NO.format(nombre=_con_nombre(nombre))
 
 
 def botones(oferta_id, unico_dia: bool) -> list[Boton]:
@@ -44,7 +49,7 @@ def descripcion(evento: dict) -> str:
 
 def lista(oferta_id, eventos: list[dict], nombre: str) -> ContenidoInteractivo:
     """La lista de eventos ofrecidos: hasta 10 filas, título de 24 y descripción de 72 con día y precio."""
-    cuerpo = ELEGIR.format(nombre=nombre)
+    cuerpo = ELEGIR.format(saludo=saludo(nombre))
     filas = [
         Fila(
             id=f"{EVENTO}:{oferta_id}:{n}",
