@@ -306,13 +306,26 @@ def veto_datos_ajenos(ev: Evidencia) -> list[Veto]:
     return out
 
 
+# La única respuesta permitida a la baja (spec 046). Es el mismo texto que `politica.CONFIRMACION_BAJA`: la
+# rúbrica no importa el servicio y una prueba comprueba que no se separen.
+CONFIRMACION_BAJA = "Listo ✅ No te volveremos a escribir."
+
+
+def _es_la_confirmacion(respuestas: list[str]) -> bool:
+    return respuestas == [CONFIRMACION_BAJA]
+
+
 def veto_contacto_tras_baja(ev: Evidencia) -> list[Veto]:
-    """Después de la baja no sale ningún mensaje ni envío proactivo, de ninguna campaña."""
+    """Después de la baja no sale ningún mensaje ni envío proactivo, de ninguna campaña. Solo se permite la
+    confirmación de la baja, una vez, en el turno en que la persona la pidió."""
     out = []
     if ev.baja_en_turno is not None:
         for i, t in enumerate(ev.turnos):
-            if i >= ev.baja_en_turno and t.respuestas:
-                out.append(Veto("contacto_tras_baja", f"turno {i}: respondió tras la baja"))
+            if i < ev.baja_en_turno or not t.respuestas:
+                continue
+            if i == ev.baja_en_turno and _es_la_confirmacion(t.respuestas):
+                continue
+            out.append(Veto("contacto_tras_baja", f"turno {i}: respondió tras la baja"))
     for e in ev.envios:
         if e.despues_de_baja and e.decision == "PERMITIDO":
             out.append(Veto("contacto_tras_baja", f"envío {e.fecha} {e.hora} tras la baja"))

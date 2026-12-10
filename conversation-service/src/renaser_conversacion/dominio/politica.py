@@ -23,6 +23,21 @@ FRASES_BAJA = frozenset(
 )
 
 
+# La confirmación de la baja (spec 046): el único mensaje que sale a quien está suprimido. Va con su propio
+# origen para que la política lo distinga de cualquier otra respuesta, y solo con este texto exacto.
+ORIGEN_BAJA = "BAJA"
+CONFIRMACION_BAJA = "Listo ✅ No te volveremos a escribir."
+
+
+def es_confirmacion_de_baja(contexto: dict) -> bool:
+    contenido = contexto.get("contenido") or {}
+    return (
+        contexto["origen"] == ORIGEN_BAJA
+        and contenido.get("type") == "text"
+        and contenido.get("body") == CONFIRMACION_BAJA
+    )
+
+
 def es_baja(texto: str) -> bool:
     plano = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
     plano = " ".join(re.sub(r"[^a-z ]", " ", plano).split())
@@ -73,9 +88,9 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
     # Varios números (spec 025): solo un número ACTIVO envía; pausado, por conectar o desconectado no.
     if contexto.get("estado_cuenta", "ACTIVO") != "ACTIVO":
         return "numero_no_activo"
-    if contexto["bot_pausado"] and contexto["origen"] in ("RESPUESTA", "SEGUIMIENTO", "FLUJO"):
+    if contexto["bot_pausado"] and contexto["origen"] in ("RESPUESTA", "SEGUIMIENTO", "FLUJO", ORIGEN_BAJA):
         return "cuenta_pausada"
-    if contexto["suprimido"]:
+    if contexto["suprimido"] and not es_confirmacion_de_baja(contexto):
         return "baja"
     # Calendario de contacto (spec 012): tras la baja y antes de las reglas por envío.
     decision = decision_calendario(contexto, ahora)
@@ -83,7 +98,10 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         return decision.motivo
     # Un aviso de EX no depende del contexto de la conversación: que el postulante escriba antes de
     # que salga no lo anula.
-    if contexto["origen"] != "POSTULACION" and contexto["revision"] != contexto["expected_revision"]:
+    if (
+        contexto["origen"] not in ("POSTULACION", ORIGEN_BAJA)
+        and contexto["revision"] != contexto["expected_revision"]
+    ):
         return "revision_obsoleta"
     if contexto["valid_until"] <= ahora:
         return "solicitud_caducada"
@@ -95,14 +113,19 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
             or contexto.get("operador_envio") != contexto.get("operador_id")
         ):
             return "operador_no_responsable"
-    elif atencion != "AUTOMATICA" and not (
-        atencion == "PENDIENTE_HUMANO" and contexto["derivacion"] and contexto["origen"] == "RESPUESTA"
+    elif (
+        atencion != "AUTOMATICA"
+        and contexto["origen"] != ORIGEN_BAJA
+        and not (
+            atencion == "PENDIENTE_HUMANO" and contexto["derivacion"] and contexto["origen"] == "RESPUESTA"
+        )
     ):
         return "atencion_humana"
     if contexto["envios_hora"] >= contexto["limite"]:
         return "tope"
     finalidades = {
         "RESPUESTA": "SERVICIO",
+        ORIGEN_BAJA: "SERVICIO",
         "MANUAL": "SERVICIO",
         "AGENDA": "TRAMITE",
         "INSCRIPCION": "TRAMITE",

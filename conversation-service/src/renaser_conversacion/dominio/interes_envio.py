@@ -31,6 +31,7 @@ VIGENCIA_MENSAJE = timedelta(minutes=30)
 VIGENCIA_AUTORIZACION = timedelta(days=1)
 ESCRIBIO_AL_NUMERO = "ESCRIBIO_AL_NUMERO"
 SIN_PERMISO = "sin_permiso"
+POSTULANTE = "postulante"
 NUNCA_ESCRIBIO = "nunca_escribio"
 
 
@@ -68,6 +69,15 @@ def evidencia_valida(evidencia: dict[str, str] | None) -> bool:
     """Hay evidencia y ninguno de sus datos está en blanco: es lo único que separa un envío masivo de un envío
     sin permiso. El contrato ya exige que no sea vacía; aquí se comprueba otra vez."""
     return bool(evidencia) and all(str(valor).strip() for valor in evidencia.values())
+
+
+def motivo_de_difusion(conn, cuenta: dict, interlocutor: str, evidencia: dict[str, str] | None) -> str | None:
+    """Por qué una difusión no le escribe a esta persona sin ni mirar el calendario: es postulante o no hay
+    evidencia de permiso. None si puede seguir. Lo comparten `Difusion` y `/v1/interes` con permiso de
+    difusión."""
+    if difusiones.es_postulante(conn, cuenta["ambito"], interlocutor):
+        return POSTULANTE
+    return None if evidencia_valida(evidencia) else SIN_PERMISO
 
 
 def solicitud_de_envio(
@@ -162,11 +172,11 @@ class Interes:
                 body.nombre,
                 [e.model_dump(mode="json") for e in body.eventos],
             )
-        if body.consentimiento.origen in ORIGENES_DE_DIFUSION and not evidencia_valida(
-            body.consentimiento.evidencia
-        ):
-            ofertas_interes.cerrar(conn, oferta["id"], interes.RECHAZADO, SIN_PERMISO)
-            return ResultadoInteres(resultado=interes.RECHAZADO, motivo=SIN_PERMISO)
+        if body.consentimiento.origen in ORIGENES_DE_DIFUSION:
+            rechazo = motivo_de_difusion(conn, cuenta, body.interlocutor, body.consentimiento.evidencia)
+            if rechazo:
+                ofertas_interes.cerrar(conn, oferta["id"], interes.RECHAZADO, rechazo)
+                return ResultadoInteres(resultado=interes.RECHAZADO, motivo=rechazo)
         entrada = None
         if body.consentimiento.origen == ESCRIBIO_AL_NUMERO:
             # Spec 034: solo se invita a quien ya escribió a ESTE número; si no, no hay evidencia posible.

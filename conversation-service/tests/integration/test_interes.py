@@ -9,6 +9,7 @@ import httpx
 import pytest
 from conftest import entrada
 from fastapi.testclient import TestClient
+from postulantes_util import anunciar
 from pydantic import SecretStr
 from recorridos_util import CODIGO_A, CODIGO_B, Mundo, gratuita
 
@@ -430,7 +431,9 @@ async def test_si_con_un_evento_empieza_su_recorrido_saluda_por_el_nombre_y_avis
     liderazgo = banco.campana(CODIGO_A, "Taller de liderazgo")
     oferta = banco.ofrecer([dict(liderazgo, dia="sáb 15/11 18:00", precio=None, etapa="DIA")])
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
-    assert enviado["body"].startswith("¡Genial, Ana! ¡Hola! Gracias por escribir sobre Taller de liderazgo")
+    assert enviado["body"].startswith(
+        "¡Genial, Ana! 🎉 ¡Hola! Gracias por escribir sobre Taller de liderazgo"
+    )
     assert enviado["type"] == "interactive"
     assert banco.atribuciones() == [CODIGO_A]  # como si hubiera escrito (c:<código>)
     [sobre] = banco.sobres()
@@ -455,7 +458,7 @@ async def test_si_con_un_evento_de_pago_tambien_empieza_su_recorrido(banco):
     pago = {"evento_id": str(banco.mundo.eventos[CODIGO_A]), "campana_codigo": CODIGO_A, "nombre": "Taller"}
     oferta = banco.ofrecer([dict(pago, dia=None, precio="S/ 30.00", etapa="DATOS")])
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}")
-    assert enviado["body"].startswith("¡Genial, Ana!")
+    assert enviado["body"].startswith("¡Genial, Ana! 🎉")
     assert banco.atribuciones() == [CODIGO_A]
 
 
@@ -469,7 +472,7 @@ async def test_si_con_varios_muestra_la_lista_y_elegir_una_fila_empieza_ese_reco
         ]
     )
     lista = await banco.tocar(f"INTERES_SI:{oferta['id']}")
-    assert lista["type"] == "interactive" and lista["body"].startswith("¡Genial, Ana!")
+    assert lista["type"] == "interactive" and lista["body"].startswith("¡Genial, Ana! 🎉")
     assert [(f["title"], f["description"]) for f in lista["rows"]] == [
         ("Taller de liderazgo", "sáb 15/11 · Gratis"),
         ("Charla de finanzas", "dom 16/11 · S/ 30.00"),
@@ -478,10 +481,10 @@ async def test_si_con_varios_muestra_la_lista_y_elegir_una_fila_empieza_ese_reco
     elegido = await banco.tocar(
         f"INTERES_EV:{oferta['id']}:1", tipo="interactive", texto="Charla de finanzas"
     )
-    assert elegido["body"].startswith("¡Genial, Ana!") and banco.atribuciones() == [CODIGO_B]
+    assert elegido["body"].startswith("¡Genial, Ana! 🎉") and banco.atribuciones() == [CODIGO_B]
     # Después de terminar uno puede pedir el otro.
     otro = await banco.tocar(f"INTERES_EV:{oferta['id']}:0", tipo="interactive", texto="Taller de liderazgo")
-    assert otro["body"].startswith("¡Genial, Ana!") and banco.atribuciones() == [CODIGO_B, CODIGO_A]
+    assert otro["body"].startswith("¡Genial, Ana! 🎉") and banco.atribuciones() == [CODIGO_B, CODIGO_A]
     respuestas = [InteresRespuestaCRM.model_validate(s["payload"]) for s in banco.sobres()]
     assert [(r.respuesta, str(r.evento_id) if r.evento_id else None) for r in respuestas] == [
         ("SI", None),
@@ -495,7 +498,7 @@ async def test_ahora_no_responde_corto_y_avisa_al_crm(banco):
     a = banco.campana(CODIGO_A, "Taller de liderazgo")
     oferta = banco.ofrecer([dict(a, dia=None, precio=None, etapa="DATOS")])
     enviado = await banco.tocar(f"INTERES_NO:{oferta['id']}", texto="Ahora no")
-    assert enviado["body"] == "Entendido, Ana. Si cambias de idea, escríbenos por aquí. 🙌"
+    assert enviado["body"] == "¡Entendido, Ana! 🙌 Si cambias de idea, aquí estamos."
     [sobre] = banco.sobres()
     assert (sobre["payload"]["respuesta"], sobre["payload"].get("evento_id")) == ("NO", None)
     assert banco.atribuciones() == []
@@ -635,5 +638,21 @@ async def test_tocar_si_en_una_invitacion_de_difusion_inscribe_con_el_codigo_de_
     with banco.almacen.conexion() as conn:
         oferta = conn.execute("SELECT id FROM oferta_interes").fetchone()
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
-    assert enviado["body"].startswith("¡Genial, Ana!")
+    assert enviado["body"].startswith("¡Genial, Ana! 🎉")
     assert banco.atribuciones() == [CODIGO_A]
+
+
+def test_la_difusion_por_interes_rechaza_a_un_postulante_sin_enviar(almacen, cuenta, api, token, banco):
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, _cuerpo_difusion(banco)).json()
+    assert (r["resultado"], r["motivo"]) == ("RECHAZADO", "postulante")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT 1 FROM autorizacion_envio").fetchone() is None
+    assert envios(almacen) == []
+
+
+def test_la_landing_no_se_ve_afectada_por_la_regla_de_postulantes(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, pedido(cuenta, [evento()])).json()
+    assert r["resultado"] == "PLANTILLA", r

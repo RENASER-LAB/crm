@@ -17,8 +17,7 @@ from renaser_conversacion.dominio.contratos import (
 )
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.interes_envio import (
-    SIN_PERMISO,
-    evidencia_valida,
+    motivo_de_difusion,
     motivo_legible,
     solicitud_de_envio,
 )
@@ -97,8 +96,9 @@ class Difusion:
             return _resultado(previo)
         if suprimida(conn, cuenta["ambito"], body.interlocutor):
             return self._cerrar(conn, body, interes.SUPRIMIDO, None)
-        if not evidencia_valida(body.consentimiento.evidencia):
-            return self._cerrar(conn, body, interes.RECHAZADO, SIN_PERMISO)
+        rechazo = motivo_de_difusion(conn, cuenta, body.interlocutor, body.consentimiento.evidencia)
+        if rechazo:
+            return self._cerrar(conn, body, interes.RECHAZADO, rechazo)
         c = EnviosCRM._conversacion(conn, cuenta, body.interlocutor)
         solicitud_id = nuevo_id()
         difusiones.preparar_envio(conn, body.difusion_envio_id, solicitud_id)

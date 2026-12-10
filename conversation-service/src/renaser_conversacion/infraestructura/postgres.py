@@ -5,6 +5,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from renaser_conversacion.dominio import confirmacion_baja
 from renaser_conversacion.dominio.campanas import CODIGO, registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.gestos import SIN_RESPUESTA, es_gesto
@@ -121,9 +122,10 @@ class Almacen:
             ).fetchone()
         return fila["cuenta_externa"] if fila else None
 
-    def registrar_baja(self, conn, ambito: str, interlocutor: str) -> None:
+    def registrar_baja(self, conn, ambito: str, interlocutor: str):
         """La persona no recibe más mensajes (la baja de siempre; spec 041, FR-61): `supresion`, sus envíos
-        pendientes rechazados con `baja` y sus seguimientos cancelados, en la transacción de quien llama."""
+        pendientes rechazados con `baja` (menos la confirmación de la baja) y sus seguimientos cancelados, en
+        la transacción de quien llama. Devuelve el id de la supresión si es nueva (None si ya estaba)."""
         nueva = conn.execute(
             """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
             VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
@@ -134,7 +136,7 @@ class Almacen:
             """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
             FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
             WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
-            AND e.estado='PENDIENTE'""",
+            AND e.estado='PENDIENTE' AND e.origen<>'BAJA'""",
             (ambito, interlocutor),
         )
         conn.execute(
@@ -150,6 +152,7 @@ class Almacen:
             from renaser_conversacion.dominio.postulantes import al_suprimir
 
             al_suprimir(conn, self, ambito, interlocutor)
+        return nueva["id"] if nueva else None
 
     def ingresar(
         self,
@@ -319,7 +322,12 @@ class Almacen:
                     alta_por_espera(conn, cuenta, entrada.remitente, mid)
                     dar_de_alta(conn, cuenta["ambito"], entrada.remitente, entrada.texto, mid)
                 if baja:
-                    self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
+                    supresion = self.registrar_baja(conn, cuenta["ambito"], entrada.remitente)
+                    if supresion:
+                        # Spec 046: la única respuesta que recibe quien se da de baja, una vez.
+                        confirmacion_baja.encolar(
+                            conn, cuenta, convo, secuencia, supresion, entrada.timestamp
+                        )
                 else:
                     # Recordatorio de EX a un invitado: si ya postuló (espera o vínculo), su chat vuelve al
                     # bot para el flujo de postulantes; si contesta a la invitación, pasa a una persona.

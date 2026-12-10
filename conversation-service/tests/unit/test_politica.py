@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 
 from renaser_conversacion.dominio.modelos import ahora, nuevo_id
-from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.dominio.politica import CONFIRMACION_BAJA, rechazar
 
 
 @pytest.mark.parametrize(
@@ -227,3 +227,37 @@ def test_postulacion_con_texto_libre_dentro_de_la_ventana():
         "contenido": {"type": "text", "body": "Ana, ya puedes rendir tu prueba del puesto."},
     }
     assert rechazar(context, ahora()) is None
+
+
+# Confirmación de la baja (spec 046): el único mensaje que sale a quien está suprimido.
+def contexto_confirmacion_baja(**cambios):
+    context = contexto_finalidad("SERVICIO", "BAJA") | {
+        "suprimido": True,
+        "ultima_entrada": ahora(),
+        "contenido": {"type": "text", "body": CONFIRMACION_BAJA},
+    }
+    return context | cambios
+
+
+def test_la_confirmacion_de_la_baja_sale_aunque_la_persona_este_suprimida():
+    assert rechazar(contexto_confirmacion_baja(), ahora()) is None
+
+
+@pytest.mark.parametrize(
+    ("cambio", "motivo"),
+    [
+        ({"contenido": {"type": "text", "body": "Te recordamos el taller"}}, "baja"),
+        ({"contenido": {"type": "template", "name": "x", "language": "es", "variables": {}}}, "baja"),
+        ({"ultima_entrada": ahora() - timedelta(hours=25)}, "ventana_cerrada"),
+        ({"bot_pausado": True}, "cuenta_pausada"),
+        ({"fase": "SOMBRA"}, "otro_dueno"),
+    ],
+)
+def test_la_confirmacion_de_la_baja_solo_es_ese_texto_y_dentro_de_la_ventana(cambio, motivo):
+    assert rechazar(contexto_confirmacion_baja(**cambio), ahora()) == motivo
+
+
+@pytest.mark.parametrize("origen", ["RESPUESTA", "CAMPANA", "SEGUIMIENTO", "AGENDA"])
+def test_ningun_otro_origen_sale_a_quien_esta_suprimido_ni_con_el_texto_de_la_confirmacion(origen):
+    context = contexto_confirmacion_baja(origen=origen)
+    assert rechazar(context, ahora()) == "baja"
