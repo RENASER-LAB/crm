@@ -144,6 +144,8 @@ class ConversacionOperacionesIT extends PruebaDeIntegracion {
         ObjectNode n = inscribir("51999999026");
         JsonNode alta = aplicar(n);
         UUID registro = UUID.fromString(alta.path("crm_ids").path("registro_id").asString());
+        // Spec 047: el bot sabe si la campaña es virtual para decir «el enlace lo compartimos en el grupo» en vez de la entrada.
+        assertThat(alta.path("campana_virtual").asBoolean(true)).isFalse();
         // Spec 025: la cuenta del bot por la que escribió queda en la persona; de ahí saldrán su pase y sus recordatorios.
         assertThat(jdbc.sql("select cuenta_whatsapp_id from crm.asistente where id = ?").param(registro)
                 .query(UUID.class).single()).isEqualTo(CUENTA);
