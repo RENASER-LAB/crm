@@ -2142,6 +2142,74 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
       x-implementation-status: implemented
+  /v1/difusion:
+    post:
+      summary: Difundir
+      description: 'El CRM pide enviar una plantilla aprobada a una persona de una
+        difusión. El bot decide: plantilla (con
+
+        el calendario de contacto y sus topes), nada si tiene la baja, o rechazo (sin
+        permiso, sin plantilla).
+
+        `Idempotency-Key` es el `difusion_envio_id`; repetir la petición devuelve
+        lo ya decidido.'
+      operationId: difundir_v1_difusion_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudDifusion'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoDifusion'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/publicaciones:
     post:
       summary: Publicar
@@ -5740,6 +5808,51 @@ components:
       - code
       - waba_id
       title: Conexion
+    ConsentimientoDifusion:
+      properties:
+        origen:
+          type: string
+          enum:
+          - IMPORTADO_ACEPTO
+          - INSCRITO_EVENTO
+          title: Origen
+        texto:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Texto
+        version:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Version
+        aceptado_en:
+          type: string
+          format: date-time
+          title: Aceptado En
+        evidencia:
+          additionalProperties:
+            type: string
+          type: object
+          maxProperties: 30
+          minProperties: 1
+          title: Evidencia
+      additionalProperties: false
+      type: object
+      required:
+      - origen
+      - texto
+      - version
+      - aceptado_en
+      - evidencia
+      title: ConsentimientoDifusion
+      description: 'El permiso que respalda una difusión con plantilla (spec 046),
+        tal como lo guarda el CRM: la lista que
+
+        el equipo importó con su «acepto» o la inscripción a un evento. `evidencia`
+        cita de dónde sale (archivo y
+
+        fila, o asistente y fecha); el bot la guarda en la autorización de campaña.'
     ConsentimientoInteres:
       properties:
         version:
@@ -5776,7 +5889,8 @@ components:
         cual, para que la autorización del bot cite el texto y la versión que aceptó.
         Con `ESCRIBIO_AL_NUMERO`
 
-        (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo comprueba.'
+        (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo
+        comprueba.'
     ConsolaDelEquipo:
       properties:
         operador_id:
@@ -8315,6 +8429,38 @@ components:
       - listo
       - puntos
       title: ResultadoComprobacion
+    ResultadoDifusion:
+      properties:
+        resultado:
+          type: string
+          enum:
+          - PLANTILLA
+          - SUPRIMIDO
+          - RECHAZADO
+          title: Resultado
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+        envio_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          - type: 'null'
+          title: Envio Id
+        retry_after:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Retry After
+      additionalProperties: false
+      type: object
+      required:
+      - resultado
+      title: ResultadoDifusion
     ResultadoEnvio:
       properties:
         envio_id:
@@ -8891,6 +9037,45 @@ components:
       - payload
       - payload_hash
       title: SobreIntegracion
+    SolicitudDifusion:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        interlocutor:
+          type: string
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+        nombre:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nombre
+        difusion_envio_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Difusion Envio Id
+        plantilla:
+          $ref: '#/components/schemas/PlantillaInteres'
+        consentimiento:
+          $ref: '#/components/schemas/ConsentimientoDifusion'
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - interlocutor
+      - nombre
+      - difusion_envio_id
+      - plantilla
+      - consentimiento
+      title: SolicitudDifusion
+      description: 'Lo que el CRM le pide al bot enviar, con una plantilla aprobada,
+        a una persona de una difusión (spec
+
+        046). Siempre plantilla: nunca mensaje interactivo.'
     SolicitudEnvio:
       properties:
         request_id:

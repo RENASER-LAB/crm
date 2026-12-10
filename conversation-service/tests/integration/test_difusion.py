@@ -223,3 +223,61 @@ def test_la_clave_debe_ser_el_difusion_envio_id(almacen, cuenta, api, principal)
     with pytest.raises(ErrorDominio) as error:
         difundir(almacen, principal, pedido(cuenta), clave=str(nuevo_id()))
     assert (error.value.code, error.value.status) == ("clave_invalida", 422)
+
+
+def enviar(api, token, cuerpo, clave=None):
+    cabeceras = {"Authorization": "Bearer " + token, "Idempotency-Key": clave or cuerpo["difusion_envio_id"]}
+    return api.post("/v1/difusion", json=cuerpo, headers=cabeceras)
+
+
+def test_la_ruta_devuelve_la_plantilla_y_repetirla_no_envia_otra(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    r = enviar(api, token, cuerpo)
+    assert r.status_code == 200 and r.json()["resultado"] == "PLANTILLA", r.json()
+    assert enviar(api, token, cuerpo).json() == r.json()
+    assert len(envios(almacen)) == 1
+
+
+def test_la_ruta_responde_409_si_la_clave_se_repite_con_otro_cuerpo(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    assert enviar(api, token, cuerpo).status_code == 200
+    r = enviar(api, token, cuerpo | {"nombre": "Beto"})
+    assert r.status_code == 409 and r.json()["code"] == "idempotencia_conflicto", r.json()
+
+
+def test_la_ruta_responde_422_si_la_clave_no_es_el_difusion_envio_id(almacen, cuenta, api, token):
+    r = enviar(api, token, pedido(cuenta), clave=str(nuevo_id()))
+    assert r.status_code == 422, r.json()
+
+
+def test_la_ruta_responde_422_con_un_origen_desconocido_o_una_variable_vacia(almacen, cuenta, api, token):
+    cuerpo = pedido(cuenta)
+    cuerpo["consentimiento"]["origen"] = "LANDING"
+    assert enviar(api, token, cuerpo).status_code == 422
+    vacia = pedido(cuenta)
+    vacia["plantilla"]["variables"]["2"] = ""
+    assert enviar(api, token, vacia).status_code == 422
+
+
+def test_la_ruta_responde_403_sin_credencial_de_servicio_y_401_sin_credencial(almacen, cuenta, api, token):
+    cuerpo = pedido(cuenta)
+    Autenticacion(almacen).alta_operador(
+        cuenta["ambito"], "operadora", "solo-pruebas-12345678", ["channel:send"], [cuenta["id"]]
+    )
+    csrf = api.post("/v1/sesion", json={"login": "operadora", "password": "solo-pruebas-12345678"}).json()
+    r = api.post(
+        "/v1/difusion",
+        json=cuerpo,
+        headers={"Idempotency-Key": cuerpo["difusion_envio_id"], "X-CSRF-Token": csrf["csrf_token"]},
+    )
+    assert r.status_code == 403 and r.json()["code"] == "credencial_servicio_requerida"
+    assert envios(almacen) == []
+
+
+def test_la_ruta_responde_401_sin_credencial(almacen, cuenta):
+    with TestClient(crear_app(almacen.settings, almacen)) as limpio:
+        cuerpo = pedido(cuenta)
+        r = limpio.post("/v1/difusion", json=cuerpo, headers={"Idempotency-Key": cuerpo["difusion_envio_id"]})
+    assert r.status_code == 401
