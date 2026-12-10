@@ -94,7 +94,8 @@ def test_darse_de_alta_de_nuevo_y_volver_a_pedir_la_baja_confirma_otra_vez(almac
     with almacen.conexion() as conn:
         conn.execute(
             """INSERT INTO supresion_alta(id,ambito,interlocutor,motivo_baja,procedencia_baja,baja_at,
-            motivo_alta) SELECT %s,ambito,interlocutor,motivo,procedencia,created_at,'ESCRIBIO_DE_NUEVO' FROM supresion""",
+            motivo_alta) SELECT %s,ambito,interlocutor,motivo,procedencia,created_at,
+            'ESCRIBIO_DE_NUEVO' FROM supresion""",
             (nuevo_id(),),
         )
         conn.execute("DELETE FROM supresion")
