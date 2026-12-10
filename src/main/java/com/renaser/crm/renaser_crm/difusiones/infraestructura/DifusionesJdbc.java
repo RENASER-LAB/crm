@@ -44,7 +44,8 @@ public class DifusionesJdbc {
     /** Un envío que le toca salir, con lo de su difusión para armar el cuerpo. */
     public record Pendiente(UUID id, UUID difusionId, String telefono, String nombre, String origen, String evidencia,
                             String permisoTexto, String permisoVersion, Instant permisoAceptadoEn, UUID cuentaId,
-                            String plantilla, String idioma, String variables, String respaldoNombre) {
+                            String plantilla, String idioma, String variables, String respaldoNombre, UUID eventoId,
+                            String campanaCodigo) {
     }
 
     /** Una difusión con sus cifras: {@code enEspera} es todo lo que sigue PENDIENTE (en la tanda o esperando el calendario). */
@@ -171,22 +172,23 @@ public class DifusionesJdbc {
      * @return {@code true} si se escribió; {@code false} si esa clave ya tenía su difusión
      */
     public boolean insertarDifusion(UUID id, UUID marcaId, UUID cuentaId, String plantilla, String idioma, String variables,
-                                    String respaldoNombre, String fuentes, String clave, String creadoPor, Instant ahora) {
+                                    String respaldoNombre, String fuentes, UUID eventoId, String campanaCodigo, String clave,
+                                    String creadoPor, Instant ahora) {
         if (postgres) {
             return jdbc.sql("""
                     insert into crm.difusion (id, marca_id, cuenta_id, plantilla, idioma, variables, respaldo_nombre, fuentes,
-                      clave, creado_por, creado_en)
-                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                      evento_id, campana_codigo, clave, creado_por, creado_en)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     on conflict (clave) do nothing
-                    """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, clave, creadoPor,
-                    ts(ahora)).update() > 0;
+                    """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, eventoId,
+                    campanaCodigo, clave, creadoPor, ts(ahora)).update() > 0;
         }
         return jdbc.sql("""
                 insert into crm.difusion (id, marca_id, cuenta_id, plantilla, idioma, variables, respaldo_nombre, fuentes,
-                  clave, creado_por, creado_en)
-                select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where not exists (select 1 from crm.difusion where clave = ?)
-                """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, clave, creadoPor,
-                ts(ahora), clave).update() > 0;
+                  evento_id, campana_codigo, clave, creado_por, creado_en)
+                select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where not exists (select 1 from crm.difusion where clave = ?)
+                """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, eventoId,
+                campanaCodigo, clave, creadoPor, ts(ahora), clave).update() > 0;
     }
 
     /** Un envío PENDIENTE por persona; el UNIQUE de difusión y teléfono impide enviarle dos veces a la misma. */
@@ -211,7 +213,8 @@ public class DifusionesJdbc {
     public List<Pendiente> pendientes(Instant ahora, int limite) {
         return jdbc.sql("""
                 select e.id, e.difusion_id, e.telefono_normalizado, e.nombre, e.origen, e.evidencia, e.permiso_texto,
-                       e.permiso_version, e.permiso_aceptado_en, d.cuenta_id, d.plantilla, d.idioma, d.variables, d.respaldo_nombre
+                       e.permiso_version, e.permiso_aceptado_en, d.cuenta_id, d.plantilla, d.idioma, d.variables, d.respaldo_nombre,
+                       d.evento_id, d.campana_codigo
                 from crm.difusion_envio e join crm.difusion d on d.id = e.difusion_id
                 where e.estado = 'PENDIENTE' and (e.reintentar_desde is null or e.reintentar_desde <= :ahora)
                 order by e.creado_en, e.id limit :limite
@@ -221,7 +224,8 @@ public class DifusionesJdbc {
                         rs.getString("evidencia"), rs.getString("permiso_texto"), rs.getString("permiso_version"),
                         rs.getTimestamp("permiso_aceptado_en").toInstant(), rs.getObject("cuenta_id", UUID.class),
                         rs.getString("plantilla"), rs.getString("idioma"), rs.getString("variables"),
-                        rs.getString("respaldo_nombre"))).list();
+                        rs.getString("respaldo_nombre"), rs.getObject("evento_id", UUID.class),
+                        rs.getString("campana_codigo"))).list();
     }
 
     public void enviado(UUID id, String resultado, String envioId, Instant ahora) {

@@ -44,6 +44,8 @@ class EnviarDifusionesIT extends PruebaDeIntegracion {
     @Autowired EnviarDifusiones enviar;
     @Autowired DifusionConversacion.Falsa bot;
     @Autowired PlantillasFalsas plantillas;
+    @Autowired com.renaser.crm.renaser_crm.conversationclient.InteresConversacion.Falsa interes;
+    @Autowired com.renaser.crm.renaser_crm.invitaciones.OfertaDeInvitacion ofertas;
 
     @BeforeEach
     void preparar() {
@@ -298,7 +300,7 @@ class EnviarDifusionesIT extends PruebaDeIntegracion {
                 throw new RechazoConCodigoException(503, "bot_no_disponible", "no");
             }
         };
-        var sinConsulta = new EnviarDifusiones(difusionesJdbc, jsonDeDifusion, bot, new ElegirPlantilla(rota), 20);
+        var sinConsulta = new EnviarDifusiones(difusionesJdbc, jsonDeDifusion, bot, interes, ofertas, new ElegirPlantilla(rota), 20);
 
         assertThat(sinConsulta.enviar(Instant.now())).isZero();
 

@@ -43,6 +43,10 @@ CREATE TABLE difusion (
     respaldo_nombre  text,
     -- {"listas":["uuid"],"inscritosAnteriores":true}
     fuentes          text NOT NULL,
+    -- Solo para la plantilla invitacion_evento: el evento y la campaña por la que se invita. El envío sale por /v1/interes
+    -- para que «Sí, inscribirme» inscriba en esa campaña. NULL en cualquier otra plantilla.
+    evento_id        uuid REFERENCES evento (id),
+    campana_codigo   text,
     clave            text NOT NULL,
     creado_por       text NOT NULL,
     creado_en        timestamp with time zone NOT NULL,

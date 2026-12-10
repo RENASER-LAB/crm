@@ -3,9 +3,11 @@ package com.renaser.crm.renaser_crm.difusiones.aplicacion;
 import com.renaser.crm.renaser_crm.difusiones.dominio.CuerpoDePlantilla;
 import com.renaser.crm.renaser_crm.difusiones.dominio.PublicoDeDifusion;
 import com.renaser.crm.renaser_crm.difusiones.dominio.ValoresDeVariables;
+import com.renaser.crm.renaser_crm.invitaciones.dominio.TextoDeInvitacion;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.ports.ConsultaDeMarcas;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
@@ -24,8 +26,11 @@ public class VistaPreviaDeDifusion {
     private final ConsultaDeMarcas marcas;
     private final ElegirPlantilla plantillas;
     private final ArmarPublico armarPublico;
+    private final ResolverEventoDeInvitacion eventos;
 
-    public VistaPreviaDeDifusion(ConsultaDeMarcas marcas, ElegirPlantilla plantillas, ArmarPublico armarPublico) {
+    public VistaPreviaDeDifusion(ConsultaDeMarcas marcas, ElegirPlantilla plantillas, ArmarPublico armarPublico,
+                                 ResolverEventoDeInvitacion eventos) {
+        this.eventos = eventos;
         this.marcas = marcas;
         this.plantillas = plantillas;
         this.armarPublico = armarPublico;
@@ -34,17 +39,21 @@ public class VistaPreviaDeDifusion {
     /**
      * @throws RecursoNoEncontradoException 404 si la marca no existe
      * @throws RechazoConCodigoException    422 {@code plantilla_no_aprobada}, {@code variables_invalidas} o
-     *                                      {@code lista_desconocida}
+     *                                      {@code lista_desconocida}; 409 {@code evento_requerido}, {@code sin_campana_activa}
+     *                                      o {@code sin_dia} (solo {@code invitacion_evento})
      */
     public Vista de(PedidoDeDifusion pedido) {
         marcas.marca(pedido.marcaId()).orElseThrow(() -> new RecursoNoEncontradoException("No existe la marca."));
         var plantilla = plantillas.exigir(pedido.cuentaId(), pedido.plantilla(), pedido.idioma());
-        ValoresDeVariables valores = valores(pedido, plantilla.variables());
+        var oferta = eventos.de(pedido);
         var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes());
         String muestra = publico.personas().isEmpty() || publico.personas().getFirst().nombre().isBlank() ? NOMBRE_DE_MUESTRA
                 : publico.personas().getFirst().nombre();
-        return new Vista(publico.personas().size(), publico.fuera(),
-                CuerpoDePlantilla.llenar(plantilla.cuerpo(), valores.para(muestra)));
+        // Una invitación lleva el texto de las invitaciones (nombre, evento y día); el resto, lo que escribió el operador.
+        Map<String, String> llenas = oferta.isPresent()
+                ? TextoDeInvitacion.armar(muestra, oferta.get().nombreEvento(), oferta.get().diaTexto()).variables()
+                : valores(pedido, plantilla.variables()).para(muestra);
+        return new Vista(publico.personas().size(), publico.fuera(), CuerpoDePlantilla.llenar(plantilla.cuerpo(), llenas));
     }
 
     /** @throws RechazoConCodigoException 422 {@code variables_invalidas} */

@@ -139,13 +139,13 @@ public class DifusionesController {
     public record FuentesRequest(List<UUID> listas, boolean inscritosAnteriores) {
     }
 
-    /** El cuerpo de la vista previa y de crear: es el mismo. */
+    /** El cuerpo de la vista previa y de crear: es el mismo. {@code eventoId} es opcional: solo lo pide {@code invitacion_evento}. */
     public record DifusionRequest(UUID marcaId, UUID cuentaId, String plantilla, String idioma, Map<String, String> variables,
-                                  String respaldoNombre, FuentesRequest fuentes) {
+                                  String respaldoNombre, FuentesRequest fuentes, UUID eventoId) {
         PedidoDeDifusion aPedido() {
             var f = fuentes == null ? new FuentesRequest(List.of(), false) : fuentes;
             return new PedidoDeDifusion(marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre,
-                    new Fuentes(f.listas(), f.inscritosAnteriores()));
+                    new Fuentes(f.listas(), f.inscritosAnteriores()), eventoId);
         }
     }
 

@@ -70,8 +70,12 @@ public interface InteresConversacion extends InteresAlBot {
             s.plantilla().variables().forEach(variables::put);
             n.put("texto_normal", s.textoNormal());
             ConsentimientoAceptado c = s.consentimiento();
-            n.putObject("consentimiento").put("version", c.version()).put("texto", c.texto())
+            ObjectNode consentimiento = n.putObject("consentimiento").put("version", c.version()).put("texto", c.texto())
                     .put("aceptado_en", c.aceptadoEn()).put("origen", c.origen());
+            if (!c.evidencia().isEmpty()) {
+                ObjectNode evidencia = consentimiento.putObject("evidencia");
+                c.evidencia().forEach(evidencia::put);
+            }
             return n;
         }
 

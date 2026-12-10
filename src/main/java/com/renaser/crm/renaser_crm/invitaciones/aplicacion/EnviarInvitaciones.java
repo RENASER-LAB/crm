@@ -1,6 +1,6 @@
 package com.renaser.crm.renaser_crm.invitaciones.aplicacion;
 
-import com.renaser.crm.renaser_crm.interesados.dominio.TextoDeInteres;
+import com.renaser.crm.renaser_crm.invitaciones.OfertaDeInvitacion;
 import com.renaser.crm.renaser_crm.invitaciones.dominio.TextoDeInvitacion;
 import com.renaser.crm.renaser_crm.invitaciones.infraestructura.InvitacionesJdbc;
 import com.renaser.crm.renaser_crm.invitaciones.infraestructura.InvitacionesJdbc.Pendiente;
@@ -32,12 +32,14 @@ public class EnviarInvitaciones {
     private static final Duration ESPERA_SIN_FECHA = Duration.ofMinutes(15);
 
     private final InvitacionesJdbc jdbc;
+    private final OfertaDeInvitacion ofertas;
     private final InteresAlBot bot;
     private final int lote;
 
-    public EnviarInvitaciones(InvitacionesJdbc jdbc, InteresAlBot bot,
+    public EnviarInvitaciones(InvitacionesJdbc jdbc, OfertaDeInvitacion ofertas, InteresAlBot bot,
                               @Value("${renaser.invitaciones.lote:20}") int lote) {
         this.jdbc = jdbc;
+        this.ofertas = ofertas;
         this.bot = bot;
         this.lote = lote;
     }
@@ -70,21 +72,15 @@ public class EnviarInvitaciones {
             jdbc.noEnviada(p.id(), null, "baja", ahora);
             return false;
         }
-        var evento = jdbc.evento(p.eventoId()).orElse(null);
-        var campana = jdbc.campanaActivaPorCodigo(p.eventoId(), p.campanaCodigo()).orElse(null);
-        if (evento == null || campana == null) {
-            jdbc.noEnviada(p.id(), null, "sin_campana_activa", ahora);
+        OfertaDeInvitacion.Oferta oferta;
+        try {
+            oferta = ofertas.de(p.eventoId(), p.campanaCodigo(), ahora);
+        } catch (OfertaDeInvitacion.SinOferta e) {
+            jdbc.noEnviada(p.id(), null, e.codigo().equals("sin_dia") ? "sin_dia" : "sin_campana_activa", ahora);
             return false;
         }
-        var dia = jdbc.proximoDia(evento, ahora).orElse(null);
-        if (dia == null) {
-            jdbc.noEnviada(p.id(), null, "sin_dia", ahora);
-            return false;
-        }
-        String diaTexto = TextoDeInvitacion.dia(dia);
-        var texto = TextoDeInvitacion.armar(p.nombre(), evento.nombre(), diaTexto);
-        var ofrecido = new InteresAlBot.EventoOfrecido(evento.id(), campana.codigo(), evento.nombre(), diaTexto,
-                TextoDeInteres.precio(campana.precio(), campana.moneda()), "DATOS");
+        var texto = TextoDeInvitacion.armar(p.nombre(), oferta.nombreEvento(), oferta.diaTexto());
+        var ofrecido = oferta.evento();
         var consentimiento = new InteresAlBot.ConsentimientoAceptado(VERSION_DE_LA_EVIDENCIA, TEXTO_DE_LA_EVIDENCIA,
                 p.creadoEn().atOffset(ZoneOffset.UTC).toString(), ORIGEN);
         String nombre = p.nombre() == null || p.nombre().isBlank() ? texto.variables().get("1") : p.nombre().strip();

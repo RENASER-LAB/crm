@@ -2185,7 +2185,8 @@ paths:
                       noAcepto: { type: integer }
                       repetidos: { type: integer }
                   ejemplo: { type: string, description: 'El texto de la plantilla con las variables llenas; el nombre de muestra es «Ana»' }
-        '404': { description: No existe la marca }
+        '404': { description: No existe la marca o el evento }
+        '409': { description: 'Solo invitacion_evento: evento_requerido, sin_campana_activa o sin_dia', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
         '422': { description: 'plantilla_no_aprobada, variables_invalidas o lista_desconocida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   /api/admin/difusiones:
     post:
@@ -2205,7 +2206,7 @@ paths:
                   publico: { type: integer }
         '400': { description: 'clave_requerida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
         '404': { description: No existe la marca }
-        '409': { description: 'marca_archivada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'marca_archivada; y solo para invitacion_evento: evento_requerido, sin_campana_activa o sin_dia', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
         '422': { description: 'sin_fuentes, sin_publico, plantilla_no_aprobada, variables_invalidas o lista_desconocida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
     get:
       summary: Las difusiones de la marca con sus cifras, de la más reciente a la más antigua
@@ -4339,6 +4340,7 @@ components:
           additionalProperties: { type: string }
           description: 'Por número: «1», «2»… Un texto fijo o «{nombre}» (el primer nombre). Ninguna puede quedar vacía'
           example: { '1': '{nombre}', '2': 'nuestro taller del sábado' }
+        eventoId: { type: string, format: uuid, nullable: true, description: 'Solo para la plantilla invitacion_evento, donde es obligatorio (409 evento_requerido). El evento debe tener una campaña ACTIVA con código y un día por delante. Esa plantilla sale por el camino de las invitaciones (/v1/interes) para que «Sí, inscribirme» inscriba en la campaña del evento; sus variables salen del nombre, el evento y el día, no de «variables». Con cualquier otra plantilla se ignora' }
         respaldoNombre: { type: string, nullable: true, description: 'Lo que va donde {nombre} si la persona no tiene nombre. El token exacto {telefono} pone su número nacional de 9 dígitos con espacios (987 654 321); cualquier otro texto va tal cual; sin él, «de nuevo»' }
         fuentes:
           type: object

@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.difusiones;
 
 import com.renaser.crm.renaser_crm.conversationclient.DifusionConversacion;
+import com.renaser.crm.renaser_crm.conversationclient.InteresConversacion;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasAprobadas;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,13 @@ public class PruebasDeDifusion {
     @Primary
     DifusionConversacion.Falsa botDeDifusionFalso() {
         return new DifusionConversacion.Falsa();
+    }
+
+    /** El bot de mentira de /v1/interes: la plantilla invitacion_evento sale por ahí (spec 046, C-08). */
+    @Bean
+    @Primary
+    InteresConversacion.Falsa botDeInteresFalso() {
+        return new InteresConversacion.Falsa();
     }
 
     @Bean

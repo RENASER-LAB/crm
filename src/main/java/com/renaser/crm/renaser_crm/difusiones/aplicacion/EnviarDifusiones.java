@@ -4,6 +4,8 @@ import com.renaser.crm.renaser_crm.difusiones.dominio.ValoresDeVariables;
 import com.renaser.crm.renaser_crm.difusiones.infraestructura.DifusionesJdbc;
 import com.renaser.crm.renaser_crm.difusiones.infraestructura.DifusionesJdbc.Pendiente;
 import com.renaser.crm.renaser_crm.difusiones.infraestructura.JsonDeDifusion;
+import com.renaser.crm.renaser_crm.invitaciones.OfertaDeInvitacion;
+import com.renaser.crm.renaser_crm.invitaciones.dominio.TextoDeInvitacion;
 import com.renaser.crm.renaser_crm.shared.ports.DifusionAlBot;
 import com.renaser.crm.renaser_crm.shared.ports.InteresAlBot;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasAprobadas.Aprobada;
@@ -11,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,11 +42,16 @@ public class EnviarDifusiones {
     private final DifusionesJdbc jdbc;
     private final JsonDeDifusion json;
     private final DifusionAlBot bot;
+    private final InteresAlBot interes;
+    private final OfertaDeInvitacion ofertas;
     private final ElegirPlantilla plantillas;
     private final int lote;
 
-    public EnviarDifusiones(DifusionesJdbc jdbc, JsonDeDifusion json, DifusionAlBot bot, ElegirPlantilla plantillas,
+    public EnviarDifusiones(DifusionesJdbc jdbc, JsonDeDifusion json, DifusionAlBot bot, InteresAlBot interes,
+                            OfertaDeInvitacion ofertas, ElegirPlantilla plantillas,
                             @Value("${renaser.difusiones.lote:20}") int lote) {
+        this.interes = interes;
+        this.ofertas = ofertas;
         this.jdbc = jdbc;
         this.json = json;
         this.bot = bot;
@@ -71,7 +79,7 @@ public class EnviarDifusiones {
             }
             try {
                 pedidos += enviarUno(p, ahora, vigencias, cerradas) ? 1 : 0;
-            } catch (DifusionAlBot.NoDisponible e) {
+            } catch (DifusionAlBot.NoDisponible | InteresAlBot.NoDisponible e) {
                 // El bot no contesta: sigue PENDIENTE con la misma clave y no se le insiste a los demás en esta vuelta.
                 log.warn("difusion.bot_no_disponible causa={}", e.getMessage());
                 break;
@@ -117,6 +125,9 @@ public class EnviarDifusiones {
     }
 
     private boolean pedir(Pendiente p, Aprobada plantilla, Instant ahora) {
+        if (p.eventoId() != null) {
+            return pedirInvitacion(p, ahora);
+        }
         Map<String, String> valores;
         try {
             valores = ValoresDeVariables.de(json.mapa(p.variables()), p.respaldoNombre(), plantilla.variables()).para(p.nombre(), p.telefono());
@@ -129,6 +140,29 @@ public class EnviarDifusiones {
         var solicitud = new DifusionAlBot.Solicitud(p.cuentaId(), p.telefono().replace("+", ""), p.nombre(), p.id(),
                 new DifusionAlBot.Plantilla(p.plantilla(), p.idioma(), valores), consentimiento);
         anotar(p, bot.pedir(solicitud), ahora);
+        return true;
+    }
+
+    /**
+     * La plantilla {@code invitacion_evento} sale por {@code POST /v1/interes}, el camino de las invitaciones, con la campaña
+     * del evento: así el botón «Sí, inscribirme» inscribe en ella. El permiso es el de la difusión, con su evidencia.
+     */
+    private boolean pedirInvitacion(Pendiente p, Instant ahora) {
+        OfertaDeInvitacion.Oferta oferta;
+        try {
+            oferta = ofertas.de(p.eventoId(), p.campanaCodigo(), ahora);
+        } catch (OfertaDeInvitacion.SinOferta e) {
+            jdbc.noEnviado(p.id(), null, e.codigo().equals("sin_dia") ? "sin_dia" : "sin_campana_activa", ahora);
+            return false;
+        }
+        var texto = TextoDeInvitacion.armar(p.nombre(), oferta.nombreEvento(), oferta.diaTexto());
+        var consentimiento = new InteresAlBot.ConsentimientoAceptado(p.permisoVersion(), p.permisoTexto(),
+                p.permisoAceptadoEn().toString(), p.origen(), json.mapa(p.evidencia()));
+        String nombre = p.nombre() == null || p.nombre().isBlank() ? texto.variables().get("1") : p.nombre().strip();
+        var solicitud = new InteresAlBot.Solicitud(p.cuentaId(), p.telefono().replace("+", ""), nombre, p.id(),
+                List.of(oferta.evento()), new InteresAlBot.Plantilla(texto.plantilla(), texto.idioma(), texto.variables()),
+                texto.normal(), consentimiento);
+        anotar(p, interes.pedir(solicitud), ahora);
         return true;
     }
 

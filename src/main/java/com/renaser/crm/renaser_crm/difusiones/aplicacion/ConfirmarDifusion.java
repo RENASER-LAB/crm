@@ -38,11 +38,14 @@ public class ConfirmarDifusion {
     private final ConsultaDeMarcas marcas;
     private final ElegirPlantilla plantillas;
     private final ArmarPublico armarPublico;
+    private final ResolverEventoDeInvitacion eventos;
     private final AuditoriaService auditoria;
     private final Clock reloj;
 
     public ConfirmarDifusion(DifusionesJdbc jdbc, JsonDeDifusion json, ConsultaDeMarcas marcas, ElegirPlantilla plantillas,
-                             ArmarPublico armarPublico, AuditoriaService auditoria, Clock reloj) {
+                             ArmarPublico armarPublico, ResolverEventoDeInvitacion eventos, AuditoriaService auditoria,
+                             Clock reloj) {
+        this.eventos = eventos;
         this.jdbc = jdbc;
         this.json = json;
         this.marcas = marcas;
@@ -56,7 +59,8 @@ public class ConfirmarDifusion {
      * @throws RecursoNoEncontradoException 404 si la marca no existe
      * @throws RechazoConCodigoException    400 {@code clave_requerida}; 409 {@code marca_archivada}; 422 {@code sin_fuentes},
      *                                      {@code sin_publico}, {@code plantilla_no_aprobada}, {@code variables_invalidas}
-     *                                      o {@code lista_desconocida}
+     *                                      o {@code lista_desconocida}; 409 también {@code evento_requerido},
+     *                                      {@code sin_campana_activa} y {@code sin_dia} (solo {@code invitacion_evento})
      */
     @Transactional
     public Confirmada confirmar(PedidoDeDifusion pedido, String clave, String actor) {
@@ -76,7 +80,10 @@ public class ConfirmarDifusion {
             throw new RechazoConCodigoException(422, "sin_fuentes", "Elige a quién le llega: una lista o los inscritos anteriores.");
         }
         var plantilla = plantillas.exigir(pedido.cuentaId(), pedido.plantilla(), pedido.idioma());
-        VistaPreviaDeDifusion.valores(pedido, plantilla.variables());
+        var oferta = eventos.de(pedido);
+        if (oferta.isEmpty()) {
+            VistaPreviaDeDifusion.valores(pedido, plantilla.variables());
+        }
         var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes());
         if (publico.personas().isEmpty()) {
             throw new RechazoConCodigoException(422, "sin_publico", "Nadie califica para recibir este mensaje.");
@@ -89,7 +96,8 @@ public class ConfirmarDifusion {
         fuentes.put("inscritosAnteriores", pedido.fuentes().inscritosAnteriores());
         boolean nueva = jdbc.insertarDifusion(id, pedido.marcaId(), pedido.cuentaId(), pedido.plantilla(), pedido.idioma(),
                 json.texto(pedido.variables()), pedido.respaldoNombre() == null ? null : pedido.respaldoNombre().strip(),
-                json.texto(fuentes), clave.strip(), actor, ahora);
+                json.texto(fuentes), oferta.map(o -> pedido.eventoId()).orElse(null), oferta.map(o -> o.campanaCodigo()).orElse(null),
+                clave.strip(), actor, ahora);
         if (!nueva) {
             // Otra petición con la misma clave ganó por un instante: es la misma difusión.
             var ganadora = jdbc.difusionPorClave(clave.strip()).orElseThrow();
