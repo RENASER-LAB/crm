@@ -5173,7 +5173,7 @@ async def probar_interesados(salida):
                 tocar_plantilla(t, payload_de(oferta, "INTERES_NO:"), "Ahora no", PNID_INT_RENASER)
                 await correr()
                 corto = texto_de(respuestas(t, desde=antes)[-1]["contenido"])
-                assert corto == "Entendido, Irma. Si cambias de idea, escríbenos por aquí. 🙌", corto
+                assert corto == "¡Entendido, Irma! 🙌 Si cambias de idea, aquí estamos.", corto
                 assert await hasta(
                     lambda: (
                         interesado(t, "uno")["estado"] == "DESCARTADO"
