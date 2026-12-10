@@ -171,13 +171,19 @@ async def test_ac03_nueva_postulacion_vincula_sin_mandar_nada(almacen, api, plan
     assert confirmaciones(almacen) == []
 
 
+SIN_CONFIRMACION_DE_BAJA = (
+    "SELECT 1 FROM autorizacion_envio WHERE evidencia->>'proposito' IS DISTINCT FROM 'confirmacion_baja'"
+)
+
+
 def test_ac04_nueva_postulacion_con_el_numero_de_baja_es_409(almacen, api, plantillas):
     dado_de_baja(almacen)
     r = llamar(api, RUTA, vinculacion(motivo="NUEVA_POSTULACION"))
     assert r.status_code == 409 and r.json()["code"] == "SUPRIMIDO"
     assert suprimido(almacen)
     assert vinculos(almacen) == [] and todos(almacen, "SELECT 1 FROM supresion_alta") == []
-    assert todos(almacen, "SELECT 1 FROM autorizacion_envio") == []
+    # Sin contar la autorización de la confirmación de la baja (spec 046): la vinculación no creó ninguna.
+    assert todos(almacen, SIN_CONFIRMACION_DE_BAJA) == []
     assert not uno(almacen, "SELECT 1 FROM auditoria WHERE accion='ex:vinculacion'")
 
 
@@ -191,7 +197,8 @@ def test_ac05_activacion_repetida_es_idempotente(almacen, api, plantillas):
     assert primera.json()["postulaciones"] == segunda.json()["postulaciones"]
     assert (primera.json()["confirmacionEnviada"], segunda.json()["confirmacionEnviada"]) == (True, False)
     assert len(vinculos(almacen)) == 2
-    assert len(todos(almacen, "SELECT 1 FROM autorizacion_envio")) == 2
+    # Dos vinculaciones: la autorización de la confirmación de la baja (spec 046) no es de ellas.
+    assert len(todos(almacen, SIN_CONFIRMACION_DE_BAJA)) == 2
     assert len(todos(almacen, "SELECT 1 FROM supresion_alta")) == 1
     assert len(confirmaciones(almacen)) == 1
     ultima = todos(almacen, "SELECT datos FROM auditoria WHERE accion='ex:vinculacion' ORDER BY created_at")[

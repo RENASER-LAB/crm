@@ -108,9 +108,11 @@ def test_la_baja_entre_burbujas_las_frena(almacen, cuenta):
     almacen.ingresar([entrada("m2", "no me escriban")])
     vaciar_horas(almacen)
     canal = MetaFake()
-    Despachador(almacen, canal).una_vez()
-    assert canal.enviados == {}
-    assert {f["motivo"] for f in envios(almacen)} == {"baja"}
+    while Despachador(almacen, canal).una_vez():
+        pass
+    # Spec 046: lo único que sale tras la baja es su confirmación; las burbujas del agente se rechazan.
+    assert [e["body"] for e in canal.enviados.values()] == ["Listo ✅ No te volveremos a escribir."]
+    assert {f["motivo"] for f in envios(almacen) if f["origen"] == "RESPUESTA"} == {"baja"}
 
 
 def test_detener_mensajes_no_escribe_nada_y_deja_la_baja(almacen, cuenta):

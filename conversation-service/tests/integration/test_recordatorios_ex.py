@@ -189,7 +189,8 @@ def test_numero_de_baja_es_409_suprimido_sin_crear_nada_y_repetido_igual(almacen
         assert r.status_code == 409 and r.json()["code"] == "SUPRIMIDO" and not r.json()["retryable"]
     f = fila(almacen, cuerpo["recordatorioId"])
     assert (f["estado"], f["motivo"], f["envio_id"], f["autorizacion_id"]) == ("OMITIDO", "baja", None, None)
-    assert not todos(almacen, "SELECT 1 FROM envio")
+    # La confirmación de la baja (spec 046, origen BAJA) es el único envío: el recordatorio no creó ninguno.
+    assert not todos(almacen, "SELECT 1 FROM envio WHERE origen<>'BAJA'")
     assert not todos(almacen, "SELECT 1 FROM autorizacion_envio WHERE finalidad='POSTULACION'")
     assert uno(almacen, "SELECT count(*) AS n FROM conversacion")["n"] == conversaciones
 
