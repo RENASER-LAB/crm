@@ -152,3 +152,24 @@ tenemos registrados».
   vigente. Un inscrito sin consentimiento guardado no entra.
 - **A-06** (por defecto) Enviar de verdad a la base de producción lo confirma Ricardo cada vez, viendo la cifra, la
   plantilla y el número de salida. El agente que construye esto nunca dispara una difusión real.
+- **A-07** (Ricardo, 10/12/2026) Plantillas: se usan las ya aprobadas (`invitacion_evento`,
+  `recordatorio_unirse_al_grupo`, `recordatorio_evento`). No se envían plantillas nuevas a Meta por ahora.
+- **A-08** (Ricardo, 10/12/2026) Con `invitacion_evento` el operador elige el evento:
+  - el envío va por `/v1/interes` (camino de la 034) con el permiso de la difusión;
+  - «Sí, inscribirme» inscribe en la campaña activa del evento;
+  - el público excluye a quien ya está inscrito en ese evento.
+- **A-09** (Ricardo, 10/12/2026) Sin nombre, la variable usa el respaldo que elige el operador:
+  - por defecto, «de nuevo»;
+  - también «👋», el número de la persona (`{telefono}`, «987 654 321») o un texto propio;
+  - Meta no deja una variable vacía.
+- **A-10** (Ricardo, 10/12/2026) Respuestas cortas con emoji:
+  - «Sí»: «¡Genial, {nombre}! 🎉»;
+  - «Ahora no»: «¡Entendido, {nombre}! 🙌 Si cambias de idea, aquí estamos.»;
+  - sin nombre, las mismas sin el nombre.
+- **A-11** (Ricardo, 10/12/2026) Al escribir BAJA, el bot confirma una sola vez con «Listo ✅ No te volveremos a
+  escribir.» y después no escribe nunca más. La rúbrica permite esa única confirmación.
+- **A-12** (10/12/2026) Límite de Meta: el número 928 está en `TIER_250`, que permite 250 personas distintas por día,
+  porque la empresa no está verificada. Lo que no entra queda en espera. Para subir el tope hay que verificar la
+  empresa en Meta.
+- **A-13** (decidido por defecto) «Respondieron» solo se cuenta en las invitaciones a un evento, con sus botones
+  ligados. En las demás plantillas aparece vacío, no en 0.
