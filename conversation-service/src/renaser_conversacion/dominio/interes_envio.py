@@ -62,6 +62,36 @@ def contenido_de(rama: str, body: SolicitudInteres, oferta_id):
     return ContenidoInteractivo(type="interactive", body=body.texto_normal, buttons=botones)
 
 
+def solicitud_de_envio(
+    cuenta, c, interlocutor, solicitud_id, *, origen, proveedor_id, evidencia, contenido, aut, vigencia
+) -> SolicitudEnvio:
+    """La solicitud que pasa por `EnviosCRM` (la puerta común): la usan el ofrecimiento de la landing y la
+    difusión con plantilla. Sin `aut` (servicio o trámite) la acredita la credencial del CRM."""
+    t = ahora()
+    return SolicitudEnvio(
+        request_id=solicitud_id,
+        account_id=cuenta["id"],
+        origin=origen,
+        subject_ref=SujetoCanal(
+            account_id=cuenta["id"],
+            interlocutor=interlocutor,
+            conversation_id=c["id"],
+            message_id=nuevo_id(),
+            provider_message_id=proveedor_id,
+            occurred_at=t,
+            evidence_hash=digest(evidencia),
+        ),
+        content=contenido,
+        authorization_ref=AutorizacionRef(
+            id=aut["id"] if aut else nuevo_id(), revision=aut["revision"] if aut else 1
+        ),
+        valid_until=t + vigencia,
+        correlation_id=nuevo_id(),
+        conversation_id=c["id"],
+        expected_revision=0,
+    )
+
+
 class Interes:
     def __init__(self, almacen):
         self.almacen = almacen
@@ -174,29 +204,16 @@ class Interes:
 
     @staticmethod
     def _solicitud(cuenta, c, body, oferta_id, solicitud_id, rama, aut) -> SolicitudEnvio:
-        t = ahora()
         plantilla = rama == interes.PLANTILLA
-        return SolicitudEnvio(
-            request_id=solicitud_id,
-            account_id=cuenta["id"],
-            origin="CAMPANA" if plantilla else "RESPUESTA",
-            subject_ref=SujetoCanal(
-                account_id=cuenta["id"],
-                interlocutor=body.interlocutor,
-                conversation_id=c["id"],
-                message_id=nuevo_id(),
-                provider_message_id=f"interes:{oferta_id}",
-                occurred_at=t,
-                evidence_hash=digest(
-                    {"interes": str(body.interes_mensaje_id), "solicitud": str(solicitud_id)}
-                ),
-            ),
-            content=contenido_de(rama, body, oferta_id),
-            authorization_ref=AutorizacionRef(
-                id=aut["id"] if aut else nuevo_id(), revision=aut["revision"] if aut else 1
-            ),
-            valid_until=t + (VIGENCIA_PLANTILLA if plantilla else VIGENCIA_MENSAJE),
-            correlation_id=nuevo_id(),
-            conversation_id=c["id"],
-            expected_revision=0,
+        return solicitud_de_envio(
+            cuenta,
+            c,
+            body.interlocutor,
+            solicitud_id,
+            origen="CAMPANA" if plantilla else "RESPUESTA",
+            proveedor_id=f"interes:{oferta_id}",
+            evidencia={"interes": str(body.interes_mensaje_id), "solicitud": str(solicitud_id)},
+            contenido=contenido_de(rama, body, oferta_id),
+            aut=aut,
+            vigencia=VIGENCIA_PLANTILLA if plantilla else VIGENCIA_MENSAJE,
         )
