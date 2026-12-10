@@ -538,7 +538,8 @@ class Recorridos:
 
     async def _decidir_texto_abierto(self, turno: dict, s: Situacion, texto: str) -> Decision | None:
         rec = s.abierto
-        if (captacion._ultimo_saliente(turno)) == operaciones.PEDIR_NOMBRE:
+        ultimo = captacion._ultimo_saliente(turno)
+        if ultimo in operaciones.PIDEN_NOMBRE or ultimo.startswith(operaciones.PREFIJO_CONFIRMA):
             return None  # la persona está dando su nombre para inscribirse, no eligiendo una opción
         motivo = self._retirada(s, rec)
         if motivo:
@@ -564,7 +565,8 @@ class Recorridos:
             return None  # nada que ofrecer, o viene de una red social (eso lo atiende la captación)
         anterior = captacion._ultimo_saliente(turno)
         if (
-            anterior == operaciones.PEDIR_NOMBRE
+            anterior in operaciones.PIDEN_NOMBRE
+            or anterior.startswith(operaciones.PREFIJO_CONFIRMA)
             or captacion.PIDE_NOMBRE in anterior
             or (menu.MARCA in anterior and any(n.match(texto) for n in menu.NUMEROS.values()))
         ):

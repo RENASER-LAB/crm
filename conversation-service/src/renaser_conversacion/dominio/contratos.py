@@ -716,6 +716,9 @@ class ResultadoOperacion(Contrato):
     # Spec 021: tras INSCRIBIR, si la persona quedó con consentimiento para que le escribamos (quien ya había
     # aceptado antes lo conserva aunque elija «Sin recibir mensajes»).
     mensajes_aceptados: bool | None = None
+    # Spec 047, B4: tras INSCRIBIR, true si la campaña es solo VIRTUAL (sin puerta ni entrada con QR). Sin el
+    # campo (un CRM anterior) vale lo de siempre.
+    campana_virtual: bool | None = None
 
     @model_validator(mode="after")
     def prueba_aplicacion(self):
