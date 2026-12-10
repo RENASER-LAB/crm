@@ -250,6 +250,22 @@ public interface BandejaConversacion {
     }
 
     /**
+     * {@code GET /v1/conversaciones/{id}/mensajes/{mensaje}/medio} (spec 048): el archivo que mandó la persona, en streaming.
+     * Un 404, 413 u otro 4xx y un 503 del bot vuelven con su {@code status} y su cuerpo; quien lo recibe copia todo y cierra
+     * {@code cuerpo}.
+     *
+     * @param tipo        {@code Content-Type} del bot
+     * @param longitud    {@code Content-Length} del bot, o {@code null}
+     * @param disposicion {@code Content-Disposition} del bot, o {@code null}
+     */
+    record Medio(int status, String tipo, String longitud, String disposicion, java.io.InputStream cuerpo) {
+    }
+
+    default Medio medio(UUID conversacion, UUID mensaje) {
+        throw new NoDisponible("este cliente del bot no maneja los archivos de los mensajes");
+    }
+
+    /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
      * (la consola) repite la misma {@code Idempotency-Key} con el mismo cuerpo.
@@ -508,6 +524,41 @@ public interface BandejaConversacion {
                 Thread.currentThread().interrupt();
                 throw new NoDisponible("interrumpido");
             }
+        }
+
+        @Override
+        public Medio medio(UUID conversacion, UUID mensaje) {
+            var peticion = HttpRequest.newBuilder(base.resolve("/v1/conversaciones/" + conversacion + "/mensajes/" + mensaje + "/medio"))
+                    .timeout(timeout).header("Authorization", "Bearer " + token).GET().build();
+            HttpResponse<java.io.InputStream> r;
+            try {
+                // El timeout corre hasta recibir las cabeceras; el cuerpo se copia a medida que llega, sin cargarlo en memoria.
+                r = http.send(peticion, HttpResponse.BodyHandlers.ofInputStream());
+            } catch (IOException e) {
+                throw new NoDisponible("sin respuesta del bot (" + e.getClass().getSimpleName() + ")");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoDisponible("interrumpido");
+            }
+            int status = r.statusCode();
+            boolean propaga = status / 100 == 2 || status == 503 || (status / 100 == 4 && status != 401 && status != 403);
+            if (!propaga) {
+                try {
+                    r.body().close();
+                } catch (IOException ignorado) {
+                    // ya se va a descartar
+                }
+                try {
+                    clasificar(new Respuesta(status, json.createObjectNode()));
+                } catch (CredencialRechazada e) {
+                    consola = null;
+                    throw e;
+                }
+                throw new NoDisponible("el bot respondió " + status);
+            }
+            return new Medio(status, r.headers().firstValue("Content-Type").orElse("application/octet-stream"),
+                    r.headers().firstValue("Content-Length").orElse(null), r.headers().firstValue("Content-Disposition").orElse(null),
+                    r.body());
         }
 
         @Override

@@ -1661,6 +1661,29 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CuentasDeRedes' } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/mensajes/{mensajeId}/medio:
+    get:
+      summary: El archivo (imagen, video, sticker, audio o documento) que mandó la persona en un mensaje entrante (specs/048)
+      description: >-
+        Pasa al bot GET /v1/conversaciones/{id}/mensajes/{mensaje_id}/medio con la credencial de la consola, en streaming (sin
+        cargar el archivo en memoria) y copia Content-Type, Content-Length y Content-Disposition del bot. El bot lo descarga
+        de Meta en el momento: Meta lo guarda un tiempo limitado. Nunca expone el token ni la URL de Meta.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: mensajeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Los bytes del archivo
+          headers:
+            Content-Length: { schema: { type: integer } }
+            Content-Disposition: { schema: { type: string }, description: 'Si el bot la manda (documentos): trae el nombre del archivo' }
+          content:
+            '*/*': { schema: { type: string, format: binary } }
+        '400': { description: 'id_invalido: el id de la conversación o el del mensaje no es un UUID', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '404': { description: 'medio_no_disponible: Meta ya no lo tiene, el mensaje no tiene archivo o no es de esta conversación', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '413': { description: 'medio_excedido: pasa el tope (25 MB el video, 16 MB lo demás)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { description: 'El canal del bot no está configurado, o el bot no responde (bandeja_no_disponible)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   /api/bandeja/conversaciones/{id}/mensajes:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
