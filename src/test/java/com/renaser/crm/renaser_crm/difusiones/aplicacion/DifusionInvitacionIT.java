@@ -121,6 +121,27 @@ class DifusionInvitacionIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("con eventoId, quien ya está inscrito en ese evento no entra y se cuenta en fuera.inscritos; sin eventoId no se excluye")
+    void inscritosEnElEventoQuedanFuera() {
+        Evento e = evento("evento-lleno", false, true);
+        UUID lista = importar.importar(PARAISO, "L", "l.csv",
+                "telefono,acepto\n987654321,sí\n912345678,sí\n".getBytes(StandardCharsets.UTF_8), false, "CONSOLA").listaId();
+        Timestamp ahora = Timestamp.from(Instant.now());
+        jdbc.sql("insert into crm.asistente (id, evento_id, nombre, telefono_normalizado, estado, creado_en, actualizado_en) values (?, ?, 'Ya', '+51987654321', 'REGISTRADO', ?, ?)")
+                .params(UUID.randomUUID(), e.getId(), ahora, ahora).update();
+
+        var con = vistaPrevia.de(pedido(lista, e.getId()));
+        assertThat(con.publico()).isEqualTo(1);
+        assertThat(con.fuera().inscritos()).isEqualTo(1);
+
+        plantillas.aprobadas.add(new Aprobada("taller_abierto", "es", "MARKETING", "Hola {{1}}", 1, List.of()));
+        var sin = vistaPrevia.de(new PedidoDeDifusion(PARAISO, NUMERO, "taller_abierto", "es", Map.of("1", "{nombre}"), "hola",
+                new Fuentes(List.of(lista), false), e.getId()));
+        assertThat(sin.publico()).isEqualTo(2);
+        assertThat(sin.fuera().inscritos()).isZero();
+    }
+
+    @Test
     @DisplayName("la vista previa muestra la plantilla con el nombre, el evento y el día")
     void vistaPreviaConEvento() {
         Evento e = evento("taller-gratis", false, true);

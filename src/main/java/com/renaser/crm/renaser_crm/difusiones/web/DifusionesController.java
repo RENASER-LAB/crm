@@ -149,13 +149,13 @@ public class DifusionesController {
         }
     }
 
-    public record FueraResponse(int baja, int postulante, int noAcepto, int repetidos) {
+    public record FueraResponse(int baja, int postulante, int noAcepto, int repetidos, int inscritos) {
     }
 
     public record VistaPreviaResponse(int publico, FueraResponse fuera, String ejemplo) {
         static VistaPreviaResponse de(VistaPreviaDeDifusion.Vista v) {
             return new VistaPreviaResponse(v.publico(),
-                    new FueraResponse(v.fuera().baja(), v.fuera().postulante(), v.fuera().noAcepto(), v.fuera().repetidos()),
+                    new FueraResponse(v.fuera().baja(), v.fuera().postulante(), v.fuera().noAcepto(), v.fuera().repetidos(), v.fuera().inscritos()),
                     v.ejemplo());
         }
     }
@@ -163,9 +163,12 @@ public class DifusionesController {
     public record CreadaResponse(UUID id, int publico) {
     }
 
-    /** {@code motivos} solo viene en el detalle de una; en la lista no se manda (el JSON omite los nulos). */
+    /** {@code motivos} solo viene en el detalle de una; en la lista no se manda (el JSON omite los nulos). {@code respondieron} es nulo
+     * (y se manda como {@code null}) si la difusión no es una invitación a un evento: no hay botón ligado. */
     public record DifusionResponse(UUID id, String plantilla, java.time.Instant creadoEn, String estado, int publico,
-                                   int enviados, int noEnviados, int enEspera, int respondieron, Map<String, Integer> motivos) {
+                                   int enviados, int noEnviados, int enEspera,
+                                   @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS) Integer respondieron,
+                                   Map<String, Integer> motivos) {
         static DifusionResponse de(ConsultarDifusiones.Cifras c, Map<String, Integer> motivos) {
             return new DifusionResponse(c.id(), c.plantilla(), c.creadoEn(), c.estado(), c.publico(), c.enviados(),
                     c.noEnviados(), c.enEspera(), c.respondieron(), motivos);

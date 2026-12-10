@@ -18,7 +18,7 @@ public class ConsultarDifusiones {
     }
 
     public record Cifras(UUID id, String plantilla, java.time.Instant creadoEn, String estado, int publico, int enviados,
-                         int noEnviados, int enEspera, int respondieron) {
+                         int noEnviados, int enEspera, Integer respondieron) {
     }
 
     public record Detalle(Cifras cifras, Map<String, Integer> motivos) {

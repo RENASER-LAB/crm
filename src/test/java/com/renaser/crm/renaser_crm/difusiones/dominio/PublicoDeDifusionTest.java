@@ -66,4 +66,18 @@ class PublicoDeDifusionTest {
 
         assertThat(r.personas()).isEmpty();
     }
+
+    @Test
+    @DisplayName("con un evento, los ya inscritos en él quedan fuera y se cuentan aparte; sin inscritos no se excluye a nadie")
+    void inscritosEnElEvento() {
+        var candidatos = List.of(c("+51911", true, IMPORTADO), c("+51922", true, INSCRITO));
+
+        var con = PublicoDeDifusion.armar(candidatos, Set.of(), Set.of(), Set.of("+51922"));
+        var sin = PublicoDeDifusion.armar(candidatos, Set.of(), Set.of());
+
+        assertThat(con.personas()).extracting(Candidato::telefono).containsExactly("+51911");
+        assertThat(con.fuera().inscritos()).isEqualTo(1);
+        assertThat(sin.personas()).hasSize(2);
+        assertThat(sin.fuera().inscritos()).isZero();
+    }
 }

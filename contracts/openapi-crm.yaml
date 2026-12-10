@@ -2178,12 +2178,13 @@ paths:
                   publico: { type: integer }
                   fuera:
                     type: object
-                    required: [baja, postulante, noAcepto, repetidos]
+                    required: [baja, postulante, noAcepto, repetidos, inscritos]
                     properties:
                       baja: { type: integer }
-                      postulante: { type: integer }
+                      postulante: { type: integer, description: 'Es 0 hasta que el bot devuelva el rechazo «postulante»: el CRM no guarda quién es postulante. Los que el bot rechace al enviar se cuentan en motivos del detalle de la difusión' }
                       noAcepto: { type: integer }
                       repetidos: { type: integer }
+                      inscritos: { type: integer, description: 'Solo con eventoId (invitacion_evento): ya inscritos en ese evento, que no se invitan de nuevo. Sin eventoId es 0' }
                   ejemplo: { type: string, description: 'El texto de la plantilla con las variables llenas; el nombre de muestra es «Ana»' }
         '404': { description: No existe la marca o el evento }
         '409': { description: 'Solo invitacion_evento: evento_requerido, sin_campana_activa o sin_dia', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
@@ -4360,7 +4361,7 @@ components:
         enviados: { type: integer }
         noEnviados: { type: integer, description: 'Baja, rechazo del bot o plantilla que dejó de estar aprobada' }
         enEspera: { type: integer, description: 'Pendientes: en la tanda o esperando el calendario de contacto' }
-        respondieron: { type: integer }
+        respondieron: { type: integer, nullable: true, description: 'Quienes tocaron «Sí, inscribirme» o «Ahora no». Solo en invitaciones a un evento (invitacion_evento): en cualquier otra difusión no hay botón ligado y es null (no 0)' }
         motivos: { type: object, additionalProperties: { type: integer }, description: 'Solo en el detalle de una difusión: motivo y cuántos' }
     ErrorConCodigo:
       type: object

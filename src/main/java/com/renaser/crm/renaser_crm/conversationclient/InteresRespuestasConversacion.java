@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
+import com.renaser.crm.renaser_crm.difusiones.RespuestasDeDifusion;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres.Respuesta;
 import com.renaser.crm.renaser_crm.interesados.RespuestasDeInteres.Resultado;
@@ -26,10 +27,13 @@ public class InteresRespuestasConversacion {
     private final CoordinacionCRM coordinacion;
     private final RespuestasDeInteres respuestas;
     private final RespuestasDeInvitacion invitaciones;
+    private final RespuestasDeDifusion difusiones;
     private final Clock reloj;
 
     public InteresRespuestasConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
-            RespuestasDeInteres respuestas, RespuestasDeInvitacion invitaciones, Clock reloj) {
+            RespuestasDeInteres respuestas, RespuestasDeInvitacion invitaciones, RespuestasDeDifusion difusiones,
+            Clock reloj) {
+        this.difusiones = difusiones;
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.respuestas = respuestas;
         this.invitaciones = invitaciones; this.reloj = reloj;
     }
@@ -67,7 +71,12 @@ public class InteresRespuestasConversacion {
         Resultado resultado = switch (invitaciones.responder(mensaje, telefono, respuesta == Respuesta.SI, p::alcanza, version)) {
             case APLICADO -> Resultado.APLICADO;
             case IGNORADO -> Resultado.IGNORADO;
-            case NO_ES_INVITACION -> respuestas.responder(mensaje, telefono, respuesta, p::alcanza, version);
+            case NO_ES_INVITACION -> switch (difusiones.responder(mensaje, telefono, respuesta == Respuesta.SI, p::alcanza, version)) {
+                // Una difusión con evento (spec 046) usa este mismo aviso: su id es el id del envío.
+                case APLICADO -> Resultado.APLICADO;
+                case IGNORADO -> Resultado.IGNORADO;
+                case NO_ES_DIFUSION -> respuestas.responder(mensaje, telefono, respuesta, p::alcanza, version);
+            };
         };
         // El bot valida esta respuesta con el contrato de las observaciones (APLICADO|RECHAZADO|CONFLICTO|INTERVENCION y
         // una revisión): un aviso que no cambió nada (mensaje desconocido, de otro celular o de una versión vieja) también

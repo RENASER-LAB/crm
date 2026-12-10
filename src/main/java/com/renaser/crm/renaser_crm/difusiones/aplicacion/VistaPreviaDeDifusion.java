@@ -46,7 +46,7 @@ public class VistaPreviaDeDifusion {
         marcas.marca(pedido.marcaId()).orElseThrow(() -> new RecursoNoEncontradoException("No existe la marca."));
         var plantilla = plantillas.exigir(pedido.cuentaId(), pedido.plantilla(), pedido.idioma());
         var oferta = eventos.de(pedido);
-        var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes());
+        var publico = armarPublico.armar(pedido.marcaId(), pedido.fuentes(), oferta.map(o -> pedido.eventoId()).orElse(null));
         String muestra = publico.personas().isEmpty() || publico.personas().getFirst().nombre().isBlank() ? NOMBRE_DE_MUESTRA
                 : publico.personas().getFirst().nombre();
         // Una invitación lleva el texto de las invitaciones (nombre, evento y día); el resto, lo que escribió el operador.
