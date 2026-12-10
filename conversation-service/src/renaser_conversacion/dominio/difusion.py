@@ -105,6 +105,7 @@ class Difusion:
         finalidad = difusiones.finalidad_de_plantilla(
             conn, cuenta, body.plantilla.name, body.plantilla.language
         )
+        difusiones.guardar_evidencia(conn, body.difusion_envio_id, self._evidencia(body))
         aut = self._autorizacion(conn, cuenta, body) if finalidad == "CAMPANA" else None
         return cuenta, self._solicitud(cuenta, c, body, solicitud_id, aut), solicitud_id
 
@@ -126,21 +127,29 @@ class Difusion:
         return ResultadoDifusion(resultado=resultado, motivo=motivo)
 
     @staticmethod
-    def _autorizacion(conn, cuenta: dict, body: SolicitudDifusion) -> dict:
-        """La autorización de campaña de la plantilla: cita el permiso tal como lo aceptó la persona (origen,
-        texto, versión, fecha y la evidencia que manda el CRM). Un reintento reutiliza la de este envío."""
-        previa = difusiones.autorizacion_de(conn, cuenta, body.interlocutor, body.difusion_envio_id)
-        if previa:
-            return previa
+    def _evidencia(body: SolicitudDifusion) -> dict:
+        """El permiso de la persona tal como lo aceptó (origen, texto, versión, fecha), la evidencia del CRM,
+        la categoría de la plantilla y la difusión. Se guarda siempre en el envío; con plantilla de campaña
+        la cita además la autorización."""
         consentimiento = body.consentimiento
-        evidencia = {
+        return {
             "origen": consentimiento.origen,
             "texto": consentimiento.texto,
             "version": consentimiento.version,
             "aceptado_en": consentimiento.aceptado_en.isoformat(),
             "evidencia": consentimiento.evidencia,
             "difusion_envio_id": str(body.difusion_envio_id),
+            "categoria": body.categoria,
         }
+
+    @staticmethod
+    def _autorizacion(conn, cuenta: dict, body: SolicitudDifusion) -> dict:
+        """La autorización de campaña de la plantilla: cita el permiso tal como lo aceptó la persona (origen,
+        texto, versión, fecha y la evidencia que manda el CRM). Un reintento reutiliza la de este envío."""
+        previa = difusiones.autorizacion_de(conn, cuenta, body.interlocutor, body.difusion_envio_id)
+        if previa:
+            return previa
+        evidencia = Difusion._evidencia(body)
         return ofertas_interes.crear_autorizacion(
             conn, cuenta, body.interlocutor, evidencia, ahora() + VIGENCIA_AUTORIZACION
         )

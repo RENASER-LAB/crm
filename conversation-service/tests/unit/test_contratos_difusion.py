@@ -98,3 +98,11 @@ def test_acepta_a_la_persona_sin_nombre_en_la_lista():
     sin_campo = {k: v for k, v in solicitud().items() if k != "nombre"}
     assert SolicitudDifusion.model_validate(sin_campo).nombre is None
     assert SolicitudDifusion.model_validate(solicitud(nombre=None)).nombre is None
+
+
+@pytest.mark.parametrize("categoria", ["MARKETING", "UTILITY", "AUTHENTICATION", None])
+def test_la_categoria_es_opcional_y_solo_admite_las_de_meta(categoria):
+    assert SolicitudDifusion.model_validate(solicitud(categoria=categoria)).categoria == categoria
+    assert SolicitudDifusion.model_validate(solicitud()).categoria is None
+    with pytest.raises(ValidationError):
+        SolicitudDifusion.model_validate(solicitud(categoria="UTILIDAD"))

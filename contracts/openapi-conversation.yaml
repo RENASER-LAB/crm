@@ -9077,6 +9077,15 @@ components:
           title: Difusion Envio Id
         plantilla:
           $ref: '#/components/schemas/PlantillaInteres'
+        categoria:
+          anyOf:
+          - type: string
+            enum:
+            - MARKETING
+            - UTILITY
+            - AUTHENTICATION
+          - type: 'null'
+          title: Categoria
         consentimiento:
           $ref: '#/components/schemas/ConsentimientoDifusion'
       additionalProperties: false

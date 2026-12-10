@@ -497,6 +497,8 @@ class SolicitudDifusion(Contrato):
     nombre: str | None = Field(default=None, min_length=1, max_length=120)
     difusion_envio_id: IdNuevo
     plantilla: PlantillaInteres
+    # La categoría de Meta de la plantilla, tal como la conoce el CRM; el bot la deja anotada con el permiso.
+    categoria: Literal["MARKETING", "UTILITY", "AUTHENTICATION"] | None = None
     consentimiento: ConsentimientoDifusion
 
     @field_validator("plantilla")

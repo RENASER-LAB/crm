@@ -295,3 +295,53 @@ def test_un_postulante_conocido_por_el_bot_se_rechaza_sin_enviar_ni_autorizar(
     # Otra persona de la misma lista sí recibe su plantilla.
     otra = difundir(almacen, principal, pedido(cuenta, interlocutor="51999999002"))
     assert otra.resultado == "PLANTILLA"
+
+
+def evidencia_guardada(almacen, clave):
+    with almacen.conexion() as conn:
+        return conn.execute("SELECT evidencia FROM difusion_envio WHERE id=%s", (clave,)).fetchone()[
+            "evidencia"
+        ]
+
+
+@pytest.mark.parametrize("categoria", ["MARKETING", "UTILITY", None])
+def test_una_plantilla_con_fila_de_tramite_sale_y_deja_guardada_la_evidencia(
+    almacen, cuenta, api, principal, categoria
+):
+    # En producción todas las filas son TRAMITE, también las de MARKETING: la política exige que la plantilla
+    # y la autorización tengan la misma finalidad: sale como trámite y la evidencia queda en difusion_envio.
+    aprobar(almacen, cuenta, finalidad="TRAMITE")
+    cuerpo = pedido(cuenta)
+    if categoria:
+        cuerpo["categoria"] = categoria
+    r = difundir(almacen, principal, cuerpo)
+    assert r.resultado == "PLANTILLA" and r.envio_id, r
+    assert {a["finalidad"] for a in autorizaciones(almacen)} == {"TRAMITE"}
+    evidencia = evidencia_guardada(almacen, cuerpo["difusion_envio_id"])
+    assert (evidencia["origen"], evidencia["version"]) == ("IMPORTADO_ACEPTO", "excel-v1")
+    assert evidencia["evidencia"] == cuerpo["consentimiento"]["evidencia"]
+    assert evidencia["difusion_envio_id"] == cuerpo["difusion_envio_id"]
+    assert evidencia["categoria"] == categoria
+    assert len(despachar(almacen).enviados) == 1
+
+
+def test_con_fila_de_campana_la_evidencia_queda_en_la_autorizacion_y_tambien_en_el_envio(
+    almacen, cuenta, api, principal
+):
+    aprobar(almacen, cuenta, finalidad="CAMPANA")
+    cuerpo = pedido(cuenta, categoria="MARKETING")
+    assert difundir(almacen, principal, cuerpo).resultado == "PLANTILLA"
+    [aut] = autorizaciones(almacen)
+    assert (
+        aut["finalidad"] == "CAMPANA"
+        and aut["evidencia"]["evidencia"] == cuerpo["consentimiento"]["evidencia"]
+    )
+    assert evidencia_guardada(almacen, cuerpo["difusion_envio_id"])["origen"] == "IMPORTADO_ACEPTO"
+
+
+def test_sin_evidencia_o_con_baja_no_se_guarda_evidencia(almacen, cuenta, api, principal):
+    aprobar(almacen, cuenta)
+    dar_de_baja(almacen, cuenta)
+    cuerpo = pedido(cuenta)
+    assert difundir(almacen, principal, cuerpo).resultado == "SUPRIMIDO"
+    assert evidencia_guardada(almacen, cuerpo["difusion_envio_id"]) is None

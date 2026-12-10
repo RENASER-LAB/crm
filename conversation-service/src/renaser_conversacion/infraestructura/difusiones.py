@@ -4,6 +4,8 @@ Solo SQL. Cada función recibe la conexión de quien la llama: el caso de uso de
 una transacción y guarda el resultado en otra, y ninguna se abre aquí.
 """
 
+from psycopg.types.json import Jsonb
+
 
 def por_clave(conn, ambito: str, difusion_envio_id) -> dict | None:
     return conn.execute(
@@ -33,6 +35,10 @@ def cerrar(conn, difusion_envio_id, resultado: str, motivo, envio_id=None, retry
         "UPDATE difusion_envio SET resultado=%s,motivo=%s,envio_id=%s,reintentar_desde=%s WHERE id=%s",
         (resultado, motivo, envio_id, retry_after, difusion_envio_id),
     )
+
+
+def guardar_evidencia(conn, difusion_envio_id, evidencia: dict) -> None:
+    conn.execute("UPDATE difusion_envio SET evidencia=%s WHERE id=%s", (Jsonb(evidencia), difusion_envio_id))
 
 
 def finalidad_de_plantilla(conn, cuenta: dict, nombre: str, idioma: str) -> str | None:
