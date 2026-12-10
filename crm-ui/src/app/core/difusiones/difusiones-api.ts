@@ -79,7 +79,7 @@ export interface VistaPreviaDifusion {
   ejemplo: string;
 }
 
-export type EstadoDifusion = 'PENDIENTE' | 'ENVIANDO' | 'TERMINADA' | 'CANCELADA' | string;
+export type EstadoDifusion = 'PENDIENTE' | 'EN_CURSO' | 'ENVIANDO' | 'TERMINADA' | 'CANCELADA' | string;
 
 export interface ResumenDifusion {
   id: string;
@@ -101,7 +101,7 @@ export interface DetalleDifusion extends ResumenDifusion {
 
 /** Hay más por salir: el resultado se refresca solo. */
 export function sigueEnCurso(d: Pick<ResumenDifusion, 'estado' | 'enEspera'>): boolean {
-  return d.enEspera > 0 || d.estado === 'PENDIENTE' || d.estado === 'ENVIANDO';
+  return d.enEspera > 0 || d.estado === 'PENDIENTE' || d.estado === 'EN_CURSO' || d.estado === 'ENVIANDO';
 }
 
 /** El texto de un fallo del CRM: su mensaje, o uno general. */

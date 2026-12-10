@@ -5,7 +5,7 @@ import { Marca, MarcasApi } from '../../core/marcas/marcas';
 import { formatoFechaHora } from '../../shared/fechas';
 import { EstadoVacio } from '../../shared/ui/estado-vacio';
 
-const ESTADOS: Record<string, string> = { PENDIENTE: 'Pendiente', ENVIANDO: 'Enviando', TERMINADA: 'Terminada', CANCELADA: 'Cancelada' };
+const ESTADOS: Record<string, string> = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', ENVIANDO: 'Enviando', TERMINADA: 'Terminada', CANCELADA: 'Cancelada' };
 
 /**
  * `/difusiones`: las difusiones con plantilla de una marca, con su estado, y los dos caminos para crear: importar una
