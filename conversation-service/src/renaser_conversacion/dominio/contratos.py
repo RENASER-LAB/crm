@@ -460,6 +460,45 @@ class ResultadoInteres(Contrato):
     retry_after: FechaUTC | None = None
 
 
+class ConsentimientoDifusion(Contrato):
+    """El permiso que respalda una difusión con plantilla (spec 046), tal como lo guarda el CRM: la lista que
+    el equipo importó con su «acepto» o la inscripción a un evento. `evidencia` cita de dónde sale (archivo y
+    fila, o asistente y fecha); el bot la guarda en la autorización de campaña."""
+
+    origen: Literal["IMPORTADO_ACEPTO", "INSCRITO_EVENTO"]
+    texto: str = Field(min_length=1, max_length=600)
+    version: str = Field(min_length=1, max_length=40)
+    aceptado_en: FechaUTC
+    evidencia: dict[str, str] = Field(min_length=1, max_length=30)
+
+
+class SolicitudDifusion(Contrato):
+    """Lo que el CRM le pide al bot enviar, con una plantilla aprobada, a una persona de una difusión (spec
+    046). Siempre plantilla: nunca mensaje interactivo."""
+
+    account_id: IdNuevo
+    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    nombre: str = Field(min_length=1, max_length=120)
+    difusion_envio_id: IdNuevo
+    plantilla: PlantillaInteres
+    consentimiento: ConsentimientoDifusion
+
+    @field_validator("plantilla")
+    @classmethod
+    def variables_llenas(cls, plantilla: PlantillaInteres) -> PlantillaInteres:
+        if any(not valor.strip() for valor in plantilla.variables.values()):
+            raise ValueError("Ninguna variable de la plantilla puede ser vacía")
+        return plantilla
+
+
+class ResultadoDifusion(Contrato):
+    resultado: Literal["PLANTILLA", "SUPRIMIDO", "RECHAZADO"]
+    motivo: str | None = None
+    envio_id: IdNuevo | None = None
+    # Con un rechazo del calendario de contacto: el siguiente momento en que sí se permite.
+    retry_after: FechaUTC | None = None
+
+
 class ResolverIdentidad(Contrato):
     subject_ref: SujetoCanal
     proposito: Literal["CONSULTAR_REGISTRO", "CONSULTAR_ASISTENCIA", "OPERACION"]
