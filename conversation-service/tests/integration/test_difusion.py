@@ -345,3 +345,14 @@ def test_sin_evidencia_o_con_baja_no_se_guarda_evidencia(almacen, cuenta, api, p
     cuerpo = pedido(cuenta)
     assert difundir(almacen, principal, cuerpo).resultado == "SUPRIMIDO"
     assert evidencia_guardada(almacen, cuerpo["difusion_envio_id"]) is None
+
+
+def test_la_difusion_guarda_el_nombre_de_la_persona_para_la_conversacion_posterior(
+    almacen, cuenta, api, principal
+):
+    aprobar(almacen, cuenta)
+    cuerpo = pedido(cuenta, nombre="Ana Lista")
+    difundir(almacen, principal, cuerpo)
+    with almacen.conexion() as conn:
+        fila = conn.execute("SELECT nombre FROM difusion_envio").fetchone()
+    assert fila["nombre"] == "Ana Lista"
