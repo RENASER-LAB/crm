@@ -56,3 +56,18 @@ def autorizacion_de(
         AND evidencia->>%s=%s ORDER BY created_at DESC LIMIT 1""",
         (cuenta["ambito"], cuenta["id"], interlocutor, campo, str(clave_id)),
     ).fetchone()
+
+
+def es_postulante(conn, ambito: str, interlocutor: str) -> bool:
+    """¿El bot conoce a esta persona como postulante de EX (vínculo, espera, postulación o recordatorio)? Una
+    difusión de eventos no les escribe (spec 034 FR-002 y 046 FR-008): el CRM no los conoce, el bot sí."""
+    telefono = "+" + interlocutor
+    return bool(
+        conn.execute(
+            """SELECT EXISTS(SELECT 1 FROM vinculo_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+            OR EXISTS(SELECT 1 FROM espera_postulante WHERE ambito=%(a)s AND telefono=%(t)s)
+            OR EXISTS(SELECT 1 FROM postulacion_ex WHERE ambito=%(a)s AND telefono=%(t)s)
+            OR EXISTS(SELECT 1 FROM recordatorio_ex WHERE ambito=%(a)s AND telefono=%(t)s) AS si""",
+            {"a": ambito, "t": telefono},
+        ).fetchone()["si"]
+    )

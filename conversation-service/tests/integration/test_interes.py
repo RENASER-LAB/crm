@@ -9,6 +9,7 @@ import httpx
 import pytest
 from conftest import entrada
 from fastapi.testclient import TestClient
+from postulantes_util import anunciar
 from pydantic import SecretStr
 from recorridos_util import CODIGO_A, CODIGO_B, Mundo, gratuita
 
@@ -639,3 +640,19 @@ async def test_tocar_si_en_una_invitacion_de_difusion_inscribe_con_el_codigo_de_
     enviado = await banco.tocar(f"INTERES_SI:{oferta['id']}", texto="Sí, terminar")
     assert enviado["body"].startswith("¡Genial, Ana! 🎉")
     assert banco.atribuciones() == [CODIGO_A]
+
+
+def test_la_difusion_por_interes_rechaza_a_un_postulante_sin_enviar(almacen, cuenta, api, token, banco):
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, _cuerpo_difusion(banco)).json()
+    assert (r["resultado"], r["motivo"]) == ("RECHAZADO", "postulante")
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT 1 FROM autorizacion_envio").fetchone() is None
+    assert envios(almacen) == []
+
+
+def test_la_landing_no_se_ve_afectada_por_la_regla_de_postulantes(almacen, cuenta, api, token):
+    aprobar(almacen, cuenta, "interes_evento_dia", ("1", "2", "3"))
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = ofrecer(api, token, pedido(cuenta, [evento()])).json()
+    assert r["resultado"] == "PLANTILLA", r

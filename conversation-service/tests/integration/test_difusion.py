@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from postulantes_util import anunciar
 
 from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.dominio.contratos import SolicitudDifusion
@@ -281,3 +282,16 @@ def test_la_ruta_responde_401_sin_credencial(almacen, cuenta):
         cuerpo = pedido(cuenta)
         r = limpio.post("/v1/difusion", json=cuerpo, headers={"Idempotency-Key": cuerpo["difusion_envio_id"]})
     assert r.status_code == 401
+
+
+def test_un_postulante_conocido_por_el_bot_se_rechaza_sin_enviar_ni_autorizar(
+    almacen, cuenta, api, principal
+):
+    aprobar(almacen, cuenta)
+    anunciar(almacen, telefono="+" + TELEFONO)
+    r = difundir(almacen, principal, pedido(cuenta))
+    assert (r.resultado, r.motivo) == ("RECHAZADO", "postulante")
+    assert envios(almacen) == [] and autorizaciones(almacen) == []
+    # Otra persona de la misma lista sí recibe su plantilla.
+    otra = difundir(almacen, principal, pedido(cuenta, interlocutor="51999999002"))
+    assert otra.resultado == "PLANTILLA"
