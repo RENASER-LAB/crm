@@ -131,6 +131,8 @@ services:
       # Caddyfile de ESTA maquina tenga `/eventos* /api/admin*` en el basic_auth: el
       # despliegue automatico cambia la imagen, no el Caddyfile.
       RENASER_GESTION_EVENTOS: ${RENASER_GESTION_EVENTOS:-false}
+      # Difusión con plantilla (spec 046): nace apagada. Se enciende cuando Ricardo lo decide.
+      RENASER_DIFUSIONES_HABILITADO: ${RENASER_DIFUSIONES_HABILITADO:-false}
       AGENT_TIMEOUT_MS: "5000"
 
       # Campanas (docs/16, seccion 8). El HTML va a S3 con el rol de la instancia,

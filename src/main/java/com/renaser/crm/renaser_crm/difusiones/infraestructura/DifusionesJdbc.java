@@ -47,6 +47,11 @@ public class DifusionesJdbc {
                             String plantilla, String idioma, String variables, String respaldoNombre) {
     }
 
+    /** Una difusión con sus cifras: {@code enEspera} es todo lo que sigue PENDIENTE (en la tanda o esperando el calendario). */
+    public record DifusionResumen(UUID id, String plantilla, Instant creadoEn, int publico, int enviados, int noEnviados,
+                                  int enEspera, int respondieron) {
+    }
+
     public record ListaResumen(UUID id, String nombre, String archivo, int aceptaron, Instant creadoEn) {
     }
 
@@ -252,6 +257,45 @@ public class DifusionesJdbc {
                 .query(Long.class).single() > 0
                 || jdbc.sql("select count(*) from crm.asistente where telefono_normalizado = :t and estado = 'BAJA'")
                 .param("t", telefono).query(Long.class).single() > 0;
+    }
+
+    private static final String CIFRAS = """
+            select d.id, d.plantilla, d.creado_en, count(e.id) as publico,
+              coalesce(sum(case when e.estado = 'ENVIADO' then 1 else 0 end), 0) as enviados,
+              coalesce(sum(case when e.estado = 'NO_ENVIADO' then 1 else 0 end), 0) as no_enviados,
+              coalesce(sum(case when e.estado = 'PENDIENTE' then 1 else 0 end), 0) as en_espera,
+              coalesce(sum(case when e.respondio = true then 1 else 0 end), 0) as respondieron
+            from crm.difusion d left join crm.difusion_envio e on e.difusion_id = d.id
+            """;
+
+    private DifusionResumen resumen(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new DifusionResumen(rs.getObject("id", UUID.class), rs.getString("plantilla"),
+                rs.getTimestamp("creado_en").toInstant(), rs.getInt("publico"), rs.getInt("enviados"), rs.getInt("no_enviados"),
+                rs.getInt("en_espera"), rs.getInt("respondieron"));
+    }
+
+    public List<DifusionResumen> difusiones(UUID marcaId) {
+        return jdbc.sql(CIFRAS + " where d.marca_id = :m group by d.id, d.plantilla, d.creado_en order by d.creado_en desc, d.id")
+                .param("m", marcaId).query(this::resumen).list();
+    }
+
+    public Optional<DifusionResumen> difusionConCifras(UUID id) {
+        return jdbc.sql(CIFRAS + " where d.id = :id group by d.id, d.plantilla, d.creado_en").param("id", id)
+                .query(this::resumen).optional();
+    }
+
+    /** Por qué no salió o espera cada envío: el motivo, o el resultado del bot si no trae motivo. */
+    public java.util.Map<String, Integer> motivos(UUID difusionId) {
+        java.util.Map<String, Integer> motivos = new java.util.LinkedHashMap<>();
+        jdbc.sql("""
+                select coalesce(motivo, resultado, 'sin_motivo') as m, count(*) as n from crm.difusion_envio
+                where difusion_id = :d and (estado = 'NO_ENVIADO' or motivo is not null)
+                group by coalesce(motivo, resultado, 'sin_motivo') order by n desc, m
+                """).param("d", difusionId).query((rs, i) -> {
+                    motivos.put(rs.getString("m"), rs.getInt("n"));
+                    return null;
+                }).list();
+        return motivos;
     }
 
     private static Timestamp ts(Instant i) {

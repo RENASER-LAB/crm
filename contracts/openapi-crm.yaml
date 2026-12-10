@@ -2095,6 +2095,130 @@ paths:
         '404': { description: No existe el evento }
         '409': { description: 'sin_campana_activa (El evento no tiene una campaña activa) o sin_dia (El evento no tiene un día por delante)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
         '503': { description: 'bot_no_disponible: no se pudo consultar quién le escribió al bot', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  # Difusión con plantilla (specs/Draft/046-difusion-con-plantilla). Apagada por defecto: RENASER_DIFUSIONES_HABILITADO
+  /api/admin/difusiones/listas:
+    post:
+      summary: >-
+        Importar una lista de números con su «acepto» desde un .xlsx (primera hoja) o un CSV, hasta 5 000 filas. Con
+        simular=true (el valor por defecto) devuelve el informe sin guardar nada; el informe no lleva teléfonos
+      parameters:
+        - { name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: nombre, in: query, required: false, schema: { type: string, maxLength: 120 }, description: 'Obligatorio al guardar' }
+        - { name: simular, in: query, required: false, schema: { type: boolean, default: true } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties:
+                archivo: { type: string, format: binary }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/InformeDeLista' } } } }
+        '404': { description: No existe la marca }
+        '409': { description: 'marca_archivada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '415': { description: 'formato_no_admitido: un .xls antiguo o un archivo que no es un libro de Excel', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'columnas_faltantes, demasiadas_filas o nombre_invalido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+    get:
+      summary: Las listas importadas de la marca, de la más reciente a la más antigua
+      parameters: [{ name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, nombre, archivo, aceptaron, creadoEn]
+                  properties:
+                    id: { type: string, format: uuid }
+                    nombre: { type: string }
+                    archivo: { type: string }
+                    aceptaron: { type: integer }
+                    creadoEn: { type: string, format: date-time }
+  /api/admin/difusiones/plantillas:
+    get:
+      summary: Las plantillas APROBADAS en la cuenta de WhatsApp de un número (las que están en revisión, rechazadas o pausadas no salen)
+      parameters: [{ name: cuentaId, in: query, required: false, schema: { type: string, format: uuid }, description: 'El número de salida; sin él, el principal' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [nombre, idioma, categoria, cuerpo, variables, botones]
+                  properties:
+                    nombre: { type: string }
+                    idioma: { type: string }
+                    categoria: { type: string, description: 'UTILIDAD o MARKETING' }
+                    cuerpo: { type: string }
+                    variables: { type: integer, description: 'Cuántas variables {{n}} tiene' }
+                    botones: { type: array, items: { type: string } }
+        '422': { description: 'numero_desconocido', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: 'bot_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/difusiones/vista-previa:
+    post:
+      summary: Cuántas personas recibirían la difusión, cuántas quedan fuera y por qué, y el mensaje ya llenado con un nombre de muestra. No guarda ni envía nada
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DifusionPedido' } } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publico, fuera, ejemplo]
+                properties:
+                  publico: { type: integer }
+                  fuera:
+                    type: object
+                    required: [baja, postulante, noAcepto, repetidos]
+                    properties:
+                      baja: { type: integer }
+                      postulante: { type: integer }
+                      noAcepto: { type: integer }
+                      repetidos: { type: integer }
+                  ejemplo: { type: string, description: 'El texto de la plantilla con las variables llenas; el nombre de muestra es «Ana»' }
+        '404': { description: No existe la marca }
+        '422': { description: 'plantilla_no_aprobada, variables_invalidas o lista_desconocida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/admin/difusiones:
+    post:
+      summary: Confirmar la difusión. La guarda y deja un envío pendiente por persona; sale por tandas de 20 por minuto. Repetir la misma Idempotency-Key devuelve la misma difusión y no duplica a nadie
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DifusionPedido' } } } }
+      responses:
+        '201':
+          description: Creada (o la misma de esa clave)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, publico]
+                properties:
+                  id: { type: string, format: uuid }
+                  publico: { type: integer }
+        '400': { description: 'clave_requerida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '404': { description: No existe la marca }
+        '409': { description: 'marca_archivada', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'sin_fuentes, sin_publico, plantilla_no_aprobada, variables_invalidas o lista_desconocida', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+    get:
+      summary: Las difusiones de la marca con sus cifras, de la más reciente a la más antigua
+      parameters: [{ name: marcaId, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/DifusionVista' } } } } }
+  /api/admin/difusiones/{id}:
+    get:
+      summary: Una difusión con sus cifras y los motivos de lo que no salió o espera
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/DifusionVista' } } } }
+        '404': { description: No existe la difusión }
   # Bienvenida «Al confirmarse» (specs/019-bienvenida-por-evento)
   /api/admin/bienvenidas/{dueno}/{duenoId}:
     parameters:
@@ -4179,6 +4303,63 @@ components:
             fuera: { type: integer, description: 'Baja o rechazadas por el bot' }
             dijeronSi: { type: integer }
             pendientes: { type: integer }
+    InformeDeLista:
+      type: object
+      description: El informe de importar una lista (specs/046). Sin teléfonos
+      required: [simulacion, listaId, filas, aceptaron, noAceptaron, duplicados, invalidos, conBaja, detalle]
+      properties:
+        simulacion: { type: boolean }
+        listaId: { type: string, format: uuid, nullable: true, description: 'Nulo si fue una simulación' }
+        filas: { type: integer, description: 'Filas con datos leídas' }
+        aceptaron: { type: integer }
+        noAceptaron: { type: integer }
+        duplicados: { type: integer, description: 'Repetidas en el archivo: cuentan una sola vez' }
+        invalidos: { type: integer, description: 'Teléfono que no se pudo normalizar' }
+        conBaja: { type: integer, description: 'Aceptaron pero tienen la baja: no entran a ningún público' }
+        detalle:
+          type: array
+          items:
+            type: object
+            required: [fila, resultado, motivo]
+            properties:
+              fila: { type: integer, description: 'La fila del archivo; la 1 es la cabecera' }
+              resultado: { type: string, enum: [ACEPTO, NO_ACEPTO, DUPLICADO, INVALIDO, BAJA] }
+              motivo: { type: string, nullable: true }
+    DifusionPedido:
+      type: object
+      description: Lo que el operador arma para una difusión (specs/046). Sirve para la vista previa y para confirmar
+      required: [marcaId, plantilla, idioma, variables, fuentes]
+      properties:
+        marcaId: { type: string, format: uuid }
+        cuentaId: { type: string, format: uuid, nullable: true, description: 'El número de salida; nulo = el principal' }
+        plantilla: { type: string }
+        idioma: { type: string }
+        variables:
+          type: object
+          additionalProperties: { type: string }
+          description: 'Por número: «1», «2»… Un texto fijo o «{nombre}» (el primer nombre). Ninguna puede quedar vacía'
+          example: { '1': '{nombre}', '2': 'nuestro taller del sábado' }
+        respaldoNombre: { type: string, nullable: true, description: 'Lo que va donde {nombre} si la persona no tiene nombre; obligatorio si se usa {nombre}' }
+        fuentes:
+          type: object
+          required: [listas, inscritosAnteriores]
+          properties:
+            listas: { type: array, items: { type: string, format: uuid } }
+            inscritosAnteriores: { type: boolean, description: 'Asistentes de eventos de la misma marca con consentimiento aceptado y sin revocar' }
+    DifusionVista:
+      type: object
+      required: [id, plantilla, creadoEn, estado, publico, enviados, noEnviados, enEspera, respondieron]
+      properties:
+        id: { type: string, format: uuid }
+        plantilla: { type: string }
+        creadoEn: { type: string, format: date-time }
+        estado: { type: string, enum: [EN_CURSO, TERMINADA], description: 'En curso mientras quede algún envío pendiente' }
+        publico: { type: integer }
+        enviados: { type: integer }
+        noEnviados: { type: integer, description: 'Baja, rechazo del bot o plantilla que dejó de estar aprobada' }
+        enEspera: { type: integer, description: 'Pendientes: en la tanda o esperando el calendario de contacto' }
+        respondieron: { type: integer }
+        motivos: { type: object, additionalProperties: { type: integer }, description: 'Solo en el detalle de una difusión: motivo y cuántos' }
     ErrorConCodigo:
       type: object
       required: [code, message]

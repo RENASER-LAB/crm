@@ -15,7 +15,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class VistaPreviaDeDifusion {
 
-    static final String NOMBRE_DE_MUESTRA = "Ana";
+    /** El nombre con el que se llena el ejemplo: la consola lo reemplaza para mostrar el caso sin nombre. */
+    public static final String NOMBRE_DE_MUESTRA = "Ana";
 
     public record Vista(int publico, PublicoDeDifusion.Fuera fuera, String ejemplo) {
     }

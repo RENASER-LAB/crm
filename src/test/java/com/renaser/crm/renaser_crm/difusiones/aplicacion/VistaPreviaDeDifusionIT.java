@@ -71,7 +71,8 @@ class VistaPreviaDeDifusionIT extends PruebaDeIntegracion {
         var v = vistaPrevia.de(pedido(lista, Map.of("1", "{nombre}", "2", "x")));
 
         assertThat(v.publico()).isZero();
-        assertThat(v.ejemplo()).startsWith("Hola Ana ");
+        assertThat(VistaPreviaDeDifusion.NOMBRE_DE_MUESTRA).isEqualTo("Ana");
+        assertThat(v.ejemplo()).isEqualTo("Hola Ana 👋 Te invitamos a x.");
     }
 
     @Test
