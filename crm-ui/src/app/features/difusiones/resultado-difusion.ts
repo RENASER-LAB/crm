@@ -45,7 +45,7 @@ export function motivoLegible(codigo: string): string {
           <div><dt>Enviados</dt><dd>{{ d.enviados }}</dd></div>
           <div><dt>No enviados</dt><dd>{{ d.noEnviados }}</dd></div>
           <div><dt>En espera</dt><dd>{{ d.enEspera }}</dd></div>
-          <div><dt>Respondieron</dt><dd>{{ d.respondieron }}</dd></div>
+          <div><dt>Respondieron</dt><dd>{{ d.respondieron ?? '—' }}</dd></div>
         </dl>
         @if (motivos().length) {
           <div id="difusion-motivos">

@@ -57,13 +57,20 @@ export interface PedidoDifusion {
   /** Lo que se escribe cuando falta el nombre. */
   respaldoNombre: string;
   fuentes: { listas: string[]; inscritosAnteriores: boolean };
+  /** Solo con la plantilla `invitacion_evento`: a qué evento se invita (obligatorio con ella). */
+  eventoId?: string;
 }
+
+/** La plantilla que invita a un evento y por eso pide cuál. */
+export const PLANTILLA_INVITACION = 'invitacion_evento';
 
 export interface QuienesQuedanFuera {
   baja: number;
   postulante: number;
   noAcepto: number;
   repetidos: number;
+  /** Ya inscritos en el evento al que se invita (solo con `invitacion_evento`). */
+  inscritos?: number;
 }
 
 export interface VistaPreviaDifusion {
@@ -83,7 +90,8 @@ export interface ResumenDifusion {
   enviados: number;
   noEnviados: number;
   enEspera: number;
-  respondieron: number;
+  /** Nulo si la plantilla no tiene un botón ligado a una respuesta (solo las invitaciones a un evento cuentan). */
+  respondieron: number | null;
 }
 
 export interface DetalleDifusion extends ResumenDifusion {
