@@ -5795,6 +5795,739 @@ async def probar_invitaciones(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+AMBITO_DIF = "renaser-difusion-ficticio"
+TOKEN_DIF = "credencial-ficticia-difusion-http"
+TOKEN_CONSOLA_DIF = "consola-ficticia-difusion-http"
+PNID_DIF = "88510"
+MARCA_RENASER = "0192a000-0000-7000-8000-000000000001"
+CONFIRMACION_BAJA_DIF = "Listo ✅ No te volveremos a escribir."
+
+
+def escribir_xlsx(filas):
+    """Un .xlsx mínimo (una hoja, textos compartidos) con solo la stdlib: lo justo para que el lector del CRM lo abra."""
+    compartidas, indice = [], {}
+
+    def posicion(texto):
+        if texto not in indice:
+            indice[texto] = len(compartidas)
+            compartidas.append(texto)
+        return indice[texto]
+
+    def esc(t):
+        return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    xml_filas = []
+    for n, fila in enumerate(filas, start=1):
+        celdas = "".join(
+            f'<c r="{"ABCD"[i]}{n}" t="s"><v>{posicion(str(v))}</v></c>' for i, v in enumerate(fila)
+        )
+        xml_filas.append(f'<row r="{n}">{celdas}</row>')
+    hoja = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+        + "".join(xml_filas)
+        + "</sheetData></worksheet>"
+    )
+    textos = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        f'count="{len(compartidas)}" uniqueCount="{len(compartidas)}">'
+        + "".join(f'<si><t xml:space="preserve">{esc(t)}</t></si>' for t in compartidas)
+        + "</sst>"
+    )
+    tipos = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/sharedStrings.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+        "</Types>"
+    )
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    raiz = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+    )
+    libro = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        f'xmlns:r="{rel}"><sheets><sheet name="Lista" sheetId="1" r:id="rId1"/></sheets></workbook>'
+    )
+    rel_libro = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/>'
+        f'<Relationship Id="rId2" Type="{rel}/sharedStrings" Target="sharedStrings.xml"/></Relationships>'
+    )
+    memoria = io.BytesIO()
+    with zipfile.ZipFile(memoria, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", tipos)
+        z.writestr("_rels/.rels", raiz)
+        z.writestr("xl/workbook.xml", libro)
+        z.writestr("xl/_rels/workbook.xml.rels", rel_libro)
+        z.writestr("xl/worksheets/sheet1.xml", hoja)
+        z.writestr("xl/sharedStrings.xml", textos)
+    return memoria.getvalue()
+
+
+async def probar_difusion(salida):
+    """Difusión con plantilla (spec 046), de punta a punta y por HTTP real: el CRM es el JAR (base 15435), el bot es
+    la API de FastAPI en un hilo (base 15434) con el proveedor de WhatsApp falso.
+
+    Un número (el de Renaser, el principal) y dos eventos con su campaña: uno gratuito y uno de pago. Las listas se
+    importan por el CRM con un .xlsx generado aquí. Límites: las plantillas se aprueban a mano en las dos bases
+    porque no hay Meta real (UTILIDAD en el CRM y TRAMITE en el bot; MARKETING y CAMPANA para `invitacion_evento`);
+    el programador de difusiones del CRM corre cada segundo (`renaser.difusiones.intervalo-ms`); un postulante de EX
+    se anota directo en la base del bot.
+    """
+    sufijo = str(secrets.randbelow(10**5)).zfill(5)
+    tel = {n: f"519{sufijo}2{n:02d}" for n in range(0, 40)}
+    renaser = nuevo_id()
+    eventos = {"gratis": "Taller gratuito de difusión", "pago": "Taller de pago de difusión"}
+    ev = {k: nuevo_id() for k in eventos}
+    dia = {k: nuevo_id() for k in eventos}
+    camp = {k: nuevo_id() for k in eventos}
+    cod = {k: "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)) for k in eventos}
+    puerto_bot, puerto = puerto_libre(), puerto_libre()
+    base_bot, base = f"http://127.0.0.1:{puerto_bot}", f"http://127.0.0.1:{puerto}"
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_difusion_" + nuevo_id().hex,
+        burst_seconds=0,
+        channel_mode="fake",
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN_DIF),
+        crm_cuentas=frozenset({renaser}),
+        crm_permitir_http_local=True,
+        consola_token=SecretStr(TOKEN_CONSOLA_DIF),
+        clave_tokens=SecretStr(base64.b64encode(os.urandom(32)).decode()),
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    servidor, proceso, resultados = None, None, []
+
+    def aprobado(caso, **extra):
+        resultados.append({"caso": caso, "estado": "APROBADO", **extra})
+
+    def fallido(caso, causa):
+        resultados.append({"caso": caso, "estado": "FALLIDO", "causa": str(causa)[:1500]})
+
+    try:
+        with store.conexion() as con:
+            con.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase,principal,nombre,numero_visible)
+                VALUES(%s,%s,%s,'NUEVO',true,'Renaser',%s)""",
+                (renaser, AMBITO_DIF, PNID_DIF, VISIBLE_RENASER),
+            )
+            con.execute(CALENDARIO_ABIERTO, (renaser,))
+            for nombre_p, finalidad, variables in (
+                ("recordatorio_unirse_al_grupo", "TRAMITE", ["1"]),
+                ("invitacion_evento", "CAMPANA", ["1", "2", "3"]),
+            ):
+                con.execute(
+                    """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                    variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA',%s,%s,'ensayo',
+                    now()+interval '30 days')""",
+                    (nuevo_id(), AMBITO_DIF, renaser, nombre_p, finalidad, variables),
+                )
+        app = crear_app(settings, store)
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=puerto_bot, log_level="warning"))
+        threading.Thread(target=servidor.run, daemon=True).start()
+        assert esperar(lambda: responde(base_bot + "/health/live"), 20), "API del bot no inició"
+        assert aprovisionar(store, settings), "no quedó lista la consola del equipo"
+        api = httpx.Client(base_url=base_bot, timeout=30)
+        consola = {"Authorization": "Bearer " + TOKEN_CONSOLA_DIF}
+
+        permisos = [
+            {
+                "token_sha256": hashlib.sha256(TOKEN_DIF.encode()).hexdigest(),
+                "ambito": AMBITO_DIF,
+                "cuentas": [str(renaser)],
+                "eventos": [str(e) for e in ev.values()],
+                "scopes": [
+                    "crm:knowledge:read",
+                    "crm:identity",
+                    "crm:operations",
+                    "crm:operations:read",
+                    "crm:records:read",
+                    "crm:attendance:read",
+                    "crm:tickets:read",
+                    "crm:capture",
+                    "crm:capture:read",
+                ],
+            }
+        ]
+        numeros_envio = [{"phone_number_id": PNID_DIF, "account_id": str(renaser), "fase": "NUEVO"}]
+        extra = [
+            "--renaser.gestion-eventos=true",
+            "--renaser.difusiones.habilitado=true",
+            # El programador de difusiones corre cada segundo (por defecto, cada minuto).
+            "--renaser.difusiones.intervalo-ms=1000",
+            f"--renaser.meta.phone-number-id={PNID_DIF}",
+            "--renaser.conversacion.envios.habilitado=true",
+            f"--renaser.conversacion.envios.ambito={AMBITO_DIF}",
+            "--renaser.conversacion.envios.numeros=" + json.dumps(numeros_envio),
+            f"--renaser.conversacion.envios.base-url={base_bot}",
+            f"--renaser.conversacion.envios.token={TOKEN_CONSOLA_DIF}",
+            "--renaser.conversacion.envios.permitir-http-local=true",
+            f"--renaser.campanas.api-base=https://127.0.0.1:{puerto}",
+            "--renaser.archivos.secreto=secreto-de-ensayo-de-enlaces",
+            "--renaser.invitaciones.intervalo-ms=1000",
+        ]
+        args = argumentos_crm(puerto, salida, permisos, envio_ms=400, inbox_ms=400, extra=extra)
+        # La base de ensayo puede traer migraciones de otra rama (checksum distinto): se empieza de cero.
+        with psycopg.connect(DB, autocommit=True) as con:
+            con.execute("DROP SCHEMA IF EXISTS crm CASCADE")
+        with (salida / "java-difusion.log").open("w") as log:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+
+            def crm_listo():
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java de la difusión terminó antes de estar listo")
+                return responde(base + "/actuator/health")
+
+            assert esperar(crm_listo, 90, 0.4), "Java de la difusión no inició"
+            activar = httpx.post(
+                base + "/api/admin/cobros/cuentas",
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
+            )
+            assert activar.status_code in (201, 409), activar.text
+
+            with psycopg.connect(DB) as con:
+                for k in eventos:
+                    crear_evento(con, ev[k], dia[k], eventos[k])
+                    pago = k == "pago"
+                    con.execute(
+                        """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                        ruta_activa, creado_por, creado_en, actualizado_en"""
+                        + (", acceso, precio, moneda, modo_cobro)" if pago else ")")
+                        + """ VALUES (%s,%s,%s,%s,%s,'ACTIVA',false,'ensayo',now(),now()"""
+                        + (",'PAGO',30.00,'PEN','CRM')" if pago else ")"),
+                        (camp[k], ev[k], dia[k], "Campaña " + eventos[k], cod[k]),
+                    )
+                    con.execute(
+                        "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                        (camp[k], dia[k]),
+                    )
+                # Las plantillas que ve la consola: aprobadas, y una en revisión que no debe poder elegirse.
+                for nombre_p, categoria, estado, cuerpo in (
+                    ("recordatorio_unirse_al_grupo", "UTILIDAD", "APROBADA", "Hola {{1}}, recuerda unirte al grupo."),
+                    ("invitacion_evento", "MARKETING", "APROBADA", "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
+                    ("plantilla_solo_en_crm", "UTILIDAD", "APROBADA", "Hola {{1}}, un aviso del equipo."),
+                    ("plantilla_en_revision", "UTILIDAD", "EN_REVISION", "Hola {{1}}, un aviso en revisión."),
+                ):
+                    con.execute(
+                        """INSERT INTO crm.plantilla_whatsapp(id,nombre,idioma,categoria,estado,cuerpo,origen,
+                        creado_por,creado_en,actualizado_en) VALUES(%s,%s,'es',%s,%s,%s,'META','ensayo',now(),now())
+                        ON CONFLICT (cuenta_clave, nombre, idioma) DO UPDATE SET estado=EXCLUDED.estado""",
+                        (nuevo_id(), nombre_p, categoria, estado, cuerpo),
+                    )
+
+            canal = CanalQueAnota()
+            envios = Despachador(store, canal)
+
+            def firmado(telefono, mensaje):
+                firmar_y_enviar(
+                    api,
+                    settings,
+                    PNID_DIF,
+                    {
+                        "id": "wamid.difusion." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        **mensaje,
+                    },
+                    None,
+                )
+
+            def decir(telefono, texto):
+                firmado(telefono, {"type": "text", "text": {"body": texto}})
+
+            def tocar_plantilla(telefono, payload, texto):
+                firmado(telefono, {"type": "button", "button": {"payload": payload, "text": texto}})
+
+            def respuestas(telefono, desde=0):
+                return [s for s in canal.salidas[desde:] if s["interlocutor"] == telefono]
+
+            def plantillas_a(telefono, nombre_p):
+                return [
+                    s
+                    for s in respuestas(telefono)
+                    if s["contenido"].get("type") == "template" and s["contenido"]["name"] == nombre_p
+                ]
+
+            def textos_a(telefono, texto):
+                return [s for s in respuestas(telefono) if texto_de(s["contenido"]) == texto]
+
+            def payload_de(s, prefijo):
+                c = s["contenido"]
+                ids = list(c.get("quick_replies") or []) + [b["id"] for b in c.get("buttons") or []]
+                return next(i for i in ids if i.startswith(prefijo))
+
+            def en_crm(sentencia, *params):
+                with psycopg.connect(DB) as con:
+                    return con.execute(sentencia, params).fetchall()
+
+            def autorizaciones(telefono):
+                with store.conexion() as con:
+                    return con.execute(
+                        "SELECT finalidad, evidencia FROM autorizacion_envio "
+                        "WHERE cuenta_id=%s AND interlocutor=%s AND finalidad='CAMPANA'",
+                        (renaser, telefono),
+                    ).fetchall()
+
+            def importar(filas, nombre_lista, archivo, simular):
+                params = {"marcaId": MARCA_RENASER, "simular": str(simular).lower()}
+                if not simular:
+                    params["nombre"] = nombre_lista
+                return httpx.post(
+                    base + "/api/admin/difusiones/listas",
+                    params=params,
+                    files={
+                        "archivo": (
+                            archivo,
+                            escribir_xlsx(filas),
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        )
+                    },
+                    timeout=30,
+                )
+
+            def guardar_lista(filas, nombre_lista, archivo):
+                r = importar(filas, nombre_lista, archivo, False)
+                assert r.status_code == 200, r.text
+                return r.json()["listaId"]
+
+            def pedido(plantilla, listas, variables=None, evento=None, inscritos=False):
+                cuerpo = {
+                    "marcaId": MARCA_RENASER,
+                    "cuentaId": None,
+                    "plantilla": plantilla,
+                    "idioma": "es",
+                    "variables": variables if variables is not None else {"1": "{nombre}"},
+                    "fuentes": {"listas": listas, "inscritosAnteriores": inscritos},
+                }
+                if evento:
+                    cuerpo["eventoId"] = str(evento)
+                return cuerpo
+
+            def previa(cuerpo):
+                return httpx.post(base + "/api/admin/difusiones/vista-previa", json=cuerpo, timeout=30)
+
+            def confirmar(cuerpo, clave=None):
+                return httpx.post(
+                    base + "/api/admin/difusiones",
+                    json=cuerpo,
+                    headers={"Idempotency-Key": clave or str(nuevo_id())},
+                    timeout=30,
+                )
+
+            def vista(difusion_id):
+                r = httpx.get(base + f"/api/admin/difusiones/{difusion_id}", timeout=30)
+                assert r.status_code == 200, r.text
+                return r.json()
+
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_DIF), frozenset({renaser}), permitir_http_local=True
+            ) as crm:
+                herramientas = HerramientasNegocio(store, crm)
+                turnos = Turnos(store, Coordinador(settings), herramientas)
+                atribuciones = Atribuciones(store, crm)
+                respuestas_interes = InteresRespuestas(store, crm)
+                conocimiento = ConocimientoCRM(store, crm, [renaser])
+
+                async def correr():
+                    for _ in range(40):
+                        ocupado = await turnos.una_vez()
+                        ocupado = await atribuciones.una_vez() or ocupado
+                        ocupado = await respuestas_interes.una_vez() or ocupado
+                        ocupado = await herramientas.una_vez() or ocupado
+                        ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+
+                async def hasta(condicion, vueltas=40):
+                    for _ in range(vueltas):
+                        await asyncio.sleep(1)
+                        await correr()
+                        if condicion():
+                            return True
+                    return False
+
+                async def quieto(segundos=4):
+                    for _ in range(segundos):
+                        await asyncio.sleep(1)
+                        await correr()
+
+                await conocimiento.una_vez()
+
+                # --- D1: un .xlsx de 5 filas (3 sí, 1 no, 1 inválido): simular no guarda; guardar da aceptaron=3.
+                lista_a = None
+                filas_a = [
+                    ["telefono", "acepto", "nombre", "fecha_aceptacion"],
+                    ["+" + tel[0], "sí", "Ana Lista", "2026-12-01"],
+                    ["+" + tel[1], "si", "Beto Lista", "2026-12-01"],
+                    ["+" + tel[2], "x", "", "2026-12-01"],
+                    ["+" + tel[3], "no", "Dani Lista", "2026-12-01"],
+                    ["abc", "sí", "Inválido", "2026-12-01"],
+                ]
+                try:
+                    simulada = importar(filas_a, "Lista A", "lista-a.xlsx", True)
+                    assert simulada.status_code == 200, simulada.text
+                    inf = simulada.json()
+                    assert inf["simulacion"] is True and inf["listaId"] is None, inf
+                    assert (inf["filas"], inf["aceptaron"], inf["noAceptaron"], inf["invalidos"]) == (5, 3, 1, 1), inf
+                    assert not any(tel[n] in simulada.text for n in range(4)), "el informe trae teléfonos"
+                    guardadas = httpx.get(base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER})
+                    assert guardadas.json() == [], "simular guardó una lista"
+                    lista_a = guardar_lista(filas_a, "Lista A", "lista-a.xlsx")
+                    guardadas = httpx.get(base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER}).json()
+                    assert [(g["id"], g["aceptaron"]) for g in guardadas] == [(lista_a, 3)], guardadas
+                    aprobado(
+                        "D1 un .xlsx de 5 filas (3 sí, 1 no, 1 inválido): simular informa 3/1/1 sin guardar ni "
+                        "mostrar teléfonos; guardar deja la lista con aceptaron=3",
+                        informe={k: inf[k] for k in ("filas", "aceptaron", "noAceptaron", "duplicados", "invalidos")},
+                    )
+                except AssertionError as error:
+                    fallido("D1", error)
+
+                # --- D2: vista previa con la lista y una persona con baja en el CRM.
+                try:
+                    with psycopg.connect(DB) as con:
+                        con.execute(
+                            """INSERT INTO crm.asistente (id, evento_id, nombre, telefono_normalizado, estado,
+                            creado_en, actualizado_en) VALUES (%s,%s,'Beto',%s,'BAJA',now(),now())""",
+                            (nuevo_id(), ev["gratis"], "+" + tel[1]),
+                        )
+                    r = previa(pedido("recordatorio_unirse_al_grupo", [lista_a]))
+                    assert r.status_code == 200, r.text
+                    p = r.json()
+                    assert p["publico"] == 2 and p["fuera"]["baja"] == 1 and p["fuera"]["noAcepto"] == 1, p
+                    en_revision = previa(pedido("plantilla_en_revision", [lista_a]))
+                    assert en_revision.status_code == 422 and en_revision.json()["code"] == "plantilla_no_aprobada", (
+                        en_revision.text
+                    )
+                    aprobado(
+                        "D2 vista previa con la lista y una persona con baja: público 2, fuera.baja=1 y noAcepto=1; "
+                        "una plantilla en revisión no se puede elegir (422)",
+                        publico=p["publico"],
+                        fuera=p["fuera"],
+                        ejemplo=p["ejemplo"],
+                    )
+                except AssertionError as error:
+                    fallido("D2", error)
+
+                # --- D3: plantilla de utilidad sin evento: nombre de cada persona y respaldo «de nuevo»; la misma
+                # Idempotency-Key no duplica.
+                try:
+                    cuerpo = pedido("recordatorio_unirse_al_grupo", [lista_a])
+                    clave = str(nuevo_id())
+                    uno = confirmar(cuerpo, clave)
+                    assert uno.status_code == 201, uno.text
+                    difusion_3 = uno.json()["id"]
+                    otra = confirmar(cuerpo, clave)
+                    assert otra.status_code == 201 and otra.json() == uno.json(), (uno.text, otra.text)
+                    assert await hasta(
+                        lambda: plantillas_a(tel[0], "recordatorio_unirse_al_grupo")
+                        and plantillas_a(tel[2], "recordatorio_unirse_al_grupo")
+                    ), vista(difusion_3)
+                    await quieto()
+                    ana = plantillas_a(tel[0], "recordatorio_unirse_al_grupo")
+                    sin_nombre = plantillas_a(tel[2], "recordatorio_unirse_al_grupo")
+                    assert len(ana) == 1 and len(sin_nombre) == 1, (len(ana), len(sin_nombre))
+                    assert ana[0]["contenido"]["variables"] == {"1": "Ana"}, ana[0]["contenido"]
+                    assert sin_nombre[0]["contenido"]["variables"] == {"1": "de nuevo"}, sin_nombre[0]["contenido"]
+                    assert not respuestas(tel[1]) and not respuestas(tel[3]), "salió a quien tiene baja o no aceptó"
+                    v = vista(difusion_3)
+                    assert (v["publico"], v["enviados"], v["enEspera"], v["respondieron"]) == (2, 2, 0, None), v
+                    aprobado(
+                        "D3 recordatorio_unirse_al_grupo sin evento: sale a cada persona con su nombre y «de nuevo» a "
+                        "la que no lo tiene; reconfirmar con la misma Idempotency-Key devuelve la misma difusión y no "
+                        "duplica",
+                        variables=[ana[0]["contenido"]["variables"], sin_nombre[0]["contenido"]["variables"]],
+                        difusion=v,
+                    )
+                except AssertionError as error:
+                    fallido("D3", error)
+
+                # --- D4: invitacion_evento con eventoId, gratis y de pago.
+                for k in ("gratis", "pago"):
+                    try:
+                        a, b, c = tel[10 if k == "gratis" else 20], tel[11 if k == "gratis" else 21], (
+                            tel[12 if k == "gratis" else 22]
+                        )
+                        archivo = f"lista-{k}.xlsx"
+                        filas_k = [
+                            ["telefono", "acepto", "nombre"],
+                            ["+" + a, "sí", f"Ana {k.capitalize()}"],
+                            ["+" + b, "sí", f"Beto {k.capitalize()}"],
+                            ["+" + c, "sí", f"Carla {k.capitalize()}"],
+                        ]
+                        lista_k = guardar_lista(filas_k, "Lista " + k, archivo)
+                        with psycopg.connect(DB) as con:
+                            con.execute(
+                                """INSERT INTO crm.asistente (id, evento_id, nombre, telefono_normalizado, estado,
+                                creado_en, actualizado_en) VALUES (%s,%s,'Carla',%s,'REGISTRADO',now(),now())""",
+                                (nuevo_id(), ev[k], "+" + c),
+                            )
+                        cuerpo = pedido("invitacion_evento", [lista_k], evento=ev[k])
+                        p = previa(cuerpo)
+                        assert p.status_code == 200, p.text
+                        assert p.json()["publico"] == 2 and p.json()["fuera"]["inscritos"] == 1, p.json()
+                        creada = confirmar(cuerpo)
+                        assert creada.status_code == 201, creada.text
+                        difusion_k = creada.json()["id"]
+                        assert await hasta(
+                            lambda a=a, b=b: plantillas_a(a, "invitacion_evento") and plantillas_a(b, "invitacion_evento")
+                        ), vista(difusion_k)
+                        await quieto()
+                        assert len(plantillas_a(a, "invitacion_evento")) == 1, respuestas(a)
+                        assert len(plantillas_a(b, "invitacion_evento")) == 1, respuestas(b)
+                        assert not respuestas(c), ("el inscrito recibió algo", respuestas(c))
+                        invitacion_a = plantillas_a(a, "invitacion_evento")[0]
+                        si = payload_de(invitacion_a, "INTERES_SI:")
+                        no = payload_de(plantillas_a(b, "invitacion_evento")[0], "INTERES_NO:")
+                        auts = autorizaciones(a)
+                        assert len(auts) == 1, auts
+                        evidencia = auts[0]["evidencia"]
+                        assert evidencia["origen"] == "IMPORTADO_ACEPTO", evidencia
+                        assert evidencia["evidencia"]["archivo"] == archivo and evidencia["evidencia"]["fila"], evidencia
+                        assert not autorizaciones(c), "el inscrito tiene una autorización"
+                        aprobado(
+                            f"D4 [{k}] invitacion_evento con eventoId: el bot recibe /v1/interes con evidencia "
+                            "IMPORTADO_ACEPTO (archivo y fila) y manda la plantilla con INTERES_SI/INTERES_NO; el "
+                            "inscrito del evento queda fuera (fuera.inscritos=1) y no recibe nada",
+                            variables=invitacion_a["contenido"]["variables"],
+                            origen=evidencia["origen"],
+                            evidencia=evidencia["evidencia"],
+                        )
+
+                        antes = len(canal.salidas)
+                        tocar_plantilla(a, si, "Sí, inscribirme")
+                        await correr()
+                        saludo = texto_de(respuestas(a, desde=antes)[-1]["contenido"])
+                        assert saludo.startswith("¡Genial, Ana! 🎉"), saludo
+                        with store.conexion() as con:
+                            atribucion = con.execute(
+                                """SELECT a.codigo FROM atribucion_campana a JOIN conversacion cv
+                                ON cv.id=a.conversacion_id JOIN identidad_canal i ON i.id=cv.identidad_id
+                                WHERE i.interlocutor=%s""",
+                                (a,),
+                            ).fetchall()
+                        assert [x["codigo"] for x in atribucion] == [cod[k]], atribucion
+                        if k == "gratis":
+                            registro = await inscribir_y_confirmar(crm, renaser, ev[k], dia[k], a, "Ana", True)
+                            await salir_del_crm(correr, registro)
+                            detalle = "inscrita y confirmada (evento gratuito)"
+                        else:
+                            _, registro, inscripcion = await inscribir_completo(
+                                crm, renaser, ev[k], dia[k], a, "Ana"
+                            )
+                            assert inscripcion.reason == "pago_pendiente", inscripcion
+                            # La orden de pago de la campaña: la instrucción viene en la inscripción o, si el turno
+                            # del «Sí» ya la abrió, ya está en el CRM.
+                            ordenes = en_crm(
+                                "SELECT codigo FROM crm.orden_pago WHERE evento_id=%s AND estado='PENDIENTE'", ev[k]
+                            )
+                            codigo = (
+                                inscripcion.instruccion_pago.codigo
+                                if inscripcion.instruccion_pago
+                                else (ordenes[0][0] if ordenes else None)
+                            )
+                            assert codigo, ("no hay orden de pago pendiente", inscripcion)
+                            pagado = httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/pagar")
+                            assert pagado.text == "PROCESADO", pagado.text
+                            await salir_del_crm(correr, registro)
+                            detalle = "flujo de pago de la campaña (pago_pendiente, pagada con el simulador)"
+                        inscrita = en_crm(
+                            "SELECT estado FROM crm.asistente WHERE evento_id=%s AND telefono_normalizado=%s",
+                            ev[k],
+                            "+" + a,
+                        )
+                        assert inscrita, "Ana no quedó inscrita en el evento"
+                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 1), vista(difusion_k)
+                        aprobado(
+                            f"D4 [{k}] «Sí» saluda «¡Genial, Ana! 🎉», atribuye la campaña, sigue la inscripción "
+                            f"({detalle}) y el detalle de la difusión da respondieron=1",
+                            saludo=saludo,
+                            estado_asistente=inscrita[0][0],
+                            difusion=vista(difusion_k),
+                        )
+
+                        antes = len(canal.salidas)
+                        tocar_plantilla(b, no, "Ahora no")
+                        await correr()
+                        respuesta_no = texto_de(respuestas(b, desde=antes)[-1]["contenido"])
+                        assert respuesta_no == "¡Entendido, Beto! 🙌 Si cambias de idea, aquí estamos.", respuesta_no
+                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 2), vista(difusion_k)
+                        aprobado(
+                            f"D4 [{k}] «Ahora no» responde «¡Entendido, Beto! 🙌 Si cambias de idea, aquí estamos.» "
+                            "y el detalle suma respondieron=2",
+                            respuesta=respuesta_no,
+                        )
+                    except AssertionError as error:
+                        fallido(f"D4 [{k}]", error)
+
+                # --- D5: BAJA escrita al número: una sola confirmación; un envío posterior sale SUPRIMIDO.
+                try:
+                    persona = tel[0]
+                    decir(persona, "BAJA")
+                    await correr()
+                    decir(persona, "BAJA")
+                    await correr()
+                    await quieto(2)
+                    confirmaciones = textos_a(persona, CONFIRMACION_BAJA_DIF)
+                    assert len(confirmaciones) == 1, [texto_de(s["contenido"]) for s in respuestas(persona)]
+                    antes_plantillas = len(plantillas_a(persona, "recordatorio_unirse_al_grupo"))
+                    segunda = confirmar(pedido("recordatorio_unirse_al_grupo", [lista_a]))
+                    assert segunda.status_code == 201, segunda.text
+                    difusion_5 = segunda.json()["id"]
+                    assert await hasta(lambda: vista(difusion_5)["enEspera"] == 0), vista(difusion_5)
+                    await quieto(2)
+                    v = vista(difusion_5)
+                    assert len(plantillas_a(persona, "recordatorio_unirse_al_grupo")) == antes_plantillas, (
+                        "salió una plantilla a quien pidió la baja"
+                    )
+                    assert len(textos_a(persona, CONFIRMACION_BAJA_DIF)) == 1, "hubo más de una confirmación"
+                    motivos = v.get("motivos") or {}
+                    assert "SUPRIMIDO" in motivos or "baja" in motivos, v
+                    aprobado(
+                        "D5 una persona escribe BAJA (dos veces): recibe una sola vez «Listo ✅ No te volveremos a "
+                        "escribir.» y un envío posterior de la difusión no le sale (el bot responde SUPRIMIDO)",
+                        confirmaciones=len(confirmaciones),
+                        difusion=v,
+                    )
+                except AssertionError as error:
+                    fallido("D5", error)
+
+                # --- D6: sin evidencia (directo al bot) y postulante (de punta a punta): RECHAZADO sin enviar.
+                try:
+                    sin_evidencia = {
+                        "account_id": str(renaser),
+                        "interlocutor": tel[30],
+                        "nombre": "Sin Evidencia",
+                        "difusion_envio_id": str(nuevo_id()),
+                        "plantilla": {
+                            "name": "recordatorio_unirse_al_grupo",
+                            "language": "es",
+                            "variables": {"1": "Sin"},
+                        },
+                        "consentimiento": {
+                            "origen": "IMPORTADO_ACEPTO",
+                            "texto": "Aceptó recibir mensajes",
+                            "version": "excel-v1",
+                            "aceptado_en": datetime.now(ZoneInfo("UTC")).isoformat(),
+                            "evidencia": {"archivo": "lista.xlsx", "fila": "  "},
+                        },
+                    }
+                    r = api.post(
+                        "/v1/difusion",
+                        json=sin_evidencia,
+                        headers=consola | {"Idempotency-Key": sin_evidencia["difusion_envio_id"]},
+                    )
+                    assert r.status_code == 200, r.text
+                    assert (r.json()["resultado"], r.json()["motivo"]) == ("RECHAZADO", "sin_permiso"), r.text
+                    assert not respuestas(tel[30]) and not autorizaciones(tel[30]), "salió algo sin evidencia"
+                    # Un postulante conocido por el bot: el CRM no lo conoce, así que lo pide y el bot lo rechaza.
+                    with store.conexion() as con:
+                        con.execute(
+                            """INSERT INTO espera_postulante(id,ambito,cuenta_id,telefono,postulacion_ref,caduca_en,
+                            consentimiento_tipo,consentimiento_version,consentimiento_texto,
+                            consentimiento_aceptado_en) VALUES(%s,%s,%s,%s,'post-difusion',now()+interval '1 day',
+                            'WHATSAPP','1.0','Acepto que RENASER me escriba por WhatsApp',now())""",
+                            (nuevo_id(), AMBITO_DIF, renaser, "+" + tel[31]),
+                        )
+                    lista_c = guardar_lista(
+                        [
+                            ["telefono", "acepto", "nombre"],
+                            ["+" + tel[31], "sí", "Pia Postulante"],
+                            ["+" + tel[32], "sí", "Pablo Libre"],
+                        ],
+                        "Lista C",
+                        "lista-c.xlsx",
+                    )
+                    creada = confirmar(pedido("recordatorio_unirse_al_grupo", [lista_c]))
+                    assert creada.status_code == 201, creada.text
+                    difusion_6 = creada.json()["id"]
+                    assert await hasta(lambda: vista(difusion_6)["enEspera"] == 0), vista(difusion_6)
+                    await quieto(2)
+                    v = vista(difusion_6)
+                    assert not respuestas(tel[31]) and len(plantillas_a(tel[32], "recordatorio_unirse_al_grupo")) == 1
+                    assert (v["enviados"], v["noEnviados"]) == (1, 1), v
+                    assert (v.get("motivos") or {}).get("postulante") == 1, v
+                    aprobado(
+                        "D6 sin evidencia (evidencia en blanco, directo a /v1/difusion): RECHAZADO sin_permiso, sin "
+                        "mensaje ni autorización; un postulante conocido por el bot: RECHAZADO «postulante» sin "
+                        "enviar, y el otro de la lista sí recibe",
+                        difusion=v,
+                    )
+                except AssertionError as error:
+                    fallido("D6", error)
+
+                # --- D7: plantilla aprobada en el CRM pero no en la cuenta del bot.
+                try:
+                    lista_d = guardar_lista(
+                        [["telefono", "acepto", "nombre"], ["+" + tel[35], "sí", "Gael Sin Plantilla"]],
+                        "Lista D",
+                        "lista-d.xlsx",
+                    )
+                    creada = confirmar(pedido("plantilla_solo_en_crm", [lista_d]))
+                    assert creada.status_code == 201, creada.text
+                    difusion_7 = creada.json()["id"]
+                    assert await hasta(lambda: vista(difusion_7)["enEspera"] == 0), vista(difusion_7)
+                    v = vista(difusion_7)
+                    assert not respuestas(tel[35]), respuestas(tel[35])
+                    assert (v["enviados"], v["noEnviados"]) == (0, 1), v
+                    assert (v.get("motivos") or {}) == {"Falta la plantilla en la cuenta de Renaser": 1}, v
+                    aprobado(
+                        "D7 plantilla aprobada en el CRM pero no en la cuenta del bot: no sale y el motivo es «Falta la "
+                        "plantilla en la cuenta de Renaser»",
+                        difusion=v,
+                    )
+                except AssertionError as error:
+                    fallido("D7", error)
+                api.close()
+                return resultados
+    finally:
+        if servidor:
+            servidor.should_exit = True
+        if proceso and proceso.poll() is None:
+            proceso.terminate()
+            try:
+                proceso.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proceso.kill()
+                proceso.wait(timeout=5)
+        store.cerrar()
+        with psycopg.connect(BOT_DB, autocommit=True) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 AMBITO_SEG = "renaser-seguimiento-ficticio"
 TOKEN_SEG = "credencial-ficticia-seguimiento-http"
 TOKEN_CONSOLA_SEG = "consola-ficticia-seguimiento-http"
@@ -13988,6 +14721,19 @@ def main():
         # Solo las invitaciones a eventos para quien ya escribió al número (spec 034).
         print(json.dumps(asyncio.run(probar_invitaciones(salida)), ensure_ascii=False, indent=2))
         return
+    if sys.argv[1:] == ["difusion"]:
+        # Solo la difusión con plantilla: importar listas, público, envío por el bot, invitaciones, baja (spec 046, D1 a D7).
+        casos = asyncio.run(probar_difusion(salida))
+        fallidos = [c for c in casos if c["estado"] != "APROBADO"]
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+        sys.exit(1 if fallidos else 0)
     if sys.argv[1:] == ["entrada-por-frase"]:
         # Solo la entrada por frase y las etapas (spec 037, R1–R3).
         casos = asyncio.run(probar_entrada_por_frase(salida))
