@@ -333,12 +333,12 @@ public class PublicacionesConversacion {
         var lugar = LugarDeDia.principal(e, proximos);
         ObjectNode contenido = c.json.createObjectNode().put("type", "EVENTO");
         palabras(contenido, e.getNombre(), e.getSlug());
+        // Spec 047, B5: dónde y cuándo en palabras y una sola vez («💻 Es virtual: … 📅 Jueves 10 y viernes 11 de diciembre…»).
+        List<TextoDeLugarYFechas.Tramo> tramos = proximos.stream().map(d -> new TextoDeLugarYFechas.Tramo(d.getFecha(), d.getInicio(),
+                d.getFin(), d.tieneLugarPropio() ? descripcion(LugarDeDia.de(d, e)) : null)).toList();
+        String dondeYCuando = TextoDeLugarYFechas.armar(esVirtual(e, lugar), lugar, tramos, e.getZona());
         StringBuilder texto = new StringBuilder(e.getNombre());
-        if (lugar.conocido()) texto.append(". Lugar: ").append(descripcion(lugar));
-        texto.append(". Fechas: ");
-        texto.append(String.join("; ", proximos.stream().map(d -> d.getFecha() + " de " + d.getInicio() + " a " + d.getFin()
-                + (d.tieneLugarPropio() ? " en " + descripcion(LugarDeDia.de(d, e)) : "")).toList()));
-        texto.append(".");
+        if (!dondeYCuando.isEmpty()) texto.append(". ").append(dondeYCuando);
         contenido.put("respuesta", recortar(texto.toString()));
         ObjectNode hechos = contenido.putObject("facts").put("evento_id", e.getId().toString()).put("slug", e.getSlug())
                 .put("nombre", e.getNombre()).put("zona", e.getZona().getId()).put("inscripcion_whatsapp", e.isInscripcionWhatsapp())
@@ -527,6 +527,18 @@ public class PublicacionesConversacion {
     private void palabras(ObjectNode contenido, String... valores) {
         ArrayNode lista = contenido.putArray("palabras");
         for (String v : valores) if (v != null && !v.isBlank()) lista.add(v.length() > 256 ? v.substring(0, 256) : v);
+    }
+
+    /**
+     * Un evento es virtual si todas sus campañas vigentes lo son o, sin campañas, si su sede se llama «Online» o «Virtual».
+     * Con una presencial o mixta entre ellas, se cuenta como presencial: sin saber por cuál preguntan, no se le niega la sede.
+     */
+    private boolean esVirtual(Evento e, com.renaser.crm.renaser_crm.shared.ports.Lugar lugar) {
+        var modalidades = jdbc.sql("select modalidad from crm.campana where evento_id = ? and estado <> 'ARCHIVADA'")
+                .param(e.getId()).query(String.class).list();
+        if (!modalidades.isEmpty()) return modalidades.stream().allMatch("VIRTUAL"::equals);
+        String sede = lugar.sede() == null ? "" : lugar.sede().strip().toLowerCase(java.util.Locale.ROOT);
+        return sede.equals("online") || sede.equals("virtual");
     }
 
     private static String descripcion(com.renaser.crm.renaser_crm.shared.ports.Lugar l) {
