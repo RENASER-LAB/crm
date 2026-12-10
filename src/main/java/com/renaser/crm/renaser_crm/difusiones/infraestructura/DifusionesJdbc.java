@@ -4,6 +4,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,13 +31,33 @@ public class DifusionesJdbc {
                            Instant otorgadoEn) {
     }
 
+    /** Una difusión tal como se guarda: {@code variables} y {@code fuentes} son texto JSON. */
+    public record DifusionDatos(UUID id, UUID marcaId, UUID cuentaId, String plantilla, String idioma, String variables,
+                                String respaldoNombre, String fuentes, Instant creadoEn) {
+    }
+
+    /** Un envío por persona listo para guardar; el permiso queda congelado en la fila. */
+    public record EnvioNuevo(UUID id, String telefono, String nombre, String origen, String evidencia, String permisoTexto,
+                             String permisoVersion, Instant permisoAceptadoEn) {
+    }
+
+    /** Un envío que le toca salir, con lo de su difusión para armar el cuerpo. */
+    public record Pendiente(UUID id, UUID difusionId, String telefono, String nombre, String origen, String evidencia,
+                            String permisoTexto, String permisoVersion, Instant permisoAceptadoEn, UUID cuentaId,
+                            String plantilla, String idioma, String variables, String respaldoNombre) {
+    }
+
     public record ListaResumen(UUID id, String nombre, String archivo, int aceptaron, Instant creadoEn) {
     }
 
     private final JdbcClient jdbc;
+    private final boolean postgres;
 
-    public DifusionesJdbc(JdbcClient jdbc) {
+    public DifusionesJdbc(JdbcClient jdbc, javax.sql.DataSource origen) throws java.sql.SQLException {
         this.jdbc = jdbc;
+        try (var con = origen.getConnection()) {
+            postgres = con.getMetaData().getDatabaseProductName().equals("PostgreSQL");
+        }
     }
 
     // ------------------------------------------------------------------ quién queda fuera
@@ -120,5 +141,120 @@ public class DifusionesJdbc {
                 .query((rs, n) -> new Inscrito(rs.getObject("id", UUID.class), rs.getString("telefono_normalizado"),
                         rs.getString("nombre"), rs.getString("texto_version"), rs.getString("texto_aceptado"),
                         rs.getTimestamp("otorgado_en").toInstant())).list();
+    }
+
+    // ------------------------------------------------------------------ difusiones
+
+    public Optional<DifusionDatos> difusionPorClave(String clave) {
+        return jdbc.sql("""
+                select id, marca_id, cuenta_id, plantilla, idioma, variables, respaldo_nombre, fuentes, creado_en
+                from crm.difusion where clave = :c
+                """).param("c", clave).query(this::difusion).optional();
+    }
+
+    private DifusionDatos difusion(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
+        return new DifusionDatos(rs.getObject("id", UUID.class), rs.getObject("marca_id", UUID.class),
+                rs.getObject("cuenta_id", UUID.class), rs.getString("plantilla"), rs.getString("idioma"),
+                rs.getString("variables"), rs.getString("respaldo_nombre"), rs.getString("fuentes"),
+                rs.getTimestamp("creado_en").toInstant());
+    }
+
+    /**
+     * {@code ON CONFLICT DO NOTHING} en PostgreSQL; H2 (las pruebas) no lo entiende y ahí se inserta solo si no existe,
+     * que basta sin concurrencia (la restricción UNIQUE de la clave sigue protegiendo en producción).
+     *
+     * @return {@code true} si se escribió; {@code false} si esa clave ya tenía su difusión
+     */
+    public boolean insertarDifusion(UUID id, UUID marcaId, UUID cuentaId, String plantilla, String idioma, String variables,
+                                    String respaldoNombre, String fuentes, String clave, String creadoPor, Instant ahora) {
+        if (postgres) {
+            return jdbc.sql("""
+                    insert into crm.difusion (id, marca_id, cuenta_id, plantilla, idioma, variables, respaldo_nombre, fuentes,
+                      clave, creado_por, creado_en)
+                    values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    on conflict (clave) do nothing
+                    """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, clave, creadoPor,
+                    ts(ahora)).update() > 0;
+        }
+        return jdbc.sql("""
+                insert into crm.difusion (id, marca_id, cuenta_id, plantilla, idioma, variables, respaldo_nombre, fuentes,
+                  clave, creado_por, creado_en)
+                select ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? where not exists (select 1 from crm.difusion where clave = ?)
+                """).params(id, marcaId, cuentaId, plantilla, idioma, variables, respaldoNombre, fuentes, clave, creadoPor,
+                ts(ahora), clave).update() > 0;
+    }
+
+    /** Un envío PENDIENTE por persona; el UNIQUE de difusión y teléfono impide enviarle dos veces a la misma. */
+    public void insertarEnvio(UUID difusionId, EnvioNuevo e, Instant ahora) {
+        jdbc.sql("""
+                insert into crm.difusion_envio (id, difusion_id, telefono_normalizado, nombre, origen, evidencia, permiso_texto,
+                  permiso_version, permiso_aceptado_en, estado, creado_en, actualizado_en)
+                select ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', ?, ? where not exists
+                  (select 1 from crm.difusion_envio where difusion_id = ? and telefono_normalizado = ?)
+                """).params(e.id(), difusionId, e.telefono(), e.nombre(), e.origen(), e.evidencia(), e.permisoTexto(),
+                e.permisoVersion(), ts(e.permisoAceptadoEn()), ts(ahora), ts(ahora), difusionId, e.telefono()).update();
+    }
+
+    public int cuantosEnvios(UUID difusionId) {
+        return jdbc.sql("select count(*) from crm.difusion_envio where difusion_id = :d").param("d", difusionId)
+                .query(Integer.class).single();
+    }
+
+    // ------------------------------------------------------------------ el envío por tandas
+
+    /** Los PENDIENTE a los que ya les toca (sin fecha de reintento o vencida), los más antiguos primero. */
+    public List<Pendiente> pendientes(Instant ahora, int limite) {
+        return jdbc.sql("""
+                select e.id, e.difusion_id, e.telefono_normalizado, e.nombre, e.origen, e.evidencia, e.permiso_texto,
+                       e.permiso_version, e.permiso_aceptado_en, d.cuenta_id, d.plantilla, d.idioma, d.variables, d.respaldo_nombre
+                from crm.difusion_envio e join crm.difusion d on d.id = e.difusion_id
+                where e.estado = 'PENDIENTE' and (e.reintentar_desde is null or e.reintentar_desde <= :ahora)
+                order by e.creado_en, e.id limit :limite
+                """).param("ahora", ts(ahora)).param("limite", limite)
+                .query((rs, n) -> new Pendiente(rs.getObject("id", UUID.class), rs.getObject("difusion_id", UUID.class),
+                        rs.getString("telefono_normalizado"), rs.getString("nombre"), rs.getString("origen"),
+                        rs.getString("evidencia"), rs.getString("permiso_texto"), rs.getString("permiso_version"),
+                        rs.getTimestamp("permiso_aceptado_en").toInstant(), rs.getObject("cuenta_id", UUID.class),
+                        rs.getString("plantilla"), rs.getString("idioma"), rs.getString("variables"),
+                        rs.getString("respaldo_nombre"))).list();
+    }
+
+    public void enviado(UUID id, String resultado, String envioId, Instant ahora) {
+        jdbc.sql("""
+                update crm.difusion_envio set estado = 'ENVIADO', resultado = :r, motivo = null, envio_id = :s,
+                  reintentar_desde = null, actualizado_en = :a where id = :id
+                """).param("r", resultado).param("s", envioId).param("a", ts(ahora)).param("id", id).update();
+    }
+
+    public void noEnviado(UUID id, String resultado, String motivo, Instant ahora) {
+        jdbc.sql("""
+                update crm.difusion_envio set estado = 'NO_ENVIADO', resultado = :r, motivo = :m, reintentar_desde = null,
+                  actualizado_en = :a where id = :id
+                """).param("r", resultado).param("m", motivo).param("a", ts(ahora)).param("id", id).update();
+    }
+
+    /** Sigue PENDIENTE pero no antes de {@code desde} (calendario de contacto del bot). */
+    public void reprogramar(UUID id, Instant desde, String motivo, Instant ahora) {
+        jdbc.sql("update crm.difusion_envio set reintentar_desde = :d, motivo = :m, actualizado_en = :a where id = :id")
+                .param("d", ts(desde)).param("m", motivo).param("a", ts(ahora)).param("id", id).update();
+    }
+
+    /** Cierra todo lo que sigue pendiente de esa difusión con ese motivo (la plantilla dejó de estar aprobada). */
+    public int cerrarPendientes(UUID difusionId, String motivo, Instant ahora) {
+        return jdbc.sql("""
+                update crm.difusion_envio set estado = 'NO_ENVIADO', resultado = null, motivo = :m, reintentar_desde = null,
+                  actualizado_en = :a where difusion_id = :d and estado = 'PENDIENTE'
+                """).param("m", motivo).param("a", ts(ahora)).param("d", difusionId).update();
+    }
+
+    public boolean tieneBaja(String telefono) {
+        return jdbc.sql("select count(*) from crm.supresion_global where telefono_normalizado = :t").param("t", telefono)
+                .query(Long.class).single() > 0
+                || jdbc.sql("select count(*) from crm.asistente where telefono_normalizado = :t and estado = 'BAJA'")
+                .param("t", telefono).query(Long.class).single() > 0;
+    }
+
+    private static Timestamp ts(Instant i) {
+        return i == null ? null : Timestamp.from(i);
     }
 }
