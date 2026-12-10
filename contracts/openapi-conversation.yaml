@@ -5874,7 +5874,17 @@ components:
           enum:
           - LANDING
           - ESCRIBIO_AL_NUMERO
+          - IMPORTADO_ACEPTO
+          - INSCRITO_EVENTO
           title: Origen
+        evidencia:
+          anyOf:
+          - additionalProperties:
+              type: string
+            type: object
+            maxProperties: 30
+          - type: 'null'
+          title: Evidencia
       additionalProperties: false
       type: object
       required:
@@ -5890,7 +5900,12 @@ components:
         Con `ESCRIBIO_AL_NUMERO`
 
         (spec 034) no hubo casilla: la persona escribió antes al número y el bot lo
-        comprueba.'
+        comprueba. Con
+
+        `IMPORTADO_ACEPTO` o `INSCRITO_EVENTO` (spec 046, difusión) el permiso es
+        el de la lista importada o el de
+
+        la inscripción, y `evidencia` dice de dónde sale.'
     ConsolaDelEquipo:
       properties:
         operador_id:

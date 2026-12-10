@@ -9,6 +9,7 @@ from datetime import timedelta
 
 from renaser_conversacion.dominio import interes, interes_textos
 from renaser_conversacion.dominio.contratos import (
+    ORIGENES_DE_DIFUSION,
     AutorizacionRef,
     ContenidoInteractivo,
     ContenidoPlantilla,
@@ -19,7 +20,7 @@ from renaser_conversacion.dominio.contratos import (
 )
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
-from renaser_conversacion.infraestructura import ofertas_interes
+from renaser_conversacion.infraestructura import difusiones, ofertas_interes
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -29,6 +30,7 @@ VIGENCIA_PLANTILLA = timedelta(hours=1)
 VIGENCIA_MENSAJE = timedelta(minutes=30)
 VIGENCIA_AUTORIZACION = timedelta(days=1)
 ESCRIBIO_AL_NUMERO = "ESCRIBIO_AL_NUMERO"
+SIN_PERMISO = "sin_permiso"
 NUNCA_ESCRIBIO = "nunca_escribio"
 
 
@@ -60,6 +62,12 @@ def contenido_de(rama: str, body: SolicitudInteres, oferta_id):
             quick_replies=[b.id for b in botones],
         )
     return ContenidoInteractivo(type="interactive", body=body.texto_normal, buttons=botones)
+
+
+def evidencia_valida(evidencia: dict[str, str] | None) -> bool:
+    """Hay evidencia y ninguno de sus datos está en blanco: es lo único que separa un envío masivo de un envío
+    sin permiso. El contrato ya exige que no sea vacía; aquí se comprueba otra vez."""
+    return bool(evidencia) and all(str(valor).strip() for valor in evidencia.values())
 
 
 def solicitud_de_envio(
@@ -154,6 +162,11 @@ class Interes:
                 body.nombre,
                 [e.model_dump(mode="json") for e in body.eventos],
             )
+        if body.consentimiento.origen in ORIGENES_DE_DIFUSION and not evidencia_valida(
+            body.consentimiento.evidencia
+        ):
+            ofertas_interes.cerrar(conn, oferta["id"], interes.RECHAZADO, SIN_PERMISO)
+            return ResultadoInteres(resultado=interes.RECHAZADO, motivo=SIN_PERMISO)
         entrada = None
         if body.consentimiento.origen == ESCRIBIO_AL_NUMERO:
             # Spec 034: solo se invita a quien ya escribió a ESTE número; si no, no hay evidencia posible.
@@ -183,10 +196,18 @@ class Interes:
         """La autorización de campaña de la plantilla: si la persona ya tiene una vigente se usa; si no, la
         evidencia es la casilla de la landing tal como la aceptó (texto, versión y fecha que manda el CRM). Si
         la persona escribió al número (spec 034), además cita su último mensaje entrante."""
-        vigente = ofertas_interes.autorizacion_vigente(conn, cuenta, body.interlocutor)
+        consentimiento = body.consentimiento
+        de_difusion = consentimiento.origen in ORIGENES_DE_DIFUSION
+        # Con el permiso de una difusión la autorización debe citar SU evidencia: solo se reutiliza la que
+        # ya se creó para este mismo mensaje.
+        if de_difusion:
+            vigente = difusiones.autorizacion_de(
+                conn, cuenta, body.interlocutor, body.interes_mensaje_id, "interes_mensaje_id"
+            )
+        else:
+            vigente = ofertas_interes.autorizacion_vigente(conn, cuenta, body.interlocutor)
         if vigente:
             return vigente
-        consentimiento = body.consentimiento
         evidencia = {
             "texto": consentimiento.texto,
             "version": consentimiento.version,
@@ -195,6 +216,8 @@ class Interes:
             "interes_mensaje_id": str(body.interes_mensaje_id),
             "oferta_id": str(oferta["id"]),
         }
+        if de_difusion:
+            evidencia["evidencia"] = consentimiento.evidencia
         if entrada:
             evidencia["ultima_entrada"] = entrada["occurred_at"].isoformat()
             evidencia["mensaje_id"] = str(entrada["id"])

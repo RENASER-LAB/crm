@@ -45,11 +45,14 @@ def finalidad_de_plantilla(conn, cuenta: dict, nombre: str, idioma: str) -> str 
     return fila["finalidad"] if fila else None
 
 
-def autorizacion_de(conn, cuenta: dict, interlocutor: str, difusion_envio_id) -> dict | None:
-    """La autorización de campaña que ya se creó para ESTE envío (un reintento no crea otra)."""
+def autorizacion_de(
+    conn, cuenta: dict, interlocutor: str, clave_id, campo: str = "difusion_envio_id"
+) -> dict | None:
+    """La autorización de campaña que ya se creó para ESTE envío, citada en `campo` de su evidencia (un
+    reintento no crea otra)."""
     return conn.execute(
         """SELECT * FROM autorizacion_envio WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s
         AND finalidad='CAMPANA' AND estado='VIGENTE' AND valid_until>now()
-        AND evidencia->>'difusion_envio_id'=%s ORDER BY created_at DESC LIMIT 1""",
-        (cuenta["ambito"], cuenta["id"], interlocutor, str(difusion_envio_id)),
+        AND evidencia->>%s=%s ORDER BY created_at DESC LIMIT 1""",
+        (cuenta["ambito"], cuenta["id"], interlocutor, campo, str(clave_id)),
     ).fetchone()
