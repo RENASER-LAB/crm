@@ -493,7 +493,8 @@ class SolicitudDifusion(Contrato):
 
     account_id: IdNuevo
     interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
-    nombre: str = Field(min_length=1, max_length=120)
+    # Sin nombre en la lista: el respaldo («de nuevo») ya va dentro de la variable (spec 046, A-09).
+    nombre: str | None = Field(default=None, min_length=1, max_length=120)
     difusion_envio_id: IdNuevo
     plantilla: PlantillaInteres
     consentimiento: ConsentimientoDifusion

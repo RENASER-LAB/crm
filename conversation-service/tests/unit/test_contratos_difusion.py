@@ -91,3 +91,10 @@ def test_el_resultado_solo_admite_plantilla_suprimido_o_rechazado():
     assert ResultadoDifusion(resultado="PLANTILLA").motivo is None
     with pytest.raises(ValidationError):
         ResultadoDifusion(resultado="MENSAJE")
+
+
+def test_acepta_a_la_persona_sin_nombre_en_la_lista():
+    # Spec 046, A-09: el respaldo («de nuevo») ya viaja en la variable; el nombre de la persona es opcional.
+    sin_campo = {k: v for k, v in solicitud().items() if k != "nombre"}
+    assert SolicitudDifusion.model_validate(sin_campo).nombre is None
+    assert SolicitudDifusion.model_validate(solicitud(nombre=None)).nombre is None

@@ -9064,9 +9064,11 @@ components:
           pattern: ^[0-9]{5,20}$
           title: Interlocutor
         nombre:
-          type: string
-          maxLength: 120
-          minLength: 1
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
           title: Nombre
         difusion_envio_id:
           type: string
@@ -9082,7 +9084,6 @@ components:
       required:
       - account_id
       - interlocutor
-      - nombre
       - difusion_envio_id
       - plantilla
       - consentimiento
