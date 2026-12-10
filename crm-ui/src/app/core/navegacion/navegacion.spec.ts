@@ -19,7 +19,7 @@ describe('navegación agrupada', () => {
     expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones', '/pagos']);
-    expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas', '/playbooks']);
+    expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas', '/difusiones', '/playbooks']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades', '/testimonios']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
     expect(porSeccion['resultados']).toEqual(['/kpis', '/tablero', '/experimentos', '/coach', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
