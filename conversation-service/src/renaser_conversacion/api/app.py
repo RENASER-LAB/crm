@@ -38,7 +38,7 @@ from renaser_conversacion.api import (
 from renaser_conversacion.api.esquemas import ErrorEstandar
 from renaser_conversacion.dominio.medio_consola import CacheDeMedios
 from renaser_conversacion.dominio.modelos import ErrorDominio
-from renaser_conversacion.infraestructura.medios import CanalMediosFake, CanalMediosMeta
+from renaser_conversacion.infraestructura.medios import MEDIOS_DE_ENSAYO, CanalMediosFake, CanalMediosMeta
 from renaser_conversacion.infraestructura.meta_registro import registro_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
@@ -75,7 +75,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
             settings.meta_token.get_secret_value(), settings.meta_api_version, app.state.http_medios
         )
     elif settings.channel_mode == "fake":
-        app.state.canal_medios = CanalMediosFake()
+        app.state.canal_medios = CanalMediosFake(dict(MEDIOS_DE_ENSAYO))
     app.state.cache_medios = CacheDeMedios()
     # Alta y revisión de números en Meta (spec 025): el de ensayo salvo channel_mode=meta.
     app.state.registro = registro_configurado(settings)
