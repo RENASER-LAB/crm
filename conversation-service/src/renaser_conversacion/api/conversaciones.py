@@ -18,7 +18,7 @@ from renaser_conversacion.dominio.contratos import (
     ResumenConversacion,
     SolicitudEnvio,
 )
-from renaser_conversacion.dominio.medio_consola import MedioDeConsola
+from renaser_conversacion.dominio.medio_consola import CABECERAS_SEGURAS, MedioDeConsola
 
 router = APIRouter(prefix="/v1")
 Estado = Literal["AUTOMATICA", "PENDIENTE_HUMANO", "TOMADA", "CERRADA"]
@@ -122,11 +122,12 @@ async def mensajes(
     )
 
 
-def _disposicion(nombre: str) -> str:
-    """`inline; filename="…"` con el nombre limpio de comillas y saltos de línea, y su forma UTF-8."""
-    limpio = re.sub(r'[\x00-\x1f\x7f"\\/]', "_", nombre).strip()[:200] or "archivo"
+def _disposicion(nombre: str | None, inline: bool) -> str:
+    """`inline` o `attachment` con `filename="…"`: nombre sin comillas ni saltos de línea, más su UTF-8."""
+    limpio = re.sub(r'[\x00-\x1f\x7f"\\/]', "_", nombre or "").strip()[:200] or "archivo"
     ascii_ = limpio.encode("ascii", "replace").decode().replace("?", "_")
-    return f"inline; filename=\"{ascii_}\"; filename*=UTF-8''{quote(limpio, safe='')}"
+    modo = "inline" if inline else "attachment"
+    return f"{modo}; filename=\"{ascii_}\"; filename*=UTF-8''{quote(limpio, safe='')}"
 
 
 @router.get(
@@ -144,8 +145,10 @@ async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: I
         request.app.state.almacen, request.app.state.canal_medios, request.app.state.cache_medios
     )
     archivo = await servicio.obtener(actor, conversation_id, mensaje_id, run_in_threadpool)
-    cabeceras = {"Content-Disposition": _disposicion(archivo.nombre)} if archivo.nombre else {}
-    return Response(archivo.datos, media_type=archivo.mime, headers=cabeceras)
+    cabeceras = dict(CABECERAS_SEGURAS)
+    if archivo.nombre or not archivo.inline:
+        cabeceras["Content-Disposition"] = _disposicion(archivo.nombre, archivo.inline)
+    return Response(archivo.datos, media_type=archivo.mime_seguro, headers=cabeceras)
 
 
 @router.post(

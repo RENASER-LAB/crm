@@ -93,6 +93,7 @@ def test_un_video_y_un_audio_se_devuelven(almacen, cuenta, api, consola):
 
 
 def test_un_documento_trae_su_nombre_de_archivo(almacen, cuenta, api, consola):
+    # El PDF es el único documento que se abre en el navegador (inline); los demás se descargan.
     m = mensaje_con_medio(almacen, "w1", "document", {"id": "doc1", "filename": 'Boleta "marzo".pdf'})
     r = api.get(ruta(m), headers=consola)
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
@@ -220,6 +221,96 @@ def test_la_cache_no_se_salta_la_autorizacion(almacen, cuenta, api, consola):
     m = mensaje_con_medio(almacen, "w1", "image", {"id": "img1"})
     assert api.get(ruta(m), headers=consola).status_code == 200
     assert api.get(ruta(m)).status_code == 401
+
+
+# --- seguridad: nada activo se sirve inline ---------------------------------------------------------------
+CSP = "sandbox; default-src 'none'"
+
+
+def con_canal(api, mime, datos=b"<x/>"):
+    api.app.state.canal_medios = CanalMediosFake({"m": MedioDescargado(datos, mime)})
+
+
+@pytest.mark.parametrize(
+    "mime",
+    [
+        "image/svg+xml",
+        "text/html",
+        "application/xhtml+xml",
+        "text/plain",
+        "application/javascript",
+        "image/x-icon",
+    ],
+)
+def test_lo_que_no_esta_en_la_lista_sale_como_octet_stream_y_attachment(almacen, cuenta, api, consola, mime):
+    con_canal(api, mime, b"<script>alert(1)</script>")
+    m = mensaje_con_medio(almacen, "w1", "image", {"id": "m", "mime_type": mime})
+    r = api.get(ruta(m), headers=consola)
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"].startswith("attachment")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == CSP
+
+
+@pytest.mark.parametrize(
+    ("mime", "tipo"),
+    [
+        ("image/png", "image"),
+        ("image/jpeg", "image"),
+        ("image/webp", "sticker"),
+        ("image/gif", "image"),
+        ("video/mp4", "video"),
+        ("video/3gpp", "video"),
+        ("audio/ogg", "audio"),
+        ("audio/mpeg", "audio"),
+        ("audio/mp4", "audio"),
+        ("audio/aac", "audio"),
+        ("audio/amr", "audio"),
+    ],
+)
+def test_los_tipos_permitidos_salen_inline_con_nosniff_y_csp(almacen, cuenta, api, consola, mime, tipo):
+    con_canal(api, mime)
+    m = mensaje_con_medio(almacen, "w1", tipo, {"id": "m", "mime_type": mime})
+    r = api.get(ruta(m), headers=consola)
+    assert r.headers["content-type"] == mime
+    assert "attachment" not in r.headers.get("content-disposition", "")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == CSP
+
+
+def test_el_pdf_sale_inline_con_su_nombre(almacen, cuenta, api, consola):
+    con_canal(api, "application/pdf", b"%PDF-1.4")
+    m = mensaje_con_medio(almacen, "w1", "document", {"id": "m", "filename": "boleta.pdf"})
+    r = api.get(ruta(m), headers=consola)
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith('inline; filename="boleta.pdf"')
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize(
+    "mime",
+    [
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/zip",
+        "image/png",
+    ],
+)
+def test_un_documento_que_no_es_pdf_siempre_se_descarga(almacen, cuenta, api, consola, mime):
+    con_canal(api, mime, b"PK")
+    m = mensaje_con_medio(almacen, "w1", "document", {"id": "m", "filename": 'informe "final".docx'})
+    r = api.get(ruta(m), headers=consola)
+    assert r.headers["content-disposition"].startswith('attachment; filename="informe _final_.docx"')
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["content-security-policy"] == CSP
+
+
+def test_un_documento_html_sin_nombre_sale_como_attachment_con_nombre_generico(almacen, cuenta, api, consola):
+    con_canal(api, "text/html")
+    m = mensaje_con_medio(almacen, "w1", "document", {"id": "m"})
+    r = api.get(ruta(m), headers=consola)
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"].startswith('attachment; filename="archivo"')
 
 
 # --- la caché sola ----------------------------------------------------------------------------------
