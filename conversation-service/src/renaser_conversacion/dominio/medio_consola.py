@@ -29,11 +29,47 @@ TOPE_CACHE = 64 * MB
 MIME_VALIDO = re.compile(r"^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$")
 
 
+# Lo único que se muestra dentro de la consola. Todo lo demás (SVG, HTML, XHTML, texto, scripts…) es contenido
+# activo en potencia: sale como binario y se descarga, nunca se interpreta.
+MIME_INLINE = frozenset(
+    {
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "image/gif",
+        "video/mp4",
+        "video/3gpp",
+        "audio/ogg",
+        "audio/mpeg",
+        "audio/mp4",
+        "audio/aac",
+        "audio/amr",
+        "application/pdf",
+    }
+)
+BINARIO = "application/octet-stream"
+# Siempre, también con lo permitido: el navegador no adivina el tipo y, si algo se abre, queda sin permisos.
+CABECERAS_SEGURAS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox; default-src 'none'",
+}
+
+
 @dataclass(frozen=True)
 class Archivo:
     datos: bytes
     mime: str
     nombre: str | None = None
+    documento: bool = False
+
+    @property
+    def mime_seguro(self) -> str:
+        return self.mime if self.mime in MIME_INLINE else BINARIO
+
+    @property
+    def inline(self) -> bool:
+        """Se abre en el navegador solo si su tipo está permitido y, siendo un documento, es un PDF."""
+        return self.mime_seguro != BINARIO and (not self.documento or self.mime == "application/pdf")
 
 
 class CacheDeMedios:
@@ -135,6 +171,11 @@ class MedioDeConsola:
         if not MIME_VALIDO.match(mime):
             mime = "application/octet-stream"
         nombre = datos.get("filename") if tipo == "document" else None
-        archivo = Archivo(medio.datos, mime, nombre if isinstance(nombre, str) and nombre.strip() else None)
+        archivo = Archivo(
+            medio.datos,
+            mime,
+            nombre if isinstance(nombre, str) and nombre.strip() else None,
+            documento=tipo == "document",
+        )
         self.cache.guardar(str(mensaje["id"]), archivo)
         return archivo
