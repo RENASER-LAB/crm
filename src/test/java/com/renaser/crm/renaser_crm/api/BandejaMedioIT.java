@@ -143,4 +143,75 @@ class BandejaMedioIT extends PruebaDeIntegracion {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("id_invalido"));
         assertThat(RECIBIDAS).isEmpty();
     }
+
+    @Test
+    @DisplayName("siempre lleva nosniff, una CSP que lo encierra y no-store; un tipo permitido pasa con su tipo")
+    void cabecerasDeSeguridad() throws Exception {
+        RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(200, "image/png", PNG, Map.of()));
+
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "sandbox; default-src 'none'"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andExpect(header().string("Content-Type", "image/png"));
+    }
+
+    @Test
+    @DisplayName("un tipo con parámetros o en mayúsculas de la lista permitida pasa; los demás de la lista también")
+    void tiposPermitidos() throws Exception {
+        for (String tipo : List.of("image/jpeg", "image/webp", "image/gif", "video/mp4", "video/3gpp", "audio/ogg; codecs=opus",
+                "audio/mpeg", "audio/mp4", "audio/aac", "audio/amr", "application/pdf", "IMAGE/PNG")) {
+            RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(200, tipo, PNG, Map.of()));
+            var r = mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(r.getContentType()).isEqualToIgnoringCase(tipo);
+            assertThat(r.getHeader("Content-Disposition")).isNull();
+        }
+    }
+
+    @Test
+    @DisplayName("text/html y image/svg+xml del bot salen como octet-stream y attachment, con el filename saneado")
+    void tiposPeligrososSalenComoDescarga() throws Exception {
+        byte[] html = "<script>alert(1)</script>".getBytes(StandardCharsets.UTF_8);
+        for (String tipo : List.of("text/html", "image/svg+xml", "text/html; charset=utf-8", "application/javascript", "")) {
+            RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(200, tipo.isEmpty() ? "x-raro" : tipo, html,
+                    Map.of("Content-Disposition", "inline; filename=\"../../mal\\\"nombre<b>.html\"")));
+            var r = mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "application/octet-stream"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Security-Policy", "sandbox; default-src 'none'"))
+                    .andReturn().getResponse();
+            String d = r.getHeader("Content-Disposition");
+            assertThat(d).startsWith("attachment; filename=\"").endsWith("\"");
+            assertThat(d).doesNotContain("..").doesNotContain("/").doesNotContain("<").doesNotContain("\\");
+            assertThat(r.getContentAsByteArray()).isEqualTo(html);
+        }
+    }
+
+    @Test
+    @DisplayName("sin filename, un tipo peligroso sale como attachment a secas")
+    void sinFilename() throws Exception {
+        RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(200, "text/html", PNG, Map.of()));
+
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                .andExpect(header().string("Content-Type", "application/octet-stream"))
+                .andExpect(header().string("Content-Disposition", "attachment"));
+    }
+
+    @Test
+    @DisplayName("un error del bot con cuerpo HTML no se sirve como HTML; uno JSON sigue siendo JSON, con las cabeceras de seguridad")
+    void erroresSeguros() throws Exception {
+        RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(404, "text/html", "<h1>no</h1>".getBytes(StandardCharsets.UTF_8), Map.of()));
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                .andExpect(status().isNotFound()).andExpect(header().string("Content-Type", "application/octet-stream"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        RESPUESTAS.put("GET " + ruta(CONV, MENSAJE), new Fija(404, "application/json", "{\"code\":\"medio_no_disponible\"}".getBytes(StandardCharsets.UTF_8), Map.of()));
+        mvc.perform(get("/api/bandeja/conversaciones/" + CONV + "/mensajes/" + MENSAJE + "/medio"))
+                .andExpect(status().isNotFound()).andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/json")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "sandbox; default-src 'none'"));
+    }
 }

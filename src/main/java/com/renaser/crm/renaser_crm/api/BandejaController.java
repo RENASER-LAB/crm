@@ -246,13 +246,17 @@ public class BandejaController {
             byte[] cuerpo = json.writeValueAsBytes(json.createObjectNode().put("code", "id_invalido")
                     .put("message", "El id de la conversación y el del mensaje deben ser UUID."));
             return ResponseEntity.status(400).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", CabecerasDeMedio.CSP)
                     .body(new ByteArrayResource(cuerpo));
         }
         BandejaConversacion.Medio m = bot.medio(conversacion, mensaje);
+        // El archivo viene de afuera: el tipo del bot no se confía (ver CabecerasDeMedio) y nunca se deja que se olfatee ni ejecute.
+        var seguro = CabecerasDeMedio.de(m.status() / 100 == 2, m.tipo(), m.disposicion());
         var respuesta = ResponseEntity.status(m.status()).cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.CONTENT_TYPE, m.tipo());
+                .header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", CabecerasDeMedio.CSP)
+                .header(HttpHeaders.CONTENT_TYPE, seguro.tipo());
         if (m.longitud() != null) respuesta.header(HttpHeaders.CONTENT_LENGTH, m.longitud());
-        if (m.disposicion() != null) respuesta.header(HttpHeaders.CONTENT_DISPOSITION, m.disposicion());
+        if (seguro.disposicion() != null) respuesta.header(HttpHeaders.CONTENT_DISPOSITION, seguro.disposicion());
         return respuesta.body(new InputStreamResource(m.cuerpo()));
     }
 
