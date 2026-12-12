@@ -1,6 +1,8 @@
 package com.renaser.crm.renaser_crm.shared.ports;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Las plantillas de WhatsApp que conoce el CRM, con su estado en Meta.
@@ -12,6 +14,13 @@ public interface CatalogoPlantillas {
 
     /** La plantilla con ese nombre en el idioma con el que se envía. */
     Optional<Plantilla> buscar(String nombre);
+
+    /** Los textos guardados con ese nombre e idioma, uno por cuenta de WhatsApp: para mostrar lo que se mandó. */
+    List<Texto> textos(String nombre, String idioma);
+
+    /** @param cuentaId {@code null} es la cuenta por defecto del CRM; si no, la del número en el bot */
+    record Texto(UUID cuentaId, String cuerpo, List<String> botones, String cabecera) {
+    }
 
     /**
      * @param estado    EN_REVISION, APROBADA, RECHAZADA, PAUSADA o DESACTIVADA

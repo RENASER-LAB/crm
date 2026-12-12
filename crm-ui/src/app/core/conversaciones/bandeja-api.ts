@@ -68,6 +68,8 @@ export interface MensajeBandeja {
   delivery?: string | null;
   /** Lo escribió el dueño del número desde su celular (eco), no el bot ni la consola. */
   eco?: boolean;
+  /** Si es una plantilla, lo que leyó la persona (spec 049). Lo agrega el CRM; sin texto guardado, no viene. */
+  plantilla?: { texto: string; botones: string[]; cabecera?: string | null } | null;
 }
 
 export interface PaginaMensajes {

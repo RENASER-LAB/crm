@@ -76,6 +76,7 @@ public class BandejaController {
     private final BandejaConversacion bot;
     private final NumerosConversacion numeros;
     private final IndiceContactos indice;
+    private final PlantillasEnElChat plantillasEnElChat;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final Clock reloj;
@@ -92,10 +93,11 @@ public class BandejaController {
     private record Estado(ObjectNode cuerpo, Instant hasta) { }
 
     public BandejaController(BandejaConversacion bot, NumerosConversacion numeros, IndiceContactos indice,
-                             JdbcClient jdbc, ObjectMapper json, Clock reloj) {
+                             PlantillasEnElChat plantillasEnElChat, JdbcClient jdbc, ObjectMapper json, Clock reloj) {
         this.bot = bot;
         this.numeros = numeros;
         this.indice = indice;
+        this.plantillasEnElChat = plantillasEnElChat;
         this.jdbc = jdbc;
         this.json = json;
         this.reloj = reloj;
@@ -224,11 +226,12 @@ public class BandejaController {
         };
     }
 
-    /** Historial: los más recientes; «Ver mensajes anteriores» con el cursor. Tal cual lo da el bot. */
+    /** Historial: los más recientes; «Ver mensajes anteriores» con el cursor. El del bot, con el texto de cada plantilla (spec 049). */
     @GetMapping("/conversaciones/{id}/mensajes")
     public ResponseEntity<JsonNode> mensajes(@PathVariable UUID id, @RequestParam(required = false) String cursor,
                                              @RequestParam(defaultValue = "50") int limit) {
-        return pasar(bot.mensajes(id, cursor, limit));
+        Respuesta r = bot.mensajes(id, cursor, limit);
+        return r.ok() ? sinCache(r.status(), plantillasEnElChat.agregar(r.cuerpo(), cuentaDeLaConversacion.get(id))) : error(r);
     }
 
     /**

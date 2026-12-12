@@ -86,7 +86,7 @@ function nombreLegible(nombre: unknown): string {
  * `interactive.button_reply`…); lo que manda el bot o la consola, con el formato de envío del bot
  * (`body`, `template`…). Lo que no es texto se describe en una frase.
  */
-export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content'>): string {
+export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content' | 'plantilla'>): string {
   const c = objeto(m.content) ?? {};
   const tipo = c['type'];
 
@@ -104,7 +104,7 @@ export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content'>): string {
   const boton = objeto(c['button']);
   if (texto(boton?.['text'])) return `Eligió: ${boton!['text']}`;
 
-  if (tipo === 'template') return `Plantilla: ${nombreLegible(c['name'])}`;
+  if (tipo === 'template') return texto(m.plantilla?.texto) ?? `Plantilla: ${nombreLegible(c['name'])}`;
 
   const ubicacion = objeto(c['location']) ?? (tipo === 'location' ? c : null);
   if (ubicacion) {
@@ -124,8 +124,14 @@ export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content'>): string {
   return 'Mensaje sin texto';
 }
 
+/** El nombre de la plantilla, para rotular su texto; `null` si no es una plantilla o si el cuerpo ya dice su nombre. */
+export function rotuloPlantilla(m: Pick<MensajeBandeja, 'content' | 'plantilla'>): string | null {
+  return texto(m.plantilla?.texto) ? `Plantilla: ${nombreLegible(objeto(m.content)?.['name'])}` : null;
+}
+
 /** Los botones u opciones que llevaba un mensaje del bot, para verlos debajo del texto. */
-export function opcionesMensaje(m: Pick<MensajeBandeja, 'content'>): string[] {
+export function opcionesMensaje(m: Pick<MensajeBandeja, 'content' | 'plantilla'>): string[] {
+  if (m.plantilla?.botones?.length) return m.plantilla.botones;
   const c = objeto(m.content) ?? {};
   const lista = [...(Array.isArray(c['buttons']) ? c['buttons'] : []), ...(Array.isArray(c['rows']) ? c['rows'] : [])];
   return lista.map((b) => texto(objeto(b)?.['title'])).filter((t): t is string => t !== null);

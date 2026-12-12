@@ -69,6 +69,7 @@ import {
   etiquetaPostulante,
   etiquetaResponsable,
   opcionesMensaje,
+  rotuloPlantilla,
   telefonoLegible,
   textoDeFallo,
   ventanaAbierta,
@@ -255,6 +256,7 @@ type Lector = { get(nombre: string): string | null };
                 <div class="cv-burbuja">
                   <span class="autor">{{ autor(m) }}@if (eco(m)) { <app-etiqueta class="eco" texto="desde el celular" tono="info" /> }</span>
                   <app-medio-mensaje [conversacionId]="c.conversation_id" [mensaje]="m" [leyenda]="leyenda(m)" />
+                  @if (rotulo(m); as r) { <app-etiqueta class="plantilla" [texto]="r" tono="info" /> }
                   <p class="cv-texto">{{ cuerpo(m) }}</p>
                   @if (opciones(m); as o) {
                     @if (o.length) { <p class="opciones">{{ o.join(' · ') }}</p> }
@@ -297,6 +299,7 @@ type Lector = { get(nombre: string): string | null };
     .buscando { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
     .demorada { color: var(--mal-texto); font-weight: 650; }
     .tel { font-variant-numeric: tabular-nums; }
+    .plantilla { justify-self: start; }
     .filtro-red select { width: 100%; }
     .escondidas { background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 550; }
     .ver-todas { margin-left: var(--e-2); border: 0; background: none; padding: 0; color: var(--acento-texto); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
@@ -747,6 +750,10 @@ export class BandejaConversaciones implements OnInit {
   protected leyenda(m: MensajeBandeja): string | null {
     return leyendaDeMedio(m);
   }
+  protected rotulo(m: MensajeBandeja): string | null {
+    return rotuloPlantilla(m);
+  }
+
   protected opciones(m: MensajeBandeja): string[] {
     return opcionesMensaje(m);
   }
