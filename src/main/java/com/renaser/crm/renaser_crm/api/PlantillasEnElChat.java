@@ -3,11 +3,15 @@ package com.renaser.crm.renaser_crm.api;
 import com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas;
 import com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas.Texto;
 import com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -24,18 +28,23 @@ import tools.jackson.databind.node.ObjectNode;
 class PlantillasEnElChat {
 
     private static final Logger log = LoggerFactory.getLogger(PlantillasEnElChat.class);
+    private static final Duration VIGENCIA = Duration.ofMinutes(5);
     private static final Pattern MARCA = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_]+)\\s*}}");
 
     private final CatalogoPlantillas catalogo;
     private final NumerosWhatsApp numeros;
-    private volatile UUID principal;
+    private final Clock reloj;
+    private final Map<UUID, Recordado> recordados = new ConcurrentHashMap<>();
 
-    PlantillasEnElChat(CatalogoPlantillas catalogo, NumerosWhatsApp numeros) {
+    PlantillasEnElChat(CatalogoPlantillas catalogo, NumerosWhatsApp numeros, Clock reloj) {
         this.catalogo = catalogo;
         this.numeros = numeros;
+        this.reloj = reloj;
     }
 
     private record Clave(String nombre, String idioma) { }
+
+    private record Recordado(boolean principal, Instant hasta) { }
 
     /** @param cuenta la cuenta del bot de esa conversación, o {@code null} si todavía no se conoce */
     JsonNode agregar(JsonNode pagina, UUID cuenta) {
@@ -71,10 +80,14 @@ class PlantillasEnElChat {
         }
     }
 
-    /** Se le pregunta al bot una vez: el chat se refresca cada pocos segundos y el número principal no cambia. */
+    /** El chat se refresca cada pocos segundos: la respuesta del bot, sea sí o no, se recuerda unos minutos. */
     private boolean esPrincipal(UUID cuenta) {
-        if (!cuenta.equals(principal) && numeros.esPrincipal(cuenta)) principal = cuenta;
-        return cuenta.equals(principal);
+        Recordado r = recordados.get(cuenta);
+        if (r == null || !reloj.instant().isBefore(r.hasta())) {
+            r = new Recordado(numeros.esPrincipal(cuenta), reloj.instant().plus(VIGENCIA));
+            recordados.put(cuenta, r);
+        }
+        return r.principal();
     }
 
     /** Una sola pasada: un dato que trae llaves no se vuelve a reemplazar. Sin dato, la marca se queda. */

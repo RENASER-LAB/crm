@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas;
 import com.renaser.crm.renaser_crm.shared.ports.CatalogoPlantillas.Texto;
 import com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,7 +28,7 @@ class PlantillasEnElChatTest {
     final ObjectMapper json = new ObjectMapper();
     final CatalogoPlantillas catalogo = mock(CatalogoPlantillas.class);
     final NumerosWhatsApp numeros = mock(NumerosWhatsApp.class);
-    final PlantillasEnElChat chat = new PlantillasEnElChat(catalogo, numeros);
+    final PlantillasEnElChat chat = new PlantillasEnElChat(catalogo, numeros, Clock.systemUTC());
 
     @BeforeEach
     void principal() {
@@ -83,7 +84,10 @@ class PlantillasEnElChatTest {
         assertThat(chat.agregar(p, null).at("/items/0").has("plantilla")).isFalse();
         chat.agregar(p, PRINCIPAL);
         verify(numeros, times(1)).esPrincipal(PRINCIPAL);
-        assertThat(chat.agregar(p, UUID.randomUUID()).at("/items/0").has("plantilla")).isFalse();
+        // Un número secundario sin texto propio: no se muestra el de otro, y no se le pregunta al bot en cada refresco.
+        UUID sinTexto = UUID.randomUUID();
+        for (int i = 0; i < 3; i++) assertThat(chat.agregar(p, sinTexto).at("/items/0").has("plantilla")).isFalse();
+        verify(numeros, times(1)).esPrincipal(sinTexto);
     }
 
     @Test
