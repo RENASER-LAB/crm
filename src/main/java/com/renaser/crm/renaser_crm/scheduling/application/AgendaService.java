@@ -28,6 +28,7 @@ import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.ModalidadDeInscripcion;
 import com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados;
 
 /**
@@ -57,6 +58,7 @@ public class AgendaService {
     private final ZoneId zonaEvento;
     private final Clock reloj;
     private final PagosConfirmados pagos;
+    private final ModalidadDeInscripcion modalidad;
 
     public AgendaService(ProgramacionEscritor escritor,
                          EnvioProgramadoRepository agenda,
@@ -65,7 +67,9 @@ public class AgendaService {
                          SchedulingProperties propiedades,
                          ZoneId zonaEvento,
                          Clock reloj,
-                         PagosConfirmados pagos) {
+                         PagosConfirmados pagos,
+                         ModalidadDeInscripcion modalidad) {
+        this.modalidad = modalidad;
         this.pagos = pagos;
         this.escritor = escritor;
         this.agenda = agenda;
@@ -191,6 +195,11 @@ public class AgendaService {
         if (par.isEmpty()) {
             return;
         }
+        if (modalidad.esVirtual(asistenteId, par.get().contexto().evento().id())) {
+            // Una campaña virtual no tiene puerta: ni entrada con QR ni reemisión (spec 047, B4).
+            log.info("schedule.qr_campana_virtual asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+            return;
+        }
         EventConfig config = par.get().config();
         MessagingContext.Dia dia = diaDe(par.get().contexto(), diaEventoId);
         if (dia == null) {
@@ -264,6 +273,10 @@ public class AgendaService {
         Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
         if (contexto.isEmpty() || contexto.get().mensajesAceptados() || !pagos.tienePagoConfirmado(asistenteId)) {
             return false;
+        }
+        if (modalidad.esVirtual(asistenteId, contexto.get().evento().id())) {
+            log.info("schedule.entrega_pagada_campana_virtual asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+            return false; // sin puerta no hay entrada que entregar (spec 047, B4)
         }
         EventConfig config = cargarConfig(contexto.get().evento().slug());
         MessagingContext.Dia dia = diaDe(contexto.get(), diaEventoId);

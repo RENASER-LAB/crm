@@ -116,7 +116,9 @@ class Difusion:
         huella = digest(body.model_dump(mode="json"))
         fila = difusiones.por_clave(conn, cuenta["ambito"], body.difusion_envio_id)
         if fila is None:
-            return difusiones.crear(conn, cuenta, body.interlocutor, body.difusion_envio_id, huella)
+            return difusiones.crear(
+                conn, cuenta, body.interlocutor, body.difusion_envio_id, huella, body.nombre
+            )
         if fila["payload_hash"] != huella or fila["cuenta_id"] != cuenta["id"]:
             raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
         return fila

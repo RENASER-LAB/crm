@@ -13,11 +13,13 @@ def por_clave(conn, ambito: str, difusion_envio_id) -> dict | None:
     ).fetchone()
 
 
-def crear(conn, cuenta: dict, interlocutor: str, difusion_envio_id, huella: str) -> dict:
+def crear(
+    conn, cuenta: dict, interlocutor: str, difusion_envio_id, huella: str, nombre: str | None = None
+) -> dict:
     return conn.execute(
-        """INSERT INTO difusion_envio(id,ambito,cuenta_id,interlocutor,payload_hash)
-        VALUES(%s,%s,%s,%s,%s) RETURNING *""",
-        (difusion_envio_id, cuenta["ambito"], cuenta["id"], interlocutor, huella),
+        """INSERT INTO difusion_envio(id,ambito,cuenta_id,interlocutor,payload_hash,nombre)
+        VALUES(%s,%s,%s,%s,%s,%s) RETURNING *""",
+        (difusion_envio_id, cuenta["ambito"], cuenta["id"], interlocutor, huella, nombre),
     ).fetchone()
 
 

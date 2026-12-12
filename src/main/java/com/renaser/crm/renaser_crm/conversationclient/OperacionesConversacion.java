@@ -16,6 +16,7 @@ import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.ports.ConsentimientoVigente;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.ModalidadDeInscripcion;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckin;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckinRepository;
 import com.renaser.crm.renaser_crm.ticketing.TicketService;
@@ -58,6 +59,7 @@ public class OperacionesConversacion {
     private final Cobros cobros;
     private final AceptacionDeMensajes aceptacion;
     private final ConsentimientoVigente consentimiento;
+    private final ModalidadDeInscripcion modalidad;
     private final ApplicationEventPublisher eventosDominio;
     private final Cupos cupos;
     private final PoliticaDeCupos politicasCupos;
@@ -70,7 +72,8 @@ public class OperacionesConversacion {
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
             PoliticaEntrada politica, Cobros cobros, AceptacionDeMensajes aceptacion,
             ConsentimientoVigente consentimiento, ApplicationEventPublisher eventosDominio, Cupos cupos,
-            PoliticaDeCupos politicasCupos, AtribucionSink atribucionesCrm) {
+            PoliticaDeCupos politicasCupos, AtribucionSink atribucionesCrm, ModalidadDeInscripcion modalidad) {
+        this.modalidad = modalidad;
         this.cupos = cupos; this.politicasCupos = politicasCupos; this.atribucionesCrm = atribucionesCrm;
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
@@ -302,6 +305,8 @@ public class OperacionesConversacion {
         // Lo que pasó de verdad con los mensajes: quien ya había aceptado antes los conserva aunque haya elegido
         // «sin recibir mensajes» (specs/021). El bot arma su texto con este dato.
         r.put("mensajes_aceptados", consentimiento.tiene(alta.asistenteId()));
+        // Spec 047, B4: en una campaña VIRTUAL no hay entrada con QR; el bot dice «el enlace lo compartimos en el grupo».
+        r.put("campana_virtual", modalidad.esVirtual(alta.asistenteId(), eventoId));
         // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe. Si la
         // campaña cobra con el CRM (specs/018), va también cómo pagar: la persona no espera a nadie del equipo.
         if (sinAforo) {

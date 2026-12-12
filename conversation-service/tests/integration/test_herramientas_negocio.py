@@ -144,7 +144,7 @@ async def test_boton_real_encola_pendiente_y_solo_confirma_despues_del_ack(almac
         textos = [m["texto"] for m in con.execute("SELECT texto FROM mensaje WHERE direccion='SALIENTE'")]
     s = SolicitudOperacion.model_validate(row["datos"])
     assert s.operation_id.version == 7 and s.subject_ref == original.subject_ref
-    assert textos == ["Recibí tu solicitud. Está pendiente de la confirmación del CRM."]
+    assert textos == ["Un momento ⏳ estoy reservando tu lugar"]
     assert await herramientas.una_vez()
     assert herramientas.consultar(s).estado == "APLICADA"
     assert not herramientas.notificar_una_vez()  # El acuse pendiente conserva su orden de envío.

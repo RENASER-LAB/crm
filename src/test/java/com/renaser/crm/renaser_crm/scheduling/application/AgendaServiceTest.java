@@ -66,7 +66,8 @@ class AgendaServiceTest {
                 insercion, new CanalMetricas(new SimpleMeterRegistry()), conReloj);
         SchedulingProperties propiedades = new SchedulingProperties(
                 30, 5, new SchedulingProperties.Supresion(true, true));
-        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades, LIMA, conReloj, mock(com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados.class));
+        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades, LIMA, conReloj, mock(com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados.class),
+                com.renaser.crm.renaser_crm.shared.ports.ModalidadDeInscripcion.NINGUNA);
     }
 
     @Test

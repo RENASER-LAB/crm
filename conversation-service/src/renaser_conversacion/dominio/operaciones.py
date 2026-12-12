@@ -53,7 +53,33 @@ ENTREGA_DE_ENTRADAS_SQL = """n.tipo IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
 MAX_INTENTOS_QR = 5
 VIGENCIA_QR = timedelta(hours=24)
 NOMBRE_LITERAL = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,4}$")
-PEDIR_NOMBRE = "Con gusto te ayudo a inscribirte. ¿Cómo te llamas? Escríbelo así: Me llamo Nombre Apellido."
+PEDIR_NOMBRE = "¿Cómo te llamas? 🙌"
+# Si lo escrito no es un nombre se reformula una vez (nunca la misma pregunta); a la tercera, una persona.
+PEDIR_NOMBRE_OTRA_VEZ = "No te entendí bien 😅 ¿Me escribes solo tu nombre? Por ejemplo: Lali"
+PIDEN_NOMBRE = (PEDIR_NOMBRE, PEDIR_NOMBRE_OTRA_VEZ)
+PREFIJO_CONFIRMA = "¿Te inscribo como "
+CONFIRMAR_NOMBRE = PREFIJO_CONFIRMA + "{nombre}? 🙌"
+NOMBRE_SI, NOMBRE_OTRO = "nombre:si", "nombre:otro"
+SIN_NOMBRE_PASA_A_PERSONA = "Un momento 🙌 alguien del equipo te ayuda a inscribirte."
+RESERVANDO = "Un momento ⏳ estoy reservando tu lugar"
+# Campaña virtual (spec 047, B4): no hay puerta ni entrada con QR; el enlace se comparte en el grupo.
+VIRTUAL_LISTO = (
+    "¡Listo, {nombre}! ✅ Tu lugar quedó reservado. El enlace para entrar lo compartimos en el grupo 👇"
+)
+# Con «me llamo», «soy» o «mi nombre es» (o solo el nombre, tras preguntárselo).
+PREFIJO_NOMBRE = re.compile(r"^(?:me llamo|soy|mi nombre es)[\s,:]+(.+?)[.!]?$", re.IGNORECASE)
+# Una palabra suelta que contesta algo distinto a «¿cómo te llamas?».
+# Sin tildes y en minúsculas (se compara así): saludos, «sí/no» y palabras de consulta o de intención.
+NO_ES_NOMBRE = frozenset(
+    """hola holi buenas buenos buen saludos si no ya ok okay oki gracias vale listo dale bueno claro acepto
+    nada se precio precios costo cuesta cuanto cuando donde hora horario horarios fecha fechas link enlace
+    grupo zoom cancelar cancelo quiero quisiera info informacion ayuda asesor menu gratis gratuito pago pagar
+    yape plin transferencia deposito evento eventos masterclass clase clases taller charla inscribirme
+    inscribirse inscripcion inscribo registrarme registro entrada qr como que cual""".split()
+)
+# «soy de Lima», «soy un estudiante»: tras «soy» no sigue un nombre.
+NO_NOMBRE_TRAS_SOY = frozenset("de del un una el la muy tu su estudiante nuevo nueva".split())
+SI_ESCRITO = re.compile(r"^(?:s[ií]|claro|dale|ok|okay|correcto|as[ií] es|exacto)\W*$", re.IGNORECASE)
 SIN_EVENTOS = (
     "En este momento no tengo una inscripción abierta por este medio. El equipo revisará tu consulta."
 )
@@ -309,8 +335,14 @@ def _vigencia(conn, ambito: str, publicacion_id, op) -> str | None:
     return None
 
 
-def _dias_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> set[str] | None:
-    """Los días a que se limita la campaña del enlace `(c:…)` con que llegó la persona; None si no limita."""
+def _no_es_un_nombre(palabras: list[str]) -> bool:
+    """Lo escrito tras «¿cómo te llamas?» es otra cosa («ok», «no sé», «precio», «quiero el link»): alguna de
+    sus palabras es de consulta o de intención. Se compara sin tildes."""
+    return any(sin_tildes(p) in NO_ES_NOMBRE for p in palabras)
+
+
+def _facts_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> dict | None:
+    """Los datos de la campaña del enlace `(c:…)` con que llegó a ese evento; None si no llegó por una."""
     fila = conn.execute(
         "SELECT codigo FROM atribucion_campana WHERE conversacion_id=%s ORDER BY created_at DESC LIMIT 1",
         (conversacion_id,),
@@ -325,8 +357,14 @@ def _dias_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> set[st
             and str(facts.get("evento_id")) == str(evento_id)
             and str(facts.get("codigo") or "").lower() == fila["codigo"].lower()
         ):
-            return {str(d) for d in facts.get("dias") or []} or None
+            return facts
     return None
+
+
+def _dias_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> set[str] | None:
+    """Los días a que se limita la campaña del enlace `(c:…)` con que llegó la persona; None si no limita."""
+    facts = _facts_de_su_campana(conn, ambito, conversacion_id, evento_id)
+    return ({str(d) for d in facts.get("dias") or []} or None) if facts else None
 
 
 def _dias_del_boton(boton: str, facts: dict, restringidos: set[str] | None = None) -> list[str]:
@@ -791,15 +829,22 @@ class HerramientasNegocio:
             if entrada["tipo"] != "text":
                 continue
             texto = entrada["texto"].strip()
-            match = PATRONES["nombre"].fullmatch(texto) or NOMBRE_EN_FRASE.search(texto)
+            match = (
+                PATRONES["nombre"].fullmatch(texto)
+                or PREFIJO_NOMBRE.fullmatch(texto)
+                or NOMBRE_EN_FRASE.search(texto)
+            )
             valor = limpiar_nombre(match.group(1) if match else (texto if permitir_suelto else ""))
+            palabras = valor.lower().split()
             if (
                 valor
                 and len(valor) <= 80
                 and NOMBRE_LITERAL.fullmatch(valor)
                 and parece_nombre(valor)
-                # Tras pedir el nombre se admite «Rosa Pérez», pero no un saludo de una palabra.
-                and (match or len(valor.split()) >= 2)
+                # Tras pedir el nombre se admite «Lali» o «Rosa Pérez», pero no un saludo ni un «sí» suelto.
+                and (match or permitir_suelto)
+                and (match or not _no_es_un_nombre(palabras))
+                and not (match and palabras[0] in NO_NOMBRE_TRAS_SOY)
                 and " y " not in f" {valor.lower()} "
                 and not REFERENTE_AMBIGUO.search(valor)
             ):
@@ -807,9 +852,65 @@ class HerramientasNegocio:
         return None
 
     @staticmethod
-    def _pidio_nombre(turno) -> bool:
+    def _ultimo_saliente(turno) -> str:
         salientes = [m for m in turno["historial"] if m["direccion"] == "SALIENTE"]
-        return bool(salientes) and salientes[-1]["texto"] == PEDIR_NOMBRE
+        return (salientes[-1]["texto"] or "") if salientes else ""
+
+    def _pidio_nombre(self, turno) -> bool:
+        return self._ultimo_saliente(turno) in PIDEN_NOMBRE
+
+    def _nombre_que_escribio(self, turno) -> tuple[str, str] | None:
+        """El nombre que escribió tras pedírselo o, si se le preguntó «¿Te inscribo como X?», el de 2 o más
+        palabras que da en vez de tocar «Otro nombre»."""
+        entradas = turno["entradas"]
+        if self._pidio_nombre(turno):
+            return self._nombre_literal(entradas, True)
+        if self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
+            escrito = (entradas[-1].get("texto") or "") if entradas[-1]["tipo"] == "text" else ""
+            return self._nombre_literal(entradas, len(escrito.split()) >= 2)
+        return self._nombre_literal(entradas, False)
+
+    def _confirmo_nombre(self, turno) -> bool:
+        """Se le preguntó «¿Te inscribo como …?» y contesta con un «sí» escrito."""
+        if not self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
+            return False
+        escrito = (turno["entradas"][-1].get("texto") or "").strip()
+        return turno["entradas"][-1]["tipo"] == "text" and bool(SI_ESCRITO.match(escrito))
+
+    def _nombre_conocido(self, turno) -> str | None:
+        """El nombre con que ya se le conoce: el de la difusión o la invitación que recibió o, si no, el de su
+        perfil de WhatsApp. Solo si parece un nombre (sin emojis ni números en medio)."""
+        with self.almacen.conexion() as conn:
+            fuentes = (
+                (
+                    "SELECT nombre FROM difusion_envio WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
+                    "AND nombre IS NOT NULL ORDER BY created_at DESC LIMIT 1"
+                ),
+                (
+                    "SELECT nombre FROM oferta_interes WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
+                    "ORDER BY created_at DESC LIMIT 1"
+                ),
+            )
+            candidatos = [
+                (
+                    conn.execute(
+                        sql_, (turno["ambito"], turno["cuenta_id"], turno["interlocutor"])
+                    ).fetchone()
+                    or {}
+                ).get("nombre")
+                for sql_ in fuentes
+            ]
+            perfil = conn.execute(
+                """SELECT i.evidencia->>'nombre' AS nombre FROM conversacion c
+                JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s""",
+                (turno["id"],),
+            ).fetchone()
+            candidatos.append((perfil or {}).get("nombre"))
+        for candidato in candidatos:
+            valor = limpiar_nombre(candidato or "")
+            if valor and len(valor) <= 80 and NOMBRE_LITERAL.fullmatch(valor) and parece_nombre(valor):
+                return valor
+        return None
 
     def _quiere_inscribirse(self, turno) -> bool:
         # «Quiero inscribirme» (dicho como sea) lo entiende el modelo: llega como turno["intencion"].
@@ -822,7 +923,21 @@ class HerramientasNegocio:
             # El enlace del evento lleva su slug; entrar por él equivale a pedir la inscripción.
             if len(slug) >= 3 and slug in texto:
                 return True
-        return self._pidio_nombre(turno) and self._nombre_literal(turno["entradas"], True) is not None
+        if self._pidio_nombre(turno):
+            return self._nombre_literal(turno["entradas"], True) is not None or self._intento_de_nombre(turno)
+        if self._ultimo_saliente(turno).startswith(PREFIJO_CONFIRMA):
+            return self._confirmo_nombre(turno) or self._nombre_que_escribio(turno) is not None
+        return False
+
+    @staticmethod
+    def _intento_de_nombre(turno) -> bool:
+        """Contesta a «¿cómo te llamas?» con algo corto que no es pregunta ni nombre («no sé», «ok»): se
+        reformula la pregunta en vez de dejarlo sin respuesta. Si pregunta otra cosa, lo atiende el flujo."""
+        ultima = turno["entradas"][-1]
+        texto = (ultima.get("texto") or "").strip()
+        return (
+            ultima["tipo"] == "text" and 0 < len(texto.split()) <= 4 and "?" not in texto and "¿" not in texto
+        )
 
     @staticmethod
     def _eventos_que_nombra(eventos: list, texto: str, textos: list[str], momento: datetime) -> list:
@@ -844,9 +959,33 @@ class HerramientasNegocio:
             candidatos = con_el_dia or candidatos
         return candidatos
 
+    def _preguntar_nombre(self, turno, conocido: str | None) -> Propuesta:
+        """Si ya lo conoce, lo confirma con botones; si no, lo pregunta sin pedir formato. Nunca repite la
+        misma pregunta: si lo escrito no era un nombre la reformula una vez y después pasa a una persona."""
+        anterior = self._ultimo_saliente(turno)
+        if anterior == PEDIR_NOMBRE_OTRA_VEZ:
+            return Propuesta(
+                respuesta=SIN_NOMBRE_PASA_A_PERSONA, derivar=True, motivo="inscripcion_sin_nombre"
+            )
+        if anterior == PEDIR_NOMBRE:
+            return Propuesta(respuesta=PEDIR_NOMBRE_OTRA_VEZ, motivo="inscripcion_pide_nombre_otra_vez")
+        if conocido and not anterior.startswith(PREFIJO_CONFIRMA):
+            cuerpo = CONFIRMAR_NOMBRE.format(nombre=conocido)
+            contenido = ContenidoInteractivo(
+                type="interactive",
+                body=cuerpo,
+                buttons=[{"id": NOMBRE_SI, "title": "Sí"}, {"id": NOMBRE_OTRO, "title": "Otro nombre"}],
+            )
+            return PropuestaInteractiva(
+                respuesta=cuerpo, contenido=contenido, motivo="inscripcion_confirma_nombre"
+            )
+        return Propuesta(respuesta=PEDIR_NOMBRE, motivo="inscripcion_pide_nombre")
+
     def _ofrecer_inscripcion(self, turno, partes) -> Propuesta:
         """Menú de evento/días y consentimiento con botones; aceptar exige pulsar uno de ellos."""
         momento = ahora()
+        if partes == NOMBRE_OTRO.split(":"):
+            return Propuesta(respuesta=PEDIR_NOMBRE, motivo="inscripcion_pide_nombre")
         eventos = []
         for publicacion in turno["publicaciones"]:
             datos = _inscribible(publicacion["contenido"])
@@ -876,11 +1015,16 @@ class HerramientasNegocio:
                 """SELECT 1 FROM observacion WHERE conversacion_id=%s AND campo='nombre' LIMIT 1""",
                 (turno["id"],),
             ).fetchone()
-        literal = self._nombre_literal(turno["entradas"], self._pidio_nombre(turno))
+        literal = self._nombre_que_escribio(turno)
+        conocido = None
+        if not literal and not observado:
+            conocido = self._nombre_conocido(turno)
         if literal:
             captados = [DatoCaptado(campo="nombre", valor=literal[0], evidencia=literal[1])]
+        elif conocido and (partes == NOMBRE_SI.split(":") or self._confirmo_nombre(turno)):
+            captados = [DatoCaptado(campo="nombre", valor=conocido, evidencia=turno["entradas"][-1]["texto"])]
         elif not observado:
-            return Propuesta(respuesta=PEDIR_NOMBRE, motivo="inscripcion_pide_nombre")
+            return self._preguntar_nombre(turno, conocido)
         if len(eventos) > 3:
             # Como el menú heredado: más de tres eventos van en una lista de hasta diez filas.
             cuerpo = "¿En qué evento quieres inscribirte? Pulsa «Ver eventos» y elige uno."
@@ -1114,6 +1258,7 @@ class HerramientasNegocio:
         # «Inscribirme» del menú (dominio/menu) llega como intención ya resuelta, con o sin botón.
         ofrecer = (
             partes[0] == "evento"
+            or partes[0] == "nombre"
             or turno.get("intencion") == "inscribir"
             or (not boton and self._quiere_inscribirse(turno))
         )
@@ -1230,7 +1375,7 @@ class HerramientasNegocio:
                 await asyncio.to_thread(self.solicitar, s, publicacion_id, turno)
             # Resultado pendiente nunca promete IDs, inscripción ni asistencia aplicada.
             return Propuesta(
-                respuesta="Recibí tu solicitud. Está pendiente de la confirmación del CRM.",
+                respuesta=RESERVANDO,
                 motivo="solicitud_comercial_guardada",
             )
         except ErrorDominio as error:
@@ -1445,7 +1590,14 @@ class HerramientasNegocio:
             fechas = {d["id"]: d["fecha"] for d in _dias_publicados(facts)}
             dias = [str(d) for d in s.operation.dias if fechas.get(str(d)) is None or fechas[str(d)] >= hoy]
             entregadas = self._imagenes_de_entradas(conn, row) if entrega_entradas(s, r) else []
-            if entregadas:
+            if r.campana_virtual:
+                # Spec 047, B4: sin puerta no hay entrada. Solo el aviso, y el enlace del grupo como siempre.
+                nombre = (s.operation.nombre or "").split(" ")[0]
+                aviso = (
+                    VIRTUAL_LISTO.format(nombre=nombre) if nombre else VIRTUAL_LISTO.replace(", {nombre}", "")
+                )
+                salidas = [("resultado", {"type": "text", "body": aviso})]
+            elif entregadas:
                 # Sin recibir mensajes: todas sus entradas ya, en este mismo acuse (spec 021, D2).
                 salidas = [("resultado", {"type": "text", "body": texto}), *entregadas]
             elif dias:
