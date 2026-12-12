@@ -1,0 +1,91 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { MensajeBandeja } from '../../core/conversaciones/bandeja-api';
+import { MedioMensaje } from './medio-mensaje';
+
+const URL_BASE = '/api/bandeja/conversaciones/c1/mensajes/m1/medio';
+
+function mensaje(content: Record<string, unknown>, direction: 'ENTRANTE' | 'SALIENTE' = 'ENTRANTE'): MensajeBandeja {
+  return { message_id: 'm1', sequence: 1, direction, content, occurred_at: '2026-12-10T15:00:00Z', source: 'WHATSAPP' };
+}
+
+describe('MedioMensaje', () => {
+  let f: ComponentFixture<MedioMensaje>;
+  const el = () => f.nativeElement as HTMLElement;
+
+  function pintar(m: MensajeBandeja, leyenda: string | null = null) {
+    f = TestBed.createComponent(MedioMensaje);
+    f.componentRef.setInput('conversacionId', 'c1');
+    f.componentRef.setInput('mensaje', m);
+    f.componentRef.setInput('leyenda', leyenda);
+    f.detectChanges();
+  }
+  beforeEach(() => TestBed.configureTestingModule({}));
+
+  it('imagen: miniatura perezosa con la URL del CRM y un alt en llano', () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+    const img = el().querySelector<HTMLImageElement>('img.miniatura')!;
+    expect(img.getAttribute('src')).toBe(URL_BASE);
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(img.alt).toBe('Imagen enviada por la persona');
+  });
+
+  it('imagen con leyenda: el alt es la leyenda', () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x', caption: 'Mi voucher' } }), 'Mi voucher');
+    expect(el().querySelector<HTMLImageElement>('img.miniatura')!.alt).toBe('Mi voucher');
+  });
+
+  it('tocar la miniatura la abre grande en un diálogo y se cierra', () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+    expect(el().querySelector('[role="dialog"]')).toBeNull();
+    el().querySelector<HTMLButtonElement>('button.ampliar')!.click();
+    f.detectChanges();
+    expect(el().querySelector('[role="dialog"] img.grande')?.getAttribute('src')).toBe(URL_BASE);
+    el().querySelector<HTMLButtonElement>('button.cerrar')!.click();
+    f.detectChanges();
+    expect(el().querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('sticker: imagen sin botón ni marco', () => {
+    pintar(mensaje({ type: 'sticker', sticker: { id: 'x' } }));
+    expect(el().querySelector('img.sticker')?.getAttribute('src')).toBe(URL_BASE);
+    expect(el().querySelector('button')).toBeNull();
+  });
+
+  it('video: controles y solo los metadatos', () => {
+    pintar(mensaje({ type: 'video', video: { id: 'x' } }));
+    const v = el().querySelector<HTMLVideoElement>('video')!;
+    expect(v.getAttribute('src')).toBe(URL_BASE);
+    expect(v.controls).toBe(true);
+    expect(v.getAttribute('preload')).toBe('metadata');
+  });
+
+  it('audio: controles y sin precarga', () => {
+    pintar(mensaje({ type: 'audio', audio: { id: 'x' } }));
+    const a = el().querySelector<HTMLAudioElement>('audio')!;
+    expect(a.getAttribute('src')).toBe(URL_BASE);
+    expect(a.controls).toBe(true);
+    expect(a.getAttribute('preload')).toBe('none');
+  });
+
+  it('documento: enlace de descarga con el nombre del archivo', () => {
+    pintar(mensaje({ type: 'document', document: { id: 'x', filename: 'temario.pdf' } }));
+    const a = el().querySelector<HTMLAnchorElement>('a.documento')!;
+    expect(a.getAttribute('href')).toBe(URL_BASE);
+    expect(a.getAttribute('download')).toBe('temario.pdf');
+    expect(a.textContent).toContain('temario.pdf');
+  });
+
+  it('si la carga falla dice «Ya no está disponible» y quita el archivo', () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+    el().querySelector('img')!.dispatchEvent(new Event('error'));
+    f.detectChanges();
+    expect(el().textContent).toContain('Ya no está disponible');
+    expect(el().querySelector('img')).toBeNull();
+  });
+
+  it('un mensaje saliente no pinta archivo', () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x' } }, 'SALIENTE'));
+    expect(el().querySelector('img, video, audio, a')).toBeNull();
+  });
+});

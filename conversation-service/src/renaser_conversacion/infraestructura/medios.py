@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import base64
 import hashlib
 import logging
 import os
@@ -232,6 +233,15 @@ class CanalMedios(Protocol):
     async def descargar(
         self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
     ) -> MedioDescargado: ...
+
+
+# PNG de 1×1 píxel: lo que ve la consola en las pruebas de pantalla (spec 048) sin tocar Meta.
+_PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+)
+
+# Con `channel_mode=fake` el bot sirve estos archivos de ensayo; cualquier otro `media_id` es «no disponible».
+MEDIOS_DE_ENSAYO: dict[str, "MedioDescargado"] = {}
 
 
 class CanalMediosFake:
@@ -623,3 +633,12 @@ class ProcesadorMedios:
 
 def almacen_privado_configurado(settings) -> AlmacenMediosPrivado | None:
     return AlmacenMediosPrivado(settings.media_dir) if settings.media_dir else None
+
+
+MEDIOS_DE_ENSAYO.update(
+    {
+        "ensayo-imagen": MedioDescargado(_PNG_1X1, "image/png"),
+        "ensayo-sticker": MedioDescargado(_PNG_1X1, "image/png"),
+        "ensayo-documento": MedioDescargado(b"%PDF-1.4\n%%EOF\n", "application/pdf"),
+    }
+)

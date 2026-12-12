@@ -789,6 +789,85 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/conversaciones/{id}/mensajes/{mensaje_id}/medio:
+    get:
+      summary: Medio
+      description: 'El archivo (imagen, video, audio, sticker o documento) que mandó
+        la persona en un mensaje ENTRANTE de
+
+        esta conversación, para verlo en la consola (spec 048). Se baja de Meta en
+        el momento y se guarda unos
+
+        minutos en memoria. No expone el token ni la URL de Meta. 404 `medio_no_disponible`,
+        413 `medio_excedido`,
+
+        503 si el canal no está configurado.'
+      operationId: medio_v1_conversaciones__id__mensajes__mensaje_id__medio_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      - name: mensaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Mensaje Id
+      responses:
+        '200':
+          description: Los bytes del archivo
+          content:
+            application/octet-stream: {}
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
   /v1/conversaciones/{id}/atencion:
     post:
       summary: Atencion

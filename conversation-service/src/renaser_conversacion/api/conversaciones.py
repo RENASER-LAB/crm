@@ -1,4 +1,6 @@
+import re
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -16,12 +18,14 @@ from renaser_conversacion.dominio.contratos import (
     ResumenConversacion,
     SolicitudEnvio,
 )
+from renaser_conversacion.dominio.medio_consola import CABECERAS_SEGURAS, MedioDeConsola
 
 router = APIRouter(prefix="/v1")
 Estado = Literal["AUTOMATICA", "PENDIENTE_HUMANO", "TOMADA", "CERRADA"]
 Limite = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[str | None, Query(max_length=2048)]
 IdConversacion = Annotated[IdNuevo, Path(alias="id")]
+IdMensaje = Annotated[IdNuevo, Path(alias="mensaje_id")]
 
 
 class CuentaListado(BaseModel):
@@ -116,6 +120,35 @@ async def mensajes(
     return await run_in_threadpool(
         Bandeja(request.app.state.almacen).mensajes, actor, conversation_id, limit, cursor
     )
+
+
+def _disposicion(nombre: str | None, inline: bool) -> str:
+    """`inline` o `attachment` con `filename="…"`: nombre sin comillas ni saltos de línea, más su UTF-8."""
+    limpio = re.sub(r'[\x00-\x1f\x7f"\\/]', "_", nombre or "").strip()[:200] or "archivo"
+    ascii_ = limpio.encode("ascii", "replace").decode().replace("?", "_")
+    modo = "inline" if inline else "attachment"
+    return f"{modo}; filename=\"{ascii_}\"; filename*=UTF-8''{quote(limpio, safe='')}"
+
+
+@router.get(
+    "/conversaciones/{id}/mensajes/{mensaje_id}/medio",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "Los bytes del archivo"}},
+)
+async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: IdMensaje):
+    """El archivo (imagen, video, audio, sticker o documento) que mandó la persona en un mensaje ENTRANTE de
+    esta conversación, para verlo en la consola (spec 048). Se baja de Meta en el momento y se guarda unos
+    minutos en memoria. No expone el token ni la URL de Meta. 404 `medio_no_disponible`, 413 `medio_excedido`,
+    503 si el canal no está configurado."""
+    actor = await principal(request)
+    servicio = MedioDeConsola(
+        request.app.state.almacen, request.app.state.canal_medios, request.app.state.cache_medios
+    )
+    archivo = await servicio.obtener(actor, conversation_id, mensaje_id, run_in_threadpool)
+    cabeceras = dict(CABECERAS_SEGURAS)
+    if archivo.nombre or not archivo.inline:
+        cabeceras["Content-Disposition"] = _disposicion(archivo.nombre, archivo.inline)
+    return Response(archivo.datos, media_type=archivo.mime_seguro, headers=cabeceras)
 
 
 @router.post(

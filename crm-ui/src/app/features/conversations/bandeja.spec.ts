@@ -372,6 +372,20 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(burbujas[0].querySelector('.cv-texto')?.textContent).toBe('Hola, ¿tienen el catálogo?');
   });
 
+  it('un archivo entrante se ve en el hilo con la URL del CRM, su leyenda debajo; el saliente no pinta archivo (spec 048)', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    await abrirPrimera([
+      mensaje(1, { content: { type: 'image', image: { id: 'x', caption: 'Mi voucher' } } }),
+      mensaje(2, { direction: 'SALIENTE', source: 'MANUAL', content: { type: 'image', image: { id: 'y' } } }),
+    ]);
+    const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
+    expect(burbujas[0].querySelector('img.miniatura')?.getAttribute('src')).toBe(`/api/bandeja/conversaciones/${ID(1)}/mensajes/${ID(101)}/medio`);
+    expect(burbujas[0].querySelector('.cv-texto')?.textContent).toContain('Mi voucher');
+    expect(burbujas[1].querySelector('img')).toBeNull();
+  });
+
   it('al abrir una conversación enseña quién escribió, el estado de cada envío y los enlaces a la ficha', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
