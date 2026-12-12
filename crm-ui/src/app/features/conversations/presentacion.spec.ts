@@ -13,6 +13,7 @@ import {
   etiquetaResponsable,
   motivoSinRespuesta,
   opcionesMensaje,
+  rotuloPlantilla,
   puedeEnviar,
   telefonoLegible,
   textoDeFallo,
@@ -72,6 +73,14 @@ describe('presentación de la bandeja · mensajes', () => {
     expect(cuerpoMensaje(mensaje({ content: { type: 'location', location: { name: 'Hotel', address: 'Av. Sol 1' } } })))
       .toBe('Ubicación: Hotel · Av. Sol 1');
     expect(cuerpoMensaje(mensaje({ content: { type: 'template', name: 'recordatorio_evento' } }))).toBe('Plantilla: Recordatorio evento');
+    const enviada = mensaje({
+      content: { type: 'template', name: 'invitacion_evento' },
+      plantilla: { texto: 'Hola Rosa 👋\n\nTe invitamos', botones: ['Sí, inscribirme', 'Ahora no'] },
+    });
+    expect(cuerpoMensaje(enviada)).toBe('Hola Rosa 👋\n\nTe invitamos');
+    expect(rotuloPlantilla(enviada)).toBe('Plantilla: Invitacion evento');
+    expect(opcionesMensaje(enviada)).toEqual(['Sí, inscribirme', 'Ahora no']);
+    expect(rotuloPlantilla(mensaje({ content: { type: 'template', name: 'recordatorio_evento' } }))).toBeNull();
     expect(cuerpoMensaje(mensaje({ content: { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'SI', title: 'Sí, voy' } } } })))
       .toBe('Eligió: Sí, voy');
     expect(cuerpoMensaje(mensaje({ content: { type: 'interactive', interactive: { type: 'nfm_reply' } } }))).toBe('Llenó un formulario');
