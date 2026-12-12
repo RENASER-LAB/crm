@@ -18,6 +18,9 @@ public interface PlantillaWhatsAppRepository extends JpaRepository<PlantillaWhat
 
     Optional<PlantillaWhatsApp> findByCuentaIdAndNombreAndIdioma(UUID cuentaId, String nombre, String idioma);
 
+    /** En todas las cuentas. */
+    List<PlantillaWhatsApp> findAllByNombreAndIdioma(String nombre, String idioma);
+
     Optional<PlantillaWhatsApp> findFirstByMetaId(String metaId);
 
     boolean existsByNombre(String nombre);

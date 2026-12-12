@@ -1692,7 +1692,7 @@ paths:
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
-        '200': { description: 'PaginaMensajes del bot (items de MensajeListado), tal cual', content: { application/json: { schema: { type: object } } } }
+        '200': { description: 'PaginaMensajes del bot (items de MensajeListado). Cada mensaje de plantilla con texto guardado trae además plantilla: { texto, botones, cabecera } (specs/049)', content: { application/json: { schema: { type: object } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
     post:

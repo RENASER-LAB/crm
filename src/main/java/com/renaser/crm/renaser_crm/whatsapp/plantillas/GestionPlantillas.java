@@ -269,6 +269,15 @@ public class GestionPlantillas implements CatalogoPlantillas {
                         ValidadorPlantilla.contarVariables(p.getCuerpo()), p.getCabecera()));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<Texto> textos(String nombre, String idioma) {
+        return plantillas.findAllByNombreAndIdioma(nombre, idioma).stream()
+                .filter(p -> p.getCuerpo() != null && !p.getCuerpo().isBlank())
+                .map(p -> new Texto(p.getCuentaId(), p.getCuerpo(), deJson(p.getBotones()), p.getCabecera()))
+                .toList();
+    }
+
     // ------------------------------------------------------------------ interno
 
     /**
