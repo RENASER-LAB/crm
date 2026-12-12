@@ -180,7 +180,16 @@ def main() -> None:
             "VALUES(%s,'renaser',%s,'NUEVO',true,'Renaser','51928439930')",
             (cuenta, PNID),
         )
-    if os.environ.get("E2E_SEGUIMIENTO"):
+    if os.environ.get("E2E_PLANTILLAS"):
+        # Spec 049: plantillas de trámite ya aprobadas en la cuenta, «nombre:variables» separadas por comas.
+        with store.conexion() as conn:
+            for nombre, cuantas in (p.split(":") for p in os.environ["E2E_PLANTILLAS"].split(",")):
+                conn.execute(
+                    "INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,variables,"
+                    "fuente,valid_until) VALUES(%s,'renaser',%s,%s,'es','APROBADA','TRAMITE',%s,'e2e',%s)",
+                    (nuevo_id(), cuenta, nombre, [str(i + 1) for i in range(int(cuantas))], ahora() + timedelta(days=1)),
+                )
+    if os.environ.get("E2E_SEGUIMIENTO") or os.environ.get("E2E_PLANTILLAS"):
         # El calendario de contacto abierto todo el día: el envío del seguimiento no depende de la hora de la corrida.
         with store.conexion() as conn:
             conn.execute(
