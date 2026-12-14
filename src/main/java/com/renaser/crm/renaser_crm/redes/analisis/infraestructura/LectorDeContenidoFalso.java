@@ -48,6 +48,7 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
     private final Clock reloj;
     private final Map<String, FalloMeta> fallos = new ConcurrentHashMap<>();
     private volatile boolean claveInvalida;
+    private final java.util.concurrent.atomic.AtomicInteger llamadas = new java.util.concurrent.atomic.AtomicInteger();
 
     public LectorDeContenidoFalso(Clock reloj, Collection<String> fallanDesdeElInicio) {
         this.reloj = reloj;
@@ -72,6 +73,11 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
         this.claveInvalida = invalida;
     }
 
+    /** Cuántas veces se le pidió algo: con el módulo apagado tiene que ser cero (FR-003). */
+    public int llamadas() {
+        return llamadas.get();
+    }
+
     /** Deja todo como estaba. */
     public void restablecer() {
         fallos.clear();
@@ -80,6 +86,7 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
 
     @Override
     public List<CuentaDeContenido> cuentas() {
+        llamadas.incrementAndGet();
         if (claveInvalida) throw new FalloMeta.ClaveInvalida();
         return List.of(
                 new CuentaDeContenido(Red.INSTAGRAM, IG_GRANDE, "@analisis.grande", 5_200L, true),
@@ -91,6 +98,7 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
 
     @Override
     public List<PublicacionLeida> publicaciones(CuentaDeContenido cuenta, Instant desde) {
+        llamadas.incrementAndGet();
         FalloMeta fallo = fallos.get(cuenta.id());
         if (fallo != null) throw fallo;
         List<PublicacionLeida> todas = switch (cuenta.id()) {
