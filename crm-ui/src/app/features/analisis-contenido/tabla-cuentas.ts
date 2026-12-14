@@ -109,7 +109,9 @@ function valorDe(f: FilaCuenta, clave: Clave): string | number | null {
       display: block;
       min-width: 0;
     }
+    /* relative: el título oculto de la tabla (sr-only) no debe agrandar la página al deslizar en el celular. */
     .tabla {
+      position: relative;
       background: var(--superficie);
       border: 1px solid var(--borde);
       border-radius: var(--r-lg);

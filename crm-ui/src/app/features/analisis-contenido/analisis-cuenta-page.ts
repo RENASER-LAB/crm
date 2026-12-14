@@ -157,6 +157,7 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
     }
     .principal {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--e-5);
       min-width: 0;
     }

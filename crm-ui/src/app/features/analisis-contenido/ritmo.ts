@@ -35,6 +35,10 @@ import { NO_DISPONIBLE, dias, diaLegible, haceDias, unDecimal } from './presenta
   styles: `
     :host {
       display: block;
+      height: 100%;
+    }
+    app-tarjeta {
+      height: 100%;
     }
     dl {
       display: grid;

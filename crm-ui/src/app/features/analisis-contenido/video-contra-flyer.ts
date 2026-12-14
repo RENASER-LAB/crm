@@ -59,6 +59,10 @@ interface Barra {
   styles: `
     :host {
       display: block;
+      height: 100%;
+    }
+    app-tarjeta {
+      height: 100%;
     }
     .texto {
       margin: 0 0 var(--e-4);

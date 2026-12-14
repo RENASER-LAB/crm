@@ -31,6 +31,10 @@ import { unDecimal } from './presentacion';
   styles: `
     :host {
       display: block;
+      height: 100%;
+    }
+    app-tarjeta {
+      height: 100%;
     }
     .cifras {
       display: flex;

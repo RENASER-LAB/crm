@@ -68,7 +68,9 @@ import { entero, mesLegible } from './presentacion';
       background: transparent;
       color: var(--texto);
       white-space: nowrap;
-      text-transform: capitalize;
+    }
+    tbody th[scope='row']::first-letter {
+      text-transform: uppercase;
     }
     .barra-col {
       width: 30%;

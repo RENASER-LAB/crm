@@ -45,6 +45,12 @@ describe('AvisoLectura', () => {
     expect(t).toContain('Página uno (Facebook): La clave no tiene permiso. Todavía no hay una lectura buena de esta cuenta.');
   });
 
+  it('no duplica el punto si el motivo ya lo trae', () => {
+    const t = pintar(lectura({ fallos: [{ red: 'INSTAGRAM', cuentaId: '1', nombre: '@a', motivo: 'La clave venció.', ultimaBuena: null }] }));
+    expect(t).toContain('La clave venció. Todavía');
+    expect(t).not.toContain('..');
+  });
+
   it('en el detalle solo cuenta el fallo de esa cuenta', () => {
     const l = lectura({
       fallos: [

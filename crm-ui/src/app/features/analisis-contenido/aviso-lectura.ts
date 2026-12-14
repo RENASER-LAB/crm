@@ -27,8 +27,8 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
         <ul>
           @for (f of fallos(); track f.red + f.cuentaId) {
             <li>
-              <strong>{{ f.nombre }}</strong> ({{ nombreRed(f.red) }}): {{ f.motivo }}.
-              {{ f.ultimaBuena ? 'Última lectura buena: ' + hora(f.ultimaBuena) + '.' : 'Todavía no hay una lectura buena de esta cuenta.' }}
+              <strong>{{ f.nombre }}</strong> ({{ nombreRed(f.red) }}): {{ conPunto(f.motivo) }}
+              {{ f.ultimaBuena ? 'Última lectura buena: ' + hora(f.ultimaBuena) : 'Todavía no hay una lectura buena de esta cuenta.' }}
             </li>
           }
         </ul>
@@ -83,6 +83,11 @@ export class AvisoLectura {
 
   protected nombreRed(red: Red): string {
     return NOMBRE_RED[red];
+  }
+  /** El motivo llega como frase; si ya trae punto final no se le pone otro. */
+  protected conPunto(texto: string): string {
+    const t = texto.trim();
+    return /[.!?]$/.test(t) ? t : `${t}.`;
   }
   protected hora(instante: string): string {
     return fechaHoraLima(instante);
