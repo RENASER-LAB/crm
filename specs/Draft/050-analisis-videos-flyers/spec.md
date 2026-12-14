@@ -216,7 +216,7 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
 
 ## Referencia visual
 
-- Maqueta o Artifact: pendiente. Se arma después de las decisiones D-01 y D-02 y la aprueba el dueño antes de
+- Maqueta: <https://claude.ai/artifact/FcF5DzZb6jBf95Srut81ia> (14/12/2026, con datos de ejemplo). Falta que la apruebe el dueño antes de
   implementar.
 - Punto de partida: el informe del 12/12/2026 (<https://claude.ai/artifact/6TyrtM32mvVVxNWR84kNwc>), que ya muestra
   el tablero, las barras por mes, video contra flyer y la tabla de mejores y peores.
