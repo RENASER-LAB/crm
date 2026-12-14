@@ -76,7 +76,7 @@ class ContenidoJdbc implements AlmacenDeContenido {
                 + " texto = :texto, enlace = :enlace, imagen_url = :imagen, visto_en = :t"
                 + " where red = :red and cuenta_id = :cuenta and publicacion_id = :id")
                 .param("formato", p.tipo().formato().name()).param("tipo", p.tipo().name())
-                .param("en", p.publicadaEn() == null ? null : Timestamp.from(p.publicadaEn()), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("en", p.publicadaEn() == null ? null : Timestamp.from(p.publicadaEn()), Types.TIMESTAMP)
                 .param("texto", p.texto(), Types.VARCHAR).param("enlace", p.enlace(), Types.VARCHAR)
                 .param("imagen", p.imagen(), Types.VARCHAR).param("t", t)
                 .param("red", red).param("cuenta", cuentaId).param("id", p.id()).update();
@@ -86,7 +86,7 @@ class ContenidoJdbc implements AlmacenDeContenido {
                     + " :enlace, :imagen, :t)")
                     .param("red", red).param("cuenta", cuentaId).param("id", p.id())
                     .param("formato", p.tipo().formato().name()).param("tipo", p.tipo().name())
-                    .param("en", p.publicadaEn() == null ? null : Timestamp.from(p.publicadaEn()), Types.TIMESTAMP_WITH_TIMEZONE)
+                    .param("en", p.publicadaEn() == null ? null : Timestamp.from(p.publicadaEn()), Types.TIMESTAMP)
                     .param("texto", p.texto(), Types.VARCHAR).param("enlace", p.enlace(), Types.VARCHAR)
                     .param("imagen", p.imagen(), Types.VARCHAR).param("t", t).update();
         }

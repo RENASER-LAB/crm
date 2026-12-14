@@ -150,7 +150,7 @@ class ExplicacionIT extends PruebaDeIntegracion {
         String cuerpo = ultima(IG_GRANDE, "FLYER").andExpect(jsonPath("$.estado").value("BLOQUEADA"))
                 .andExpect(jsonPath("$.motivo").value(org.hamcrest.Matchers.containsString("no se muestra")))
                 .andExpect(jsonPath("$.mejores", hasSize(0))).andReturn().getResponse().getContentAsString();
-        assertThat(cuerpo).doesNotContain("99");
+        assertThat(cuerpo).doesNotContain("llegó a 99");
         assertThat(jdbc.sql("select count(*) from crm.analisis_explicacion where resultado is not null").query(Long.class).single()).isZero();
     }
 

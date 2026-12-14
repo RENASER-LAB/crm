@@ -50,7 +50,7 @@ test('análisis de contenido: primera lectura, tablero, detalle y explicación c
   await test.step('se entra por el menú; sin lecturas, invita a «Actualizar ahora»', async () => {
     await entrada(page).click();
     await expect(page).toHaveURL(/\/analisis-contenido$/);
-    await expect(page.getByText('Todavía no hay una lectura')).toBeVisible();
+    await expect(page.getByText('Todavía no hay una lectura', { exact: true })).toBeVisible();
     await captura(page, 'analisis-01-sin-lecturas');
     await page.getByRole('button', { name: 'Actualizar ahora' }).click();
   });
