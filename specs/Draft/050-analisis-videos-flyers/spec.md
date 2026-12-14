@@ -2,8 +2,8 @@
 
 Estado: borrador · pedido del 12/12/2026: «vamos con las spec del nuevo módulo de análisis de videos o flyers».
 
-El 14/12/2026 Ricardo respondió qué mide, si entran los anuncios y qué ve la IA: ver «Decisiones» al final. Faltan D-01 y D-02,
-que se deciden con la maqueta antes de implementar.
+El 14/12/2026 Ricardo respondió qué mide, si entran los anuncios y qué ve la IA: ver «Decisiones» al final. Ese mismo
+día aprobó la maqueta y la primera entrega.
 
 ## Objetivo
 
@@ -91,7 +91,8 @@ Rutas Java relativas a `src/main/java/com/renaser/crm/renaser_crm/redes/`. Compr
 8. **El porqué, con IA:** qué tienen en común las mejores y las más flojas, y qué repetir.
 9. La lectura de **todas** las publicaciones de los últimos 12 meses, guardada en el CRM y actualizada cada día.
 
-Los puntos 5, 6 y 7 dependen de la decisión D-02.
+Los puntos 5, 6 y 7 quedan para una entrega posterior (D-02): sus requisitos (FR-025, FR-026 y FR-027) y los criterios AC-07 y
+AC-08 no se construyen en esta.
 
 **Queda fuera**
 
@@ -195,8 +196,9 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
 
 ### El porqué, con IA
 
-- **FR-031.** En el detalle de una cuenta, el botón «Explicar por qué» pide el análisis. Corre en segundo plano con la cola y la
-  suscripción de ChatGPT que ya usan los reportes (`agentes/`, spec 028), una tarea a la vez. Nunca usa una clave pagada.
+- **FR-031.** En el detalle de una cuenta, el botón «Explicar por qué» pide el análisis. Corre en segundo plano con la suscripción
+  de ChatGPT que ya usan los reportes (spec 028), una a la vez. Nunca usa una clave pagada: si la suscripción falla, no hay respaldo
+  y la pantalla dice el motivo.
 - **FR-032.** La IA recibe solo las mejores y las más flojas de esa cuenta: su texto, sus cifras ya calculadas y su imagen (el
   flyer, la primera imagen del carrusel o la portada del reel). Nunca recibe la clave de Meta ni datos de personas.
 - **FR-033.** Devuelve qué tienen en común las mejores, qué tienen en común las más flojas y hasta 3 acciones. Cada punto dice en
@@ -204,7 +206,7 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
 - **FR-034.** El Validador que ya existe bloquea el texto si trae un número que el CRM no calculó, un teléfono o un correo. Un
   texto bloqueado no se muestra.
 - **FR-035.** Pedirlo otra vez con las mismas cifras devuelve el análisis guardado, con su fecha. «Volver a generar» hace uno nuevo.
-- **FR-036.** Si una imagen no se puede leer, o el respaldo no acepta imágenes, el análisis sale solo con texto y cifras, y lo dice.
+- **FR-036.** Si una imagen no se puede leer, el análisis sale solo con texto y cifras, y lo dice.
   Si la IA falla, todo lo demás de la pantalla sigue igual.
 - **FR-037.** Con menos de 8 publicaciones de un formato no se pide el análisis de ese formato: dice «Todavía hay pocas
   publicaciones para sacar conclusiones».
@@ -216,8 +218,8 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
 
 ## Referencia visual
 
-- Maqueta: <https://claude.ai/artifact/FcF5DzZb6jBf95Srut81ia> (14/12/2026, con datos de ejemplo). Falta que la apruebe el dueño antes de
-  implementar.
+- Maqueta: <https://claude.ai/artifact/FcF5DzZb6jBf95Srut81ia> (con datos de ejemplo). Aprobada por Ricardo el
+  14/12/2026.
 - Punto de partida: el informe del 12/12/2026 (<https://claude.ai/artifact/6TyrtM32mvVVxNWR84kNwc>), que ya muestra
   el tablero, las barras por mes, video contra flyer y la tabla de mejores y peores.
 - Diseño existente: la sección «Redes sociales» de la consola (`crm-ui/src/app/features/redes/`).
@@ -329,9 +331,8 @@ Tomadas con la opción recomendada; si una no va, se cambia:
 - **D-03. Qué cuenta como flyer.** Toda imagen o carrusel.
 - **D-05. Valores de referencia.** Los del informe del 12/12/2026.
 
-Pendientes, con la maqueta:
+Aprobadas por Ricardo con la maqueta, el 14/12/2026:
 
-- **D-01. Dónde va en la consola.** Entrada propia «Análisis de contenido», junto a «Redes sociales» (recomendada), o una pestaña
-  dentro de «Redes sociales».
-- **D-02. Qué entra en la primera entrega.** El núcleo con la IA (recomendada: tablero, video contra flyer, mejores y peores, ritmo y
-  el porqué), o además público, pagado frente a orgánico y calidad del texto.
+- **D-01. Dónde va en la consola.** Entrada propia «Análisis de contenido», junto a «Redes sociales».
+- **D-02. Qué entra en la primera entrega.** El núcleo con la IA: tablero, video contra flyer, mejores y peores, ritmo y el porqué.
+  Público, pagado frente a orgánico y calidad del texto quedan para después.
