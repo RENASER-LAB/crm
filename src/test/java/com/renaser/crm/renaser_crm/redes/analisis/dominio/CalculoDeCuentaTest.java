@@ -282,6 +282,10 @@ class CalculoDeCuentaTest {
         assertThat(nadie.peores()).hasSize(3);
         assertThat(nadie.sePuedeExplicar()).isFalse();
 
+        FormatoCalculado sola = instagram(sinInteres.subList(0, 1), Dias.ANIO).formato(Formato.FLYER);
+        assertThat(sola.mejores()).isEmpty();
+        assertThat(sola.peores()).hasSize(1);
+
         List<Publicacion> unaSola = new ArrayList<>(sinInteres);
         unaSola.add(flyer("buena", 30, 200L, 4L, 0L, 0L));
         FormatoCalculado una = instagram(unaSola, Dias.ANIO).formato(Formato.FLYER);
