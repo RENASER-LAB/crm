@@ -42,6 +42,8 @@ class AnalisisApagadoIT extends PruebaDeIntegracion {
         assertThat(jdbc.sql("select count(*) from crm.analisis_lectura").query(Long.class).single()).isZero();
         assertThat(contexto.getBeanNamesForType(com.renaser.crm.renaser_crm.redes.analisis.aplicacion.LecturaDiaria.class)).isNotEmpty();
         assertThat(contexto.containsBean("trabajoDeLecturaDiaria")).isFalse();
+        assertThat(contexto.containsBean("recuperacionAlArrancar")).isFalse();
+        assertThat(contexto.containsBean("trabajoDeExplicaciones")).isFalse();
     }
 
     @Test
