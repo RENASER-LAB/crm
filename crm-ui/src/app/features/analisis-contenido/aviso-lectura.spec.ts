@@ -27,6 +27,17 @@ describe('AvisoLectura', () => {
     expect(pintar(lectura()).trim()).toBe('');
   });
 
+  it('si falta la clave o no vale, lo dice aunque no haya cuentas (FR-029)', () => {
+    const t = pintar(lectura({ ultimaCompleta: null, problema: 'Falta la clave de Meta en el servidor' }));
+    expect(t).toMatch(/No se pudo leer Meta en el último intento\.\s*Falta la clave de Meta en el servidor\./);
+    expect(t).not.toContain('lo último que se leyó bien');
+    expect(pintar(lectura({ problema: 'La clave venció.' }))).toContain('La clave venció. Mientras tanto verás lo último que se leyó bien.');
+  });
+
+  it('avisa si la clave vence o le falta un permiso (FR-030)', () => {
+    expect(pintar(lectura({ avisoClave: 'A la clave le falta el permiso read_insights' }))).toContain('le falta el permiso read_insights.');
+  });
+
   it('dice que hay una lectura en curso', () => {
     expect(pintar(lectura({ enCurso: true }))).toContain('Estamos leyendo tus cuentas en Meta');
   });

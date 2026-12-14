@@ -18,6 +18,15 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
         Estamos leyendo tus cuentas en Meta. Cuando termine, las cifras se actualizan solas.
       </p>
     }
+    @if (lectura().problema; as p) {
+      <div class="aviso" data-tono="aviso" role="alert">
+        <p class="titulo">No se pudo leer Meta en el último intento.</p>
+        <p class="texto">{{ conPunto(p) }}{{ lectura().ultimaCompleta ? ' Mientras tanto verás lo último que se leyó bien.' : '' }}</p>
+      </div>
+    }
+    @if (lectura().avisoClave; as a) {
+      <p class="aviso" data-tono="aviso" role="status">{{ conPunto(a) }}</p>
+    }
     @if (fallos().length) {
       <div class="aviso" data-tono="aviso" role="alert">
         <p class="titulo">
@@ -61,6 +70,9 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
     .titulo {
       margin: 0 0 var(--e-2);
       font-weight: 600;
+    }
+    .texto {
+      margin: 0;
     }
     ul {
       margin: 0;

@@ -104,6 +104,13 @@ describe('Ritmo', () => {
     ]);
   });
 
+  it('separa videos y flyers, por semana y por mes (FR-023)', () => {
+    const porFormato = [{ formato: 'VIDEO' as const, porSemana: 0.5, porMes: 2.3 }, { formato: 'FLYER' as const, porSemana: 0.7, porMes: 3 }];
+    const { texto } = pintar(Ritmo, detalle({ ritmo: { ...detalle().ritmo, porFormato } }));
+    expect(texto).toContain('0.5 por semana, 2.3 al mes');
+    expect(texto).toContain('0.7 por semana, 3.0 al mes');
+  });
+
   it('con datos que faltan dice «No disponible», no 0', () => {
     const d = detalle({ ritmo: { porSemana: 0.5, huecoMasLargoDias: null, diasSinPublicar: null, diaConMas: '2026-10-13' } });
     expect(filas(pintar(Ritmo, d).el)).toEqual([
@@ -125,6 +132,13 @@ describe('EvolucionMensual', () => {
     expect(filas.length).toBe(3);
     expect(filas[1].querySelector('.barra')).toBeNull();
     expect(el.querySelector('thead th')?.getAttribute('scope')).toBe('col');
+  });
+
+  it('en Facebook habla de videos, no de reels', () => {
+    const d = detalle({ cuenta: { ...detalle().cuenta, red: 'FACEBOOK' }, evolucion: [{ mes: '2026-05', reels: 0, medianaVistas: null }] });
+    const { texto } = pintar(EvolucionMensual, d);
+    expect(texto).toContain('sin videos');
+    expect(texto).not.toContain('reel');
   });
 
   it('sin meses no dibuja una tabla vacía', () => {

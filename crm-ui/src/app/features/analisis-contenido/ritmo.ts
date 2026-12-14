@@ -3,7 +3,7 @@ import { DetalleCuenta } from '../../core/analisis-contenido/modelos';
 import { Tarjeta } from '../../shared/ui/tarjeta';
 import { NO_DISPONIBLE, dias, diaLegible, haceDias, unDecimal } from './presentacion';
 
-/** «Ritmo» (FR-023): publicaciones por semana, el hueco más largo, cuánto hace de la última y el día con más publicaciones. */
+/** «Ritmo» (FR-023): publicaciones por semana y por mes de cada formato, el hueco más largo, cuánto hace de la última y el día con más publicaciones. */
 @Component({
   selector: 'app-ritmo',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -15,6 +15,12 @@ import { NO_DISPONIBLE, dias, diaLegible, haceDias, unDecimal } from './presenta
           <dt>Por semana</dt>
           <dd>{{ unDecimal(detalle().ritmo.porSemana) }}</dd>
         </div>
+        @for (f of detalle().ritmo.porFormato ?? []; track f.formato) {
+          <div>
+            <dt>{{ f.formato === 'VIDEO' ? 'Videos' : 'Flyers' }}</dt>
+            <dd>{{ unDecimal(f.porSemana) }} por semana, {{ unDecimal(f.porMes) }} al mes</dd>
+          </div>
+        }
         <div>
           <dt>Hueco más largo</dt>
           <dd>{{ dias(detalle().ritmo.huecoMasLargoDias) }}</dd>

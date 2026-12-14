@@ -23,6 +23,10 @@ export interface EstadoLectura {
   /** La última lectura en la que se leyeron todas las cuentas. */
   ultimaCompleta: string | null;
   fallos: { red: Red; cuentaId: string; nombre: string; motivo: string; ultimaBuena: string | null }[];
+  /** Por qué el último intento no leyó nada (falta la clave, no vale, Meta caída). */
+  problema?: string | null;
+  /** La clave vale, pero vence o le falta un permiso. */
+  avisoClave?: string | null;
 }
 
 export interface FilaCuenta {
@@ -96,6 +100,7 @@ export interface DetalleCuenta {
     huecoMasLargoDias: number | null;
     diasSinPublicar: number | null;
     diaConMas: string | null;
+    porFormato?: { formato: Formato; porSemana: number; porMes: number }[];
   };
   evolucion: { mes: string; reels: number; medianaVistas: number | null }[];
 }

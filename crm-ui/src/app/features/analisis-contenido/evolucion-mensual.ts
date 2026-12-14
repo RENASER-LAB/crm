@@ -18,12 +18,12 @@ import { entero, mesLegible } from './presentacion';
       } @else {
         <div class="tabla">
           <table>
-            <caption class="sr-only">Mediana de vistas por reel en cada mes</caption>
+            <caption class="sr-only">Mediana de vistas por {{ uno() }} en cada mes</caption>
             <thead>
               <tr>
                 <th scope="col">Mes</th>
-                <th scope="col" class="num">Reels</th>
-                <th scope="col" class="num">Vistas por reel (mediana)</th>
+                <th scope="col" class="num">{{ varios() === 'reels' ? 'Reels' : 'Videos' }}</th>
+                <th scope="col" class="num">Vistas por {{ uno() }} (mediana)</th>
                 <th scope="col" class="barra-col"><span class="sr-only">Comparación</span></th>
               </tr>
             </thead>
@@ -34,7 +34,7 @@ import { entero, mesLegible } from './presentacion';
                   <td class="num">{{ m.reels }}</td>
                   <td class="num">
                     @if (m.medianaVistas == null) {
-                      <span class="sin">sin reels</span>
+                      <span class="sin">sin {{ varios() }}</span>
                     } @else {
                       {{ m.texto }}
                     }
@@ -98,6 +98,9 @@ import { entero, mesLegible } from './presentacion';
 export class EvolucionMensual {
   readonly detalle = input.required<DetalleCuenta>();
 
+  /** Facebook no separa los reels: ahí son videos. */
+  protected readonly uno = computed(() => (this.detalle().cuenta.red === 'INSTAGRAM' ? 'reel' : 'video'));
+  protected readonly varios = computed(() => `${this.uno()}s`);
   protected readonly meses = computed(() => {
     const lista = this.detalle().evolucion;
     const tope = Math.max(0, ...lista.map((m) => m.medianaVistas ?? 0));

@@ -97,7 +97,9 @@ const SIN_MARCA = '__sin_marca__';
             [texto]="
               t.lectura.enCurso
                 ? 'Estamos leyendo tus cuentas de Instagram y Facebook por primera vez. Puede tardar unos minutos y esta pantalla se actualiza sola.'
-                : 'Toca «Actualizar ahora» para leer tus cuentas de Instagram y Facebook.'
+                : t.lectura.problema
+                  ? 'Cuando se resuelva el aviso de arriba, toca «Actualizar ahora».'
+                  : 'Toca «Actualizar ahora» para leer tus cuentas de Instagram y Facebook.'
             "
           />
         } @else {
