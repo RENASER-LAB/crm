@@ -1610,6 +1610,86 @@ paths:
             Referrer-Policy: no-referrer.
           headers:
             Location: { schema: { type: string, example: '/redes?red=tiktok&tiktok=conectada' } }
+  # ---- Análisis de videos y flyers (specs/050-analisis-videos-flyers) ----
+  # Detrás del basic_auth de Caddy y de renaser.gestion-eventos=true, y del interruptor renaser.redes.analisis.habilitado
+  # (RENASER_REDES_ANALISIS, apagado por defecto): apagado, todo es 404 salvo /estado y el CRM no consulta a Meta. Las formas son las
+  # de specs/Draft/050-analisis-videos-flyers/contracts/consola.ts. Lo que Meta no dio no viene en el JSON: la consola dice «No
+  # disponible», nunca 0. Abrir la pantalla nunca consulta a Meta: sale de lo guardado por la lectura diaria.
+  /api/admin/redes/analisis/estado:
+    get:
+      summary: Si el análisis de contenido está encendido
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { type: object, required: [habilitado], properties: { habilitado: { type: boolean } } } } } }
+  /api/admin/redes/analisis:
+    get:
+      summary: 'El tablero: una fila por cuenta de Instagram y por página de Facebook (FR-018 a FR-020)'
+      description: >-
+        Instagram y Facebook nunca se suman en un mismo total (FR-015). Las medianas dicen con cuántas publicaciones se
+        calcularon y son «muestra chica» con menos de 5 (FR-013). Una cuenta sin marca sale sin el campo marca.
+      parameters:
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
+        - { name: marcaId, in: query, required: false, schema: { type: string, format: uuid }, description: Solo las cuentas de esa marca }
+      responses:
+        '200': { description: Tablero, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisTablero' } } } }
+        '400': { description: 'dias fuera de 365, 90 o 30, o marcaId que no es un UUID' }
+        '404': { description: El módulo está apagado }
+  /api/admin/redes/analisis/cuentas/{red}/{cuentaId}:
+    parameters:
+      - { name: red, in: path, required: true, schema: { type: string, enum: [INSTAGRAM, FACEBOOK] } }
+      - { name: cuentaId, in: path, required: true, schema: { type: string } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
+    get:
+      summary: 'El detalle de una cuenta: video contra flyer, mejores y peores, ritmo y evolución (FR-021 a FR-024)'
+      description: >-
+        Mejores y peores por interés (nunca por vistas); quedan fuera las de menos de 3 días y las vistas por menos de 100 personas.
+        Con menos de 8 publicaciones de un formato, sePuedeExplicar es false (FR-037).
+      responses:
+        '200': { description: Detalle, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisDetalleCuenta' } } } }
+        '400': { description: 'red o dias inválidos' }
+        '404': { description: 'El módulo está apagado, o la cuenta todavía no se ha leído' }
+  /api/admin/redes/analisis/lecturas:
+    post:
+      summary: '«Actualizar ahora»: lanza la lectura de Meta (FR-007)'
+      description: Corre en segundo plano. Nunca corren dos lecturas a la vez.
+      responses:
+        '202': { description: Lectura lanzada, content: { application/json: { schema: { type: object, required: [lecturaId], properties: { lecturaId: { type: string, format: uuid } } } } } }
+        '404': { description: El módulo está apagado }
+        '409': { description: 'Ya hay una lectura en curso (code lectura_en_curso)', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisRechazo' } } } }
+  /api/admin/redes/analisis/cuentas/{red}/{cuentaId}/explicaciones:
+    parameters:
+      - { name: red, in: path, required: true, schema: { type: string, enum: [INSTAGRAM, FACEBOOK] } }
+      - { name: cuentaId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: '«Explicar por qué» o «Volver a generar» (FR-031 a FR-037)'
+      description: >-
+        Deja la explicación en la cola; la atiende un trabajo en segundo plano, una a la vez, con la suscripción de ChatGPT del agente
+        (nunca una clave pagada). Responde 202 con la Explicacion creada en PENDIENTE, o la ya guardada o en marcha si las cifras no
+        cambiaron y regenerar es falso. Tras regenerar, el GET devuelve de inmediato la fila nueva en PENDIENTE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [formato]
+              properties:
+                formato: { type: string, enum: [VIDEO, FLYER] }
+                dias: { type: integer, enum: [365, 90, 30], default: 365 }
+                regenerar: { type: boolean, default: false }
+      responses:
+        '202': { description: La explicación, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '400': { description: 'Falta el formato, o red o dias inválidos' }
+        '404': { description: 'El módulo está apagado, o la cuenta todavía no se ha leído' }
+        '422': { description: 'Menos de 8 publicaciones del formato (code pocas_publicaciones)', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisRechazo' } } } }
+    get:
+      summary: La última explicación de la cuenta, el formato y el periodo
+      parameters:
+        - { name: formato, in: query, required: true, schema: { type: string, enum: [VIDEO, FLYER] } }
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
+      responses:
+        '200': { description: La última, sea cual sea su estado, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '204': { description: Nunca se pidió }
+        '404': { description: El módulo está apagado }
   # ---- Bandeja de la consola (specs/011-consola-unica-facil, research R2) ----
   # Proxy del CRM hacia el servicio de conversación. Lista cerrada: cualquier otra ruta bajo /api/bandeja es 404.
   # Protegido como el resto de la consola (Caddy @interno + clave del panel). El navegador nunca manda account_id,
@@ -6338,6 +6418,148 @@ components:
         codigo:
           type: string
           enum: [SIN_APP, SIN_CONEXION, RECONECTAR, TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS]
+    # ---- Análisis de videos y flyers (specs/050-analisis-videos-flyers) ----
+    AnalisisRechazo:
+      type: object
+      properties:
+        code: { type: string, enum: [lectura_en_curso, pocas_publicaciones] }
+        message: { type: string }
+    AnalisisMedida:
+      description: Una mediana con cuántas publicaciones se calculó. Sin valor, ninguna publicación tenía la cifra.
+      type: object
+      required: [muestra, muestraChica]
+      properties:
+        valor: { type: number }
+        muestra: { type: integer }
+        muestraChica: { type: boolean, description: 'Menos de 5 publicaciones' }
+    AnalisisMarca:
+      type: object
+      required: [id, nombre]
+      properties: { id: { type: string, format: uuid }, nombre: { type: string } }
+    AnalisisLectura:
+      type: object
+      required: [enCurso, fallos]
+      properties:
+        enCurso: { type: boolean }
+        ultimaCompleta: { type: string, format: date-time, description: 'La última lectura en la que se leyeron todas las cuentas' }
+        fallos:
+          type: array
+          items:
+            type: object
+            required: [red, cuentaId, nombre, motivo]
+            properties:
+              red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
+              cuentaId: { type: string }
+              nombre: { type: string }
+              motivo: { type: string, description: 'Para personas; nunca la clave' }
+              ultimaBuena: { type: string, format: date-time }
+    AnalisisFilaCuenta:
+      type: object
+      required: [red, cuentaId, nombre, publicaciones, interesVideo, interesFlyer, alcanceVideo, alcanceFlyer, vistasVideo]
+      properties:
+        red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
+        cuentaId: { type: string }
+        nombre: { type: string }
+        marca: { $ref: '#/components/schemas/AnalisisMarca' }
+        seguidores: { type: integer, format: int64 }
+        publicaciones: { type: integer, description: 'Las del periodo' }
+        interesVideo: { $ref: '#/components/schemas/AnalisisMedida' }
+        interesFlyer: { $ref: '#/components/schemas/AnalisisMedida' }
+        alcanceVideo: { $ref: '#/components/schemas/AnalisisMedida' }
+        alcanceFlyer: { $ref: '#/components/schemas/AnalisisMedida' }
+        vistasVideo: { $ref: '#/components/schemas/AnalisisMedida' }
+        diasSinPublicar: { type: integer, description: 'Desde la última publicación de la cuenta, en fechas de Lima' }
+    AnalisisTablero:
+      type: object
+      required: [dias, lectura, cuentas]
+      properties:
+        dias: { type: integer, enum: [365, 90, 30] }
+        lectura: { $ref: '#/components/schemas/AnalisisLectura' }
+        cuentas: { type: array, items: { $ref: '#/components/schemas/AnalisisFilaCuenta' } }
+    AnalisisPublicacion:
+      type: object
+      required: [id, formato, tipo, publicadaEn, primeraLinea, reciente, pocaGente, yaNoEsta]
+      properties:
+        id: { type: string }
+        formato: { type: string, enum: [VIDEO, FLYER] }
+        tipo: { type: string, enum: [REEL, VIDEO, IMAGEN, CARRUSEL] }
+        publicadaEn: { type: string, format: date-time }
+        primeraLinea: { type: string }
+        enlace: { type: string }
+        imagen: { type: string, description: 'URL firmada del CDN de Meta; caduca' }
+        interes: { type: number, description: 'De cada 100 personas alcanzadas, cuántas guardaron, compartieron o comentaron' }
+        vecesLoNormal: { type: number }
+        alcance: { type: integer, format: int64 }
+        vistas: { type: integer, format: int64 }
+        guardados: { type: integer, format: int64 }
+        compartidos: { type: integer, format: int64 }
+        comentarios: { type: integer, format: int64 }
+        multiploVistas: { type: number, description: Solo reels }
+        salida3s: { type: number, description: 'Solo reels; porcentaje' }
+        segundosVistos: { type: number, description: Solo reels }
+        reciente: { type: boolean, description: 'Menos de 3 días: no entra en mejores y peores' }
+        pocaGente: { type: boolean, description: 'Vista por menos de 100 personas: no entra en mejores y peores' }
+        yaNoEsta: { type: boolean, description: 'Ya no sale en la red; conserva sus últimas cifras' }
+    AnalisisDetalleFormato:
+      type: object
+      required: [formato, publicaciones, interes, alcance, mejores, peores, todas, sePuedeExplicar]
+      properties:
+        formato: { type: string, enum: [VIDEO, FLYER] }
+        publicaciones: { type: integer }
+        interes: { $ref: '#/components/schemas/AnalisisMedida' }
+        alcance: { $ref: '#/components/schemas/AnalisisMedida' }
+        mejores: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
+        peores: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
+        todas: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
+        sePuedeExplicar: { type: boolean, description: 'Falso con menos de 8 publicaciones del formato' }
+    AnalisisDetalleCuenta:
+      type: object
+      required: [dias, lectura, cuenta, formatos, ritmo, evolucion]
+      properties:
+        dias: { type: integer, enum: [365, 90, 30] }
+        lectura: { $ref: '#/components/schemas/AnalisisLectura' }
+        cuenta: { $ref: '#/components/schemas/AnalisisFilaCuenta' }
+        vecesVideoSobreFlyer: { type: number, description: 'Alcance mediano del video ÷ el del flyer; falta si no hay uno de los dos' }
+        formatos: { type: array, items: { $ref: '#/components/schemas/AnalisisDetalleFormato' }, description: 'VIDEO y FLYER, en ese orden' }
+        ritmo:
+          type: object
+          required: [porSemana]
+          properties:
+            porSemana: { type: number }
+            huecoMasLargoDias: { type: integer }
+            diasSinPublicar: { type: integer }
+            diaConMas: { type: string, format: date, description: 'El día con más publicaciones, AAAA-MM-DD' }
+        evolucion:
+          type: array
+          items:
+            type: object
+            required: [mes, reels]
+            properties:
+              mes: { type: string, example: '2026-12' }
+              reels: { type: integer }
+              medianaVistas: { type: number, description: 'Falta en un mes sin reels' }
+    AnalisisExplicacion:
+      type: object
+      required: [id, formato, dias, estado, publicaciones, imagenesVistas, mejores, peores, acciones, suposiciones]
+      properties:
+        id: { type: string, format: uuid }
+        formato: { type: string, enum: [VIDEO, FLYER] }
+        dias: { type: integer, enum: [365, 90, 30] }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTA, FALLIDA, BLOQUEADA] }
+        motivo: { type: string, description: 'Para personas, si está FALLIDA o BLOQUEADA. Un texto bloqueado no se muestra' }
+        generadaEn: { type: string, format: date-time }
+        publicaciones: { type: integer, description: 'Cuántas se mandaron a la IA' }
+        imagenesVistas: { type: integer, description: 'De esas, cuántas la IA vio con su imagen (FR-036)' }
+        mejores: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        peores: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        acciones: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        suposiciones: { type: array, items: { type: string } }
+    AnalisisPunto:
+      type: object
+      required: [texto, publicacionIds]
+      properties:
+        texto: { type: string }
+        publicacionIds: { type: array, items: { type: string }, description: 'Las publicaciones (id de Meta) en que se apoya' }
     # ---- Consola única (specs/011-consola-unica-facil) ----
     # Alta en una pantalla, lista para publicar, publicar y borradores con IA (historias 2 a 5).
     CampanaEditar:

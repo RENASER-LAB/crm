@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
+import com.renaser.crm.renaser_crm.redes.analisis.infraestructura.DescargadorHttps;
 import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClienteConexionMeta;
 import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClientePortero;
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
@@ -39,6 +40,8 @@ import com.tngtech.archunit.lang.ArchRule;
  *       con {@code POST} desde {@code canjearInstagram} (código a clave corta) y {@code suscribirWebhooks}; nunca
  *       PUT, PATCH ni DELETE. {@link ClientePortero} habla con el portero propio (no con Meta), así que queda
  *       fuera de la regla de «solo un cliente»: su base sale de la configuración del portero.</li>
+ *   <li>(specs/050) {@link DescargadorHttps} es la <b>única</b> clase de {@code redes} que descarga imágenes de los CDN de Meta, con
+ *       {@code java.net.http} y solo con GET; no puede usar ningún otro cliente (ni el de Spring) y no habla con Meta Graph.</li>
  * </ul>
  *
  * <p>«Tocar» es llamar a un método o a un constructor, o leer un campo: el constructor de la 006 de
@@ -104,7 +107,52 @@ class SoloLecturaMetaTest {
     @DisplayName("en redes, solo ClienteGraphMeta toca un cliente HTTP")
     void unSoloCliente() {
         soloUnClienteHttp(ClienteGraphMeta.class.getName(), ClienteTiktok.class.getName(), ClienteConexionMeta.class.getName(),
-                ClientePortero.class.getName()).check(REDES);
+                ClientePortero.class.getName(), DescargadorHttps.class.getName()).check(REDES);
+    }
+
+    /** Las escrituras de {@code java.net.http.HttpRequest.Builder}, que van en mayúsculas y no están en {@link #ESCRITURAS}. */
+    private static final Set<String> ESCRITURAS_DE_HTTP_CLIENT = Set.of("POST", "PUT", "DELETE", "method");
+
+    /**
+     * {@code clase} (el descargador de imágenes) solo usa {@code java.net.http}, y solo para GET: ni los clientes de Spring ni
+     * una escritura de {@code HttpRequest.Builder}.
+     */
+    static ArchRule descargadorSoloGet(String clase) {
+        return noClasses().that().haveFullyQualifiedName(clase).should().accessTargetWhere(DescribedPredicate.describe(
+                "un cliente de Spring o una escritura de java.net.http (POST, PUT, DELETE, method)", acceso -> {
+                    String duena = acceso.getTargetOwner().getName();
+                    if (esDe(duena, REST_CLIENT) || esDe(duena, "org.springframework.web.client.RestTemplate")
+                            || esDe(duena, "org.springframework.web.reactive.function.client.WebClient")
+                            || duena.startsWith("org.springframework.http.client.")) {
+                        return true;
+                    }
+                    return duena.equals("java.net.http.HttpRequest$Builder") && ESCRITURAS_DE_HTTP_CLIENT.contains(acceso.getName());
+                })).because("el descargador solo lee imágenes de los CDN de Meta, con GET (spec 050)");
+    }
+
+    @Test
+    @DisplayName("el descargador de imágenes solo usa java.net.http y solo con GET")
+    void descargadorSoloLee() {
+        descargadorSoloGet(DescargadorHttps.class.getName()).check(REDES);
+    }
+
+    @Test
+    @DisplayName("la regla del descargador muerde: un POST por java.net.http, o un RestClient, no pasan")
+    void laReglaDelDescargadorMuerde() {
+        JavaClasses malas = new ClassFileImporter().importClasses(DescargadorQuePublica.class, LectorQuePublica.class);
+
+        assertThatThrownBy(() -> descargadorSoloGet(DescargadorQuePublica.class.getName()).check(malas))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("POST");
+        assertThatThrownBy(() -> descargadorSoloGet(LectorQuePublica.class.getName()).check(malas))
+                .isInstanceOf(AssertionError.class);
+    }
+
+    /** Un «descargador» que escribe. */
+    static class DescargadorQuePublica {
+        Object subir(HttpClient cliente) throws Exception {
+            return cliente.send(HttpRequest.newBuilder(URI.create("https://scontent.fbcdn.net/x"))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+        }
     }
 
     @Test

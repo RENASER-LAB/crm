@@ -114,4 +114,23 @@ public class AgenteConfig {
         return new com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpRedactorDelInforme(
                 RestClient.builder().requestFactory(fabrica).build(), propiedades, token);
     }
+
+    /** El analista de contenido (spec 050) en {@code dev} y pruebas: un texto armado sin IA y sin números. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
+    com.renaser.crm.renaser_crm.shared.ports.AnalistaDeContenido fakeAnalistaDeContenido() {
+        return new com.renaser.crm.renaser_crm.agentclient.fake.FakeAnalistaDeContenido();
+    }
+
+    /** El analista de contenido real: lo llama un trabajo en segundo plano, con el mismo margen de lectura que el Analista de Proyecto. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
+    com.renaser.crm.renaser_crm.shared.ports.AnalistaDeContenido httpAnalistaDeContenido(AgenteProperties propiedades,
+            @Value("${renaser.agentes.timeout-min:15}") int timeoutMin, @Value("${renaser.agente.token:}") String token) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        fabrica.setReadTimeout(Duration.ofMinutes(Math.max(1, timeoutMin)));
+        return new com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAnalistaDeContenido(
+                RestClient.builder().requestFactory(fabrica).build(), propiedades, token);
+    }
 }

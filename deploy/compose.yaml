@@ -216,6 +216,12 @@ services:
       RENASER_REDES_TIKTOK_CLAVE_CIFRADO: ${RENASER_REDES_TIKTOK_CLAVE_CIFRADO:-}
       RENASER_REDES_TIKTOK_FOTO_CRON: ${RENASER_REDES_TIKTOK_FOTO_CRON:-}
 
+      # Analisis de videos y flyers (specs/050). Apagado por defecto: apagado, el CRM no hace ninguna consulta nueva a Meta y la
+      # consola no muestra «Analisis de contenido». Lee con la misma clave de Meta de Redes. La hora de la lectura vacia toma la
+      # de por defecto (cada hora de 06:00 a 23:00, hora de Lima, solo si hoy no hay una lectura completa).
+      RENASER_REDES_ANALISIS: ${RENASER_REDES_ANALISIS:-false}
+      RENASER_REDES_ANALISIS_CRON: ${RENASER_REDES_ANALISIS_CRON:-}
+
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
       # Registro integrado de Meta (spec 025): la configuración de Facebook Login for Business con coexistencia.
