@@ -288,4 +288,18 @@ class ExplicacionIT extends PruebaDeIntegracion {
         assertThat(pedido.getValue().publicaciones()).anyMatch(x -> x.texto().contains(LectorDeContenidoFalso.MARCA_NUMERO_INVENTADO));
         assertThat(pedido.getValue().publicaciones()).allMatch(x -> !x.cifras().containsKey("guardados"));
     }
+
+    @Test
+    @DisplayName("FR-035: la URL firmada de la imagen cambia en cada lectura y no cambia la huella: sigue devolviendo la guardada")
+    void laUrlDeLaImagenNoEntraEnLaHuella() throws Exception {
+        String primera = idDe(pedir("INSTAGRAM", IG_GRANDE, CUERPO_FLYER).andExpect(status().isAccepted()));
+        procesar.procesarSiguiente();
+
+        jdbc.sql("update crm.analisis_publicacion set imagen_url = 'https://scontent.cdninstagram.com/otra-firma/' || publicacion_id")
+                .update();
+
+        pedir("INSTAGRAM", IG_GRANDE, CUERPO_FLYER).andExpect(status().isAccepted()).andExpect(jsonPath("$.id").value(primera))
+                .andExpect(jsonPath("$.estado").value("LISTA"));
+        assertThat(jdbc.sql("select count(*) from crm.analisis_explicacion").query(Long.class).single()).isEqualTo(1);
+    }
 }
