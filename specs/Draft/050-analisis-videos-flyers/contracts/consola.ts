@@ -21,6 +21,8 @@ export interface FilaCuenta {
   interesVideo: Medida; interesFlyer: Medida;
   /** Alcance en Instagram; espectadores en Facebook. */
   alcanceVideo: Medida; alcanceFlyer: Medida;
+  /** Vistas por video (mediana): FR-018 y AC-02 la piden en el tablero. Se agregó al contrato al construir la API. */
+  vistasVideo: Medida;
   diasSinPublicar: number | null;
 }
 
