@@ -11,6 +11,16 @@ export interface EstadoLectura {
   /** La última lectura en la que se leyeron todas las cuentas. */
   ultimaCompleta: string | null;
   fallos: { red: Red; cuentaId: string; nombre: string; motivo: string; ultimaBuena: string | null }[];
+  /**
+   * Por qué el último intento falló entero (sin clave, clave que no vale, Meta caída), dicho para personas y sin la clave.
+   * Null si el último intento leyó algo. Sale también si ya hay datos guardados (FR-029).
+   */
+  problema: string | null;
+  /**
+   * Que la clave falta, no vale, es temporal (y cuándo vence) o le falta un permiso necesario (read_insights,
+   * instagram_manage_insights, pages_read_engagement). Se guarda al hacer la lectura: la pantalla nunca consulta a Meta (FR-030).
+   */
+  avisoClave: string | null;
 }
 
 export interface FilaCuenta {
@@ -51,7 +61,11 @@ export interface DetalleCuenta {
   /** Alcance mediano del video ÷ el del flyer; null si falta uno. */
   vecesVideoSobreFlyer: number | null;
   formatos: DetalleFormato[];
-  ritmo: { porSemana: number; huecoMasLargoDias: number | null; diasSinPublicar: number | null; diaConMas: string | null };
+  ritmo: {
+    porSemana: number; huecoMasLargoDias: number | null; diasSinPublicar: number | null; diaConMas: string | null;
+    /** FR-023: publicaciones por semana y por mes de cada formato (un mes son 30 días); 0 si no publicó ese formato. */
+    porFormato: { formato: Formato; porSemana: number; porMes: number }[];
+  };
   evolucion: { mes: string; reels: number; medianaVistas: number | null }[];
 }
 

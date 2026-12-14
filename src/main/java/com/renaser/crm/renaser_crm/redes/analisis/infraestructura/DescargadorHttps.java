@@ -51,6 +51,12 @@ public class DescargadorHttps implements DescargadorDeImagenes {
     private final Predicate<String> permitida;
     private final Duration tiempo;
     private final int maximo;
+    private final java.util.concurrent.atomic.AtomicInteger enVuelo = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Cuántas descargas tienen todavía un hilo ocupado: tras un tiempo agotado tiene que volver a 0. */
+    int enVuelo() {
+        return enVuelo.get();
+    }
 
     /** Con las reglas de producción. */
     public static DescargadorHttps deProduccion() {
@@ -66,27 +72,64 @@ public class DescargadorHttps implements DescargadorDeImagenes {
         this.maximo = maximo;
     }
 
+    /** Lo que una descarga necesita para que el tiempo agotado la corte: el flujo abierto, que se cierra desde afuera. */
+    private static final class Intento {
+        private volatile boolean cancelado;
+        private volatile InputStream cuerpo;
+
+        void cancelar() {
+            cancelado = true;
+            cerrar(cuerpo);
+        }
+    }
+
+    private static void cerrar(InputStream flujo) {
+        if (flujo == null) return;
+        try {
+            flujo.close();
+        } catch (IOException e) {
+            // Ya estaba cerrado o roto: lo que se quería es que el hilo suelte la lectura.
+        }
+    }
+
     @Override
     public Optional<ImagenDescargada> descargar(String url) {
         if (url == null || !permitida.test(url)) {
             log.info("redes.analisis imagen no descargada: dirección no permitida");
             return Optional.empty();
         }
+        Intento intento = new Intento();
         try {
-            return CompletableFuture.supplyAsync(() -> traer(url), HILOS).orTimeout(tiempo.toMillis(), TimeUnit.MILLISECONDS).get();
+            return CompletableFuture.supplyAsync(() -> traer(url, intento), HILOS)
+                    .orTimeout(tiempo.toMillis(), TimeUnit.MILLISECONDS).get();
         } catch (ExecutionException e) {
+            // Si fue el tiempo, el hilo sigue leyendo: se le cierra el flujo para que lo suelte.
+            intento.cancelar();
             log.info("redes.analisis imagen no descargada ({})", e.getCause() == null ? "error" : e.getCause().getClass().getSimpleName());
         } catch (InterruptedException e) {
+            intento.cancelar();
             Thread.currentThread().interrupt();
         }
         return Optional.empty();
     }
 
-    private Optional<ImagenDescargada> traer(String url) {
+    private Optional<ImagenDescargada> traer(String url, Intento intento) {
+        enVuelo.incrementAndGet();
+        try {
+            return traerSinContar(url, intento);
+        } finally {
+            enVuelo.decrementAndGet();
+        }
+    }
+
+    private Optional<ImagenDescargada> traerSinContar(String url, Intento intento) {
         HttpRequest pedido = HttpRequest.newBuilder(URI.create(url.strip())).GET().timeout(tiempo).build();
         try {
             HttpResponse<InputStream> respuesta = cliente.send(pedido, HttpResponse.BodyHandlers.ofInputStream());
+            intento.cuerpo = respuesta.body();
             try (InputStream cuerpo = respuesta.body()) {
+                // El tiempo se agotó mientras llegaban las cabeceras: nadie espera esta respuesta.
+                if (intento.cancelado) return Optional.empty();
                 if (respuesta.statusCode() != 200) {
                     log.info("redes.analisis imagen no descargada: respuesta {}", respuesta.statusCode());
                     return Optional.empty();

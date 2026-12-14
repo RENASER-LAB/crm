@@ -153,4 +153,17 @@ class DescargadorHttpsTest {
         assertThat(produccion.descargar("https://127.0.0.1/imagen.jpg")).isEmpty();
         assertThat(produccion.descargar(null)).isEmpty();
     }
+
+    @Test
+    @DisplayName("el tope de tiempo cubre el cuerpo y libera el hilo: tras agotarse, la lectura se corta aunque el servidor siga")
+    void liberaElHiloAlAgotarse() throws Exception {
+        DescargadorHttps descargador = descargador(Duration.ofMillis(500), DescargadorHttps.MAXIMO_BYTES);
+
+        assertThat(descargador.descargar(base + "/lenta")).isEmpty();
+
+        // El servidor sigue durmiendo 3 s: si el hilo no se liberó, sigue ocupado.
+        long limite = System.nanoTime() + Duration.ofMillis(1_200).toNanos();
+        while (descargador.enVuelo() > 0 && System.nanoTime() < limite) Thread.sleep(25);
+        assertThat(descargador.enVuelo()).isZero();
+    }
 }

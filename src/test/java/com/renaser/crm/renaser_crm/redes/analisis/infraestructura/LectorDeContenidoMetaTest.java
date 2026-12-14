@@ -289,4 +289,25 @@ class LectorDeContenidoMetaTest {
     private static PublicacionLeida de(List<PublicacionLeida> lista, String id) {
         return lista.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
     }
+
+    @Test
+    @DisplayName("FR-011: al primer límite de uso las publicaciones que faltan no llaman a Meta: con 50 y fallo en la primera, pocas llamadas")
+    void alPrimerLimiteNoSeSigueLlamando() {
+        LectorDeContenidoMeta lector = lector();
+        StringBuilder medios = new StringBuilder();
+        for (int i = 0; i < 50; i++) {
+            medios.append(i == 0 ? "" : ",").append("{\"id\":\"V").append(i)
+                    .append("\",\"media_type\":\"IMAGE\",\"timestamp\":\"2026-01-01T12:00:00+0000\"}");
+        }
+        get("/IG1/media", CLAVE).andRespond(withSuccess("{\"data\":[" + medios + "]}", MediaType.APPLICATION_JSON));
+        java.util.concurrent.atomic.AtomicInteger llamadas = new java.util.concurrent.atomic.AtomicInteger();
+        meta.expect(org.springframework.test.web.client.ExpectedCount.manyTimes(), requestTo(containsString("/insights")))
+                .andExpect(r -> llamadas.incrementAndGet())
+                .andRespond(withSuccess("{\"error\":{\"message\":\"Application request limit reached\",\"code\":4}}", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> lector.publicaciones(IG, DESDE)).isInstanceOf(FalloMeta.NoDisponible.class);
+
+        // Cinco a la vez, con tres intentos cada una como mucho; sin el corte serían 150.
+        assertThat(llamadas.get()).isBetween(3, 15);
+    }
 }

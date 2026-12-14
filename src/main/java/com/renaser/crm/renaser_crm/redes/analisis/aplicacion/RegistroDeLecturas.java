@@ -16,7 +16,20 @@ public interface RegistroDeLecturas {
     /** Abre una lectura, o devuelve vacío si ya hay una en curso. */
     Optional<UUID> iniciar(Origen origen, Instant ahora);
 
-    void terminar(UUID id, EstadoLectura estado, Instant fin);
+    /**
+     * @param motivo     por qué falló entera, para personas; nulo si leyó algo
+     * @param avisoClave lo que se vio de la clave al leer; nulo si está bien o no se pudo ver
+     */
+    void terminar(UUID id, EstadoLectura estado, Instant fin, String motivo, String avisoClave);
+
+    /** Lo que dejó la última lectura que terminó (la que sigue en curso no cuenta). */
+    Optional<UltimoIntento> ultimoIntento();
+
+    /** Da por interrumpidas todas las que siguen en curso: al arrancar, ningún proceso anterior las está leyendo. */
+    int interrumpirEnCurso(String motivo, Instant ahora);
+
+    record UltimoIntento(EstadoLectura estado, String motivo, String avisoClave) {
+    }
 
     /** Si hay una lectura {@code COMPLETA} que empezó desde ese instante. */
     boolean hayCompletaDesde(Instant desde);

@@ -121,9 +121,14 @@ public class SolicitarExplicacion {
         if (valor != null) mapa.put(nombre, BigDecimal.valueOf(valor).stripTrailingZeros());
     }
 
-    /** Resume lo que se manda salvo las fechas del periodo, que cambian cada día sin que cambien las cifras. */
+    /**
+     * Resume lo que se manda salvo lo que cambia sin que cambien las cifras: las fechas del periodo (cada día) y la dirección de la
+     * imagen, que es una URL firmada nueva en cada lectura de Meta.
+     */
     private String huella(Red red, String cuentaId, Formato formato, Dias dias, PedidoDeExplicacion p) {
-        PedidoDeExplicacion sinFechas = new PedidoDeExplicacion(p.cuenta(), null, null, p.medianas(), p.publicaciones());
+        List<PublicacionDelPedido> sinImagen = p.publicaciones().stream().map(x -> new PublicacionDelPedido(x.ref(),
+                x.publicacionId(), x.grupo(), x.fecha(), x.texto(), x.cifras(), null)).toList();
+        PedidoDeExplicacion sinFechas = new PedidoDeExplicacion(p.cuenta(), null, null, p.medianas(), sinImagen);
         return Sha256.sha256(red + "|" + cuentaId + "|" + formato + "|" + dias.valor() + "|" + json.writeValueAsString(sinFechas));
     }
 }

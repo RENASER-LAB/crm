@@ -6453,6 +6453,8 @@ components:
               nombre: { type: string }
               motivo: { type: string, description: 'Para personas; nunca la clave' }
               ultimaBuena: { type: string, format: date-time }
+        problema: { type: string, description: 'Por qué el último intento falló entero, para personas y sin la clave. Falta si leyó algo. Sale también con datos guardados (FR-029)' }
+        avisoClave: { type: string, description: 'La clave falta, no vale, es temporal o le falta un permiso necesario. Se guarda al leer: el GET nunca llama a Meta (FR-030)' }
     AnalisisFilaCuenta:
       type: object
       required: [red, cuentaId, nombre, publicaciones, interesVideo, interesFlyer, alcanceVideo, alcanceFlyer, vistasVideo]
@@ -6529,6 +6531,16 @@ components:
             huecoMasLargoDias: { type: integer }
             diasSinPublicar: { type: integer }
             diaConMas: { type: string, format: date, description: 'El día con más publicaciones, AAAA-MM-DD' }
+            porFormato:
+              type: array
+              description: 'Publicaciones por semana y por mes (30 días) de VIDEO y de FLYER, en ese orden (FR-023)'
+              items:
+                type: object
+                required: [formato, porSemana, porMes]
+                properties:
+                  formato: { type: string, enum: [VIDEO, FLYER] }
+                  porSemana: { type: number }
+                  porMes: { type: number }
         evolucion:
           type: array
           items:

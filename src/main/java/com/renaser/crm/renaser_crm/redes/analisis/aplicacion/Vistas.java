@@ -20,7 +20,13 @@ public interface Vistas {
     record FalloVista(Red red, String cuentaId, String nombre, String motivo, Instant ultimaBuena) {
     }
 
-    record LecturaVista(boolean enCurso, Instant ultimaCompleta, List<FalloVista> fallos) {
+    /**
+     * @param problema   por qué el último intento falló entero, para personas y sin la clave; nulo si leyó algo. Sale también si ya
+     *                   hay datos guardados (FR-029)
+     * @param avisoClave que la clave falta, no vale, es temporal o no tiene un permiso necesario; guardado al hacer la lectura:
+     *                   la pantalla nunca consulta a Meta (FR-006, FR-030)
+     */
+    record LecturaVista(boolean enCurso, Instant ultimaCompleta, List<FalloVista> fallos, String problema, String avisoClave) {
     }
 
     record FilaCuenta(Red red, String cuentaId, String nombre, MarcaVista marca, Long seguidores, int publicaciones,
@@ -42,7 +48,11 @@ public interface Vistas {
                           boolean sePuedeExplicar) {
     }
 
-    record RitmoVista(double porSemana, Integer huecoMasLargoDias, Integer diasSinPublicar, String diaConMas) {
+    record RitmoFormatoVista(Formato formato, double porSemana, double porMes) {
+    }
+
+    record RitmoVista(double porSemana, Integer huecoMasLargoDias, Integer diasSinPublicar, String diaConMas,
+                      List<RitmoFormatoVista> porFormato) {
     }
 
     record MesVista(String mes, int reels, Double medianaVistas) {

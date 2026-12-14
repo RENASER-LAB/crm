@@ -100,7 +100,11 @@ public final class CalculoDeCuenta {
             int salto = (int) ChronoUnit.DAYS.between(fechas.get(i - 1), fechas.get(i));
             if (hueco == null || salto > hueco) hueco = salto;
         }
-        return new Ritmo(porSemana, hueco, diasSinPublicar(), diaConMas(fechas));
+        List<RitmoDeFormato> porFormato = java.util.stream.Stream.of(Formato.values()).map(f -> {
+            long n = delPeriodo.stream().filter(p -> p.formato() == f).count();
+            return new RitmoDeFormato(f, Redondeo.dos(n / (dias.valor() / 7.0)), Redondeo.dos(n / (dias.valor() / 30.0)));
+        }).toList();
+        return new Ritmo(porSemana, hueco, diasSinPublicar(), diaConMas(fechas), porFormato);
     }
 
     /** La mediana de vistas de los videos de cada mes del periodo, del más antiguo al actual (FR-024). */

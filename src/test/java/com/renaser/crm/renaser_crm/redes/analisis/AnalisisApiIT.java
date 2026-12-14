@@ -142,6 +142,9 @@ class AnalisisApiIT extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.formatos[0].mejores[0].multiploVistas").isNumber())
                 .andExpect(jsonPath("$.formatos[0].mejores[0].primeraLinea").isNotEmpty())
                 .andExpect(jsonPath("$.ritmo.porSemana").isNumber())
+                .andExpect(jsonPath("$.ritmo.porFormato", hasSize(2)))
+                .andExpect(jsonPath("$.ritmo.porFormato[0].formato").value("VIDEO"))
+                .andExpect(jsonPath("$.ritmo.porFormato[0].porMes").isNumber())
                 .andExpect(jsonPath("$.ritmo.diaConMas").isNotEmpty())
                 .andExpect(jsonPath("$.evolucion[0].mes").isNotEmpty());
     }

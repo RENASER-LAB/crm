@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.renaser.crm.renaser_crm.redes.analisis.aplicacion.LectorDeContenido.CuentaDeContenido;
+import com.renaser.crm.renaser_crm.redes.aplicacion.CacheRedes;
 import com.renaser.crm.renaser_crm.redes.aplicacion.FalloMeta;
 
 /**
@@ -36,13 +37,17 @@ public class LeerCuentas {
     /** 12 meses (FR-004). */
     static final int DIAS_A_LEER = 365;
     private static final int LARGO_DEL_MOTIVO = 300;
+    static final String MOTIVO_GENERAL = "La lectura de Meta falló. Se vuelve a intentar en la próxima pasada.";
 
     private final LectorDeContenido lector;
     private final RegistroDeLecturas lecturas;
     private final AlmacenDeContenido almacen;
     private final Clock reloj;
+    private final CacheRedes clave;
 
-    public LeerCuentas(LectorDeContenido lector, RegistroDeLecturas lecturas, AlmacenDeContenido almacen, Clock reloj) {
+    /** @param clave el estado de la clave que ya lee «Redes sociales» (FR-029 y FR-030) */
+    public LeerCuentas(LectorDeContenido lector, RegistroDeLecturas lecturas, AlmacenDeContenido almacen, Clock reloj, CacheRedes clave) {
+        this.clave = clave;
         this.lector = lector;
         this.lecturas = lecturas;
         this.almacen = almacen;
@@ -59,7 +64,7 @@ public class LeerCuentas {
             return trabajar(id, soloLasQueFaltanHoy);
         } catch (RuntimeException e) {
             log.warn("redes.analisis la lectura falló ({})", e.getClass().getSimpleName());
-            lecturas.terminar(id, EstadoLectura.FALLIDA, reloj.instant());
+            lecturas.terminar(id, EstadoLectura.FALLIDA, reloj.instant(), MOTIVO_GENERAL, null);
             return EstadoLectura.FALLIDA;
         }
     }
@@ -70,13 +75,15 @@ public class LeerCuentas {
         Instant inicioDelDia = hoy.atStartOfDay(LIMA).toInstant();
         Instant desde = ahora.minus(DIAS_A_LEER, ChronoUnit.DAYS);
 
+        String avisoClave = avisoDeLaClave();
         List<CuentaDeContenido> cuentas;
         try {
             cuentas = lector.cuentas();
         } catch (FalloMeta e) {
             log.warn("redes.analisis no se pudo listar las cuentas: {}", e.codigo());
-            return terminar(id, EstadoLectura.FALLIDA);
+            return terminar(id, EstadoLectura.FALLIDA, paraPersonas(e), avisoClave);
         }
+        String primerMotivo = null;
         int leidas = 0;
         int sinLeer = 0;
         boolean detenida = false;
@@ -92,23 +99,44 @@ public class LeerCuentas {
             } catch (FalloMeta e) {
                 sinLeer++;
                 almacen.registrarFallo(cuenta, motivo(e), ahora);
+                if (primerMotivo == null) primerMotivo = paraPersonas(e);
                 log.warn("redes.analisis una cuenta de {} no se leyó: {}", cuenta.red(), e.codigo());
                 detenida = e instanceof FalloMeta.NoDisponible n && n.esLimiteDeUso() || !(e instanceof FalloMeta.NoDisponible);
             } catch (RuntimeException e) {
                 // Un fallo al guardar: la transacción ya deshizo todo lo de esta cuenta.
                 sinLeer++;
                 almacen.registrarFallo(cuenta, "No se pudo guardar la lectura de esta cuenta.", ahora);
+                if (primerMotivo == null) primerMotivo = MOTIVO_GENERAL;
                 log.warn("redes.analisis una cuenta de {} no se guardó ({})", cuenta.red(), e.getClass().getSimpleName());
             }
         }
         EstadoLectura estado = sinLeer == 0 ? EstadoLectura.COMPLETA : leidas == 0 ? EstadoLectura.FALLIDA : EstadoLectura.PARCIAL;
         log.info("redes.analisis lectura {} leidas={} sinLeer={}", estado, leidas, sinLeer);
-        return terminar(id, estado);
+        return terminar(id, estado, estado == EstadoLectura.FALLIDA ? primerMotivo : null, avisoClave);
     }
 
-    private EstadoLectura terminar(UUID id, EstadoLectura estado) {
-        lecturas.terminar(id, estado, reloj.instant());
+    private EstadoLectura terminar(UUID id, EstadoLectura estado, String motivo, String avisoClave) {
+        lecturas.terminar(id, estado, reloj.instant(), motivo, avisoClave);
         return estado;
+    }
+
+    /** Lo que se ve de la clave ahora, para guardarlo con la lectura: la pantalla no vuelve a preguntarle a Meta. */
+    private String avisoDeLaClave() {
+        try {
+            return AvisosDeClave.de(clave.estado(true), LIMA);
+        } catch (RuntimeException e) {
+            log.info("redes.analisis no se pudo ver el estado de la clave ({})", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Una frase para la persona: sin el texto de Meta, que puede venir en inglés, ni la clave. */
+    static String paraPersonas(FalloMeta e) {
+        if (e instanceof FalloMeta.NoDisponible n) {
+            return n.esLimiteDeUso() ? "Meta limitó las consultas. Se vuelve a intentar en la próxima pasada."
+                    : "Meta no respondió. Se vuelve a intentar en la próxima pasada.";
+        }
+        return e.getMessage();
     }
 
     /** El mensaje de Meta ya viene sin la clave: lo borró {@code ClienteGraphMeta}. */

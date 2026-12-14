@@ -26,11 +26,28 @@ public record PedidoDeExplicacion(String cuenta, LocalDate desde, LocalDate hast
         }
     }
 
-    /** Todos los números que la IA puede citar: los de las cifras y los de las medianas. Cualquier otro es inventado. */
+    /**
+     * Todos los números que la IA puede citar, los mismos que admite el agent-service (agents/analisis_contenido/guards.py): los de
+     * las cifras y las medianas; el día, el mes y el año de las fechas del periodo y de cada publicación; y los números que ya traen
+     * los textos enviados (un precio, un cupo). Cualquier otro es inventado.
+     */
     public List<BigDecimal> numerosPermitidos() {
         List<BigDecimal> numeros = new java.util.ArrayList<>(medianas.values());
-        publicaciones.forEach(p -> numeros.addAll(p.cifras().values()));
+        for (LocalDate fecha : java.util.Arrays.asList(desde, hasta)) agregarFecha(numeros, fecha);
+        for (PublicacionDelPedido p : publicaciones) {
+            numeros.addAll(p.cifras().values());
+            agregarFecha(numeros, p.fecha());
+            var coincidencias = java.util.regex.Pattern.compile("\\d+").matcher(p.texto() == null ? "" : p.texto());
+            while (coincidencias.find()) numeros.add(new BigDecimal(coincidencias.group()));
+        }
         return numeros;
+    }
+
+    private static void agregarFecha(List<BigDecimal> numeros, LocalDate fecha) {
+        if (fecha == null) return;
+        numeros.add(BigDecimal.valueOf(fecha.getDayOfMonth()));
+        numeros.add(BigDecimal.valueOf(fecha.getMonthValue()));
+        numeros.add(BigDecimal.valueOf(fecha.getYear()));
     }
 
     public List<String> refs() {

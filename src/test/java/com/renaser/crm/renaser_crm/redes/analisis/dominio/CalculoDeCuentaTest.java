@@ -325,4 +325,32 @@ class CalculoDeCuentaTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> Dias.de(7)).isInstanceOf(IllegalArgumentException.class);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> Red.de("tiktok")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("FR-023: el ritmo da publicaciones por semana y por mes de cada formato, además del total")
+    void ritmoPorFormato() {
+        // Periodo de 90 días: 3 reels y 1 flyer. Un mes es de 30 días.
+        CalculoDeCuenta calculo = instagram(List.of(reel("a", 3, 1L, 1L), reel("b", 20, 1L, 1L), reel("c", 40, 1L, 1L),
+                flyer("f", 10, 100L, 1L, 1L, 1L)), Dias.TRIMESTRE);
+
+        Ritmo ritmo = calculo.ritmo();
+
+        assertThat(ritmo.porSemana()).isEqualTo(0.31);
+        assertThat(ritmo.porFormato()).extracting(RitmoDeFormato::formato).containsExactly(Formato.VIDEO, Formato.FLYER);
+        RitmoDeFormato video = ritmo.porFormato().get(0);
+        assertThat(video.porSemana()).isEqualTo(0.23);
+        assertThat(video.porMes()).isEqualTo(1.0);
+        RitmoDeFormato flyer = ritmo.porFormato().get(1);
+        assertThat(flyer.porSemana()).isEqualTo(0.08);
+        assertThat(flyer.porMes()).isEqualTo(0.33);
+    }
+
+    @Test
+    @DisplayName("un formato sin publicaciones da ritmo 0, no nulo: es una cuenta que no lo publicó")
+    void ritmoDeUnFormatoSinPublicaciones() {
+        Ritmo ritmo = instagram(List.of(reel("a", 3, 1L, 1L)), Dias.MES).ritmo();
+
+        assertThat(ritmo.porFormato().get(1).porSemana()).isZero();
+        assertThat(ritmo.porFormato().get(1).porMes()).isZero();
+    }
 }
