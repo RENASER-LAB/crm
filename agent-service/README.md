@@ -39,6 +39,7 @@ uv run langgraph dev                      # LangGraph Studio: cada grafo dibujad
 | `POST /agent/revisar-landing` | `revisar_landing` | campañas: revisión de una landing |
 | `POST /agent/redactar-mensaje` | `redactar_mensaje` | agenda: recordatorio o encuesta como texto libre |
 | `POST /agent/analisis-proyecto` | `analisis_proyecto` | agentes (spec 028): el reporte semanal de un proyecto, sobre cifras que calcula Spring |
+| `POST /agent/analisis-contenido` | `analisis_contenido` | redes (spec 050): por qué unas publicaciones de una cuenta funcionaron mejor que otras, sobre cifras que calcula el CRM |
 | `POST /agent/conversacion/resumen` | `resumen` | consola: «Resumen con IA» de `/conversaciones` |
 | `POST /agent/feedback/resumen` | `feedback` | resumen de opiniones post-evento (escribe en `vault/resumenes/`) |
 | `POST /agent/bot/redactar` · `POST /agent/bot/flujos` | `redaccion` · `flujos` | **nadie desde el 14 oct**: eran de la pantalla `/bot` del bot de Spring. Se dejan hasta que Ricardo decida |
@@ -101,6 +102,36 @@ Con qué piensa lo decide el puerto `ProveedorIA` (`src/event_agent/proveedores/
 
 Cómo iniciar sesión en el servidor y el aviso del límite compartido con el generador de landings: `deploy/agentes-suscripcion.md`.
 Evaluación con el modelo real (no corre en CI; gasta cupo del plan): `uv run python evals/analisis_proyecto.py`.
+
+## Análisis de contenido de redes (spec 050)
+
+`POST /agent/analisis-contenido` (contrato: `specs/Draft/050-analisis-videos-flyers/contracts/agente.md`) recibe hasta 6 publicaciones
+de una cuenta (las mejores y las más flojas) con su texto, sus cifras ya calculadas y, si hay, su imagen en base64 (la portada en
+los videos). Devuelve qué tienen en común las mejores y las más flojas, hasta 3 acciones y las suposiciones aparte. Siempre 200 con
+`motivo`; 422 solo si la entrada no vale.
+
+- **Nunca la clave pagada.** Su proveedor es la suscripción de ChatGPT SOLA (`crear_proveedor_contenido`, sin `ProveedorConRespaldo`).
+  Con `AGENTES_AUTH=apikey` responde `disponible=false` con `motivo=sin_sesion`; si la suscripción falla por el límite del plan, el
+  motivo es `limite_plan` y la clave no se toca aunque esté configurada.
+- **Misma suscripción que los reportes.** `create_app` arma UNA instancia (`crear_suscripcion`) y la entrega al analista de proyecto
+  y a esta ruta: comparten su candado y Codex corre de a uno por sesión. (Seguimiento y el chat tienen la suya, como antes.)
+- **Imágenes** (`proveedores/imagenes.py`): JPEG, PNG o WebP comprobados por sus bytes, hasta 5 MB cada una y 6 como máximo. Una
+  mala se descarta (no tumba el análisis) y baja `imagenesVistas`. Se escriben en la carpeta desechable de la ejecución como
+  `imagen-1.png`... (nombres generados aquí) y viajan a `codex exec` como `--image=RUTA`, una por imagen. NO como `-i RUTA`: esa
+  opción acepta varios valores y se traga el `-` final (el prompt); comprobado con codex-cli 0.164.0 (la imagen del Dockerfile es la
+  0.167.0: conviene repetir la comprobación con ella).
+- **Texto de afuera = dato.** Va dentro de un bloque JSON delimitado (`<<DATOS_EXTERNOS_JSON>>`) que el texto no puede cerrar, y el
+  sistema dice que no se obedece ninguna instrucción que aparezca ahí ni dentro de las imágenes.
+- **Guardarraíl** (`agents/analisis_contenido/guards.py`, funciones puras): JSON válido; refs que existan (mejores y peores exigen
+  al menos una); puntos de hasta 280 caracteres (más de 3 se recortan a 3); sin teléfonos ni correos; ningún número fuera de las
+  cifras, medianas, fechas o textos de las publicaciones enviadas (la lectura de números es la de `numeros.py`, compartida con el
+  analista de proyecto). Si no cumple: `salida_invalida`, con el uso gastado.
+- **Logs y trazas:** solo red, formato, conteos y motivo; nunca textos, cuentas ni nombres. Con `LANGSMITH_TRACING=true` el estado
+  del grafo lleva los textos y las imágenes: usa `LANGSMITH_HIDE_INPUTS`/`LANGSMITH_HIDE_OUTPUTS` como en el resto.
+- **Falso (`AGENTES_AUTH=falso`):** `ProveedorFalsoContenido` responde un JSON determinista y válido (mejores = refs del grupo MEJOR,
+  peores = las del grupo PEOR, una acción y una suposición; cita solo el interés de la primera mejor). Para probar el bloqueo de
+  punta a punta: si el texto de alguna publicación contiene **`[[falso:numero-inventado]]`**, la respuesta agrega «llegaron a 7391642
+  personas» y la ruta responde `disponible=false`, `motivo=salida_invalida`.
 
 ## Tiempos del chat de ventas (spec 041)
 
