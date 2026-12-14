@@ -165,6 +165,21 @@ export const routes: Routes = [
     loadComponent: () => import('./features/redes/redes-page').then((m) => m.RedesPage),
   },
   {
+    // Análisis de contenido (specs/050): video contra flyer por cuenta. Su API es /api/admin/redes/analisis y existe solo con
+    // renaser.redes.analisis.habilitado; apagado, la entrada del menú no aparece.
+    path: 'analisis-contenido',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/analisis-contenido/analisis-tablero-page').then((m) => m.AnalisisTableroPage),
+  },
+  {
+    // El detalle de una cuenta: :red es instagram o facebook y :cuentaId el id de la cuenta o de la página.
+    path: 'analisis-contenido/:red/:cuentaId',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/analisis-contenido/analisis-cuenta-page').then((m) => m.AnalisisCuentaPage),
+  },
+  {
     // Marcas (specs/029, fase 1): su API es /api/admin/marcas, detras del basic_auth de Caddy.
     path: 'marcas',
     canActivate: [conSesion],
