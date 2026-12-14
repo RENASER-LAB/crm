@@ -260,7 +260,8 @@ export class ExplicacionIa {
         : e.imagenesVistas === 0
           ? `La IA vio el texto y las cifras de ${n} ${que}. No pudo ver las imágenes.`
           : `La IA vio el texto y las cifras de ${n} ${que}, y la imagen de ${e.imagenesVistas}. Las demás imágenes no se pudieron leer.`;
-    return e.generadaEn ? `${base} Generado el ${fechaHoraLima(e.generadaEn)}.` : base;
+    // La hora ya termina en punto («a. m.»).
+    return e.generadaEn ? `${base} Generado el ${fechaHoraLima(e.generadaEn)}`.replace(/\.?$/, '.') : base;
   }
 
   /** Las publicaciones de la lista completa que cita un punto, en su orden. */
