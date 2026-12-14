@@ -4214,6 +4214,7 @@ async def probar_numeros(salida):
                 )
 
                 # --- AC-02: Kelin con propósito MARCA responde con su guía, sin eventos ni precios de Renaser.
+                # Desde la spec 038, MARCA es sinónimo de VENTAS y el bot lo devuelve así.
                 lista = httpx.get(base + "/api/admin/numeros-whatsapp").json()
                 ficha = next(n for n in lista if n["id"] == str(kelin_id))
                 sin_guia = httpx.patch(
@@ -4221,7 +4222,7 @@ async def probar_numeros(salida):
                     json={"proposito": "MARCA"},
                     headers={"If-Match": str(ficha["revision"])},
                 )
-                assert sin_guia.status_code == 422 and sin_guia.json()["code"] == "marca_sin_guia", (
+                assert sin_guia.status_code == 422 and sin_guia.json()["code"] == "proposito_sin_guia", (
                     sin_guia.text
                 )
                 con_guia = httpx.patch(
@@ -4229,7 +4230,7 @@ async def probar_numeros(salida):
                     json={"proposito": "MARCA", "guia": GUIA_KELIN},
                     headers={"If-Match": str(ficha["revision"])},
                 )
-                assert con_guia.status_code == 200 and con_guia.json()["proposito"] == "MARCA", con_guia.text
+                assert con_guia.status_code == 200 and con_guia.json()["proposito"] == "VENTAS", con_guia.text
                 antes_m = len(canal.salidas)
                 await decir_y_correr(tel[7], "Hola", PNID_KELIN)
                 await decir_y_correr(tel[7], "Quiero información general sobre quiénes son", PNID_KELIN)
