@@ -260,7 +260,7 @@ public class LectorFacebookMeta implements LectorFacebook {
      * {@code period=lifetime}, {@code post_total_media_view_unique} trae además una {@code day} que vale 0.
      * Una entrada {@code day} no se toma nunca; si Meta da una sola entrada de otro periodo, esa.
      */
-    static Map<String, Long> deTodaLaVida(JsonNode res) {
+    public static Map<String, Long> deTodaLaVida(JsonNode res) {
         Map<String, Long> cifras = new HashMap<>();
         entradasDeTodaLaVida(res).forEach((nombre, entrada) -> {
             Long valor = numero(entrada.path("values").path(0).path("value"));
@@ -857,7 +857,7 @@ public class LectorFacebookMeta implements LectorFacebook {
      * los enlaces según la documentación), ENLACE; sin adjunto, TEXTO; cualquier otro, OTRO. Nunca REEL:
      * Meta no dio ninguno como tipo propio (sondeo V7).
      */
-    static TipoFacebook tipo(String adjunto, String statusType) {
+    public static TipoFacebook tipo(String adjunto, String statusType) {
         // Set.of no admite contains(null): primero si hay adjunto.
         boolean conAdjunto = adjunto != null && !adjunto.isBlank();
         if (conAdjunto && VIDEOS.contains(adjunto) || "added_video".equals(statusType)) return TipoFacebook.VIDEO;
