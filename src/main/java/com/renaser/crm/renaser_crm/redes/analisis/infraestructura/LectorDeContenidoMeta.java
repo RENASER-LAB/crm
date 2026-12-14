@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -241,14 +242,22 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
         return cifras;
     }
 
-    /** De a {@value #A_LA_VEZ}; el primer fallo de Meta hace fallar la lectura de la cuenta. */
+    /**
+     * De a {@value #A_LA_VEZ}. El primer fallo de Meta (límite de uso, corte o clave que no sirve) hace fallar la lectura de la
+     * cuenta <b>y detiene las demás</b>: las publicaciones que faltan no llaman a Meta (FR-011).
+     */
     private <T> List<T> enParalelo(List<JsonNode> elementos, Function<JsonNode, T> leer) {
         Semaphore turnos = new Semaphore(A_LA_VEZ);
+        AtomicBoolean detenida = new AtomicBoolean();
         try (ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<T>> futuros = elementos.stream().map(e -> hilos.submit(() -> {
                 turnos.acquire();
                 try {
+                    if (detenida.get()) return null;
                     return leer.apply(e);
+                } catch (FalloMeta f) {
+                    detenida.set(true);
+                    throw f;
                 } finally {
                     turnos.release();
                 }
