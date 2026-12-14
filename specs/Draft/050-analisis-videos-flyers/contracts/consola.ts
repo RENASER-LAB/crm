@@ -11,6 +11,16 @@ export interface EstadoLectura {
   /** La última lectura en la que se leyeron todas las cuentas. */
   ultimaCompleta: string | null;
   fallos: { red: Red; cuentaId: string; nombre: string; motivo: string; ultimaBuena: string | null }[];
+  /**
+   * Por qué el último intento falló entero (sin clave, clave que no vale, Meta caída), dicho para personas y sin la clave.
+   * Null si el último intento leyó algo. Sale también si ya hay datos guardados (FR-029).
+   */
+  problema: string | null;
+  /**
+   * Que la clave falta, no vale, es temporal (y cuándo vence) o le falta un permiso necesario (read_insights,
+   * instagram_manage_insights, pages_read_engagement). Se guarda al hacer la lectura: la pantalla nunca consulta a Meta (FR-030).
+   */
+  avisoClave: string | null;
 }
 
 export interface FilaCuenta {

@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.redes.analisis.infraestructura;
 
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,8 @@ import com.renaser.crm.renaser_crm.shared.Uuid7;
 @Repository
 class LecturasJdbc implements RegistroDeLecturas {
 
+    static final String INTERRUMPIDA = "La lectura anterior se interrumpió antes de terminar.";
+
     private final JdbcClient jdbc;
 
     LecturasJdbc(JdbcClient jdbc) {
@@ -30,9 +33,9 @@ class LecturasJdbc implements RegistroDeLecturas {
     @Override
     public Optional<UUID> iniciar(Origen origen, Instant ahora) {
         // Una en curso de más de 60 minutos se da por interrumpida: si no, un corte la dejaría para siempre.
-        jdbc.sql("update crm.analisis_lectura set estado = 'FALLIDA', en_curso = null, fin = :ahora"
-                + " where estado = 'EN_CURSO' and inicio < :limite")
-                .param("ahora", Timestamp.from(ahora)).param("limite", Timestamp.from(ahora.minus(INTERRUMPIDA_A_LOS))).update();
+        jdbc.sql("update crm.analisis_lectura set estado = 'FALLIDA', en_curso = null, fin = :ahora,"
+                + " motivo = :motivo where estado = 'EN_CURSO' and inicio < :limite")
+                .param("motivo", INTERRUMPIDA).param("ahora", Timestamp.from(ahora)).param("limite", Timestamp.from(ahora.minus(INTERRUMPIDA_A_LOS))).update();
         UUID id = Uuid7.nuevo();
         try {
             jdbc.sql("insert into crm.analisis_lectura (id, inicio, estado, origen, en_curso)"
@@ -45,9 +48,25 @@ class LecturasJdbc implements RegistroDeLecturas {
     }
 
     @Override
-    public void terminar(UUID id, EstadoLectura estado, Instant fin) {
-        jdbc.sql("update crm.analisis_lectura set estado = :estado, en_curso = null, fin = :fin where id = :id")
-                .param("estado", estado.name()).param("fin", Timestamp.from(fin)).param("id", id).update();
+    public void terminar(UUID id, EstadoLectura estado, Instant fin, String motivo, String avisoClave) {
+        jdbc.sql("update crm.analisis_lectura set estado = :estado, en_curso = null, fin = :fin, motivo = :motivo,"
+                + " aviso_clave = :aviso where id = :id")
+                .param("estado", estado.name()).param("fin", Timestamp.from(fin)).param("motivo", motivo, Types.VARCHAR)
+                .param("aviso", avisoClave, Types.VARCHAR).param("id", id).update();
+    }
+
+    @Override
+    public Optional<UltimoIntento> ultimoIntento() {
+        return jdbc.sql("select estado, motivo, aviso_clave from crm.analisis_lectura where estado <> 'EN_CURSO'"
+                + " order by inicio desc, id desc limit 1")
+                .query((rs, n) -> new UltimoIntento(EstadoLectura.valueOf(rs.getString("estado")), rs.getString("motivo"),
+                        rs.getString("aviso_clave"))).optional();
+    }
+
+    @Override
+    public int interrumpirEnCurso(String motivo, Instant ahora) {
+        return jdbc.sql("update crm.analisis_lectura set estado = 'FALLIDA', en_curso = null, fin = :ahora, motivo = :motivo"
+                + " where estado = 'EN_CURSO'").param("ahora", Timestamp.from(ahora)).param("motivo", motivo).update();
     }
 
     @Override

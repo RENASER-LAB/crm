@@ -6453,6 +6453,8 @@ components:
               nombre: { type: string }
               motivo: { type: string, description: 'Para personas; nunca la clave' }
               ultimaBuena: { type: string, format: date-time }
+        problema: { type: string, description: 'Por qué el último intento falló entero, para personas y sin la clave. Falta si leyó algo. Sale también con datos guardados (FR-029)' }
+        avisoClave: { type: string, description: 'La clave falta, no vale, es temporal o le falta un permiso necesario. Se guarda al leer: el GET nunca llama a Meta (FR-030)' }
     AnalisisFilaCuenta:
       type: object
       required: [red, cuentaId, nombre, publicaciones, interesVideo, interesFlyer, alcanceVideo, alcanceFlyer, vistasVideo]

@@ -16,6 +16,10 @@ CREATE TABLE analisis_lectura (
     -- PROGRAMADA (la hora) | A_PEDIDO («Actualizar ahora»)
     origen    text NOT NULL,
     en_curso  boolean,
+    -- Por qué falló entera (FALLIDA), dicho para personas: nunca la clave de Meta ni el texto de una publicación.
+    motivo      text,
+    -- Lo que se vio de la clave al hacer la lectura (falta, no vale, es temporal o le falta un permiso); nulo si está bien.
+    aviso_clave text,
     CONSTRAINT ck_analisis_lectura_estado CHECK (estado IN ('EN_CURSO', 'COMPLETA', 'PARCIAL', 'FALLIDA')),
     CONSTRAINT ck_analisis_lectura_origen CHECK (origen IN ('PROGRAMADA', 'A_PEDIDO')),
     CONSTRAINT ck_analisis_lectura_en_curso CHECK (

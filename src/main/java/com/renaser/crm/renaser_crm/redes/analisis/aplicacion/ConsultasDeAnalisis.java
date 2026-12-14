@@ -99,6 +99,9 @@ public class ConsultasDeAnalisis {
     private LecturaVista lectura(List<CuentaGuardada> cuentas) {
         List<FalloVista> fallos = cuentas.stream().filter(c -> c.ultimoFalloEn() != null)
                 .map(c -> new FalloVista(c.red(), c.id(), c.nombre(), c.ultimoFalloMotivo(), c.ultimaCompleta())).toList();
-        return new LecturaVista(lecturas.hayEnCurso(reloj.instant()), lecturas.ultimaCompleta().orElse(null), fallos);
+        var ultimo = lecturas.ultimoIntento();
+        String problema = ultimo.filter(u -> u.estado() == EstadoLectura.FALLIDA).map(RegistroDeLecturas.UltimoIntento::motivo).orElse(null);
+        return new LecturaVista(lecturas.hayEnCurso(reloj.instant()), lecturas.ultimaCompleta().orElse(null), fallos, problema,
+                ultimo.map(RegistroDeLecturas.UltimoIntento::avisoClave).orElse(null));
     }
 }

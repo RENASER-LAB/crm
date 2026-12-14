@@ -58,6 +58,8 @@ class LecturaDeContenidoIT extends PruebaDeIntegracion {
     private AlmacenDeContenido almacen;
     @Autowired
     private LectorDeContenidoFalso falso;
+    @Autowired
+    private com.renaser.crm.renaser_crm.redes.aplicacion.CacheRedes cache;
 
     @BeforeEach
     @AfterEach
@@ -110,7 +112,7 @@ class LecturaDeContenidoIT extends PruebaDeIntegracion {
         Instant manana = hoy.plus(1, ChronoUnit.DAYS);
         for (Instant dia : List.of(hoy, hoy, manana)) {
             Clock reloj = Clock.fixed(dia, ZoneOffset.UTC);
-            new LeerCuentas(new LectorDeContenidoFalso(reloj), lecturas, almacen, reloj).leer(abrir(), false);
+            new LeerCuentas(new LectorDeContenidoFalso(reloj), lecturas, almacen, reloj, cache).leer(abrir(), false);
         }
 
         String id = almacen.publicaciones(Red.INSTAGRAM, IG_GRANDE).getFirst().id();
