@@ -156,6 +156,9 @@ const COLUMNAS: readonly Columna[] = [
         </table>
       </div>
       <div class="pie">
+        @if (detalle().mejores.length === 0 && detalle().peores.length) {
+          <p class="nota">Nadie guardó, compartió ni comentó {{ plural() }} en este periodo, por eso no hay mejores.</p>
+        }
         @if (esVideo()) {
           <p class="nota">
             Referencia gruesa: salir antes de los 3 segundos en menos del 50 % de los casos está bien y en más del 70 % está mal.

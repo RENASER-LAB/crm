@@ -52,7 +52,9 @@ export interface Publicacion {
 export interface DetalleFormato {
   formato: Formato; publicaciones: number; interes: Medida; alcance: Medida;
   mejores: Publicacion[]; peores: Publicacion[]; todas: Publicacion[];
-  /** Falso con menos de 8 publicaciones: no se puede pedir la explicación. */
+  /** Con 3 días o más y 100 personas alcanzadas o más: las únicas que se comparan. */
+  comparables: number;
+  /** Falso con menos de 8 comparables, o si ninguna tuvo interés. */
   sePuedeExplicar: boolean;
 }
 

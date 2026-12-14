@@ -22,7 +22,7 @@ import java.util.function.Function;
  *   <li>Las medianas dicen con cuántas publicaciones se calcularon, y con menos de 5 son «muestra chica».</li>
  *   <li>Una cuenta es de una sola red: Instagram y Facebook nunca se suman en un mismo total.</li>
  *   <li>Mejores y peores se ordenan por interés, nunca por vistas. Quedan fuera las de menos de 3 días y las de menos de
- *       100 personas. Con menos de 6 válidas, ninguna sale a la vez en las dos listas.</li>
+ *       100 personas. Con menos de 6 válidas, ninguna sale a la vez en las dos listas, y sin interés ninguna es «mejor».</li>
  * </ul>
  */
 public final class CalculoDeCuenta {
@@ -72,8 +72,10 @@ public final class CalculoDeCuenta {
                         .thenComparing(c -> c.publicacion().id()))
                 .toList();
         // Con 6 o más válidas, tres y tres. Con menos, se parten por la mitad: ninguna sale en las dos listas.
-        int mejores = Math.min(POR_LISTA, (validas.size() + 1) / 2);
-        int peores = Math.min(POR_LISTA, validas.size() / 2);
+        // Una que nadie guardó, compartió ni comentó no es de las mejores, aunque las demás tampoco.
+        int conInteres = (int) validas.stream().filter(c -> c.interes() > 0).count();
+        int mejores = Math.min(conInteres, Math.min(POR_LISTA, (validas.size() + 1) / 2));
+        int peores = Math.min(POR_LISTA, validas.size() - mejores);
         List<PublicacionCalculada> listaMejores = validas.subList(0, mejores);
         List<PublicacionCalculada> listaPeores = new ArrayList<>(validas.subList(validas.size() - peores, validas.size()));
         java.util.Collections.reverse(listaPeores);
@@ -81,7 +83,8 @@ public final class CalculoDeCuenta {
                 medida(delFormato, p -> Interes.de(red, p.cifras())),
                 medida(delFormato, p -> numero(p.cifras().alcance())),
                 medida(delFormato, p -> numero(p.cifras().vistas())),
-                List.copyOf(listaMejores), List.copyOf(listaPeores), calculadas, delFormato.size() >= MINIMO_PARA_EXPLICAR);
+                List.copyOf(listaMejores), List.copyOf(listaPeores), calculadas, validas.size(),
+                validas.size() >= MINIMO_PARA_EXPLICAR && mejores > 0);
     }
 
     /** Cuántas veces más lejos llega el video que el flyer (alcance mediano); nulo si falta uno o el flyer es 0 (FR-021). */

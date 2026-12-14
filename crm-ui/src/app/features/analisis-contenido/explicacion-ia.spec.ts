@@ -97,6 +97,13 @@ describe('ExplicacionIa', () => {
     expect(boton('Explicar por qué')!.disabled).toBe(true);
   });
 
+  it('si casi nadie los vio o nadie reaccionó, dice cuál es el motivo (FR-037)', async () => {
+    await montar(detalleFormato({ sePuedeExplicar: false, publicaciones: 45, comparables: 1 }));
+    expect(texto()).toContain('100 personas alcanzadas; ahora hay 1.');
+    await montar(detalleFormato({ sePuedeExplicar: false, publicaciones: 29, comparables: 14 }));
+    expect(texto()).toContain('Nadie guardó, compartió ni comentó flyers');
+  });
+
   it('«Explicar por qué» lo encarga y mientras esté pendiente pregunta cada tanto hasta que está listo', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     f = TestBed.createComponent(Anfitrion);

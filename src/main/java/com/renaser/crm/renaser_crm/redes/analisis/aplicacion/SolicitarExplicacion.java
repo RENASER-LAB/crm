@@ -32,7 +32,7 @@ import tools.jackson.databind.ObjectMapper;
  * cuenta, con su texto y sus cifras ya calculadas) y lo deja en la cola; {@link ProcesarExplicaciones} lo atiende en segundo plano.
  *
  * <ul>
- *   <li>Con menos de 8 publicaciones del formato: {@code 422 pocas_publicaciones} (FR-037, AC-15).</li>
+ *   <li>Con menos de 8 publicaciones comparables del formato, o ninguna con interés: {@code 422 pocas_publicaciones} (FR-037, AC-15).</li>
  *   <li>Pedirlo otra vez con las mismas cifras devuelve la ya guardada o en marcha; {@code regenerar} abre una nueva (FR-035).</li>
  * </ul>
  */
@@ -70,7 +70,7 @@ public class SolicitarExplicacion {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Esa cuenta todavía no se ha leído."));
         CalculoDeCuenta calculo = consultas.calculo(cuenta, dias);
         FormatoCalculado calculado = calculo.formato(formato);
-        if (!calculado.sePuedeExplicar() || calculado.mejores().isEmpty() && calculado.peores().isEmpty()) {
+        if (!calculado.sePuedeExplicar()) {
             throw new RechazoConCodigoException(422, "pocas_publicaciones",
                     "Todavía hay pocas publicaciones para sacar conclusiones.");
         }

@@ -82,7 +82,7 @@ public class ConsultasDeAnalisis {
 
     private DetalleFormato formato(FormatoCalculado f) {
         return new DetalleFormato(f.formato(), f.publicaciones(), f.interes(), f.alcance(), vistas(f.mejores()),
-                vistas(f.peores()), vistas(f.todas()), f.sePuedeExplicar());
+                vistas(f.peores()), vistas(f.todas()), f.comparables(), f.sePuedeExplicar());
     }
 
     private static List<PublicacionVista> vistas(List<PublicacionCalculada> lista) {

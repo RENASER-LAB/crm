@@ -62,6 +62,8 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         "La captura no existe, ya se resolvió o se guardó sin imagen",
         # Spec 044: la coma partía la descripción en dos propiedades.
         "Sin archivo, sin permiso o revocado",
+        # Spec 050: la coma partía la descripción en dos propiedades.
+        "La última, sea cual sea su estado",
     ]
     for texto in correcciones:
         original = original.replace("description: " + texto, "description: '" + texto + "'")

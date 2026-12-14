@@ -51,6 +51,12 @@ def test_las_cifras_nulas_no_se_mandan():
     assert "vecesLoNormal" not in datos[1]["cifras"] and datos[0]["cifras"]["interes"] == 5.0
 
 
+def test_los_enteros_van_sin_decimales_y_las_refs_no_se_escriben_en_el_texto():
+    bloque = render_peticion(req(), []).split(MARCA_INICIO)[1].split(MARCA_FIN)[0]
+    assert '"interes": 5' in bloque and "5.0" not in bloque
+    assert "SOLO en «refs»" in SYSTEM
+
+
 async def test_el_falso_es_determinista_y_su_respuesta_pasa_el_guardarrail():
     r = req()
     u = render_peticion(r, [])

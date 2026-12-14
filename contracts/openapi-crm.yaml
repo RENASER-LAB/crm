@@ -1642,7 +1642,7 @@ paths:
       summary: 'El detalle de una cuenta: video contra flyer, mejores y peores, ritmo y evolución (FR-021 a FR-024)'
       description: >-
         Mejores y peores por interés (nunca por vistas); quedan fuera las de menos de 3 días y las vistas por menos de 100 personas.
-        Con menos de 8 publicaciones de un formato, sePuedeExplicar es false (FR-037).
+        Con menos de 8 publicaciones comparables de un formato, o si ninguna tuvo interés, sePuedeExplicar es false (FR-037).
       responses:
         '200': { description: Detalle, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisDetalleCuenta' } } } }
         '400': { description: 'red o dias inválidos' }
@@ -1687,7 +1687,7 @@ paths:
         - { name: formato, in: query, required: true, schema: { type: string, enum: [VIDEO, FLYER] } }
         - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
       responses:
-        '200': { description: La última, sea cual sea su estado, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '200': { description: 'La última, sea cual sea su estado', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
         '204': { description: Nunca se pidió }
         '404': { description: El módulo está apagado }
   # ---- Bandeja de la consola (specs/011-consola-unica-facil, research R2) ----
@@ -6513,7 +6513,8 @@ components:
         mejores: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
         peores: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
         todas: { type: array, items: { $ref: '#/components/schemas/AnalisisPublicacion' } }
-        sePuedeExplicar: { type: boolean, description: 'Falso con menos de 8 publicaciones del formato' }
+        comparables: { type: integer, description: 'Con 3 días o más y 100 personas alcanzadas o más: las únicas que se comparan' }
+        sePuedeExplicar: { type: boolean, description: 'Falso con menos de 8 comparables, o si ninguna tuvo interés' }
     AnalisisDetalleCuenta:
       type: object
       required: [dias, lectura, cuenta, formatos, ritmo, evolucion]
