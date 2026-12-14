@@ -43,6 +43,11 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
     public static final String FB_DOS = "910000000000012";
 
     /** Los ids de lo que cubre cada caso. */
+    /**
+     * Las fotos (flyers) de {@link #FB_UNO}, 10 en total, llevan esta marca en su texto: el proveedor falso del agent-service
+     * contesta con un número inventado si la ve, para probar en pantalla que el Validador bloquea el análisis (AC-14).
+     */
+    public static final String MARCA_NUMERO_INVENTADO = "[[falso:numero-inventado]]";
     public static final String VIDEO_SIN_ALCANCE = FB_UNO + "_4";
 
     private final Clock reloj;
@@ -172,7 +177,7 @@ public class LectorDeContenidoFalso implements LectorDeContenido {
             String id = pagina + "_" + i;
             lista.add(new PublicacionLeida(id, video ? TipoDePublicacion.VIDEO : TipoDePublicacion.IMAGEN,
                     reloj.instant().minus(desde + (long) (i - 1) * cada, ChronoUnit.DAYS),
-                    (video ? "Video de prueba " : "Foto de prueba ") + i + "\nSegunda línea.",
+                    (video ? "Video de prueba " : "Foto de prueba ") + i + "\nSegunda línea." + (pagina.equals(FB_UNO) && !video ? "\n" + MARCA_NUMERO_INVENTADO : ""),
                     "https://facebook.prueba/" + id, "https://scontent.fbcdn.net/prueba/" + id + ".jpg", cifras));
         }
         return lista;

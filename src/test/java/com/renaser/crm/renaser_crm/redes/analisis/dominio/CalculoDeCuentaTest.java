@@ -283,7 +283,7 @@ class CalculoDeCuentaTest {
         assertThat(ritmo.porSemana()).isEqualTo(0.31);
         assertThat(ritmo.huecoMasLargoDias()).isEqualTo(41);
         assertThat(ritmo.diasSinPublicar()).isEqualTo(1);
-        assertThat(ritmo.diaConMas()).isNotNull();
+        assertThat(ritmo.diaConMas()).isEqualTo("2026-12-13");
     }
 
     @Test

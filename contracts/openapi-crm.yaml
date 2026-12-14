@@ -1655,6 +1655,41 @@ paths:
         '202': { description: Lectura lanzada, content: { application/json: { schema: { type: object, required: [lecturaId], properties: { lecturaId: { type: string, format: uuid } } } } } }
         '404': { description: El módulo está apagado }
         '409': { description: 'Ya hay una lectura en curso (code lectura_en_curso)', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisRechazo' } } } }
+  /api/admin/redes/analisis/cuentas/{red}/{cuentaId}/explicaciones:
+    parameters:
+      - { name: red, in: path, required: true, schema: { type: string, enum: [INSTAGRAM, FACEBOOK] } }
+      - { name: cuentaId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: '«Explicar por qué» o «Volver a generar» (FR-031 a FR-037)'
+      description: >-
+        Deja la explicación en la cola; la atiende un trabajo en segundo plano, una a la vez, con la suscripción de ChatGPT del agente
+        (nunca una clave pagada). Responde 202 con la Explicacion creada en PENDIENTE, o la ya guardada o en marcha si las cifras no
+        cambiaron y regenerar es falso. Tras regenerar, el GET devuelve de inmediato la fila nueva en PENDIENTE.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [formato]
+              properties:
+                formato: { type: string, enum: [VIDEO, FLYER] }
+                dias: { type: integer, enum: [365, 90, 30], default: 365 }
+                regenerar: { type: boolean, default: false }
+      responses:
+        '202': { description: La explicación, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '400': { description: 'Falta el formato, o red o dias inválidos' }
+        '404': { description: 'El módulo está apagado, o la cuenta todavía no se ha leído' }
+        '422': { description: 'Menos de 8 publicaciones del formato (code pocas_publicaciones)', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisRechazo' } } } }
+    get:
+      summary: La última explicación de la cuenta, el formato y el periodo
+      parameters:
+        - { name: formato, in: query, required: true, schema: { type: string, enum: [VIDEO, FLYER] } }
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
+      responses:
+        '200': { description: La última, sea cual sea su estado, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '204': { description: Nunca se pidió }
+        '404': { description: El módulo está apagado }
   # ---- Bandeja de la consola (specs/011-consola-unica-facil, research R2) ----
   # Proxy del CRM hacia el servicio de conversación. Lista cerrada: cualquier otra ruta bajo /api/bandeja es 404.
   # Protegido como el resto de la consola (Caddy @interno + clave del panel). El navegador nunca manda account_id,
@@ -6493,7 +6528,7 @@ components:
             porSemana: { type: number }
             huecoMasLargoDias: { type: integer }
             diasSinPublicar: { type: integer }
-            diaConMas: { type: string }
+            diaConMas: { type: string, format: date, description: 'El día con más publicaciones, AAAA-MM-DD' }
         evolucion:
           type: array
           items:
@@ -6503,6 +6538,28 @@ components:
               mes: { type: string, example: '2026-12' }
               reels: { type: integer }
               medianaVistas: { type: number, description: 'Falta en un mes sin reels' }
+    AnalisisExplicacion:
+      type: object
+      required: [id, formato, dias, estado, publicaciones, imagenesVistas, mejores, peores, acciones, suposiciones]
+      properties:
+        id: { type: string, format: uuid }
+        formato: { type: string, enum: [VIDEO, FLYER] }
+        dias: { type: integer, enum: [365, 90, 30] }
+        estado: { type: string, enum: [PENDIENTE, EN_CURSO, LISTA, FALLIDA, BLOQUEADA] }
+        motivo: { type: string, description: 'Para personas, si está FALLIDA o BLOQUEADA. Un texto bloqueado no se muestra' }
+        generadaEn: { type: string, format: date-time }
+        publicaciones: { type: integer, description: 'Cuántas se mandaron a la IA' }
+        imagenesVistas: { type: integer, description: 'De esas, cuántas la IA vio con su imagen (FR-036)' }
+        mejores: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        peores: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        acciones: { type: array, items: { $ref: '#/components/schemas/AnalisisPunto' } }
+        suposiciones: { type: array, items: { type: string } }
+    AnalisisPunto:
+      type: object
+      required: [texto, publicacionIds]
+      properties:
+        texto: { type: string }
+        publicacionIds: { type: array, items: { type: string }, description: 'Las publicaciones (id de Meta) en que se apoya' }
     # ---- Consola única (specs/011-consola-unica-facil) ----
     # Alta en una pantalla, lista para publicar, publicar y borradores con IA (historias 2 a 5).
     CampanaEditar:

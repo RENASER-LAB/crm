@@ -1,6 +1,5 @@
 package com.renaser.crm.renaser_crm.redes.analisis.dominio;
 
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -9,7 +8,6 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,11 +31,6 @@ public final class CalculoDeCuenta {
     static final Duration RECIENTE = Duration.ofDays(3);
     static final long POCA_GENTE = 100;
     static final int POR_LISTA = 3;
-
-    private static final Map<DayOfWeek, String> DIAS = new EnumMap<>(Map.of(
-            DayOfWeek.MONDAY, "Lunes", DayOfWeek.TUESDAY, "Martes", DayOfWeek.WEDNESDAY, "Miércoles",
-            DayOfWeek.THURSDAY, "Jueves", DayOfWeek.FRIDAY, "Viernes", DayOfWeek.SATURDAY, "Sábado",
-            DayOfWeek.SUNDAY, "Domingo"));
 
     private final Red red;
     private final List<Publicacion> todas;
@@ -158,12 +151,12 @@ public final class CalculoDeCuenta {
         return instante.atZone(zona).toLocalDate();
     }
 
+    /** El día (AAAA-MM-DD, fecha de Lima) con más publicaciones; con empate, el más reciente. Nulo si no hubo ninguna. */
     private String diaConMas(List<LocalDate> fechas) {
-        Map<DayOfWeek, Integer> cuenta = new EnumMap<>(DayOfWeek.class);
-        fechas.forEach(f -> cuenta.merge(f.getDayOfWeek(), 1, Integer::sum));
-        // Con empate, el primero de la semana: así el resultado no depende del orden de las publicaciones.
-        return cuenta.entrySet().stream().max(Map.Entry.<DayOfWeek, Integer>comparingByValue()
-                        .thenComparing(Map.Entry.<DayOfWeek, Integer>comparingByKey().reversed()))
-                .map(e -> DIAS.get(e.getKey())).orElse(null);
+        Map<LocalDate, Integer> cuenta = new java.util.HashMap<>();
+        fechas.forEach(f -> cuenta.merge(f, 1, Integer::sum));
+        return cuenta.entrySet().stream().max(Map.Entry.<LocalDate, Integer>comparingByValue()
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .map(e -> e.getKey().toString()).orElse(null);
     }
 }

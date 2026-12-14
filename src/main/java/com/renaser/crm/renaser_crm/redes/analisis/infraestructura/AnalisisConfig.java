@@ -32,4 +32,10 @@ public class AnalisisConfig {
     LectorDeContenidoMeta lectorDeContenidoMeta(ClienteGraphMeta clienteGraphMeta) {
         return new LectorDeContenidoMeta(clienteGraphMeta);
     }
+
+    /** El descargador de imágenes de producción: HTTPS, solo los CDN de Meta, sin redirecciones, 10 s y 5 MB. */
+    @Bean
+    com.renaser.crm.renaser_crm.redes.analisis.aplicacion.DescargadorDeImagenes descargadorDeImagenes() {
+        return DescargadorHttps.deProduccion();
+    }
 }
