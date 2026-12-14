@@ -22,6 +22,8 @@ from event_agent.agents.coach.schemas import (
 )
 from event_agent.agents.conversacion.schemas import ConversacionRequest, ConversacionResult
 from event_agent.schemas import (
+    AnalisisContenidoRequest,
+    AnalisisContenidoResult,
     AnalisisProyectoRequest,
     AnalisisProyectoResult,
     CorregirFlyerRequest,
@@ -188,6 +190,34 @@ async def analisis_proyecto(req: AnalisisProyectoRequest, request: Request) -> A
     log.info("analisis_proyecto %s %s → disponible=%s proveedor=%s motivo=%s en %.0f ms", req.alcance.tipo.value,
              req.acceso.value, resultado.disponible, resultado.proveedor, resultado.motivo,
              (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/analisis-contenido", response_model=AnalisisContenidoResult,
+             responses={422: {"description": "Entrada inválida (sin publicaciones, más de 6, refs repetidas, período al revés)"}})
+async def analisis_contenido(req: AnalisisContenidoRequest, request: Request) -> AnalisisContenidoResult:
+    """Por qué unas publicaciones de una cuenta funcionaron mejor que otras (spec 050), sobre cifras que YA calculó el CRM.
+    Solo con la suscripción de ChatGPT: nunca la clave de API. Puede tardar minutos: manda AGENTES_TIMEOUT_S. Pase lo que pase con
+    el modelo, 200: disponible=false con el motivo. 422 solo lo da FastAPI si la entrada no vale. Sin textos, cuentas ni
+    nombres en logs ni trazas: solo la red, el formato y conteos."""
+    settings, grafo = request.app.state.settings, request.app.state.analisis_contenido
+    inicio = time.perf_counter()
+    config = {"run_name": "analisis_contenido", "tags": ["analisis_contenido", req.red.value, req.formato.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.agentes_timeout_s,
+        )
+        resultado = AnalisisContenidoResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("analisis_contenido: tope de %.0fs agotado", settings.agentes_timeout_s)
+        resultado = AnalisisContenidoResult.no_disponible("timeout")
+    except Exception as exc:  # sin traza: un mensaje de error podría traer texto del pedido
+        log.warning("analisis_contenido: el grafo falló (%s)", type(exc).__name__)
+        resultado = AnalisisContenidoResult.no_disponible("error")
+    log.info("analisis_contenido %s %s publicaciones=%d → disponible=%s proveedor=%s motivo=%s imagenes=%d en %.0f ms",
+             req.red.value, req.formato.value, len(req.publicaciones), resultado.disponible, resultado.proveedor,
+             resultado.motivo, resultado.imagenesVistas, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 

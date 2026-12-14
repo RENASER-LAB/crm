@@ -16,6 +16,7 @@ from event_agent.agents.asistente_equipo import (
     build_resumen_graph,
 )
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
+from event_agent.agents.analisis_contenido import AnalisisContenidoDeps, build_analisis_contenido_graph
 from event_agent.agents.analisis_proyecto import AnalisisProyectoDeps, build_analisis_proyecto_graph
 from event_agent.agents.coach import CoachDeps, build_calificar_graph, build_informe_graph
 from event_agent.agents.conversacion import ConversacionDeps, build_conversacion_graph
@@ -37,7 +38,15 @@ from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar
 from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
 from event_agent.llm import crear_modelo, problema_con_la_clave
-from event_agent.proveedores import ProveedorIA, crear_proveedor, crear_proveedor_chat, crear_proveedor_coach
+from event_agent.proveedores import (
+    ProveedorIA,
+    crear_proveedor,
+    crear_proveedor_chat,
+    crear_proveedor_coach,
+    crear_proveedor_contenido,
+)
+from event_agent.proveedores.base import ProveedorIAConImagenes
+from event_agent.proveedores.suscripcion_chatgpt import ProveedorSuscripcionChatGPT
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -152,13 +161,24 @@ def armar_corregir_flyer(settings: Settings, corrector: CorrectorFlyer | None = 
     return build_corregir_flyer_graph(CorregirFlyerDeps(corrector or armar_corrector_flyer(settings), nombre_modelo))
 
 
-def armar_analisis_proyecto(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
+def armar_analisis_proyecto(settings: Settings, proveedor: ProveedorIA | None = None,
+                            suscripcion: ProveedorSuscripcionChatGPT | None = None) -> CompiledStateGraph:
     """El Analista de Proyecto (spec 028). Piensa con la suscripción de ChatGPT (o la clave, o el falso: AGENTES_AUTH).
     El proveedor vive tanto como el servicio: su candado de «un Codex a la vez» es del proceso. El tope por
-    ejecución va dos segundos por debajo del de la ruta, para que conteste el proveedor y no el corte."""
-    proveedor = proveedor or crear_proveedor(settings)
+    ejecución va dos segundos por debajo del de la ruta, para que conteste el proveedor y no el corte.
+    `suscripcion`: la instancia que comparte con el análisis de contenido (spec 050), para que Codex corra de a uno por sesión."""
+    proveedor = proveedor or crear_proveedor(settings, suscripcion)
     return build_analisis_proyecto_graph(
         AnalisisProyectoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
+
+
+def armar_analisis_contenido(settings: Settings, proveedor: ProveedorIAConImagenes | None = None,
+                             suscripcion: ProveedorSuscripcionChatGPT | None = None) -> CompiledStateGraph:
+    """El análisis de contenido (spec 050). Piensa SOLO con la suscripción de ChatGPT (sin respaldo con clave de API) y, con
+    `suscripcion`, comparte la instancia (y el candado) de los reportes. Mismo tope por ejecución que el analista de proyecto."""
+    proveedor = proveedor or crear_proveedor_contenido(settings, suscripcion)
+    return build_analisis_contenido_graph(
+        AnalisisContenidoDeps(proveedor, timeout_s=max(settings.agentes_timeout_s - 2.0, 1.0)))
 
 
 def armar_seguimiento(settings: Settings, proveedor: ProveedorIA | None = None) -> CompiledStateGraph:
@@ -233,6 +253,10 @@ def corregir_flyer_para_studio() -> CompiledStateGraph:
 
 def analisis_proyecto_para_studio() -> CompiledStateGraph:
     return armar_analisis_proyecto(get_settings())
+
+
+def analisis_contenido_para_studio() -> CompiledStateGraph:
+    return armar_analisis_contenido(get_settings())
 
 
 def seguimiento_para_studio() -> CompiledStateGraph:
