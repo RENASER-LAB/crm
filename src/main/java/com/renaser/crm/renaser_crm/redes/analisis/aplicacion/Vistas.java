@@ -48,7 +48,11 @@ public interface Vistas {
                           boolean sePuedeExplicar) {
     }
 
-    record RitmoVista(double porSemana, Integer huecoMasLargoDias, Integer diasSinPublicar, String diaConMas) {
+    record RitmoFormatoVista(Formato formato, double porSemana, double porMes) {
+    }
+
+    record RitmoVista(double porSemana, Integer huecoMasLargoDias, Integer diasSinPublicar, String diaConMas,
+                      List<RitmoFormatoVista> porFormato) {
     }
 
     record MesVista(String mes, int reels, Double medianaVistas) {

@@ -60,7 +60,8 @@ public class ConsultasDeAnalisis {
             return new DetalleCuenta(dias.valor(), lectura(almacen.cuentas(null)), fila(c, calculo),
                     calculo.vecesVideoSobreFlyer(),
                     List.of(formato(calculo.formato(Formato.VIDEO)), formato(calculo.formato(Formato.FLYER))),
-                    new RitmoVista(ritmo.porSemana(), ritmo.huecoMasLargoDias(), ritmo.diasSinPublicar(), ritmo.diaConMas()),
+                    new RitmoVista(ritmo.porSemana(), ritmo.huecoMasLargoDias(), ritmo.diasSinPublicar(), ritmo.diaConMas(),
+                            ritmo.porFormato().stream().map(f -> new Vistas.RitmoFormatoVista(f.formato(), f.porSemana(), f.porMes())).toList()),
                     calculo.evolucion().stream().map(m -> new MesVista(m.mes().toString(), m.reels(), m.medianaVistas())).toList());
         });
     }

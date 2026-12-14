@@ -6531,6 +6531,16 @@ components:
             huecoMasLargoDias: { type: integer }
             diasSinPublicar: { type: integer }
             diaConMas: { type: string, format: date, description: 'El día con más publicaciones, AAAA-MM-DD' }
+            porFormato:
+              type: array
+              description: 'Publicaciones por semana y por mes (30 días) de VIDEO y de FLYER, en ese orden (FR-023)'
+              items:
+                type: object
+                required: [formato, porSemana, porMes]
+                properties:
+                  formato: { type: string, enum: [VIDEO, FLYER] }
+                  porSemana: { type: number }
+                  porMes: { type: number }
         evolucion:
           type: array
           items:
