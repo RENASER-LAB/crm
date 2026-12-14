@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
@@ -14,7 +14,8 @@ import { telefonoLegible } from './features/conversations/presentacion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 import { AparienciaStore } from './core/apariencia/apariencia';
-import { AJUSTES, ItemNav, PROXIMAMENTE, SECCIONES, esItemActivo, migasDe } from './core/navegacion/navegacion';
+import { AJUSTES, ItemNav, PROXIMAMENTE, esItemActivo, migasDe, seccionesVisibles } from './core/navegacion/navegacion';
+import { AnalisisHabilitado } from './core/analisis-contenido/analisis-habilitado';
 import { EstadoCanal, PanelApi, etiquetaEstadoCanal } from './core/panel/panel.service';
 import { CANALES, ORDEN_CANALES, type Canal } from './shared/canales';
 import { Icono } from './shared/icono';
@@ -89,6 +90,9 @@ export class App {
     this.atencion.iniciar();
     this.capturas.iniciar();
     void this.informesNuevos.consultar();
+    effect(() => {
+      if (this.sesion.activa()) untracked(() => void this.analisis.consultar());
+    });
     const relojInformes = setInterval(() => void this.informesNuevos.consultar(), SONDEO_INFORMES_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(relojInformes));
     const reloj = setInterval(() => this.estadoBot.reload(), SONDEO_ESTADO_BOT_MS);
@@ -135,7 +139,9 @@ export class App {
 
   // ---- navegación agrupada
   protected readonly apariencia = inject(AparienciaStore);
-  protected readonly secciones = SECCIONES;
+  /** «Análisis de contenido» (spec 050) solo aparece si el servidor lo tiene encendido. */
+  private readonly analisis = inject(AnalisisHabilitado);
+  protected readonly secciones = computed(() => seccionesVisibles({ analisisContenido: this.analisis.habilitado() }));
   protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;
   protected readonly migas = computed(() => migasDe(this.url()));

@@ -26,7 +26,7 @@
       </a>
 
       <nav class="menu" aria-label="Principal">
-        @for (s of secciones; track s.id) {
+        @for (s of secciones(); track s.id) {
           <div class="grupo">
             @if (s.titulo) {
               <p class="grupo-titulo">{{ s.titulo }}</p>
