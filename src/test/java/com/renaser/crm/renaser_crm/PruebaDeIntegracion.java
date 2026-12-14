@@ -40,6 +40,9 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Análisis de contenido (V79, spec 050): no cuelga de nada fuera de sí mismo.
+            "analisis_explicacion", "analisis_foto_publicacion", "analisis_foto_cuenta", "analisis_publicacion",
+            "analisis_cuenta", "analisis_lectura",
             // Grupos, clases y testimonios (V75, spec 044): cuelgan de la campaña, del grupo, del material, del asistente y de la marca.
             "leccion_avance", "leccion_pendiente", "leccion", "testimonio", "publicacion_grupo", "plantilla_publicacion_grupo", "grupo_whatsapp_admin",
             // Aprendizaje (V74, spec 043): cuelgan de la marca, de la campaña, de la variante, de la cuenta de anuncios y de los documentos.

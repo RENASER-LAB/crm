@@ -79,6 +79,19 @@ public abstract sealed class FalloMeta extends RuntimeException
             return subcodigoMeta;
         }
 
+        /** Si fue un corte (sin respuesta de Meta) o su «inténtalo más tarde» (código 2): no dice nada de lo que se pidió. */
+        public boolean esPasajero() {
+            return codigoMeta == null || codigoMeta == 2;
+        }
+
+        /**
+         * Si Meta limitó el uso (sus códigos 4, 17, 32, 613 y 80001) y {@code ClienteGraphMeta} ya agotó los reintentos:
+         * quien lee muchas cosas se detiene y sigue más tarde (spec 050, FR-011).
+         */
+        public boolean esLimiteDeUso() {
+            return codigoMeta != null && java.util.Set.of(4, 17, 32, 613, 80001).contains(codigoMeta);
+        }
+
         /** Si Meta respondió con este código y este subcódigo. */
         public boolean es(int codigo, int subcodigo) {
             return codigoMeta != null && codigoMeta == codigo && subcodigoMeta != null && subcodigoMeta == subcodigo;

@@ -746,3 +746,112 @@ class SeguimientoResult(BaseModel):
         except ValueError:  # p. ej. modelo_no_disponible: para Spring es un error del modelo
             m = MotivoSeguimiento.error
         return cls(disponible=False, proveedor=ProveedorAnalisis.NINGUNO, motivo=m, **uso)
+
+
+# ---- Análisis de contenido (spec 050): por qué unas publicaciones funcionaron mejor que otras ----
+# Contrato: specs/Draft/050-analisis-videos-flyers/contracts/agente.md. Las cifras las calcula el CRM; la IA solo las explica.
+# Solo con la suscripción de ChatGPT: nunca la clave pagada. Siempre 200 con motivo; 422 solo si la entrada no vale.
+
+MAX_PUBLICACIONES_ANALISIS = 6
+MAX_PUNTOS_ANALISIS = 3
+LIMITE_PUNTO_ANALISIS = 280
+LIMITE_TEXTO_PUBLICACION = 600
+
+
+class RedContenido(str, Enum):
+    INSTAGRAM = "INSTAGRAM"
+    FACEBOOK = "FACEBOOK"
+
+
+class FormatoContenido(str, Enum):
+    VIDEO = "VIDEO"
+    FLYER = "FLYER"
+
+
+class GrupoPublicacion(str, Enum):
+    MEJOR = "MEJOR"
+    PEOR = "PEOR"
+
+
+class MedianasContenido(BaseModel):
+    interes: float | None = None
+    alcance: float | None = None
+
+
+class CifrasPublicacion(BaseModel):
+    """Una cifra nula no se manda: aquí queda en None y no se le muestra a la IA."""
+
+    interes: float | None = None
+    vecesLoNormal: float | None = None
+    alcance: float | None = None
+    guardados: float | None = None
+    compartidos: float | None = None
+    comentarios: float | None = None
+
+
+class ImagenPublicacion(BaseModel):
+    """Si no vale (tipo raro, bytes que no cuadran, más de 5 MB) se descarta y el análisis sigue sin ella."""
+
+    tipo: str | None = None
+    base64: str | None = None
+
+
+class PublicacionContenido(BaseModel):
+    ref: str = Field(pattern=r"^P[1-6]$")
+    grupo: GrupoPublicacion
+    fecha: date
+    texto: str = ""
+    cifras: CifrasPublicacion = Field(default_factory=CifrasPublicacion)
+    imagen: ImagenPublicacion | None = None
+
+    @field_validator("texto", mode="before")
+    @classmethod
+    def _recortar(cls, v: object) -> object:
+        return v[:LIMITE_TEXTO_PUBLICACION] if isinstance(v, str) else ("" if v is None else v)
+
+
+class AnalisisContenidoRequest(BaseModel):
+    explicacionId: UUID
+    red: RedContenido
+    formato: FormatoContenido
+    cuenta: str = Field(default="", max_length=200)
+    desde: date
+    hasta: date
+    medianas: MedianasContenido = Field(default_factory=MedianasContenido)
+    publicaciones: list[PublicacionContenido] = Field(min_length=1, max_length=MAX_PUBLICACIONES_ANALISIS)
+
+    @model_validator(mode="after")
+    def _coherente(self) -> "AnalisisContenidoRequest":
+        if self.hasta < self.desde:
+            raise ValueError("hasta no puede ser anterior a desde")
+        refs = [p.ref for p in self.publicaciones]
+        if len(set(refs)) != len(refs):
+            raise ValueError("las refs de las publicaciones no se repiten")
+        return self
+
+
+class PuntoAnalisis(BaseModel):
+    texto: str = Field(min_length=1, max_length=LIMITE_PUNTO_ANALISIS)
+    refs: list[str] = Field(default_factory=list)
+
+
+class AnalisisContenidoResult(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    disponible: bool
+    motivo: MotivoAnalisis | None = None
+    mejores: list[PuntoAnalisis] = Field(default_factory=list, max_length=MAX_PUNTOS_ANALISIS)
+    peores: list[PuntoAnalisis] = Field(default_factory=list, max_length=MAX_PUNTOS_ANALISIS)
+    acciones: list[PuntoAnalisis] = Field(default_factory=list, max_length=MAX_PUNTOS_ANALISIS)
+    suposiciones: list[str] = Field(default_factory=list, max_length=MAX_PUNTOS_ANALISIS)
+    imagenesVistas: int = 0
+    proveedor: ProveedorAnalisis
+    modelo: str | None = None
+    esfuerzo: str | None = None
+    tokensEntrada: int | None = None
+    tokensSalida: int | None = None
+
+    @classmethod
+    def no_disponible(cls, motivo: MotivoAnalisis | str, **uso) -> "AnalisisContenidoResult":
+        """Respuesta segura: sin texto. Si se llamó a un modelo, `uso` trae lo que se gastó y las imágenes que vio."""
+        return cls(disponible=False, motivo=MotivoAnalisis(motivo), proveedor=ProveedorAnalisis.NINGUNO, **uso)

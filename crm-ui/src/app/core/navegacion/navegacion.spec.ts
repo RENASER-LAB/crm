@@ -12,9 +12,23 @@ import {
   migasDe,
   rutaDe,
   seccionActiva,
+  seccionesVisibles,
 } from './navegacion';
 
 describe('navegación agrupada', () => {
+  it('«Análisis de contenido» va junto a «Redes sociales» y solo se ve con el módulo encendido (spec 050)', () => {
+    const rutas = (apagado: boolean) =>
+      seccionesVisibles({ analisisContenido: !apagado })
+        .find((s) => s.id === 'resultados')!
+        .items.map((i) => i.ruta);
+    const encendido = rutas(false);
+    expect(encendido[encendido.indexOf('/redes') + 1]).toBe('/analisis-contenido');
+    expect(rutas(true)).not.toContain('/analisis-contenido');
+    expect(rutas(true)).toContain('/redes');
+    // Apagado solo se esconde la entrada: la ruta sigue marcándose si alguien entra por un enlace.
+    expect(itemActivo('/analisis-contenido/instagram/1')?.etiqueta).toBe('Análisis de contenido');
+  });
+
   it('agrupa las pantallas en el orden del trabajo de una campaña, sin perder ninguna URL', () => {
     expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
@@ -22,7 +36,7 @@ describe('navegación agrupada', () => {
     expect(porSeccion['campana']).toEqual(['/marcas', '/cuentas-meta', '/landings', '/plantillas', '/difusiones', '/playbooks']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/seguimiento', '/asistentes', '/oportunidades', '/testimonios']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
-    expect(porSeccion['resultados']).toEqual(['/kpis', '/tablero', '/experimentos', '/coach', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/tablero', '/experimentos', '/coach', '/reportes-ia', '/propuestas-ia', '/metricas', '/redes', '/analisis-contenido']);
     // El informe del coach se avisa solo en la consola (spec 043, A-08): la insignia cuenta los informes sin abrir.
     expect(TODOS.find((i) => i.ruta === '/coach')?.aviso).toBe('coach');
     expect(AJUSTES.ruta).toBe('/ajustes');

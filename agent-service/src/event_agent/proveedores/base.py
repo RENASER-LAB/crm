@@ -5,9 +5,12 @@ suscripción de ChatGPT por Codex, una clave de API, un doble de pruebas) lo dec
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import Protocol
+
+from event_agent.proveedores.imagenes import ImagenIA
 
 
 class Proveedor(str, Enum):
@@ -64,4 +67,12 @@ class ErrorIA(Exception):
 class ProveedorIA(Protocol):
     async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
         """Devuelve el texto final o lanza `ErrorIA`. No debe lanzar otra cosa por fallos esperados."""
+        ...
+
+
+class ProveedorIAConImagenes(Protocol):
+    """Un proveedor que también ve imágenes (spec 050). Solo la suscripción de ChatGPT y el falso de esa ruta lo cumplen:
+    los demás agentes siguen con `ProveedorIA` y no cambian."""
+
+    async def generar(self, sistema: str, usuario: str, *, timeout_s: float, imagenes: Sequence[ImagenIA] | None = None) -> RespuestaIA:
         ...

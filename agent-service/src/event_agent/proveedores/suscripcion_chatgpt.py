@@ -21,9 +21,11 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from event_agent.proveedores.base import ErrorIA, Motivo, Proveedor, RespuestaIA
+from event_agent.proveedores.imagenes import EXTENSIONES, MAX_IMAGENES, ImagenIA, tipo_por_bytes
 
 log = logging.getLogger(__name__)
 
@@ -102,9 +104,12 @@ class ProveedorSuscripcionChatGPT:
     def hay_sesion(self) -> bool:
         return hay_sesion_chatgpt(self.home)
 
-    def argumentos(self, directorio: Path) -> list[str]:
+    def argumentos(self, directorio: Path, imagenes: Sequence[Path] = ()) -> list[str]:
         """`codex exec` no interactivo: salida JSONL, solo lectura, sin red, sin aprobaciones, sin guardar la
-        sesión. El prompt va por la entrada estándar (`-`): no queda en la lista de procesos."""
+        sesión. El prompt va por la entrada estándar (`-`): no queda en la lista de procesos.
+
+        Imágenes (spec 050): una `--image=RUTA` por cada una. NUNCA `-i RUTA` ni `--image RUTA`: esa opción acepta
+        varios valores y se tragaría el `-` final, y Codex se quedaría sin prompt (comprobado con codex-cli 0.164.0)."""
         c: list[str] = []
         for clave, valor in (
             ("cli_auth_credentials_store", '"file"'),
@@ -116,24 +121,26 @@ class ProveedorSuscripcionChatGPT:
         ):
             c += ["-c", f"{clave}={valor}"]
         return ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
-                "-s", "read-only", "-C", str(directorio), "-m", self.modelo, *c, "-"]
+                *(f"--image={ruta}" for ruta in imagenes), "-s", "read-only", "-C", str(directorio), "-m", self.modelo, *c, "-"]
 
-    async def generar(self, sistema: str, usuario: str, *, timeout_s: float) -> RespuestaIA:
+    async def generar(self, sistema: str, usuario: str, *, timeout_s: float,
+                      imagenes: Sequence[ImagenIA] | None = None) -> RespuestaIA:
         if not self.hay_sesion:
             raise ErrorIA(Motivo.SIN_SESION, f"no hay sesión de ChatGPT en {archivo_sesion(self.home)}")
         prompt = f"{sistema}\n\n---\n\n{usuario}"
         # Una sola ejecución a la vez. La espera del candado cuenta dentro del tope total de la ruta.
         async with self._candado:
-            return await self._ejecutar(prompt, timeout_s)
+            return await self._ejecutar(prompt, timeout_s, imagenes or ())
 
-    async def _ejecutar(self, prompt: str, timeout_s: float) -> RespuestaIA:
+    async def _ejecutar(self, prompt: str, timeout_s: float, imagenes: Sequence[ImagenIA] = ()) -> RespuestaIA:
         self.home.mkdir(parents=True, exist_ok=True)  # Codex no arranca si CODEX_HOME no existe
         trabajo = Path(tempfile.mkdtemp(prefix="agente-"))  # directorio vacío y desechable
         proceso = None
         try:
+            rutas = self._escribir_imagenes(trabajo, imagenes)
             try:
                 proceso = await asyncio.create_subprocess_exec(
-                    self._bin, *self.argumentos(trabajo), cwd=trabajo, env=entorno_codex(self.home),
+                    self._bin, *self.argumentos(trabajo, rutas), cwd=trabajo, env=entorno_codex(self.home),
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
             except OSError as exc:
                 raise ErrorIA(Motivo.ERROR, f"no se pudo ejecutar {self._bin}: {exc}") from exc
@@ -148,6 +155,21 @@ class ProveedorSuscripcionChatGPT:
                 proceso.kill()
                 await proceso.wait()
             shutil.rmtree(trabajo, ignore_errors=True)
+
+    @staticmethod
+    def _escribir_imagenes(trabajo: Path, imagenes: Sequence[ImagenIA]) -> list[Path]:
+        """Las imágenes válidas, a la carpeta desechable y con nombres generados aquí (`imagen-1.png`...): nada de lo que
+        venga de afuera decide una ruta. Las que no valen se saltan y nunca pasan de MAX_IMAGENES."""
+        rutas: list[Path] = []
+        for imagen in imagenes:
+            if len(rutas) >= MAX_IMAGENES:
+                break
+            if tipo_por_bytes(imagen.datos) != imagen.tipo or imagen.tipo not in EXTENSIONES:
+                continue
+            ruta = trabajo / f"imagen-{len(rutas) + 1}.{EXTENSIONES[imagen.tipo]}"
+            ruta.write_bytes(imagen.datos)
+            rutas.append(ruta)
+        return rutas
 
     def _leer(self, codigo: int, salida: str, errores: str) -> RespuestaIA:
         texto: str | None = None

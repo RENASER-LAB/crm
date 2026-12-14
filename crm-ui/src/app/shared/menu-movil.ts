@@ -15,7 +15,8 @@ import { Sesion } from '../core/auth/sesion';
 import { AtencionPendiente } from '../core/conversaciones/atencion-pendiente';
 import { InformesNuevos } from '../core/coach/informes-nuevos';
 import { CapturasPendientes } from '../core/pagos/capturas-pendientes';
-import { AJUSTES, PROXIMAMENTE, SECCIONES, itemsTabbar, masActivo } from '../core/navegacion/navegacion';
+import { AJUSTES, PROXIMAMENTE, itemsTabbar, masActivo, seccionesVisibles } from '../core/navegacion/navegacion';
+import { AnalisisHabilitado } from '../core/analisis-contenido/analisis-habilitado';
 import { Icono } from './icono';
 import { Contador } from './ui/contador';
 import { Proximamente } from './ui/proximamente';
@@ -65,7 +66,7 @@ import { Proximamente } from './ui/proximamente';
             <app-icono nombre="cerrar" />
           </button>
         </div>
-        @for (s of secciones; track s.id) {
+        @for (s of secciones(); track s.id) {
           @if (s.titulo) { <p class="titulo">{{ s.titulo }}</p> }
           <ul>
             @for (i of s.items; track i.ruta) {
@@ -178,7 +179,8 @@ export class MenuMovil {
   protected readonly atencion = inject(AtencionPendiente);
   protected readonly capturas = inject(CapturasPendientes);
   protected readonly informesNuevos = inject(InformesNuevos);
-  protected readonly secciones = SECCIONES;
+  private readonly analisis = inject(AnalisisHabilitado);
+  protected readonly secciones = computed(() => seccionesVisibles({ analisisContenido: this.analisis.habilitado() }));
   protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;
   protected readonly tabs = itemsTabbar();

@@ -319,6 +319,12 @@ renaser:
       videos-maximos: 40
       connect-timeout-ms: 3000
       read-timeout-ms: 10000
+    # Análisis de videos y flyers (specs/050): lee 12 meses de Instagram y Facebook una vez al día y los guarda. Apagado por
+    # defecto: apagado, el CRM no hace ninguna consulta nueva a Meta y la consola no muestra la entrada.
+    analisis:
+      habilitado: ${RENASER_REDES_ANALISIS:false}
+      # La lectura diaria, en la hora de Lima: cada hora de 06:00 a 23:00, solo si hoy no hay una lectura completa. "-" la apaga.
+      cron: ${RENASER_REDES_ANALISIS_CRON:0 0 6-23 * * *}
     # Automatizaciones de redes (specs/014): cuentas de Instagram y Páginas de Facebook/Messenger, reglas y
     # el catálogo que lee el portero. fake (por defecto, dev y pruebas: sin Meta ni portero reales) | meta.
     # Todo secreto SOLO por variable de entorno: nunca en este archivo.

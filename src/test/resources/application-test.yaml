@@ -97,6 +97,13 @@ renaser:
   meta-anuncios:
     lectura-cron: "-"
   redes:
+    # Análisis de contenido (specs/050): encendido, con el Meta falso, sin trabajo programado y sin hilos aparte: las pruebas
+    # llaman a los casos de uso y leen su resultado. La apagada la prueba el módulo con su propia propiedad.
+    analisis:
+      habilitado: true
+      asincrono: false
+      cron: "-"
+      intervalo: 1h
     # TikTok (specs/007): el falso, y la foto diaria apagada; los tests la toman cuando les toca.
     tiktok:
       modo: fake

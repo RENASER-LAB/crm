@@ -267,6 +267,17 @@ paths:
       responses:
         '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisProyectoResult' } } } }
         '422': { description: Entrada inválida (sin cifras, período al revés) }
+  /agent/analisis-contenido:
+    post:
+      summary: >-
+        Análisis de contenido (spec 050): explica por qué funcionaron las mejores y las más flojas publicaciones de una cuenta, con
+        cifras YA calculadas por Spring, su texto y su imagen. Piensa SOLO con la suscripción de ChatGPT (Codex): nunca usa la
+        clave de API, ni de respaldo. Puede tardar minutos. Nunca un 500: si falla, disponible=false con motivo. Un número que no está
+        en lo enviado, una ref que no existe, un teléfono o un correo dan salida_invalida.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisContenidoRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisContenidoResult' } } } }
+        '422': { description: 'Entrada inválida (sin publicaciones, más de 6, refs repetidas o período al revés)' }
   /agent/seguimiento:
     post:
       summary: >-
@@ -417,6 +428,71 @@ components:
             valor: { type: number }
         cifraObjetivo: { type: string, nullable: true, description: "La cifra que la propuesta quiere mover; si falta, la del dato" }
         resultadoEsperado: { type: string, maxLength: 300 }
+    AnalisisContenidoRequest:
+      type: object
+      required: [explicacionId, red, formato, desde, hasta, publicaciones]
+      properties:
+        explicacionId: { type: string, format: uuid }
+        red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
+        formato: { type: string, enum: [VIDEO, FLYER] }
+        cuenta: { type: string, maxLength: 200 }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+        medianas:
+          type: object
+          properties:
+            interes: { type: number, nullable: true }
+            alcance: { type: number, nullable: true }
+        publicaciones:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            type: object
+            required: [ref, grupo, fecha]
+            properties:
+              ref: { type: string, pattern: '^P[1-6]$' }
+              grupo: { type: string, enum: [MEJOR, PEOR] }
+              fecha: { type: string, format: date }
+              texto: { type: string, description: Se recorta a 600 caracteres }
+              cifras:
+                type: object
+                description: Una cifra nula no se manda
+                properties:
+                  interes: { type: number }
+                  vecesLoNormal: { type: number }
+                  alcance: { type: number }
+                  guardados: { type: number }
+                  compartidos: { type: number }
+                  comentarios: { type: number }
+              imagen:
+                type: object
+                nullable: true
+                properties:
+                  tipo: { type: string, enum: [image/jpeg, image/png, image/webp] }
+                  base64: { type: string, description: 'Hasta 5 MB; si no vale, se descarta' }
+    PuntoAnalisis:
+      type: object
+      required: [texto, refs]
+      properties:
+        texto: { type: string, maxLength: 280 }
+        refs: { type: array, items: { type: string } }
+    AnalisisContenidoResult:
+      type: object
+      required: [disponible, proveedor]
+      properties:
+        disponible: { type: boolean }
+        motivo: { type: string, nullable: true, enum: [sin_sesion, sesion_vencida, limite_plan, modelo_no_disponible, sin_clave, timeout, salida_invalida, error, null] }
+        mejores: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PuntoAnalisis' } }
+        peores: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PuntoAnalisis' } }
+        acciones: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/PuntoAnalisis' } }
+        suposiciones: { type: array, maxItems: 3, items: { type: string } }
+        imagenesVistas: { type: integer }
+        proveedor: { type: string, enum: [SUSCRIPCION, NINGUNO, FALSO] }
+        modelo: { type: string, nullable: true }
+        esfuerzo: { type: string, nullable: true }
+        tokensEntrada: { type: integer, nullable: true }
+        tokensSalida: { type: integer, nullable: true }
     AnalisisProyectoResult:
       type: object
       required: [disponible, texto, cifrasCitadas, proveedor, modelo, motivo]

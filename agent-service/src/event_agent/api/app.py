@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
+    armar_analisis_contenido,
     armar_analisis_proyecto,
     armar_coach_calificar,
     armar_coach_informe,
@@ -34,7 +35,7 @@ from event_agent.agents.registry import (
 )
 from event_agent.agents.conversacion.despacho import Despacho
 from event_agent.api.routes import router
-from event_agent.proveedores import estado_proveedor, estado_proveedor_chat
+from event_agent.proveedores import crear_suscripcion, estado_proveedor, estado_proveedor_chat
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -52,6 +53,7 @@ def create_app(
     redactar_flyer: CompiledStateGraph | None = None,
     corregir_flyer: CompiledStateGraph | None = None,
     analisis_proyecto: CompiledStateGraph | None = None,
+    analisis_contenido: CompiledStateGraph | None = None,
     seguimiento: CompiledStateGraph | None = None,
     conversacion: CompiledStateGraph | None = None,
     coach_calificar: CompiledStateGraph | None = None,
@@ -78,7 +80,11 @@ def create_app(
         # El chat del flyer: una persona espera en la consola, 45 s como el redactor.
         app.state.corregir_flyer = corregir_flyer or armar_corregir_flyer(settings)
         # Reporte semanal de un proyecto (spec 028): con la suscripción de ChatGPT, puede tardar minutos.
-        app.state.analisis_proyecto = analisis_proyecto or armar_analisis_proyecto(settings)
+        # La suscripción es UNA: la comparten el reporte y el análisis de contenido (spec 050) para que Codex corra de a uno por sesión.
+        suscripcion = crear_suscripcion(settings)
+        app.state.analisis_proyecto = analisis_proyecto or armar_analisis_proyecto(settings, suscripcion=suscripcion)
+        # Análisis de contenido de redes (spec 050): solo la suscripción, nunca la clave pagada.
+        app.state.analisis_contenido = analisis_contenido or armar_analisis_contenido(settings, suscripcion=suscripcion)
         # Seguimiento de interesados (spec 031): etiquetas con frase real y borrador, con el mismo proveedor.
         app.state.seguimiento = seguimiento or armar_seguimiento(settings)
         # Chat de ventas (spec 041): sesión de ChatGPT propia, cola de admisión y respaldo. Todo lo decide el bot.
