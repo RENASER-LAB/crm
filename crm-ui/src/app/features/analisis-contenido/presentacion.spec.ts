@@ -9,6 +9,7 @@ import {
   fraseVideoContraFlyer,
   haceDias,
   mesLegible,
+  muestraLegible,
   multiplo,
   ordenar,
   porcentaje,
@@ -95,6 +96,11 @@ describe('presentación del análisis de contenido', () => {
     expect(ordenar(filas, (f) => f.v, 'asc').map((f) => f.n)).toEqual(['b', 'd', 'c', 'a']);
     expect(ordenar(filas, (f) => f.n, 'asc').map((f) => f.n)).toEqual(['a', 'b', 'c', 'd']);
     expect(filas).toEqual(original);
+  });
+
+  it('la muestra se lee con su plural (FR-013)', () => {
+    expect(muestraLegible(1)).toBe('1 publicación');
+    expect(muestraLegible(19)).toBe('19 publicaciones');
   });
 
   it('aria-sort solo marca la columna ordenada', () => {

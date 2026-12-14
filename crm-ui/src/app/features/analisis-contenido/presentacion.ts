@@ -157,3 +157,6 @@ export function ordenar<T>(
 export function ariaSort(clave: string, ordenada: string, sentido: Sentido): 'ascending' | 'descending' | 'none' {
   return clave !== ordenada ? 'none' : sentido === 'asc' ? 'ascending' : 'descending';
 }
+
+/** Con cuántas publicaciones se calculó una cifra (FR-013). */
+export const muestraLegible = (n: number): string => `${entero(n)} ${n === 1 ? 'publicación' : 'publicaciones'}`;

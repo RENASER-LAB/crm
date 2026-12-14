@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Medida } from '../../core/analisis-contenido/modelos';
 import { Etiqueta } from '../../shared/ui/etiqueta';
-import { NO_DISPONIBLE, entero, unDecimal } from './presentacion';
+import { NO_DISPONIBLE, entero, muestraLegible, unDecimal } from './presentacion';
 
 /**
  * Una mediana con su muestra (FR-012, FR-013). Sin valor dice «No disponible», nunca 0. Con menos de 5 publicaciones lleva la
- * marca «muestra chica». Para quien lee con lector de pantalla dice con cuántas publicaciones se calculó.
+ * marca «muestra chica».
  */
 @Component({
   selector: 'app-celda-medida',
@@ -16,7 +16,7 @@ import { NO_DISPONIBLE, entero, unDecimal } from './presentacion';
       <span class="sin">{{ sinDato }}</span>
     } @else {
       <span class="valor">{{ texto() }}</span>
-      <span class="sr-only"> (mediana de {{ medida().muestra }} publicaciones)</span>
+      <small class="muestra" title="Publicaciones con las que se calculó">{{ muestraLegible(medida().muestra) }}</small>
       @if (medida().muestraChica) {
         <app-etiqueta class="chica" tono="aviso" texto="muestra chica" />
       }
@@ -32,12 +32,9 @@ import { NO_DISPONIBLE, entero, unDecimal } from './presentacion';
     .sin {
       color: var(--texto-sec);
     }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+    .muestra {
+      color: var(--texto-sec);
+      font-size: var(--fs-xs);
       white-space: nowrap;
     }
   `,
@@ -48,6 +45,7 @@ export class CeldaMedida {
   readonly decimales = input(false);
 
   protected readonly sinDato = NO_DISPONIBLE;
+  protected readonly muestraLegible = muestraLegible;
   protected readonly texto = computed(() =>
     this.decimales() ? unDecimal(this.medida().valor) : entero(this.medida().valor),
   );

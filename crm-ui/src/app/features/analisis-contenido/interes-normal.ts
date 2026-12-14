@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { DetalleCuenta, Medida } from '../../core/analisis-contenido/modelos';
 import { Etiqueta } from '../../shared/ui/etiqueta';
 import { Tarjeta } from '../../shared/ui/tarjeta';
-import { unDecimal } from './presentacion';
+import { muestraLegible, unDecimal } from './presentacion';
 
 /**
  * «Interés normal de esta cuenta» (maqueta): la mediana del interés de sus videos y de sus flyers. Cada publicación se
@@ -18,7 +18,7 @@ import { unDecimal } from './presentacion';
         @for (c of cifras(); track c.nombre) {
           <div class="cifra">
             <p class="valor" [class.sin]="c.medida.valor === null">{{ texto(c.medida) }}</p>
-            <p class="nombre">en {{ c.nombre }}</p>
+            <p class="nombre">en {{ c.nombre }}@if (c.medida.valor !== null) {, {{ muestraLegible(c.medida.muestra) }}}</p>
             @if (c.medida.valor !== null && c.medida.muestraChica) {
               <app-etiqueta tono="aviso" texto="muestra chica" />
             }
@@ -67,6 +67,7 @@ import { unDecimal } from './presentacion';
 export class InteresNormal {
   readonly detalle = input.required<DetalleCuenta>();
 
+  protected readonly muestraLegible = muestraLegible;
   protected readonly cifras = computed(() => {
     const por = (f: 'VIDEO' | 'FLYER', nombre: string) => ({
       nombre,
