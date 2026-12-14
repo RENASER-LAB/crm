@@ -1687,7 +1687,7 @@ paths:
         - { name: formato, in: query, required: true, schema: { type: string, enum: [VIDEO, FLYER] } }
         - { name: dias, in: query, required: false, schema: { type: integer, enum: [365, 90, 30], default: 365 } }
       responses:
-        '200': { description: La última, sea cual sea su estado, content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
+        '200': { description: 'La última, sea cual sea su estado', content: { application/json: { schema: { $ref: '#/components/schemas/AnalisisExplicacion' } } } }
         '204': { description: Nunca se pidió }
         '404': { description: El módulo está apagado }
   # ---- Bandeja de la consola (specs/011-consola-unica-facil, research R2) ----
