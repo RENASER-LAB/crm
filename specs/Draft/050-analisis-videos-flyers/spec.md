@@ -2,8 +2,8 @@
 
 Estado: borrador · pedido del 12/12/2026: «vamos con las spec del nuevo módulo de análisis de videos o flyers».
 
-Escribir o revisar esta spec no autoriza su implementación: eso lo habilita el dueño. Las decisiones que faltan están al
-final, en «Decisiones pendientes».
+El 14/12/2026 Ricardo respondió qué mide, si entran los anuncios y qué ve la IA: ver «Decisiones» al final. Faltan D-01 y D-02,
+que se deciden con la maqueta antes de implementar.
 
 ## Objetivo
 
@@ -67,6 +67,10 @@ Rutas Java relativas a `src/main/java/com/renaser/crm/renaser_crm/redes/`. Compr
 - **Video:** en Instagram, un reel. En Facebook, una publicación de video.
 - **Flyer:** en Instagram, una imagen o un carrusel. En Facebook, una foto. (Ver la decisión D-03.)
 - **Mediana:** el valor del medio. Se usa en lugar del promedio para que un solo video muy visto no mueva la cifra.
+- **Interés:** de cada 100 personas que vieron la publicación, cuántas la guardaron, la compartieron o la comentaron. Es la suma de
+  esas tres cifras ÷ personas alcanzadas × 100. Facebook no da los guardados: ahí se usan compartidos y comentarios, y la pantalla
+  lo dice. Es la cifra que decide si una publicación funcionó (D-07).
+- **Veces lo normal:** interés de la publicación ÷ mediana del interés de su mismo formato y su misma cuenta en el periodo.
 - **Múltiplo:** vistas de un reel ÷ mediana de vistas de los reels de su misma cuenta en el periodo. Un reel con 2.0×
   tuvo el doble de lo normal en esa cuenta.
 - **Salida a 3 segundos:** porcentaje de personas que deja el reel antes de los 3 segundos.
@@ -79,19 +83,23 @@ Rutas Java relativas a `src/main/java/com/renaser/crm/renaser_crm/redes/`. Compr
 
 1. **Tablero** por cuenta de Instagram y por página de Facebook.
 2. **Video contra flyer:** alcance por formato.
-3. **Mejores y peores** publicaciones de cada cuenta.
+3. **Mejores y peores** publicaciones de cada cuenta, videos y flyers, según el interés.
 4. **Ritmo** de publicación.
 5. **Público:** de dónde son y quiénes son los seguidores, y cuántos se ganan y se pierden.
 6. **Pagado frente a orgánico:** cuánto del alcance viene de anuncios.
 7. **Calidad del texto:** hashtags de más, marcas de borrador publicadas y largo.
-8. La lectura de **todas** las publicaciones de los últimos 12 meses, guardada en el CRM y actualizada cada día.
+8. **El porqué, con IA:** qué tienen en común las mejores y las más flojas, y qué repetir.
+9. La lectura de **todas** las publicaciones de los últimos 12 meses, guardada en el CRM y actualizada cada día.
 
 Los puntos 5, 6 y 7 dependen de la decisión D-02.
 
 **Queda fuera**
 
 - Publicar, responder o cambiar algo en las redes. El CRM solo lee.
-- Que una IA mire el video o el flyer, o que escriba el diagnóstico (decisión D-04).
+- Los anuncios pagados uno por uno, con su gasto y su costo por resultado: van en la segunda entrega (D-08).
+- Evaluar una pieza antes de publicarla.
+- Que la IA vea el contenido del video: solo ve su portada.
+- Higgsfield: no se usa.
 - TikTok: no da alcance ni tiempo visto, así que no se puede comparar con las otras dos redes. Iría en otra spec.
 - Saber cuántas inscripciones trajo cada flyer. Para eso hay que unir el flyer del CRM con su publicación (spec
   `008-embudo-flyers-externos`).
@@ -167,9 +175,11 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
 - **FR-021. Video contra flyer.** Personas alcanzadas por publicación (mediana) en cada formato: reel, imagen y
   carrusel en Instagram; video y foto en Facebook. Cuando los dos formatos tienen datos, dice cuántas veces más lejos
   llega uno que el otro.
-- **FR-022. Mejores y peores.** Los 3 reels de mayor múltiplo y los 3 de menor, con: múltiplo, fecha, vistas, salida a
-  3 segundos, segundos vistos, compartidos y la primera línea del texto. Se puede ver la lista completa y ordenarla
-  por compartidos por cada 100 alcanzados. Por defecto no se ordena por vistas.
+- **FR-022. Mejores y peores.** Por formato, las 3 publicaciones con más interés y las 3 con menos, con: interés, veces lo normal,
+  fecha, personas alcanzadas, guardados, compartidos, comentarios y la primera línea del texto; en los reels, además, el múltiplo
+  de vistas, la salida a 3 segundos y los segundos vistos. Se puede ver la lista completa y ordenarla por otra columna. Por
+  defecto se ordena por interés, nunca por vistas. Una publicación vista por menos de 100 personas no entra: con tan poca gente,
+  un solo guardado mueve la cifra.
 - **FR-023. Ritmo.** Publicaciones por semana y por mes, por formato; el hueco más largo del periodo; los días sin
   publicar, y el día con más publicaciones.
 - **FR-024. Evolución.** La mediana de vistas por reel de cada mes del periodo, con la cantidad de reels de cada mes.
@@ -182,6 +192,22 @@ Los puntos 5, 6 y 7 dependen de la decisión D-02.
   asteriscos de formato a la vista (`**texto**`) y largo del texto (mediana). Cada aviso lista sus publicaciones.
 - **FR-028. Valores de referencia** (decisión D-05). Salida a 3 segundos: menos de 50 % está bien y más de 70 % está
   mal. Compartidos: 1 o más por cada 100 alcanzados está bien. La pantalla dice que son una referencia gruesa.
+
+### El porqué, con IA
+
+- **FR-031.** En el detalle de una cuenta, el botón «Explicar por qué» pide el análisis. Corre en segundo plano con la cola y la
+  suscripción de ChatGPT que ya usan los reportes (`agentes/`, spec 028), una tarea a la vez. Nunca usa una clave pagada.
+- **FR-032.** La IA recibe solo las mejores y las más flojas de esa cuenta: su texto, sus cifras ya calculadas y su imagen (el
+  flyer, la primera imagen del carrusel o la portada del reel). Nunca recibe la clave de Meta ni datos de personas.
+- **FR-033.** Devuelve qué tienen en común las mejores, qué tienen en común las más flojas y hasta 3 acciones. Cada punto dice en
+  qué publicaciones se apoya. Lo que no sale de las cifras va rotulado como suposición.
+- **FR-034.** El Validador que ya existe bloquea el texto si trae un número que el CRM no calculó, un teléfono o un correo. Un
+  texto bloqueado no se muestra.
+- **FR-035.** Pedirlo otra vez con las mismas cifras devuelve el análisis guardado, con su fecha. «Volver a generar» hace uno nuevo.
+- **FR-036.** Si una imagen no se puede leer, o el respaldo no acepta imágenes, el análisis sale solo con texto y cifras, y lo dice.
+  Si la IA falla, todo lo demás de la pantalla sigue igual.
+- **FR-037.** Con menos de 8 publicaciones de un formato no se pide el análisis de ese formato: dice «Todavía hay pocas
+  publicaciones para sacar conclusiones».
 
 ### Avisos
 
@@ -211,8 +237,8 @@ Todos se comprueban con el Meta falso de las pruebas, que trae cuentas con reels
   disponible» con su motivo y la mediana se calcula sin esa publicación.
 - **AC-04.** Dada una cuenta con reels de alcance mediano 150 e imágenes de alcance mediano 10, cuando se abre «Video
   contra flyer», entonces dice que el video llega 15 veces más lejos.
-- **AC-05.** Dado un reel con 1,000 vistas en una cuenta cuya mediana es 200, cuando se abre «Mejores y peores»,
-  entonces figura con 5.0× entre los mejores.
+- **AC-05.** Dado un flyer con 200 personas alcanzadas, 6 guardados, 3 compartidos y 1 comentario, y una mediana de interés de 2 en
+  los flyers de su cuenta, cuando se abre «Mejores y peores», entonces dice interés 5 y «2.5 veces lo normal».
 - **AC-06.** Dada una cuenta cuya última publicación fue hace 44 días, cuando se abre el tablero, entonces dice «44
   días» sin publicar.
 - **AC-07.** Dada una cuenta con 80 seguidores, cuando se abre «Público», entonces dice «Meta no da este dato a cuentas
@@ -228,6 +254,13 @@ Todos se comprueban con el Meta falso de las pruebas, que trae cuentas con reels
 - **AC-12.** Dado el tablero abierto en 1440 × 900 y en 390 × 844, cuando se compara con la maqueta aprobada, entonces
   las columnas, el orden de los bloques y los avisos coinciden.
 - **AC-13.** Las pestañas de «Redes sociales» muestran lo mismo que antes de este cambio.
+
+- **AC-14.** Dado un análisis de la IA con un número que no está en las cifras, cuando termina, entonces queda bloqueado y la
+  pantalla dice que no se pudo generar, sin mostrar el texto.
+- **AC-15.** Dada una cuenta con 7 flyers, cuando se abre su detalle, entonces el análisis de flyers no se puede pedir y dice por qué;
+  con 8, sí.
+- **AC-16.** Dada una portada que ya no se puede descargar, cuando se pide el análisis, entonces sale con texto y cifras y avisa que
+  no vio la imagen.
 
 ## Casos límite y errores
 
@@ -282,17 +315,23 @@ Los tomé para no frenar la spec. Si alguno no va, se cambia.
 - S-04. «Muestra chica» es menos de 5 publicaciones y «reciente» es menos de 3 días.
 - S-05. El historial diario se guarda sin fecha de borrado.
 
-## Decisiones pendientes
+## Decisiones
 
-- **D-01. Dónde va en la consola.** Entrada propia «Análisis de contenido» en Resultados, junto a «Redes sociales»
-  (recomendada), o una pestaña nueva dentro de «Redes sociales».
-- **D-02. Qué entra en la primera entrega.** El núcleo (tablero, video contra flyer, mejores y peores, y ritmo) y, a
-  elegir: público, pagado frente a orgánico y calidad del texto.
-- **D-03. Qué cuenta como flyer.** Toda imagen o carrusel (recomendada), marcarlo a mano en cada publicación, o
-  automático con corrección a mano.
-- **D-04. IA.** Sin IA en esta entrega (recomendada), IA que lee las cifras y escribe el diagnóstico, o IA que además
-  mira el video o el flyer.
-- **D-05. Valores de referencia.** Los del informe del 12/12 (recomendada), ninguno (solo comparar contra la propia
-  cuenta), o editables desde Ajustes.
-- **D-06. Hasta dónde llega esta tanda.** Spec, plan y tareas, y esperar el visto bueno para implementar (recomendada),
-  o seguir de corrido hasta abrir el PR.
+Tomadas por Ricardo el 14/12/2026:
+
+- **D-04. IA.** Sí, y ve el texto, las cifras y la imagen.
+- **D-06. Hasta dónde llega.** Se sigue con el arnés hasta abrir el PR. Fusiona Ricardo.
+- **D-07. Qué es «funcionó».** El interés de la gente: guardados, compartidos y comentarios según cuánta gente lo vio.
+- **D-08. Anuncios.** En un segundo PR, con gasto y costo por resultado.
+
+Tomadas con la opción recomendada; si una no va, se cambia:
+
+- **D-03. Qué cuenta como flyer.** Toda imagen o carrusel.
+- **D-05. Valores de referencia.** Los del informe del 12/12/2026.
+
+Pendientes, con la maqueta:
+
+- **D-01. Dónde va en la consola.** Entrada propia «Análisis de contenido», junto a «Redes sociales» (recomendada), o una pestaña
+  dentro de «Redes sociales».
+- **D-02. Qué entra en la primera entrega.** El núcleo con la IA (recomendada: tablero, video contra flyer, mejores y peores, ritmo y
+  el porqué), o además público, pagado frente a orgánico y calidad del texto.
