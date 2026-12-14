@@ -261,6 +261,35 @@ class CalculoDeCuentaTest {
     }
 
     @Test
+    @DisplayName("FR-037: si casi nadie vio los flyers no se puede explicar, aunque haya muchos")
+    void pocaGenteNoSeExplica() {
+        List<Publicacion> flyers = new ArrayList<>(IntStream.range(0, 20).mapToObj(i -> flyer("x" + i, 10 + i, 18L, 1L, 0L, 0L)).toList());
+        flyers.add(flyer("visto", 40, 300L, 2L, 0L, 0L));
+
+        FormatoCalculado f = instagram(flyers, Dias.ANIO).formato(Formato.FLYER);
+
+        assertThat(f.publicaciones()).isEqualTo(21);
+        assertThat(f.comparables()).isEqualTo(1);
+        assertThat(f.sePuedeExplicar()).isFalse();
+    }
+
+    @Test
+    @DisplayName("una publicación que nadie guardó, compartió ni comentó nunca es de las mejores")
+    void sinInteresNoEsMejor() {
+        List<Publicacion> sinInteres = IntStream.range(0, 9).mapToObj(i -> flyer("c" + i, 10 + i, 200L, 0L, 0L, 0L)).toList();
+        FormatoCalculado nadie = instagram(sinInteres, Dias.ANIO).formato(Formato.FLYER);
+        assertThat(nadie.mejores()).isEmpty();
+        assertThat(nadie.peores()).hasSize(3);
+        assertThat(nadie.sePuedeExplicar()).isFalse();
+
+        List<Publicacion> unaSola = new ArrayList<>(sinInteres);
+        unaSola.add(flyer("buena", 30, 200L, 4L, 0L, 0L));
+        FormatoCalculado una = instagram(unaSola, Dias.ANIO).formato(Formato.FLYER);
+        assertThat(una.mejores()).extracting(c -> c.publicacion().id()).containsExactly("buena");
+        assertThat(una.sePuedeExplicar()).isTrue();
+    }
+
+    @Test
     @DisplayName("solo se puede pedir la explicación con 8 o más publicaciones del formato (AC-15)")
     void minimoParaExplicar() {
         List<Publicacion> siete = IntStream.range(0, 7).mapToObj(i -> flyer("f" + i, 10 + i, 200L, 1L, 1L, 1L)).toList();

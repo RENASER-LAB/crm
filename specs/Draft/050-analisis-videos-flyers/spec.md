@@ -208,8 +208,10 @@ AC-08 no se construyen en esta.
 - **FR-035.** Pedirlo otra vez con las mismas cifras devuelve el análisis guardado, con su fecha. «Volver a generar» hace uno nuevo.
 - **FR-036.** Si una imagen no se puede leer, el análisis sale solo con texto y cifras, y lo dice.
   Si la IA falla, todo lo demás de la pantalla sigue igual.
-- **FR-037.** Con menos de 8 publicaciones de un formato no se pide el análisis de ese formato: dice «Todavía hay pocas
-  publicaciones para sacar conclusiones».
+- **FR-037.** Para pedir el análisis de un formato hacen falta 8 publicaciones comparables (3 días publicadas y 100 personas
+  alcanzadas) y que alguna tenga interés; si no, la pantalla dice cuál de las dos falta. Una publicación que nadie guardó, compartió
+  ni comentó nunca sale entre las mejores. (Ajustado el 14/12/2026 con las cuentas reales.)
+- **FR-038.** El texto de la IA nombra las publicaciones por su título, nunca por su referencia interna (P1, P2…).
 
 ### Avisos
 

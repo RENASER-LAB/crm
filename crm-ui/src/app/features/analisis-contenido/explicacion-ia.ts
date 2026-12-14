@@ -89,7 +89,12 @@ const SONDEOS_MAXIMOS = 120;
       } @else if (!detalle().sePuedeExplicar) {
         <p class="estado">{{ pocas }}</p>
         <p class="detalle">
-          Hace falta tener al menos 8 {{ plural() }} en este periodo; ahora hay {{ detalle().publicaciones }}.
+          @if ((detalle().comparables ?? detalle().publicaciones) < 8) {
+            Hacen falta al menos 8 {{ plural() }} con 3 días publicados y 100 personas alcanzadas; ahora hay
+            {{ detalle().comparables ?? detalle().publicaciones }}.
+          } @else {
+            Nadie guardó, compartió ni comentó {{ plural() }} en este periodo, así que no hay con qué comparar.
+          }
         </p>
         <button type="button" disabled>Explicar por qué</button>
       } @else {

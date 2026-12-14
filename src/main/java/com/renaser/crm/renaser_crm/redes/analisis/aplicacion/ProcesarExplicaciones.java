@@ -105,16 +105,17 @@ public class ProcesarExplicaciones {
         }
         Map<String, String> ids = pedido.publicaciones().stream()
                 .collect(Collectors.toMap(PublicacionDelPedido::ref, PublicacionDelPedido::publicacionId));
-        ResultadoGuardado guardado = new ResultadoGuardado(puntos(r.mejores(), ids), puntos(r.peores(), ids), puntos(r.acciones(), ids),
-                r.suposiciones());
+        TitulosEnVezDeRefs titulos = TitulosEnVezDeRefs.de(pedido);
+        ResultadoGuardado guardado = new ResultadoGuardado(puntos(r.mejores(), ids, titulos), puntos(r.peores(), ids, titulos),
+                puntos(r.acciones(), ids, titulos), r.suposiciones().stream().map(titulos::poner).toList());
         // Ninguna imagen vista de más de las que se mandaron.
         int vistas = Math.max(0, Math.min(r.imagenesVistas(), conImagen));
         almacen.terminar(fila.id(), EstadoExplicacion.LISTA, json.writeValueAsString(guardado), null, vistas, r.proveedor(), r.modelo(),
                 reloj.instant());
     }
 
-    private static List<PuntoVista> puntos(List<Punto> origen, Map<String, String> ids) {
-        Function<Punto, PuntoVista> convertir = p -> new PuntoVista(p.texto(), p.refs().stream().map(ids::get).toList());
+    private static List<PuntoVista> puntos(List<Punto> origen, Map<String, String> ids, TitulosEnVezDeRefs titulos) {
+        Function<Punto, PuntoVista> convertir = p -> new PuntoVista(titulos.poner(p.texto()), p.refs().stream().map(ids::get).toList());
         return origen.stream().map(convertir).toList();
     }
 }

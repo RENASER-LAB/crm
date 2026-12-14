@@ -85,6 +85,8 @@ export interface DetalleFormato {
   peores: Publicacion[];
   todas: Publicacion[];
   /** Falso con menos de 8 publicaciones: no se puede pedir la explicación. */
+  /** Con 3 días o más y 100 personas alcanzadas o más: las únicas que se comparan. */
+  comparables?: number;
   sePuedeExplicar: boolean;
 }
 

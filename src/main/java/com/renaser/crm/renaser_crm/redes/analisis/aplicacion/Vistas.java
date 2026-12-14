@@ -45,7 +45,7 @@ public interface Vistas {
 
     record DetalleFormato(Formato formato, int publicaciones, Medida interes, Medida alcance,
                           List<PublicacionVista> mejores, List<PublicacionVista> peores, List<PublicacionVista> todas,
-                          boolean sePuedeExplicar) {
+                          int comparables, boolean sePuedeExplicar) {
     }
 
     record RitmoFormatoVista(Formato formato, double porSemana, double porMes) {

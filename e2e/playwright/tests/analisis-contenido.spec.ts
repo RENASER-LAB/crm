@@ -85,6 +85,7 @@ test('análisis de contenido: primera lectura, tablero, detalle y explicación c
     await page.getByRole('button', { name: 'Explicar por qué' }).click();
     await expect(page.getByText(/La IA vio el texto, las cifras y la imagen de 6 flyers/)).toBeVisible({ timeout: 90_000 });
     await expect(page.getByRole('heading', { name: 'Qué repetir' })).toBeVisible();
+    await expect(page.locator('app-explicacion-ia')).not.toContainText(/\bP[1-6]\b|\d\.0\b/);
     await captura(page, 'analisis-04-explicacion');
     await page.reload();
     await page.getByRole('button', { name: 'Flyers', exact: true }).click();
@@ -102,7 +103,7 @@ test('análisis de contenido: primera lectura, tablero, detalle y explicación c
     await page.goto('/analisis-contenido');
     await page.getByRole('link', { name: '@analisis.siete.flyers' }).click();
     await page.getByRole('button', { name: 'Flyers', exact: true }).click();
-    await expect(page.getByText('Hace falta tener al menos 8 flyers en este periodo; ahora hay 7.')).toBeVisible();
+    await expect(page.getByText('Hacen falta al menos 8 flyers con 3 días publicados y 100 personas alcanzadas; ahora hay 7.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Explicar por qué' })).toBeDisabled();
   });
 
