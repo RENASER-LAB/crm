@@ -13,6 +13,7 @@ import { CLAVE_APARIENCIA } from './core/apariencia/apariencia';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
 import { InformesNuevos } from './core/coach/informes-nuevos';
+import { AnalisisHabilitado } from './core/analisis-contenido/analisis-habilitado';
 import { CapturasPendientes } from './core/pagos/capturas-pendientes';
 import { EventosStore } from './core/eventos/eventos-store';
 import { PanelCanales } from './core/panel/panel.service';
@@ -39,6 +40,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
   const items = signal<ConversacionBandejaApi[]>([]);
   const sinConexion = signal(false);
   const listoBot = signal(true);
+  const analisisEncendido = signal(false);
   const consultar = vi.fn();
   const salir = vi.fn();
 
@@ -49,6 +51,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     items.set([]);
     sinConexion.set(false);
     listoBot.set(true);
+    analisisEncendido.set(false);
     consultar.mockClear();
     salir.mockClear();
     TestBed.configureTestingModule({
@@ -66,6 +69,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
         },
         { provide: CapturasPendientes, useValue: { total: signal(0), iniciar: () => undefined } },
         { provide: InformesNuevos, useValue: { total: signal(0), consultar: async () => undefined } },
+        { provide: AnalisisHabilitado, useValue: { habilitado: analisisEncendido, consultar: async () => undefined } },
         { provide: EventosStore, useValue: { eventos: { hasValue: () => false, value: () => [] } } },
       ],
     });
@@ -117,6 +121,18 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     expect(lateral()!.querySelector('.marca-sub')?.textContent).toBe('CRM de eventos');
     const titulos = [...lateral()!.querySelectorAll('.menu .grupo-titulo')].map((t) => t.textContent?.trim());
     expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Próximamente']);
+  });
+
+  it('«Análisis de contenido» aparece junto a «Redes sociales» solo con el módulo encendido (spec 050)', async () => {
+    await montar();
+    await responderCanales();
+    const etiquetas = () => [...lateral()!.querySelectorAll('.menu a')].map((a) => a.textContent?.trim());
+    expect(etiquetas()).not.toContain('Análisis de contenido');
+
+    analisisEncendido.set(true);
+    await listo();
+    const lista = etiquetas();
+    expect(lista[lista.indexOf('Redes sociales') + 1]).toBe('Análisis de contenido');
   });
 
   it('marca como activo el ítem de la ruta abierta, también en sus subrutas', async () => {

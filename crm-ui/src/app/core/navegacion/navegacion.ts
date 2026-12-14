@@ -20,6 +20,8 @@ export interface ItemNav {
   puerta?: boolean;
   /** Otras rutas que también dejan marcado este item (las de siempre de los eventos viven bajo «Marcas»). */
   alternas?: readonly string[];
+  /** Solo se ve si el servidor tiene encendido ese módulo (spec 050): apagado, la entrada no aparece. */
+  interruptor?: 'analisis-contenido';
 }
 
 export interface SeccionNav {
@@ -99,9 +101,22 @@ export const SECCIONES: readonly SeccionNav[] = [
       { ruta: '/metricas', etiqueta: 'Métricas', icono: 'metricas' },
       // Instagram del equipo (specs/006): salió de «Próximamente» al traer el Command Center al CRM.
       { ruta: '/redes', etiqueta: 'Redes sociales', icono: 'redes' },
+      // Video contra flyer en cada cuenta, con las mejores y peores publicaciones (spec 050). Solo con el módulo encendido.
+      { ruta: '/analisis-contenido', etiqueta: 'Análisis de contenido', icono: 'metricas', interruptor: 'analisis-contenido' },
     ],
   },
 ];
+
+/** Qué módulos con interruptor están encendidos en el servidor. */
+export interface Interruptores {
+  analisisContenido: boolean;
+}
+
+/** Las secciones sin las entradas de los módulos apagados. Las URLs siguen existiendo: solo se esconde la entrada. */
+export function seccionesVisibles(i: Interruptores): readonly SeccionNav[] {
+  const visible = (item: ItemNav) => item.interruptor !== 'analisis-contenido' || i.analisisContenido;
+  return SECCIONES.map((s) => ({ ...s, items: s.items.filter(visible) }));
+}
 
 /**
  * Va después de los grupos y antes de Ajustes. No tiene rutas: nada aquí abre una pantalla.
