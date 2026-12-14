@@ -364,11 +364,11 @@ export class ExplicacionIa {
   /** Lo que llegó es lo mismo que había antes de pedir «Volver a generar»: el encargo nuevo todavía no aparece. */
   private esLoAnterior(e: Explicacion): boolean {
     const a = this.anterior;
-    return a !== null && e.id === a.id && e.estado === a.estado && e.generadaEn === a.generadaEn;
+    return a != null && e.id === a.id && e.estado === a.estado && e.generadaEn === a.generadaEn;
   }
 
   private detenerSondeo(): void {
-    if (this.temporizador !== null) clearTimeout(this.temporizador);
+    if (this.temporizador != null) clearTimeout(this.temporizador);
     this.temporizador = null;
   }
 }

@@ -115,13 +115,13 @@ class LectorDeContenidoMetaTest {
                   {"id":"VIEJA","media_type":"IMAGE","timestamp":"2025-10-01T12:00:00+0000"}],
                  "paging":{"cursors":{"after":"CURSOR3"},"next":"https://graph.prueba/siguiente2"}}
                 """), MediaType.APPLICATION_JSON));
-        get("/R1/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_REEL)).andRespond(withSuccess(json("""
+        get("/R1/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_INSTAGRAM)).andRespond(withSuccess(json("""
                 {"data":[{"name":"reach","values":[{"value":500}]},{"name":"views","values":[{"value":900}]},
                   {"name":"saved","values":[{"value":7}]},{"name":"shares","values":[{"value":3}]},
-                  {"name":"comments","values":[{"value":2}]},{"name":"ig_reels_avg_watch_time","values":[{"value":6500}]}]}
+                  {"name":"comments","values":[{"value":2}]}]}
                 """), MediaType.APPLICATION_JSON));
-        get("/R1/insights", CLAVE).andExpect(queryParam("metric", "reels_skip_rate")).andRespond(withSuccess(json("""
-                {"data":[{"name":"reels_skip_rate","values":[{"value":41.256}]}]}
+        get("/R1/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_REEL)).andRespond(withSuccess(json("""
+                {"data":[{"name":"ig_reels_avg_watch_time","values":[{"value":6500}]},{"name":"reels_skip_rate","values":[{"value":41.256}]}]}
                 """), MediaType.APPLICATION_JSON));
         for (String id : List.of("C1", "I1")) {
             get("/" + id + "/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_INSTAGRAM))
@@ -187,6 +187,39 @@ class LectorDeContenidoMetaTest {
 
         assertThatThrownBy(() -> lector.publicaciones(IG, DESDE)).isInstanceOf(FalloMeta.NoDisponible.class)
                 .satisfies(e -> assertThat(((FalloMeta.NoDisponible) e).esLimiteDeUso()).isTrue());
+    }
+
+    @Test
+    @DisplayName("un corte de Meta a mitad de la lectura hace fallar la cuenta: no se guardan cifras vacías sobre las buenas")
+    void corteDeMetaFallaLaCuenta() {
+        LectorDeContenidoMeta lector = lector();
+        get("/IG1/media", CLAVE).andRespond(withSuccess(json("""
+                {"data":[{"id":"V1","media_type":"IMAGE","timestamp":"2026-01-01T12:00:00+0000"}]}
+                """), MediaType.APPLICATION_JSON));
+        get("/V1/insights", CLAVE).andRespond(withSuccess("esto no es JSON", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> lector.publicaciones(IG, DESDE)).isInstanceOf(FalloMeta.NoDisponible.class);
+    }
+
+    @Test
+    @DisplayName("si Meta no da el tiempo visto de un reel, el reel conserva sus demás cifras")
+    void reelSinReproduccion() {
+        LectorDeContenidoMeta lector = lector();
+        get("/IG1/media", CLAVE).andRespond(withSuccess(json("""
+                {"data":[{"id":"R9","media_type":"VIDEO","media_product_type":"REELS","timestamp":"2026-01-01T12:00:00+0000"}]}
+                """), MediaType.APPLICATION_JSON));
+        get("/R9/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_INSTAGRAM)).andRespond(withSuccess(json("""
+                {"data":[{"name":"reach","values":[{"value":500}]},{"name":"saved","values":[{"value":7}]}]}
+                """), MediaType.APPLICATION_JSON));
+        get("/R9/insights", CLAVE).andExpect(queryParam("metric", LectorDeContenidoMeta.METRICAS_REEL)).andRespond(withSuccess(json("""
+                {"error":{"message":"metric not supported","code":100}}
+                """), MediaType.APPLICATION_JSON));
+
+        var cifras = lector.publicaciones(IG, DESDE).getFirst().cifras();
+
+        assertThat(cifras.alcance()).isEqualTo(500L);
+        assertThat(cifras.guardados()).isEqualTo(7L);
+        assertThat(cifras.segundosVistos()).isNull();
     }
 
     @Test

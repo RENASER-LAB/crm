@@ -33,14 +33,14 @@ import { entero, mesLegible } from './presentacion';
                   <th scope="row">{{ m.nombre }}</th>
                   <td class="num">{{ m.reels }}</td>
                   <td class="num">
-                    @if (m.medianaVistas === null) {
+                    @if (m.medianaVistas == null) {
                       <span class="sin">sin reels</span>
                     } @else {
                       {{ m.texto }}
                     }
                   </td>
                   <td class="barra-col" aria-hidden="true">
-                    @if (m.ancho !== null) {
+                    @if (m.ancho != null) {
                       <div class="barra" [style.width.%]="m.ancho"></div>
                     }
                   </td>
@@ -105,7 +105,7 @@ export class EvolucionMensual {
       ...m,
       nombre: mesLegible(m.mes),
       texto: entero(m.medianaVistas),
-      ancho: m.medianaVistas === null || tope === 0 ? null : Math.max(3, (m.medianaVistas / tope) * 100),
+      ancho: m.medianaVistas == null || tope === 0 ? null : Math.max(3, (m.medianaVistas / tope) * 100),
     }));
   });
 }

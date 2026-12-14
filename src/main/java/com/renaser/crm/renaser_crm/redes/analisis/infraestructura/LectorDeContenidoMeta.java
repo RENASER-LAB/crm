@@ -40,8 +40,8 @@ import tools.jackson.databind.JsonNode;
  *   <li>Facebook, con la clave de la página (solo en una variable local): {@code post_total_media_view_unique},
  *       {@code post_media_view}, reacciones, comentarios y compartidos; sin compartidos en {@code shares}, son 0 (sondeo V8).
  *       Las compartidas de otra página no son contenido propio y no entran.</li>
- *   <li>Una publicación a la que Meta no da cifras (las antiguas con error) entra con las cifras nulas. Un límite de uso, o
- *       una clave que no sirve, hace fallar la cuenta entera: no se guarda a medias.</li>
+ *   <li>Una publicación a la que Meta no da cifras (las antiguas con error) entra con las cifras nulas. Un límite de uso, un
+ *       corte de Meta o una clave que no sirve hace fallar la cuenta entera: no se guarda a medias.</li>
  *   <li>Nunca se registra el texto de una publicación.</li>
  * </ul>
  */
@@ -56,7 +56,8 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
     static final String CAMPOS_INSTAGRAM = "id,caption,media_type,media_product_type,timestamp,permalink,comments_count,"
             + "media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}";
     static final String METRICAS_INSTAGRAM = "reach,views,saved,shares,comments";
-    static final String METRICAS_REEL = METRICAS_INSTAGRAM + ",ig_reels_avg_watch_time";
+    /** Aparte: si Meta no las da para un reel antiguo, el resto de sus cifras se conserva. */
+    static final String METRICAS_REEL = "ig_reels_avg_watch_time,reels_skip_rate";
     static final String CAMPOS_FACEBOOK = "id,created_time,message,permalink_url,full_picture,status_type,parent_id,"
             + "attachments{type,media_type},shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)";
     static final String METRICAS_FACEBOOK = "post_media_view,post_total_media_view_unique";
@@ -119,10 +120,11 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
         String id = texto(m.path("id"));
         TipoDePublicacion tipo = tipoDeInstagram(m);
         boolean reel = tipo == TipoDePublicacion.REEL;
-        Map<String, Number> cifras = insights(id, reel ? METRICAS_REEL : METRICAS_INSTAGRAM, null);
-        Number salida = reel ? insights(id, "reels_skip_rate", null).get("reels_skip_rate") : null;
+        Map<String, Number> cifras = insights(id, METRICAS_INSTAGRAM, null);
+        Map<String, Number> delReel = reel ? insights(id, METRICAS_REEL, null) : Map.of();
+        Number salida = delReel.get("reels_skip_rate");
         Long comentarios = primero(largo(cifras.get("comments")), numero(m.path("comments_count")));
-        Number tiempo = cifras.get("ig_reels_avg_watch_time");
+        Number tiempo = delReel.get("ig_reels_avg_watch_time");
         return new PublicacionLeida(id, tipo, FechasDeMeta.instante(texto(m.path("timestamp"))), texto(m.path("caption")),
                 texto(m.path("permalink")), imagenDeInstagram(m, tipo),
                 new Cifras(largo(cifras.get("reach")), largo(cifras.get("views")), largo(cifras.get("saved")),
@@ -179,7 +181,7 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
                 cifras = LectorFacebookMeta.deTodaLaVida(meta.get(id + "/insights",
                         ClienteGraphMeta.parametros("metric", METRICAS_FACEBOOK, "period", "lifetime"), clavePagina));
             } catch (FalloMeta.NoDisponible e) {
-                if (e.esLimiteDeUso()) throw e;
+                if (e.esLimiteDeUso() || e.esPasajero()) throw e;
                 log.info("redes.analisis: una publicación de Facebook sale sin sus cifras (código de Meta {})", e.codigoMeta());
             }
         }
@@ -222,7 +224,7 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
         return elegidas;
     }
 
-    /** Las métricas de una publicación por su nombre. Un fallo de Meta que no es de límite deja las cifras nulas. */
+    /** Las métricas de una publicación por su nombre. Si Meta rechaza esa publicación, sus cifras quedan nulas. */
     private Map<String, Number> insights(String id, String metricas, String clavePagina) {
         Map<String, Number> cifras = new HashMap<>();
         try {
@@ -233,7 +235,7 @@ public class LectorDeContenidoMeta implements LectorDeContenido {
                 if (valor.isNumber()) cifras.put(texto(d.path("name")), valor.isIntegralNumber() ? (Number) valor.asLong() : valor.asDouble());
             }
         } catch (FalloMeta.NoDisponible e) {
-            if (e.esLimiteDeUso()) throw e;
+            if (e.esLimiteDeUso() || e.esPasajero()) throw e;
             log.info("redes.analisis: una publicación sale sin cifras (código de Meta {})", e.codigoMeta());
         }
         return cifras;

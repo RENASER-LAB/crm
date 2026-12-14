@@ -92,7 +92,7 @@ function valorDe(f: FilaCuenta, clave: Clave): string | number | null {
               <td class="num"><app-celda-medida [medida]="f.alcanceVideo" /></td>
               <td class="num"><app-celda-medida [medida]="f.alcanceFlyer" /></td>
               <td class="num">
-                @if (f.diasSinPublicar === null) {
+                @if (f.diasSinPublicar == null) {
                   <span class="sin">No disponible</span>
                 } @else {
                   <app-etiqueta [texto]="dias(f.diasSinPublicar)" [tono]="tonoDias(f.diasSinPublicar)" />

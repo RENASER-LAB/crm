@@ -12,7 +12,7 @@ import { NO_DISPONIBLE, entero, muestraLegible, unDecimal } from './presentacion
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Etiqueta],
   template: `
-    @if (medida().valor === null) {
+    @if (medida().valor == null) {
       <span class="sin">{{ sinDato }}</span>
     } @else {
       <span class="valor">{{ texto() }}</span>

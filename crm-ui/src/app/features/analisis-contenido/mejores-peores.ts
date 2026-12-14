@@ -130,7 +130,7 @@ const COLUMNAS: readonly Columna[] = [
                 </th>
                 <td class="num">{{ unDecimal(p.publicacion.interes) }}</td>
                 <td class="num">
-                  @if (p.publicacion.vecesLoNormal === null) {
+                  @if (p.publicacion.vecesLoNormal == null) {
                     <span class="sin">{{ noDisponible }}</span>
                   } @else {
                     <app-etiqueta [texto]="veces(p.publicacion.vecesLoNormal)" [tono]="p.publicacion.vecesLoNormal >= 1 ? 'ok' : 'mal'" />

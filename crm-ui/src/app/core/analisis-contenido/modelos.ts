@@ -37,6 +37,8 @@ export interface FilaCuenta {
   /** Alcance en Instagram; espectadores en Facebook. */
   alcanceVideo: Medida;
   alcanceFlyer: Medida;
+  /** Vistas por video (mediana). */
+  vistasVideo?: Medida;
   diasSinPublicar: number | null;
 }
 

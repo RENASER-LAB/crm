@@ -32,6 +32,18 @@ describe('VideoContraFlyer', () => {
     expect(parseFloat(anchos[1])).toBeCloseTo(16.7, 0);
   });
 
+  it('un dato que el CRM omite (Meta no lo dio) dice «No disponible», nunca NaN', () => {
+    const d = detalle({ formatos: [detalleFormato({ alcance: { muestra: 0, muestraChica: false } as never }), detalleFormato({ formato: 'VIDEO' })] });
+    const { texto } = pintar(VideoContraFlyer, { ...d, vecesVideoSobreFlyer: undefined as never });
+    expect(texto).toContain('No disponible');
+    expect(texto).not.toMatch(/NaN|undefined/);
+  });
+
+  it('muestra las vistas por video con su cantidad', () => {
+    const d = detalle({ cuenta: { ...detalle().cuenta, vistasVideo: medida(200, 3, true) } });
+    expect(pintar(VideoContraFlyer, d).texto).toContain('Vistas por video: 200 (3 reels)');
+  });
+
   it('en Facebook se llaman espectadores', () => {
     const d = detalle({ cuenta: { ...detalle().cuenta, red: 'FACEBOOK' } });
     expect(pintar(VideoContraFlyer, d).texto).toContain('Espectadores, valor del medio.');

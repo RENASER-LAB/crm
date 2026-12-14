@@ -49,7 +49,7 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
       <div class="principal">
         <a class="volver" routerLink="/analisis-contenido">← Todas las cuentas</a>
 
-        @if (red() === null) {
+        @if (red() == null) {
           <app-estado-vacio icono="buscar" titulo="No conocemos esa red" texto="Vuelve a la lista y elige una cuenta." />
         } @else if (apagado()) {
           <app-estado-vacio
@@ -87,7 +87,7 @@ const NOMBRE_RED: Record<Red, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Fac
               icono="reloj"
               titulo="Esta cuenta no publicó nada en este periodo"
               [texto]="
-                d.ritmo.diasSinPublicar === null
+                d.ritmo.diasSinPublicar == null
                   ? 'Cuando publique, aquí verás cómo le va a cada formato.'
                   : 'Lleva ' + textoDias(d.ritmo.diasSinPublicar) + ' sin publicar. Cuando publique, aquí verás cómo le va a cada formato.'
               "
@@ -292,7 +292,7 @@ export class AnalisisCuentaPage {
   protected async cargar(): Promise<void> {
     const red = this.red();
     const cuentaId = this.cuentaId();
-    if (red === null || !cuentaId) {
+    if (red == null || !cuentaId) {
       this.cargando.set(false);
       return;
     }

@@ -240,7 +240,7 @@ export class AnalisisTableroPage {
   protected readonly leyendo = computed(() => this.lanzando() || this.tablero()?.lectura.enCurso === true);
   protected readonly primeraLectura = computed(() => {
     const t = this.tablero();
-    return t !== null && t.lectura.ultimaCompleta === null;
+    return t != null && t.lectura.ultimaCompleta == null;
   });
 
   /** Las marcas de las cuentas que hay, más «Sin marca» si alguna no la tiene. */
@@ -257,7 +257,7 @@ export class AnalisisTableroPage {
     const m = this.marca();
     const cuentas = this.tablero()?.cuentas ?? [];
     if (m === TODAS) return cuentas;
-    return cuentas.filter((c) => (m === SIN_MARCA ? c.marca === null : c.marca?.id === m));
+    return cuentas.filter((c) => (m === SIN_MARCA ? c.marca == null : c.marca?.id === m));
   });
   protected readonly instagram = computed(() => this.visibles().filter((c) => c.red === 'INSTAGRAM'));
   protected readonly facebook = computed(() => this.visibles().filter((c) => c.red === 'FACEBOOK'));
@@ -336,7 +336,7 @@ export class AnalisisTableroPage {
   }
 
   private detenerSondeo(): void {
-    if (this.temporizador !== null) clearTimeout(this.temporizador);
+    if (this.temporizador != null) clearTimeout(this.temporizador);
     this.temporizador = null;
   }
 }

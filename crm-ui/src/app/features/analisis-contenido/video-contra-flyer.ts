@@ -41,7 +41,7 @@ interface Barra {
                 <span>{{ b.etiqueta }}</span>
                 <strong>{{ b.valor }}</strong>
               </div>
-              @if (b.ancho !== null) {
+              @if (b.ancho != null) {
                 <div class="pista" aria-hidden="true">
                   <div class="barra" [class.flyer]="b.formato === 'FLYER'" [style.width.%]="b.ancho"></div>
                 </div>
@@ -53,6 +53,7 @@ interface Barra {
           }
         </ul>
         <p class="pie">{{ unidad() }}, valor del medio.</p>
+        @if (vistas(); as v) { <p class="pie vistas">Vistas por video: <strong>{{ v }}</strong></p> }
       }
     </app-tarjeta>
   `,
@@ -104,7 +105,7 @@ export class VideoContraFlyer {
   readonly detalle = input.required<DetalleCuenta>();
 
   private readonly formatos = computed(() =>
-    this.detalle().formatos.filter((f) => f.publicaciones > 0 || f.alcance.valor !== null),
+    this.detalle().formatos.filter((f) => f.publicaciones > 0 || f.alcance.valor != null),
   );
 
   protected readonly barras = computed<Barra[]>(() => {
@@ -116,9 +117,9 @@ export class VideoContraFlyer {
       return {
         formato: f.formato,
         etiqueta: `${f.formato === 'VIDEO' ? 'Video' : 'Flyer'} (${cuantas(f.publicaciones, f.formato, red)})`,
-        valor: v === null ? NO_DISPONIBLE : entero(v),
-        ancho: v === null || tope === 0 ? null : Math.max(4, (v / tope) * 100),
-        chica: v !== null && f.alcance.muestraChica,
+        valor: v == null ? NO_DISPONIBLE : entero(v),
+        ancho: v == null || tope === 0 ? null : Math.max(4, (v / tope) * 100),
+        chica: v != null && f.alcance.muestraChica,
       };
     });
   });
@@ -130,6 +131,10 @@ export class VideoContraFlyer {
   protected readonly solo = computed(() => {
     const f = this.formatos()[0];
     return f ? nombreFormato(f.formato, true) : '';
+  });
+  protected readonly vistas = computed(() => {
+    const m = this.detalle().cuenta.vistasVideo;
+    return m?.valor == null ? null : `${entero(m.valor)} (${cuantas(m.muestra, 'VIDEO', this.detalle().cuenta.red)})`;
   });
   protected readonly unidad = computed(() =>
     this.detalle().cuenta.red === 'INSTAGRAM' ? 'Personas alcanzadas' : 'Espectadores',

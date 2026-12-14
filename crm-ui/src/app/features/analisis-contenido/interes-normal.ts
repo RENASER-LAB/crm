@@ -17,9 +17,9 @@ import { muestraLegible, unDecimal } from './presentacion';
       <div class="cifras">
         @for (c of cifras(); track c.nombre) {
           <div class="cifra">
-            <p class="valor" [class.sin]="c.medida.valor === null">{{ texto(c.medida) }}</p>
-            <p class="nombre">en {{ c.nombre }}@if (c.medida.valor !== null) {, {{ muestraLegible(c.medida.muestra) }}}</p>
-            @if (c.medida.valor !== null && c.medida.muestraChica) {
+            <p class="valor" [class.sin]="c.medida.valor == null">{{ texto(c.medida) }}</p>
+            <p class="nombre">en {{ c.nombre }}@if (c.medida.valor != null) {, {{ muestraLegible(c.medida.muestra) }}}</p>
+            @if (c.medida.valor != null && c.medida.muestraChica) {
               <app-etiqueta tono="aviso" texto="muestra chica" />
             }
           </div>
