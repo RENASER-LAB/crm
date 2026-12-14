@@ -48,3 +48,8 @@ def _vale(token: str, permitidos: set[float]) -> bool:
 def numeros_no_permitidos(texto: str, permitidos: set[float]) -> list[str]:
     """Los números escritos en `texto` que no coinciden con ninguno de `permitidos`."""
     return [t.strip() for t in _tokens(texto) if not _vale(t, permitidos)]
+
+
+# Datos de contacto en un texto de IA: un correo o algo que parece un teléfono.
+RE_CORREO = re.compile(r"\S+@\S+\.\S+")
+RE_TELEFONO = re.compile(r"\+?\d[\d\s().-]{7,}\d")

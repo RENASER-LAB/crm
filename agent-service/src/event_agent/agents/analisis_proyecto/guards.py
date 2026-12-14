@@ -13,6 +13,8 @@ import re
 from pydantic import ValidationError
 
 from event_agent.agents.analisis_proyecto.prompts import MARCA_PROPUESTAS_FIN, MARCA_PROPUESTAS_INICIO
+from event_agent.numeros import RE_CORREO as _RE_CORREO
+from event_agent.numeros import RE_TELEFONO as _RE_TELEFONO
 from event_agent.numeros import _coincide, _interpretaciones, _tokens, numeros_no_permitidos
 from event_agent.proveedores.base import RespuestaIA
 from event_agent.schemas import (
@@ -54,8 +56,6 @@ def cifras_citadas(texto: str, req: AnalisisProyectoRequest) -> list[str]:
             if any(_coincide(v, d, valor) for lectura in lecturas for v, d in lectura)]
 
 
-_RE_CORREO = re.compile(r"\S+@\S+\.\S+")
-_RE_TELEFONO = re.compile(r"\+?\d[\d\s().-]{7,}\d")
 _TIPOS = {t.value for t in TipoPropuesta}
 
 
