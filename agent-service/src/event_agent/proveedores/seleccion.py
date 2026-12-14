@@ -14,11 +14,15 @@ import logging
 import time
 from pathlib import Path
 
-from event_agent.proveedores.base import MOTIVOS_DE_RESPALDO, ErrorIA, Motivo, ProveedorIA, RespuestaIA
+from collections.abc import Sequence
+
+from event_agent.proveedores.base import MOTIVOS_DE_RESPALDO, ErrorIA, Motivo, ProveedorIA, ProveedorIAConImagenes, RespuestaIA
 from event_agent.proveedores.clave_api import ProveedorClaveApi
 from event_agent.proveedores.falso import ProveedorFalso
 from event_agent.proveedores.falso_chat import ProveedorFalsoChat
 from event_agent.proveedores.falso_coach import ProveedorFalsoCoach
+from event_agent.proveedores.falso_contenido import ProveedorFalsoContenido
+from event_agent.proveedores.imagenes import ImagenIA
 from event_agent.proveedores.suscripcion_chatgpt import ProveedorSuscripcionChatGPT, hay_sesion_chatgpt
 from event_agent.settings import Settings
 
@@ -59,17 +63,44 @@ class ProveedorConRespaldo:
             return dataclasses.replace(respuesta, motivo=err.motivo)
 
 
-def crear_proveedor(settings: Settings) -> ProveedorIA:
+def crear_suscripcion(settings: Settings) -> ProveedorSuscripcionChatGPT | None:
+    """La suscripción de los reportes (su sesión y su candado de «un Codex a la vez»), o None si AGENTES_AUTH no es `chatgpt`.
+    Quien la comparte (reportes y análisis de contenido) debe recibir ESTA misma instancia."""
+    if modo_auth(settings) != "chatgpt":
+        return None
+    return ProveedorSuscripcionChatGPT(
+        settings.agentes_codex_home, settings.agentes_modelo, settings.agentes_esfuerzo,
+        codex_bin=settings.agentes_codex_bin)
+
+
+def crear_proveedor(settings: Settings, suscripcion: ProveedorSuscripcionChatGPT | None = None) -> ProveedorIA:
     modo = modo_auth(settings)
     if modo == "falso":
         return ProveedorFalso()
     clave = ProveedorClaveApi(settings)
     if modo == "apikey":
         return clave
-    suscripcion = ProveedorSuscripcionChatGPT(
-        settings.agentes_codex_home, settings.agentes_modelo, settings.agentes_esfuerzo,
-        codex_bin=settings.agentes_codex_bin)
-    return ProveedorConRespaldo(suscripcion, clave)
+    return ProveedorConRespaldo(suscripcion or crear_suscripcion(settings), clave)
+
+
+class ProveedorSinSuscripcion:
+    """El análisis de contenido con AGENTES_AUTH=apikey: esta ruta NUNCA usa la clave pagada, así que no hay con qué pensar."""
+
+    async def generar(self, sistema: str, usuario: str, *, timeout_s: float,
+                      imagenes: Sequence[ImagenIA] | None = None) -> RespuestaIA:
+        raise ErrorIA(Motivo.SIN_SESION, "AGENTES_AUTH=apikey: el análisis de contenido solo usa la suscripción de ChatGPT")
+
+
+def crear_proveedor_contenido(settings: Settings, suscripcion: ProveedorSuscripcionChatGPT | None = None) -> ProveedorIAConImagenes:
+    """El proveedor del análisis de contenido (spec 050): la SUSCRIPCIÓN SOLA, sin `ProveedorConRespaldo`: ni por límite del plan ni
+    por nada se gasta la clave de API. Con `suscripcion` (la de los reportes) comparte su candado: Codex corre de a uno por sesión.
+    AGENTES_AUTH=falso → el doble de esa ruta; apikey → `sin_sesion`."""
+    modo = modo_auth(settings)
+    if modo == "falso":
+        return ProveedorFalsoContenido()
+    if modo == "apikey":
+        return ProveedorSinSuscripcion()
+    return suscripcion or crear_suscripcion(settings)
 
 
 def estado_proveedor(settings: Settings, home: Path | None = None) -> dict[str, str]:
