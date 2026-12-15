@@ -266,6 +266,16 @@ class CanalMediosFake:
             raise MedioExcedido()
         return medio
 
+    async def descargar_enlace(self, enlace: str, max_bytes: int) -> MedioDescargado:
+        """Como `MediosYCloud.descargar_enlace`: el enlace es la clave de los medios de ensayo (spec 051)."""
+        self.llamadas.append(("ycloud", enlace))
+        if enlace not in self.medios:
+            raise MedioNoDisponible()
+        medio = self.medios[enlace]
+        if len(medio.datos) > max_bytes:
+            raise MedioExcedido()
+        return medio
+
 
 class CanalMediosMeta:
     """Adaptador real de descarga; desactivado hasta configurar el canal Meta (T047).

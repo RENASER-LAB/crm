@@ -118,8 +118,8 @@ def _media(mensaje: dict) -> tuple[str, dict] | None:
 
 
 class MedioDeConsola:
-    def __init__(self, almacen, canal, cache: CacheDeMedios):
-        self.almacen, self.canal, self.cache = almacen, canal, cache
+    def __init__(self, almacen, canal, cache: CacheDeMedios, ycloud=None):
+        self.almacen, self.canal, self.cache, self.ycloud = almacen, canal, cache, ycloud
 
     def _preparar(self, principal: dict, conversacion_id, mensaje_id) -> tuple[dict, dict]:
         """Autoriza y valida (en la base). Devuelve el mensaje y la cuenta del canal."""
@@ -134,27 +134,40 @@ class MedioDeConsola:
             raise ErrorDominio("medio_no_disponible", "El mensaje no tiene un archivo disponible", 404)
         return mensaje, cuenta
 
-    async def obtener(self, principal: dict, conversacion_id, mensaje_id, ejecutar) -> Archivo:
-        """`ejecutar` corre lo bloqueante (la base) fuera del bucle de eventos."""
-        mensaje, cuenta = await ejecutar(self._preparar, principal, conversacion_id, mensaje_id)
-        en_cache = self.cache.leer(str(mensaje["id"]))
-        if en_cache:
-            return en_cache
-        if cuenta["via"] != "meta":
-            # Los números de YCloud no tienen todavía una vía para bajar medios entrantes.
-            raise ErrorDominio("medio_no_disponible", "El archivo no está disponible por este número", 404)
+    def _por_ycloud(self, datos: dict, tope: int):
+        """Spec 051: YCloud deja cada archivo en un enlace propio que se baja con su clave (30 días)."""
+        if self.ycloud is None:
+            raise ErrorDominio("canal_no_configurado", "La descarga de archivos no está configurada", 503)
+        enlace = datos.get("link")
+        if not isinstance(enlace, str) or not enlace:
+            raise ErrorDominio("medio_no_disponible", "El archivo ya no está disponible", 404)
+        return self.ycloud.descargar_enlace(enlace, tope)
+
+    def _por_meta(self, cuenta: dict, datos: dict, tope: int):
         if self.canal is None:
             raise ErrorDominio("canal_no_configurado", "La descarga de archivos no está configurada", 503)
-        tipo, datos = _media(mensaje)
         try:
             token = token_propio(cuenta, self.almacen.settings)
         except ErrorCifrado:
             raise ErrorDominio(
                 "medio_no_disponible", "El archivo no está disponible por este número", 404
             ) from None
+        return self.canal.descargar(cuenta["cuenta_externa"], str(datos["id"]), tope, token)
+
+    async def obtener(self, principal: dict, conversacion_id, mensaje_id, ejecutar) -> Archivo:
+        """`ejecutar` corre lo bloqueante (la base) fuera del bucle de eventos."""
+        mensaje, cuenta = await ejecutar(self._preparar, principal, conversacion_id, mensaje_id)
+        en_cache = self.cache.leer(str(mensaje["id"]))
+        if en_cache:
+            return en_cache
+        tipo, datos = _media(mensaje)
         tope = TOPE_VIDEO if tipo == "video" else TOPE_OTROS
+        if cuenta["via"] == "ycloud":
+            bajar = self._por_ycloud(datos, tope)
+        else:
+            bajar = self._por_meta(cuenta, datos, tope)
         try:
-            medio = await self.canal.descargar(cuenta["cuenta_externa"], str(datos["id"]), tope, token)
+            medio = await bajar
         except MedioExcedido:
             raise ErrorDominio(
                 "medio_excedido", "El archivo es demasiado grande para verlo aquí", 413

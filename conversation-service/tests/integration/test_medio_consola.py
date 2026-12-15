@@ -178,12 +178,43 @@ def test_sin_canal_configurado_es_503(almacen, cuenta, api, consola):
     assert api.get(ruta(m), headers=consola).status_code == 503
 
 
-def test_un_numero_de_ycloud_responde_no_disponible_sin_llamar_a_meta(almacen, cuenta, api, consola, canal):
+ENLACE = "https://api.ycloud.com/v2/whatsapp/media/download/592623615738103?sig=firma&payload=carga"
+
+
+def por_ycloud(almacen, cuenta):
     with almacen.conexion() as conn:
         conn.execute("UPDATE cuenta_canal SET via='ycloud',revision=revision+1 WHERE id=%s", (cuenta["id"],))
-    m = mensaje_con_medio(almacen, "w1", "image", {"id": "img1"})
-    assert api.get(ruta(m), headers=consola).status_code == 404
-    assert canal.llamadas == []
+
+
+def test_un_numero_de_ycloud_baja_el_archivo_por_su_enlace(almacen, cuenta, api, consola, canal):
+    por_ycloud(almacen, cuenta)
+    ycloud = CanalMediosFake({ENLACE: MedioDescargado(b"%PDF-1.7", "application/pdf")})
+    api.app.state.ycloud_medios = ycloud
+    m = mensaje_con_medio(
+        almacen, "w1", "document", {"id": "592623615738103", "link": ENLACE, "filename": "temario.pdf"}
+    )
+    r = api.get(ruta(m), headers=consola)
+    assert (r.status_code, r.content, r.headers["content-type"]) == (200, b"%PDF-1.7", "application/pdf")
+    assert r.headers["content-disposition"].startswith('inline; filename="temario.pdf"')
+    assert ycloud.llamadas == [("ycloud", ENLACE)] and canal.llamadas == []
+    assert "sig=" not in r.text and "api.ycloud.com" not in str(r.headers)
+
+
+def test_un_numero_de_ycloud_sin_enlace_o_sin_el_archivo_es_404(almacen, cuenta, api, consola):
+    por_ycloud(almacen, cuenta)
+    api.app.state.ycloud_medios = CanalMediosFake({})
+    sin_enlace = mensaje_con_medio(almacen, "w1", "image", {"id": "img1"})
+    vencido = mensaje_con_medio(almacen, "w2", "image", {"id": "img2", "link": ENLACE})
+    for m in (sin_enlace, vencido):
+        r = api.get(ruta(m), headers=consola)
+        assert r.status_code == 404 and r.json()["code"] == "medio_no_disponible"
+
+
+def test_un_numero_de_ycloud_sin_clave_configurada_es_503(almacen, cuenta, api, consola):
+    por_ycloud(almacen, cuenta)
+    api.app.state.ycloud_medios = None
+    m = mensaje_con_medio(almacen, "w1", "image", {"id": "img1", "link": ENLACE})
+    assert api.get(ruta(m), headers=consola).status_code == 503
 
 
 def test_el_token_propio_del_numero_se_usa_y_no_sale_en_la_respuesta(almacen, cuenta, api, consola):
