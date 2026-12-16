@@ -202,9 +202,27 @@ def test_dos_dias_nombrados_dan_lista(herramientas):
     assert ofrecer(herramientas, turno(pub, texto)).contenido.rows
 
 
+MESES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "setiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
 def test_dia_que_no_es_del_evento_da_lista(herramientas):
     pub, _, _ = evento(7)
-    assert ofrecer(herramientas, turno(pub, "el 31 de diciembre")).contenido.rows
+    # Relativa a hoy, como el evento: una fecha fija («31 de diciembre») cae dentro de él algunos días.
+    fuera = fecha_en_lima(ahora() + timedelta(days=40))
+    assert ofrecer(herramientas, turno(pub, f"el {fuera.day} de {MESES[fuera.month - 1]}")).contenido.rows
 
 
 def test_otro_dia_muestra_la_lista_aunque_el_texto_nombre_un_dia(herramientas):

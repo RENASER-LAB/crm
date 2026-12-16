@@ -41,6 +41,7 @@ from renaser_conversacion.dominio.modelos import ErrorDominio
 from renaser_conversacion.infraestructura.medios import MEDIOS_DE_ENSAYO, CanalMediosFake, CanalMediosMeta
 from renaser_conversacion.infraestructura.meta_registro import registro_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.infraestructura.ycloud import MediosYCloud
 from renaser_conversacion.settings import Settings
 
 
@@ -77,6 +78,15 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     elif settings.channel_mode == "fake":
         app.state.canal_medios = CanalMediosFake(dict(MEDIOS_DE_ENSAYO))
     app.state.cache_medios = CacheDeMedios()
+    # Spec 051: los números de YCloud dejan cada archivo en un enlace propio; se baja con la clave de YCloud.
+    app.state.ycloud_medios = None
+    if settings.channel_mode == "meta" and settings.ycloud_api_key.get_secret_value():
+        app.state.http_medios = app.state.http_medios or httpx.AsyncClient(timeout=settings.meta_timeout_s)
+        app.state.ycloud_medios = MediosYCloud(
+            settings.ycloud_api_key.get_secret_value(), settings.ycloud_base_url, app.state.http_medios
+        )
+    elif settings.channel_mode == "fake":
+        app.state.ycloud_medios = app.state.canal_medios
     # Alta y revisión de números en Meta (spec 025): el de ensayo salvo channel_mode=meta.
     app.state.registro = registro_configurado(settings)
 

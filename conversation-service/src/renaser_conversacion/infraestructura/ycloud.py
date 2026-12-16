@@ -17,6 +17,8 @@ import logging
 import re
 from urllib.parse import quote
 
+import httpx
+
 from renaser_conversacion.infraestructura.meta import (
     RECHAZOS_DEFINITIVOS,
     RechazoCanal,
@@ -193,3 +195,57 @@ def ycloud_configurado(settings, http=None):
     import httpx
 
     return YCloud(clave, settings.ycloud_base_url, http or httpx.Client(), settings.meta_timeout_s)
+
+
+class MediosYCloud:
+    """Los archivos que manda la persona a un número de YCloud (spec 051). YCloud los deja en un enlace propio
+    (`https://api.ycloud.com/v2/whatsapp/media/download/<id>?sig=…&payload=…`) que se baja con la clave en
+    `X-API-Key` durante 30 días, y entrega los bytes directo. Solo se pide ese enlace, por HTTPS, sin seguir
+    redirecciones y con tope de bytes; la clave nunca va en la URL ni sale en un error."""
+
+    RUTA = re.compile(r"^/v2/whatsapp/media/download/[A-Za-z0-9_-]{1,128}$")
+
+    def __init__(self, api_key: str, base_url: str, http):
+        if not api_key or not base_url.startswith("https://"):
+            raise ValueError("Medios de YCloud sin clave de API o sin HTTPS")
+        self._api_key, self.http = api_key, http
+        self.host = httpx.URL(base_url).host
+
+    def _enlace(self, enlace: str) -> httpx.URL:
+        from renaser_conversacion.infraestructura.medios import MedioNoDisponible
+
+        try:
+            url = httpx.URL(enlace)
+        except (httpx.InvalidURL, TypeError):
+            raise MedioNoDisponible("origen_no_permitido") from None
+        if (
+            url.scheme != "https"
+            or url.host != self.host
+            or url.port not in (None, 443)
+            or url.userinfo
+            or not self.RUTA.match(url.path)
+        ):
+            raise MedioNoDisponible("origen_no_permitido")
+        return url
+
+    async def descargar_enlace(self, enlace: str, max_bytes: int):
+        from renaser_conversacion.infraestructura.medios import (
+            MedioDescargado,
+            MedioExcedido,
+            MedioNoDisponible,
+        )
+
+        url = self._enlace(enlace)
+        partes, total = [], 0
+        cabeceras = {"X-API-Key": self._api_key}
+        async with self.http.stream("GET", url, headers=cabeceras, follow_redirects=False) as r:
+            if r.status_code != 200:
+                raise MedioNoDisponible()
+            if int(r.headers.get("content-length") or 0) > max_bytes:
+                raise MedioExcedido()
+            async for parte in r.aiter_bytes():
+                total += len(parte)
+                if total > max_bytes:
+                    raise MedioExcedido()
+                partes.append(parte)
+            return MedioDescargado(b"".join(partes), r.headers.get("content-type"))

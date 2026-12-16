@@ -137,12 +137,16 @@ def _disposicion(nombre: str | None, inline: bool) -> str:
 )
 async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: IdMensaje):
     """El archivo (imagen, video, audio, sticker o documento) que mandó la persona en un mensaje ENTRANTE de
-    esta conversación, para verlo en la consola (spec 048). Se baja de Meta en el momento y se guarda unos
-    minutos en memoria. No expone el token ni la URL de Meta. 404 `medio_no_disponible`, 413 `medio_excedido`,
-    503 si el canal no está configurado."""
+    esta conversación, para verlo en la consola (spec 048). Se baja en el momento: de Meta o, si el número es
+    de YCloud, de su enlace (spec 051). Se guarda unos minutos en memoria y no expone el token, la clave ni
+    la URL del proveedor. 404 `medio_no_disponible`, 413 `medio_excedido`, 503 si el canal no está
+    configurado."""
     actor = await principal(request)
     servicio = MedioDeConsola(
-        request.app.state.almacen, request.app.state.canal_medios, request.app.state.cache_medios
+        request.app.state.almacen,
+        request.app.state.canal_medios,
+        request.app.state.cache_medios,
+        request.app.state.ycloud_medios,
     )
     archivo = await servicio.obtener(actor, conversation_id, mensaje_id, run_in_threadpool)
     cabeceras = dict(CABECERAS_SEGURAS)
