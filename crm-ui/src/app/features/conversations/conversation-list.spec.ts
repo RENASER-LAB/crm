@@ -17,7 +17,7 @@ const DETALLE_VIEJO = {
   evento: null, estadoAsistente: null, ventanaAbierta: false, ventanaExpiraEn: null, mensajes: [],
 };
 
-describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (spec 011)', () => {
+describe('Conversaciones · los chats y, desde su menú, el historial del bot anterior (specs 011 y 052)', () => {
   let f: ComponentFixture<ConversationList>;
   let http: HttpTestingController;
   let pedidasViejas: string[];
@@ -41,7 +41,15 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     throw new Error('No salió el pedido esperado');
   }
   const listaBandeja = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones';
-  const pestanas = () => [...el().querySelectorAll<HTMLElement>('[role="tab"]')];
+  const hayChats = () => el().querySelector('app-bandeja-conversaciones') !== null;
+  const hayHistorial = () => el().querySelector('app-historial-conversaciones') !== null;
+  /** El menú ⋮ de los chats se abre en una capa aparte, fuera del componente. */
+  const delMenu = (texto: string) => {
+    el().querySelector<HTMLButtonElement>('[aria-label="Más opciones"]')!.click();
+    f.detectChanges();
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes(texto))!.click();
+    f.detectChanges();
+  };
 
   function configurar(query: Record<string, string>, legado: 'conoce' | 'no-conoce' = 'no-conoce'): void {
     pedidasViejas = [];
@@ -83,45 +91,44 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     f?.destroy();
     // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    http.match('/api/admin/eventos').forEach((r) => r.flush([]));
     // El puntaje del coach (spec 043) lo piden las filas; estos tests no lo usan.
     http.match((r) => r.url.endsWith('/scorecard')).forEach((r) => r.flush({}, { status: 404, statusText: 'sin calificar' }));
     http.verify();
     vi.unstubAllGlobals();
   });
 
-  it('abre en «Bandeja», con el contador de las que esperan, y no enlaza a la bandeja aparte', async () => {
-    total.set(3);
+  it('abre en los chats, a pantalla completa y sin segundo inicio de sesión', async () => {
     configurar({});
     await montar();
     (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
     await paso();
 
-    expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
-    expect(pestanas().map((p) => p.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Bandeja 3', 'Historial']);
-    expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
-    expect(el().querySelector('app-bandeja-conversaciones')).not.toBeNull();
-    expect(el().querySelector('app-historial-conversaciones')).toBeNull();
-    expect(el().textContent).not.toContain('Abrir bandeja de atención');
+    expect(el().querySelector('h1 .amplio')?.textContent).toBe('Chats');
+    expect(hayChats()).toBe(true);
+    expect(hayHistorial()).toBe(false);
     expect(el().querySelector('a[target="_blank"]')).toBeNull();
-    // Sin segundo inicio de sesión: ni usuario ni contraseña en ningún sitio.
     expect(el().querySelector('input[type="password"]')).toBeNull();
   });
 
-  it('la franja avisa cuántas esperan, las demoradas y si no hay conexión con el bot', async () => {
-    total.set(2);
-    items.set([
-      { conversation_id: ID(1), interlocutor: '51999', state: 'PENDIENTE_HUMANO', revision: 1, pending: true, last_activity: new Date(Date.now() - 40 * 60_000).toISOString() },
-    ]);
-    sinConexion.set(true);
+  it('arriba avisa si no hay conexión con el bot', async () => {
     configurar({});
     await montar();
     (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
     await paso();
+    expect(el().querySelector('.titulo p')).toBeNull();
+    sinConexion.set(true);
+    f.detectChanges();
+    expect(el().querySelector('.titulo p.urgente')?.textContent).toContain('Sin conexión con el bot');
+  });
 
-    const franja = el().querySelector('.franja')!;
-    expect(franja.textContent).toContain('2 conversaciones esperan a una persona · 1 con más de 15 min');
-    expect(franja.textContent).toContain('Sin conexión con el bot');
-    expect(franja.classList).toContain('urgente');
+  it('«Exportar a Excel» está en el menú', async () => {
+    configurar({});
+    await montar();
+    (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
+    await paso();
+    delMenu('Exportar a Excel');
+    expect(el().querySelector('app-dialogo app-exportar-contactos')).not.toBeNull();
   });
 
   it('los filtros del chat viejo abren «Historial», de solo lectura y con sus filtros de siempre', async () => {
@@ -130,8 +137,7 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     await f.whenStable();
     await paso();
 
-    expect(pestanas()[1].getAttribute('aria-selected')).toBe('true');
-    expect(el().querySelector('app-historial-conversaciones')).not.toBeNull();
+    expect(hayHistorial()).toBe(true);
     expect(pedidasViejas).toContain('/api/conversaciones?atencion=CUALQUIERA&eventoId=e1');
     expect(el().querySelector('.solo-lectura')).not.toBeNull();
     http.expectNone(listaBandeja);
@@ -148,7 +154,7 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     await f.whenStable();
     await paso();
 
-    expect(pestanas()[1].getAttribute('aria-selected')).toBe('true');
+    expect(hayHistorial()).toBe(true);
     expect(el().textContent).toContain('Rosa del chat viejo');
     http.expectNone(listaBandeja);
   });
@@ -165,11 +171,11 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     await paso();
 
     expect(pedidasViejas).toContain(`/api/conversaciones/${ID(9)}`);
-    expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
+    expect(hayChats()).toBe(true);
     expect(el().querySelector('.cv-hilo-titulo')?.textContent).toContain('+51 999 888 777');
   });
 
-  it('cambiar de pestaña no vuelve a aplicar la URL de entrada', async () => {
+  it('ir al historial y volver no vuelve a aplicar la URL de entrada', async () => {
     configurar({ vista: 'tomadas' });
     await montar();
     const primera = await pedido(listaBandeja);
@@ -177,16 +183,16 @@ describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (s
     primera.flush({ items: [], next_cursor: null });
     await paso();
 
-    pestanas()[1].click();
+    delMenu('Historial del bot anterior');
     await paso();
-    expect(el().querySelector('app-historial-conversaciones')).not.toBeNull();
-    expect(el().querySelector('app-bandeja-conversaciones')).toBeNull();
+    expect(hayHistorial()).toBe(true);
+    expect(hayChats()).toBe(false);
 
-    pestanas()[0].click();
+    el().querySelector<HTMLButtonElement>('.volver')!.click();
     await paso();
     const otraVez = await pedido(listaBandeja);
-    expect(otraVez.request.params.get('pending')).toBe('true');
     expect(otraVez.request.params.has('state')).toBe(false);
+    expect(otraVez.request.params.get('archivadas')).toBe('false');
     otraVez.flush({ items: [], next_cursor: null });
   });
 });

@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { type APIRequestContext, expect, request, test } from '@playwright/test';
-import { CUENTA_EXTERNA, SECRETO_META, SIN_RESULTADOS, buscarEnLaBandeja, entrarEnLaConsola } from './consola';
+import { CUENTA_EXTERNA, SECRETO_META, buscarEnLaBandeja, entrarEnLaConsola, filasDeTodos, legible } from './consola';
 
 // Recorrido de los postulantes de EX (spec 007) contra el trabajo del harness: API y worker con
 // CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO), y la
@@ -222,7 +222,7 @@ test('recorrido completo con el EX simulado: anuncio, bienvenida, novedades, avi
 
   // En la consola, con «Postulantes», se ve el historial con la bienvenida y el aviso.
   await entrarEnLaConsola(page);
-  await expect(await buscarEnLaBandeja(page, numero)).toHaveCount(0);
+  await expect((await filasDeTodos(page)).filter({ hasText: legible(numero) })).toHaveCount(0);
   const fila = await buscarEnLaBandeja(page, numero, true);
   await fila.first().click();
   const historial = page.locator('.cv-mensajes');
@@ -367,8 +367,8 @@ test('la bandeja pagina con «Postulantes» y muestra sin filtro a quien espera 
 
   // En la consola: sin filtro aparece la que espera a una persona y no la automática.
   await entrarEnLaConsola(page);
-  await expect(await buscarEnLaBandeja(page, conPersona)).toHaveCount(1);
-  await expect(await buscarEnLaBandeja(page, automatico)).toHaveCount(0);
-  await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
+  const todos = await filasDeTodos(page);
+  await expect(todos.filter({ hasText: legible(conPersona) })).toHaveCount(1);
+  await expect(todos.filter({ hasText: legible(automatico) })).toHaveCount(0);
   await expect(await buscarEnLaBandeja(page, automatico, true)).toHaveCount(1);
 });

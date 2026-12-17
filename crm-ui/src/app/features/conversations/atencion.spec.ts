@@ -28,7 +28,7 @@ const tomada = (revision = 4, extra: Partial<EstadoAtencion> = {}): EstadoAtenci
   ...extra,
 });
 
-describe('Atención · tomar, devolver al bot y resolver', () => {
+describe('Bot | Equipo · quién lleva el chat', () => {
   let f: ComponentFixture<AtencionConversacion>;
   let http: HttpTestingController;
   let abierta: ConversacionAbierta;
@@ -36,6 +36,7 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
 
   const el = () => f.nativeElement as HTMLElement;
   const boton = (texto: string) => [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === texto);
+  const lleva = () => el().querySelector('[aria-pressed="true"]')?.textContent?.trim() ?? null;
   const botones = () => [...el().querySelectorAll('button')].map((b) => b.textContent?.trim());
   const paso = async () => {
     TestBed.tick();
@@ -64,6 +65,7 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
   }
 
   beforeEach(() => {
+    sessionStorage.clear();
     consultar.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -82,14 +84,15 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
     http.verify();
   });
 
-  it('toma con la revisión que se veía y su clave; el botón dice «Tomando…» al instante y el contador baja', async () => {
-    await montar(conversacion());
-    expect(botones()).toEqual(['Tomar']);
+  it('un toque en «Equipo» lo toma con la revisión que se veía y su clave; el interruptor responde al instante', async () => {
+    await montar(conversacion({ state: 'AUTOMATICA', pending: false }));
+    expect(botones()).toEqual(['Bot', 'Equipo']);
+    expect(lleva()).toBe('Bot');
 
-    boton('Tomar')!.click();
+    boton('Equipo')!.click();
     f.detectChanges();
-    expect(botones()).toEqual(['Tomando…']);
-    expect(el().querySelector('button')!.disabled).toBe(true);
+    expect(lleva()).toBe('Equipo');
+    expect(boton('Equipo')!.disabled).toBe(true);
 
     const req = await pedido(atencion);
     expect(req.request.body).toEqual({ expected_revision: 3, action: 'TOMAR' });
@@ -100,25 +103,24 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
 
     expect(abierta.conversacion()).toMatchObject({ state: 'TOMADA', revision: 4, responsable: 'CONSOLA', pending: false });
     expect(abierta.atencion()?.revision).toBe(4);
-    expect(abierta.aviso()).toContain('La tomaste');
     expect(consultar).toHaveBeenCalled();
-    expect(botones()).toEqual(['Devolver al bot', 'Resolver']);
+    expect(lleva()).toBe('Equipo');
   });
 
   it('si se pierde la respuesta, «Verificar» manda la MISMA revisión y la MISMA clave', async () => {
-    await montar(conversacion());
-    boton('Tomar')!.click();
+    await montar(conversacion({ state: 'AUTOMATICA', pending: false }));
+    boton('Equipo')!.click();
     const primera = await pedido(atencion);
     primera.flush(null, { status: 0, statusText: 'Unknown Error' });
     await paso();
 
-    expect(botones()).toEqual(['Verificar']);
+    expect(botones()).toEqual([expect.stringContaining('Verificar')]);
     expect(abierta.error()).toContain('pulsa «Verificar»');
     expect(abierta.ocupada()).toBe(true);
     // Mientras tanto la conversación cambió de revisión: el intento no cambia.
     abierta.actualizar(conversacion({ revision: 5 }));
 
-    boton('Verificar')!.click();
+    el().querySelector('button')!.click();
     const segunda = await pedido(atencion);
     expect(segunda.request.body).toEqual(primera.request.body);
     expect(segunda.request.headers.get('Idempotency-Key')).toBe(primera.request.headers.get('Idempotency-Key'));
@@ -129,20 +131,35 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
     expect(abierta.ocupada()).toBe(false);
   });
 
-  it('con un envío del bot en curso la toma queda pendiente y no se puede responder todavía', async () => {
-    await montar(conversacion());
-    boton('Tomar')!.click();
+  it('un mensaje que llega justo antes no molesta: se actualiza y se repite una sola vez', async () => {
+    await montar(conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false }));
+    boton('Bot')!.click();
+    (await pedido(atencion)).flush({ code: 'revision_obsoleta' }, { status: 409, statusText: 'Conflict' });
+    (await pedido(buscar)).flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false, revision: 6 })] });
+    const otra = await pedido(atencion);
+    expect(otra.request.body).toEqual({ expected_revision: 6, action: 'DEVOLVER' });
+    otra.flush({ code: 'revision_obsoleta' }, { status: 409, statusText: 'Conflict' });
+    (await pedido(buscar)).flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false, revision: 7 })] });
+    await paso();
+    http.expectNone(atencion);
+    expect(abierta.error()).toContain('cambió');
+  });
+
+  it('con un envío del bot en curso la toma queda pendiente y se dice', async () => {
+    await montar(conversacion({ state: 'AUTOMATICA', pending: false }));
+    boton('Equipo')!.click();
     (await pedido(atencion)).flush({ conversation_id: ID, state: 'PENDIENTE_HUMANO', revision: 4, operador_id: 'consola' }, { status: 202, statusText: 'Accepted' });
     (await pedido(hilo)).flush({ items: [], next_cursor: null });
     await paso();
     expect(abierta.atencion()).toBeNull();
-    expect(abierta.aviso()).toContain('En cuanto termine podrás responder');
+    expect(abierta.aviso()).toContain('mensaje del bot saliendo');
+    expect(lleva()).toBe('Equipo');
   });
 
   it('si otra persona la tomó, lo dice, recarga la conversación y NO toca el borrador', async () => {
-    await montar(conversacion());
-    abierta.borrador.set('Hola Rosa, te ayudo');
-    boton('Tomar')!.click();
+    await montar(conversacion({ state: 'AUTOMATICA', pending: false }));
+    abierta.escribir('Hola Rosa, te ayudo');
+    boton('Equipo')!.click();
     (await pedido(atencion)).flush({ code: 'responsable_ajeno', message: 'Otro operador tiene esta conversación' }, { status: 409, statusText: 'Conflict' });
     const recarga = await pedido(buscar);
     expect(recarga.request.params.get('search')).toBe('51999888777');
@@ -153,78 +170,64 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
     expect(abierta.conversacion()).toMatchObject({ responsable: 'OTRA_PERSONA', revision: 6 });
     expect(abierta.borrador()).toBe('Hola Rosa, te ayudo');
     expect(abierta.tomaIncierta()).toBeNull();
-    expect(botones()).toEqual([]);
+    for (const b of el().querySelectorAll('button')) expect(b.disabled).toBe(true);
   });
 
-  it('«Resolver» pide confirmación dentro de la página, nunca con el navegador', async () => {
-    const confirmar = vi.spyOn(window, 'confirm');
+  it('devolver al bot un chat que espera a una persona lo toma antes, como pide el bot', async () => {
+    await montar(conversacion());
+    expect(lleva()).toBe('Equipo'); // el bot está en pausa
+    boton('Bot')!.click();
+    const toma = await pedido(atencion);
+    expect(toma.request.body).toEqual({ expected_revision: 3, action: 'TOMAR' });
+    toma.flush(tomada(4));
+    const devolver = await pedido(atencion);
+    expect(devolver.request.body).toEqual({ expected_revision: 4, action: 'DEVOLVER' });
+    devolver.flush({ conversation_id: ID, state: 'AUTOMATICA', revision: 5, operador_id: null });
+    http.match(hilo).filter((r) => !r.cancelled).forEach((r) => r.flush({ items: [], next_cursor: null }));
+    await paso();
+    http.match(hilo).filter((r) => !r.cancelled).forEach((r) => r.flush({ items: [], next_cursor: null }));
+    expect(abierta.conversacion()).toMatchObject({ state: 'AUTOMATICA', responsable: null });
+    expect(lleva()).toBe('Bot');
+  });
+
+  it('resolver cierra el chat y ninguno queda marcado', async () => {
     await montar(conversacion({ state: 'TOMADA', revision: 7, responsable: 'CONSOLA', pending: false }));
-    boton('Resolver')!.click();
-    f.detectChanges();
-    expect(el().textContent).toContain('¿Dar por resuelta?');
-    http.expectNone(atencion);
-
-    boton('Cancelar')!.click();
-    f.detectChanges();
-    expect(botones()).toEqual(['Devolver al bot', 'Resolver']);
-
-    boton('Resolver')!.click();
-    f.detectChanges();
-    boton('Sí, resolver')!.click();
-    f.detectChanges();
-    expect(botones()).toContain('Resolviendo…');
+    const hecho = abierta.atender('CERRAR');
     const req = await pedido(atencion);
     expect(req.request.body).toEqual({ expected_revision: 7, action: 'CERRAR' });
     req.flush({ conversation_id: ID, state: 'CERRADA', revision: 8, operador_id: 'consola' });
+    expect(await hecho).toBe(true);
     (await pedido(hilo)).flush({ items: [], next_cursor: null });
     await paso();
-    expect(abierta.conversacion()?.state).toBe('CERRADA');
     expect(abierta.aviso()).toContain('Quedó resuelta');
-    expect(confirmar).not.toHaveBeenCalled();
-    confirmar.mockRestore();
+    expect(lleva()).toBeNull();
   });
 
-  it('«Devolver al bot» no pide confirmación y deja la conversación sin responsable', async () => {
-    await montar(conversacion({ state: 'TOMADA', revision: 7, responsable: 'CONSOLA', pending: false }));
-    boton('Devolver al bot')!.click();
-    const req = await pedido(atencion);
-    expect(req.request.body).toEqual({ expected_revision: 7, action: 'DEVOLVER' });
-    req.flush({ conversation_id: ID, state: 'AUTOMATICA', revision: 8, operador_id: null });
-    (await pedido(hilo)).flush({ items: [], next_cursor: null });
-    await paso();
-    expect(abierta.conversacion()).toMatchObject({ state: 'AUTOMATICA', responsable: null });
-    expect(abierta.aviso()).toContain('Volvió al bot');
-    expect(botones()).toEqual(['Tomar']);
-  });
-
-  it('con un envío incierto no deja tomar, devolver ni resolver', async () => {
+  it('con un envío incierto no deja cambiar nada', async () => {
     await montar(conversacion({ state: 'TOMADA', revision: 7, responsable: 'CONSOLA', pending: false }));
     abierta.envioIncierto.set({} as never);
     f.detectChanges();
-    for (const b of el().querySelectorAll('button')) expect((b as HTMLButtonElement).disabled).toBe(true);
-    await f.componentInstance.ejecutar('DEVOLVER');
+    for (const b of el().querySelectorAll('button')) expect(b.disabled).toBe(true);
+    expect(await abierta.atender('DEVOLVER')).toBe(false);
     http.expectNone(atencion);
   });
-  it('atendida desde el celular ofrece «Devolver al bot» (sin Resolver) y al devolver deja de esperar al celular (spec 025)', async () => {
-    await montar(conversacion({
-      state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() + 10 * 3_600_000).toISOString(),
-    }));
-    expect(botones()).toEqual(['Tomar', 'Devolver al bot']);
-    boton('Devolver al bot')!.click();
-    f.detectChanges();
+
+  it('atendida desde el celular no marca a nadie; «Bot» deja de esperar al celular (spec 025)', async () => {
+    const celular = (h: number) => conversacion({ state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() + h * 3_600_000).toISOString() });
+    await montar(celular(10));
+    expect(lleva()).toBeNull();
+    boton('Bot')!.click();
     const req = await pedido(atencion);
     expect(req.request.body.action).toBe('DEVOLVER');
     req.flush({ conversation_id: ID, state: 'AUTOMATICA', revision: 4 });
     (await pedido(hilo)).flush({ items: [], next_cursor: null });
     await paso();
     expect(abierta.conversacion()?.celular_hasta).toBeNull();
-    expect(botones()).toEqual(['Tomar']);
+    expect(lleva()).toBe('Bot');
   });
 
-  it('con el plazo del celular vencido no ofrece «Devolver al bot»', async () => {
-    await montar(conversacion({
-      state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() - 60_000).toISOString(),
-    }));
-    expect(botones()).toEqual(['Tomar']);
+  it('con el plazo del celular vencido la lleva el bot', async () => {
+    await montar(conversacion({ state: 'AUTOMATICA', pending: false, celular_hasta: new Date(Date.now() - 60_000).toISOString() }));
+    expect(lleva()).toBe('Bot');
   });
 });

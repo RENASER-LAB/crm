@@ -885,6 +885,19 @@ class PaseDeConversacion(Contrato):
     alertas: list[AlertaDelPase] = []
 
 
+class MensajeListado(Contrato):
+    message_id: IdNuevo
+    sequence: Revision
+    direction: Literal["ENTRANTE", "SALIENTE"]
+    content: dict[str, Any]
+    occurred_at: FechaUTC
+    source: Texto
+    execution: str | None = None
+    delivery: str | None = None
+    # Spec 025: lo escribió el dueño desde la app WhatsApp Business de su celular, no el bot ni la consola.
+    eco: bool = False
+
+
 class ResumenConversacion(Contrato):
     conversation_id: IdNuevo
     account_id: IdNuevo
@@ -913,6 +926,42 @@ class ResumenConversacion(Contrato):
     celular_hasta: FechaUTC | None = None
     # El pase a una persona que sigue vigente (spec 042); None si la conversación no espera a nadie.
     pase: PaseDeConversacion | None = None
+    # Spec 052: lo que la lista enseña de cada chat. Común a todo el equipo.
+    ultimo_mensaje: MensajeListado | None = None
+    # Mensajes de la persona que nadie del equipo leyó ni se contestaron.
+    no_leidos: Annotated[int, Field(ge=0)] = 0
+    marcada_no_leida: bool = False
+    archivada: bool = False
+    fijada: bool = False
+    # Al buscar con letras: el trozo del mensaje más reciente donde aparece lo buscado.
+    coincidencia: Annotated[str, Field(max_length=200)] | None = None
+
+
+class NoLeidasDeCuenta(Contrato):
+    """Cuántas conversaciones sin archivar tiene una cuenta sin leer (el globo de cada número) y cuántas esperan
+    a una persona. Las cuentas con cero en las dos no vienen."""
+
+    account_id: IdNuevo
+    no_leidas: Annotated[int, Field(ge=0)]
+    esperan: Annotated[int, Field(ge=0)] = 0
+
+
+class CambioMarcas(Contrato):
+    """Lo que no viene, no cambia. `hasta`: la secuencia del último mensaje que se estaba viendo al leer."""
+
+    leida: bool | None = None
+    hasta: Annotated[int, Field(ge=1, strict=True)] | None = None
+    # Archivar también quita el fijado.
+    archivada: bool | None = None
+    fijada: bool | None = None
+
+
+class MarcasConversacion(Contrato):
+    conversation_id: IdNuevo
+    no_leidos: Annotated[int, Field(ge=0)]
+    marcada_no_leida: bool
+    archivada: bool
+    fijada: bool
 
 
 class CapturaPendiente(Contrato):
@@ -942,19 +991,6 @@ class ResultadoCaptura(Contrato):
     estado: Literal["VALIDADA", "RECHAZADA", "SIN_CUPO"]
     resuelta_en: FechaUTC
     resuelta_por: Annotated[str, Field(max_length=120)]
-
-
-class MensajeListado(Contrato):
-    message_id: IdNuevo
-    sequence: Revision
-    direction: Literal["ENTRANTE", "SALIENTE"]
-    content: dict[str, Any]
-    occurred_at: FechaUTC
-    source: Texto
-    execution: str | None = None
-    delivery: str | None = None
-    # Spec 025: lo escribió el dueño desde la app WhatsApp Business de su celular, no el bot ni la consola.
-    eco: bool = False
 
 
 Conteo = Annotated[int, Field(ge=0)]

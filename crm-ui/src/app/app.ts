@@ -126,6 +126,7 @@ export class App {
         url: e.urlAfterRedirects,
         fullscreen: this.deepest(this.router.routerState.snapshot.root).data['fullscreen'] === true,
         plano: this.deepest(this.router.routerState.snapshot.root).data['plano'] === true,
+        inmersivo: this.deepest(this.router.routerState.snapshot.root).data['inmersivo'] === true,
       })),
     ),
     { initialValue: null },
@@ -136,6 +137,8 @@ export class App {
   protected readonly url = computed(() => this.navegacion()?.url ?? '');
   /** La pantalla ocupa todo el área de contenido, sin márgenes (el generador de landings). */
   protected readonly plano = computed(() => this.navegacion()?.plano ?? false);
+  /** La pantalla se queda con todo menos el menú en iconos: sin barra de arriba ni de abajo (Conversaciones, spec 052). */
+  protected readonly inmersivo = computed(() => this.navegacion()?.inmersivo ?? false);
 
   // ---- navegación agrupada
   protected readonly apariencia = inject(AparienciaStore);
@@ -150,7 +153,7 @@ export class App {
   protected esActivo(item: ItemNav): boolean {
     return esItemActivo(this.url(), item);
   }
-  protected readonly colapsado = computed(() => this.apariencia.apariencia().lateralColapsado);
+  protected readonly colapsado = computed(() => this.inmersivo() || this.apariencia.apariencia().lateralColapsado);
 
   private readonly aplicarApariencia = effect(() => {
     const nav = this.navegacion();

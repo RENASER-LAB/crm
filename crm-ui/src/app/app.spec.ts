@@ -58,6 +58,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
       providers: [
         provideRouter([
           { path: 'escaner', component: Vacia, data: { fullscreen: true } },
+          { path: 'conversaciones', component: Vacia, data: { plano: true, inmersivo: true } },
           { path: '**', component: Vacia },
         ]),
         provideHttpClient(),
@@ -212,6 +213,20 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     backend.expectNone('/api/bandeja/estado');
   });
 
+  it('en Conversaciones queda solo el menú en iconos, con «Salir», sin las barras ni cambiar lo guardado', async () => {
+    await montar('/conversaciones');
+    await responderCanales();
+    expect(raiz().querySelector('.consola')?.classList).toContain('colapsada');
+    expect(raiz().querySelector('.barra')).toBeNull();
+    expect(raiz().querySelector('app-menu-movil')).toBeNull();
+    expect(lateral()!.querySelector('button.colapsar')).toBeNull();
+    expect(lateral()!.querySelector('button.salir')?.getAttribute('aria-label')).toBe('Salir');
+    await TestBed.inject(Router).navigateByUrl('/asistentes');
+    await listo();
+    expect(raiz().querySelector('.consola')?.classList).not.toContain('colapsada');
+    expect(raiz().querySelector('.barra')).not.toBeNull();
+  });
+
   it('se pliega a iconos y lo recuerda en el navegador', async () => {
     await montar();
     await responderCanales();
@@ -327,7 +342,7 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     expect(avisos[1].querySelector('.aviso-detalle')?.textContent).toContain('Pidió una persona · hace 2 min');
     expect(avisos[0].getAttribute('href')).toBe('/conversaciones?pestana=bandeja&id=c1&tel=51999888777');
     expect(desplegable()!.querySelector('.franja-campana')?.textContent).toContain('1 con más de 15 min esperando');
-    expect(desplegable()!.querySelector('a.ver-todo')?.getAttribute('href')).toBe('/conversaciones');
+    expect(desplegable()!.querySelector('a.ver-todo')?.getAttribute('href')).toBe('/conversaciones?vista=esperan');
   });
 
   it('la campana avisa fuera del horario de atención (hora de Lima) y cuántas más hay', async () => {

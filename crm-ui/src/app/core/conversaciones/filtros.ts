@@ -37,7 +37,8 @@ export function pestanaDesdeQuery(params: Lector): IdPestana {
 
 // ================================================================== Bandeja (bot nuevo)
 
-export type IdVistaBandeja = 'esperan' | 'tomadas' | 'bot' | 'resueltas' | 'postulantes' | 'todas';
+export type IdVistaBandeja =
+  | 'todas' | 'no-leidos' | 'esperan' | 'bot' | 'tomadas' | 'resueltas' | 'postulantes' | 'archivadas';
 
 export interface VistaBandeja {
   id: IdVistaBandeja;
@@ -48,39 +49,45 @@ export interface VistaBandeja {
   vacio: string;
 }
 
-/** Los chips de la Bandeja, en llano. La primera es la de siempre: las que esperan a alguien. */
+/**
+ * Las vistas de la lista (spec 052). Las cuatro primeras son chips; «Equipo», «Resueltas» y «Postulantes» están en «Más filtros»,
+ * del menú, y los archivados se abren desde su fila. Ninguna, salvo esa, muestra archivados.
+ */
 export const VISTAS_BANDEJA: readonly VistaBandeja[] = [
-  { id: 'esperan', etiqueta: 'Esperan a una persona', consulta: { pending: true }, vacio: 'Nadie espera a una persona ahora mismo.' },
-  { id: 'tomadas', etiqueta: 'Tomadas', consulta: { state: 'TOMADA' }, vacio: 'Nadie del equipo tiene una conversación tomada.' },
-  { id: 'bot', etiqueta: 'Las atiende el bot', consulta: { state: 'AUTOMATICA' }, vacio: 'El bot no está atendiendo ninguna conversación.' },
-  { id: 'resueltas', etiqueta: 'Resueltas', consulta: { state: 'CERRADA' }, vacio: 'Todavía no hay conversaciones resueltas.' },
-  { id: 'postulantes', etiqueta: 'Postulantes', consulta: { postulantes: 'solo' }, vacio: 'No hay conversaciones de postulantes.' },
-  { id: 'todas', etiqueta: 'Todas', consulta: {}, vacio: 'Todavía no hay conversaciones con el bot nuevo.' },
+  { id: 'todas', etiqueta: 'Todos', consulta: { archivadas: false }, vacio: 'Todavía no hay chats.' },
+  { id: 'no-leidos', etiqueta: 'No leídos', consulta: { noLeidas: true, archivadas: false }, vacio: 'No hay chats sin leer.' },
+  { id: 'esperan', etiqueta: 'Te esperan', consulta: { pending: true, archivadas: false }, vacio: 'Nadie espera a una persona ahora mismo.' },
+  { id: 'bot', etiqueta: 'Bot', consulta: { state: 'AUTOMATICA', archivadas: false }, vacio: 'El bot no está atendiendo ningún chat.' },
+  { id: 'tomadas', etiqueta: 'Equipo', consulta: { state: 'TOMADA', archivadas: false }, vacio: 'El equipo no está atendiendo ningún chat.' },
+  { id: 'resueltas', etiqueta: 'Resueltas', consulta: { state: 'CERRADA', archivadas: false }, vacio: 'Todavía no hay conversaciones resueltas.' },
+  { id: 'postulantes', etiqueta: 'Postulantes', consulta: { postulantes: 'solo', archivadas: false }, vacio: 'No hay conversaciones de postulantes.' },
+  { id: 'archivadas', etiqueta: 'Archivados', consulta: { archivadas: true }, vacio: 'No hay chats archivados.' },
 ];
 
-export const VISTA_BANDEJA_INICIAL: IdVistaBandeja = 'esperan';
+/** Las que van como chip, a la vista; el resto, en «Más filtros». */
+export const VISTAS_A_LA_VISTA: readonly IdVistaBandeja[] = ['todas', 'no-leidos', 'esperan', 'bot'];
+export const VISTAS_EN_MAS: readonly IdVistaBandeja[] = ['tomadas', 'resueltas', 'postulantes'];
+
+export const VISTA_BANDEJA_INICIAL: IdVistaBandeja = 'todas';
 
 export interface FiltroBandeja {
   vista: IdVistaBandeja;
-  /** Lo escrito en el buscador. El bot solo busca por teléfono. */
+  /** Lo escrito en el buscador: un nombre, un teléfono o parte de un mensaje. */
   q: string;
 }
 
 export const FILTRO_BANDEJA_VACIO: FiltroBandeja = { vista: VISTA_BANDEJA_INICIAL, q: '' };
 
-/** Solo los dígitos de lo escrito: «+51 999-888» → «51999888», que es como guarda el bot el teléfono. */
-export function soloDigitos(q: string): string {
-  return q.replace(/\D/g, '');
-}
-
 /**
- * La URL → el filtro de la Bandeja. Lo que no se entiende se ignora. `?vista=pendientes` y
- * `?pendientes=true`, los enlaces de antes a «Por atender», abren «Esperan a una persona».
+ * La URL → el filtro de la Bandeja. Lo que no se entiende se ignora. `?vista=pendientes` y `?pendientes=true`, los
+ * enlaces de antes a «Por atender» (Inicio todavía usa el primero), abren «Te esperan».
  */
 export function filtroBandejaDesdeQuery(params: Lector): FiltroBandeja {
   const pedida = params.get('vista');
+  const q = params.get('q') ?? '';
+  if (pedida === 'pendientes' || (!pedida && params.get('pendientes') === 'true')) return { vista: 'esperan', q };
   const vista = VISTAS_BANDEJA.some((v) => v.id === pedida) ? (pedida as IdVistaBandeja) : VISTA_BANDEJA_INICIAL;
-  return { vista, q: params.get('q') ?? '' };
+  return { vista, q };
 }
 
 /** El filtro de la Bandeja → la URL de la consola, solo lo que no es por defecto. */
@@ -92,20 +99,18 @@ export function queryDesdeFiltroBandeja(f: FiltroBandeja): Record<string, string
 }
 
 /**
- * El filtro → lo que se pide al bot. Al buscar un teléfono se busca en TODAS (salvo en
- * «Postulantes», que sigue entre postulantes): quien busca a alguien no sabe en qué estado está.
- * Lo mismo vale para «Cargar más»: la página siguiente se pide con esta misma consulta.
+ * El filtro → lo que se pide al bot. Al buscar se busca en TODOS los chats, también en los archivados y los de
+ * postulantes: quien busca a alguien no sabe dónde está. «Cargar más» pide la página siguiente con esta misma consulta.
  */
 export function consultaBandeja(f: FiltroBandeja): ConsultaBandeja {
-  const digitos = soloDigitos(f.q);
-  if (digitos) return f.vista === 'postulantes' ? { postulantes: 'solo', search: digitos } : { search: digitos };
+  const search = f.q.trim();
+  if (search) return { search, postulantes: f.vista === 'postulantes' ? 'solo' : 'todos' };
   return (VISTAS_BANDEJA.find((v) => v.id === f.vista) ?? VISTAS_BANDEJA[0]).consulta;
 }
 
 /** Qué decir con la lista vacía de la Bandeja. */
 export function textoVacioBandeja(f: FiltroBandeja): string {
-  if (f.q.trim() && !soloDigitos(f.q)) return 'En la bandeja se busca por teléfono: escribe solo los números.';
-  if (soloDigitos(f.q)) return 'Ninguna conversación con ese teléfono.';
+  if (f.q.trim()) return `No encontramos ningún chat con «${f.q.trim()}».`;
   return (VISTAS_BANDEJA.find((v) => v.id === f.vista) ?? VISTAS_BANDEJA[0]).vacio;
 }
 
@@ -136,29 +141,9 @@ export function nombreDelAlcance(a: AlcanceRed): string | null {
 export function textoVacioDeAlcance(f: FiltroBandeja, a: AlcanceRed): string | null {
   const nombre = nombreDelAlcance(a);
   if (!nombre) return null;
-  if (soloDigitos(f.q)) return `Ninguna conversación de ${nombre} con ese teléfono.`;
+  if (f.q.trim()) return `No encontramos ningún chat de ${nombre} con «${f.q.trim()}».`;
   if (f.vista === 'todas') return `Todavía no hay conversaciones de ${nombre}.`;
-  return `No hay conversaciones de ${nombre} en esta vista. Prueba con «Todas».`;
-}
-
-/** Cuántas conversaciones hay en esta vista y cuántas en «Todas», según el servidor. */
-export interface TotalesBandeja {
-  vista: number;
-  todas: number;
-}
-
-/**
- * Aviso de que el filtro de estado esconde conversaciones que el dueño quizá espera ver (p. ej. las de Instagram
- * que atiende el bot, mientras la vista es «Esperan a una persona»). Nulo si no esconde nada.
- */
-export function avisoDeEscondidas(f: FiltroBandeja, a: AlcanceRed, t: TotalesBandeja | null): string | null {
-  if (!t || f.vista === 'todas' || f.vista === 'postulantes' || soloDigitos(f.q) || t.todas <= t.vista) return null;
-  const nombre = nombreDelAlcance(a);
-  const de = nombre ? ` de ${nombre}` : '';
-  const hay = t.todas === 1 ? 'hay 1' : `hay ${t.todas}`;
-  const faltan = t.todas - t.vista;
-  const esconde = faltan === 1 ? 'no muestra 1 conversación' : `no muestra ${faltan} conversaciones`;
-  return `Esta vista ${esconde}${de}: ${hay} en «Todas».`;
+  return `No hay conversaciones de ${nombre} en esta vista. Prueba con «Todos».`;
 }
 
 // ================================================================== Historial (chat del bot antiguo)

@@ -481,7 +481,8 @@ class SeguimientoNoResponde:
         config = configuracion_calendario(conn, cuenta["id"])
         enviados = conn.execute(
             """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
-            AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>%s - interval '1 hour'""",
+            AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND origen<>'MANUAL'
+            AND created_at>%s - interval '1 hour'""",
             (c["id"], t),
         ).fetchone()["n"]
         contexto = c | {

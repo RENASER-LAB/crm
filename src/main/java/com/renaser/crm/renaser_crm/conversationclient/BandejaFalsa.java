@@ -59,6 +59,18 @@ public final class BandejaFalsa implements BandejaConversacion {
         Instant autorizacionHasta;
         final List<ObjectNode> mensajes = new ArrayList<>();
         final Map<UUID, Instant> enviados = new HashMap<>();
+        int noLeidos;
+        boolean marcadaNoLeida;
+        boolean archivada;
+        boolean fijada;
+
+        boolean sinLeer() {
+            return noLeidos > 0 || marcadaNoLeida;
+        }
+
+        Instant ultimo() {
+            return Instant.parse(mensajes.getLast().path("occurred_at").asString());
+        }
     }
 
     public BandejaFalsa(BandejaPropiedades p, ObjectMapper json, Clock reloj) {
@@ -100,6 +112,7 @@ public final class BandejaFalsa implements BandejaConversacion {
         mensaje(c, "ENTRANTE", texto("text", texto), cuando.minusSeconds(30), "WHATSAPP");
         mensaje(c, "SALIENTE", texto("text", "¡Hola! Soy el asistente de RENASER."), cuando.minusSeconds(20), "RESPUESTA");
         mensaje(c, "ENTRANTE", texto("text", texto), cuando, "WHATSAPP");
+        c.noLeidos = "TOMADA".equals(estado) ? 0 : 1;
         conversaciones.put(c.id, c);
     }
 
@@ -296,18 +309,32 @@ public final class BandejaFalsa implements BandejaConversacion {
         // Filtrar por un número (spec 025): todas las conversaciones del dev son del principal.
         if (f.get("cuenta_red") != null && !cuenta.toString().equals(f.get("cuenta_red"))) return ok(pagina(List.of(), null));
         int limit = entero(f.get("limit"), 50);
-        UUID desde = f.get("cursor") == null ? null : UUID.fromString(new String(Base64.getUrlDecoder().decode(f.get("cursor"))));
+        // Como el bot: las fijadas primero y después por último mensaje. El cursor es cuántas van.
+        int desde = f.get("cursor") == null ? 0 : Integer.parseInt(new String(Base64.getUrlDecoder().decode(f.get("cursor"))));
+        String buscado = f.get("search") == null ? null : f.get("search").toLowerCase();
+        List<String> telefonos = f.get("telefonos") == null ? List.of() : List.of(f.get("telefonos").split(","));
         List<Conv> todas = conversaciones.values().stream()
                 .filter(c -> f.get("state") == null || f.get("state").equals(c.state))
                 .filter(c -> f.get("pending") == null || Boolean.parseBoolean(f.get("pending")) == "PENDIENTE_HUMANO".equals(c.state))
-                .filter(c -> f.get("search") == null || c.interlocutor.contains(f.get("search")))
-                .sorted(Comparator.comparing((Conv c) -> c.id).reversed())
-                .filter(c -> desde == null || c.id.compareTo(desde) < 0)
+                .filter(c -> buscado == null || c.interlocutor.contains(buscado) || telefonos.contains(c.interlocutor)
+                        || buscado.chars().anyMatch(Character::isLetter) && c.mensajes.stream()
+                        .anyMatch(m -> m.path("content").path("body").asString("").toLowerCase().contains(buscado)))
+                .filter(c -> !"true".equals(f.get("no_leidas")) || c.sinLeer())
+                .filter(c -> f.get("archivadas") == null || Boolean.parseBoolean(f.get("archivadas")) == c.archivada)
+                .sorted(Comparator.comparing((Conv c) -> c.fijada).thenComparing(Conv::ultimo).thenComparing(c -> c.id).reversed())
+                .skip(desde)
                 .toList();
         List<JsonNode> items = todas.stream().limit(limit).map(this::resumen).map(JsonNode.class::cast).toList();
         String cursor = todas.size() > limit
-                ? Base64.getUrlEncoder().encodeToString(todas.get(limit - 1).id.toString().getBytes()) : null;
-        return ok(pagina(items, cursor));
+                ? Base64.getUrlEncoder().encodeToString(String.valueOf(desde + limit).getBytes()) : null;
+        ObjectNode pagina = pagina(items, cursor);
+        long sinLeer = conversaciones.values().stream().filter(c -> c.sinLeer() && !c.archivada).count();
+        long esperan = conversaciones.values().stream().filter(c -> "PENDIENTE_HUMANO".equals(c.state) && !c.archivada).count();
+        ArrayNode globos = pagina.putArray("no_leidas_por_cuenta");
+        if (sinLeer + esperan > 0) {
+            globos.addObject().put("account_id", cuenta.toString()).put("no_leidas", sinLeer).put("esperan", esperan);
+        }
+        return ok(pagina.put("archivadas_total", (int) conversaciones.values().stream().filter(c -> c.archivada).count()));
     }
 
     private ObjectNode resumen(Conv c) {
@@ -316,7 +343,26 @@ public final class BandejaFalsa implements BandejaConversacion {
                 .put("window_until", c.ultimaEntrada.plus(Duration.ofHours(24)).toString())
                 .put("interlocutor", c.interlocutor);
         if (c.operador == null) n.putNull("operador_id"); else n.put("operador_id", c.operador.toString());
+        n.set("ultimo_mensaje", c.mensajes.getLast().deepCopy());
+        n.put("no_leidos", c.noLeidos).put("marcada_no_leida", c.marcadaNoLeida).put("archivada", c.archivada).put("fijada", c.fijada);
         return n.put("last_activity", c.mensajes.getLast().path("occurred_at").asString());
+    }
+
+    @Override
+    public synchronized Respuesta marcar(UUID conversacion, JsonNode cambio) {
+        Conv c = conversaciones.get(conversacion);
+        if (c == null) return error(404, "conversacion_no_disponible", "Conversación no disponible");
+        if (cambio.has("leida")) {
+            c.marcadaNoLeida = !cambio.path("leida").asBoolean();
+            if (cambio.path("leida").asBoolean()) c.noLeidos = 0;
+        }
+        if (cambio.has("fijada")) c.fijada = cambio.path("fijada").asBoolean();
+        if (cambio.has("archivada")) {
+            c.archivada = cambio.path("archivada").asBoolean();
+            if (c.archivada) c.fijada = false;
+        }
+        return ok(json.createObjectNode().put("conversation_id", c.id.toString()).put("no_leidos", c.noLeidos)
+                .put("marcada_no_leida", c.marcadaNoLeida).put("archivada", c.archivada).put("fijada", c.fijada));
     }
 
     @Override
@@ -485,16 +531,12 @@ public final class BandejaFalsa implements BandejaConversacion {
         if ("TOMADA".equals(c.state)) {
             if (ventana.isAfter(ahora)) {
                 c.autorizacionHasta = ventana;
-            } else if ("PENDIENTE_HUMANO".equals(anterior)) {
-                c.autorizacionHasta = ahora.plus(Duration.ofHours(24));   // Pidió una persona: solo plantillas.
-            } else if (!"TOMADA".equals(anterior)) {
-                c.autorizacionHasta = null;
+            } else if (!"TOMADA".equals(anterior) || c.autorizacionHasta == null || !c.autorizacionHasta.isAfter(ahora)) {
+                c.autorizacionHasta = ahora.plus(Duration.ofHours(24));   // Ventana cerrada (spec 052): solo plantillas.
             }
-            if (c.autorizacionHasta != null && c.autorizacionHasta.isAfter(ahora)) {
-                c.autorizacion = Uuid7.nuevo();
-                r.set("subject_ref", sujeto(c));
-                r.putObject("authorization_ref").put("id", c.autorizacion.toString()).put("revision", 1);
-            }
+            c.autorizacion = Uuid7.nuevo();
+            r.set("subject_ref", sujeto(c));
+            r.putObject("authorization_ref").put("id", c.autorizacion.toString()).put("revision", 1);
         }
         return guardar("atencion:" + conversacion, comando, clave, new Respuesta(200, r));
     }
@@ -544,6 +586,8 @@ public final class BandejaFalsa implements BandejaConversacion {
         }
         ObjectNode m = mensaje(c, "SALIENTE", contenido.deepCopy(), reloj.instant(), "MANUAL");
         m.put("execution", "PENDIENTE").putNull("delivery");
+        c.noLeidos = 0;
+        c.marcadaNoLeida = false;
         c.enviados.put(UUID.fromString(m.path("message_id").asString()), reloj.instant());
         c.revision++;
         ObjectNode r = json.createObjectNode().put("envio_id", Uuid7.nuevo().toString()).put("execution", "PENDIENTE")

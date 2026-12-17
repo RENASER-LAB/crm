@@ -7,6 +7,7 @@ import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.Respue
 import com.renaser.crm.renaser_crm.conversationclient.NumerosConversacion;
 import com.renaser.crm.renaser_crm.shared.ports.NumerosWhatsApp;
 import java.sql.Timestamp;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,10 +16,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
@@ -145,12 +148,16 @@ public class BandejaController {
      * Instagram o Facebook elegida (con {@code red=INSTAGRAM|FACEBOOK}) o, desde la spec 025, un número de WhatsApp (sin
      * {@code red} o con {@code red=WHATSAPP}); ausente, todos los números y todas las redes. Cada conversación trae
      * {@code cuentaId} y {@code numeroVisible}: a qué número le escribieron.
+     *
+     * <p>Spec 052: primero las fijadas y después por último mensaje, con su vista previa y sus no leídos. {@code search}
+     * con letras busca también por el nombre que el CRM tiene de la persona: el bot solo conoce el de su perfil.
      */
     @GetMapping("/conversaciones")
     public ResponseEntity<JsonNode> conversaciones(@RequestParam(required = false) String state,
             @RequestParam(required = false) Boolean pending, @RequestParam(required = false) String postulantes,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
             @RequestParam(required = false) String red, @RequestParam(required = false) UUID cuenta,
+            @RequestParam(required = false) Boolean noLeidas, @RequestParam(required = false) Boolean archivadas,
             @RequestParam(defaultValue = "30") int limit) {
         String canal = canalDeLaRed(red);
         if (canal == null) return rechazo(422, "red_invalida", "Esa red no existe. Usa Instagram, Facebook o WhatsApp.");
@@ -167,7 +174,11 @@ public class BandejaController {
         filtros.put("state", state);
         filtros.put("pending", pending == null ? null : pending.toString());
         filtros.put("postulantes", postulantes);
-        filtros.put("search", telefonoBuscado(search));
+        String buscado = telefonoBuscado(search);
+        filtros.put("search", buscado);
+        filtros.put("telefonos", telefonosPorNombre(buscado));
+        filtros.put("no_leidas", noLeidas == null ? null : noLeidas.toString());
+        filtros.put("archivadas", archivadas == null ? null : archivadas.toString());
         filtros.put("cursor", cursor);
         filtros.put("limit", String.valueOf(limit));
         var etiquetas = numeros.porCuentaSiHay();
@@ -179,8 +190,13 @@ public class BandejaController {
         cuerpo.set("items", enriquecer(items, etiquetas));
         cuerpo.set("next_cursor", r.cuerpo().path("next_cursor").isString() ? r.cuerpo().get("next_cursor") : json.nullNode());
         // Cuántas hay en esta vista y cuántas en «Todas»: la consola avisa si el filtro de estado esconde chats.
-        for (String total : List.of("total", "total_en_todas")) {
+        for (String total : List.of("total", "total_en_todas", "archivadas_total")) {
             if (r.cuerpo().path(total).isInt()) cuerpo.put(total, r.cuerpo().path(total).asInt());
+        }
+        ArrayNode globos = cuerpo.putArray("no_leidas_por_cuenta");
+        for (JsonNode g : r.cuerpo().path("no_leidas_por_cuenta")) {
+            globos.addObject().put("cuentaId", g.path("account_id").asString()).put("no_leidas", g.path("no_leidas").asInt())
+                    .put("esperan", g.path("esperan").asInt(0));
         }
         return sinCache(200, cuerpo);
     }
@@ -277,10 +293,15 @@ public class BandejaController {
         return sinCache(200, PuntajeParaLaConsola.de(r.cuerpo(), json));
     }
 
-    /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */
+    /**
+     * Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada, con el texto que leerá la persona.
+     * Cada número tiene las suyas: {@code cuenta} es la del chat (su {@code cuentaId}); sin ella, la del número principal.
+     */
     @GetMapping("/plantillas")
-    public ResponseEntity<JsonNode> plantillas() {
-        return pasar(bot.plantillas(bot.cuenta()));
+    public ResponseEntity<JsonNode> plantillas(@RequestParam(required = false) UUID cuenta) {
+        UUID deCual = cuenta == null ? bot.cuenta() : cuenta;
+        Respuesta r = bot.plantillas(deCual);
+        return r.ok() ? sinCache(r.status(), plantillasEnElChat.conTexto(r.cuerpo(), deCual)) : error(r);
     }
 
     /**
@@ -393,6 +414,19 @@ public class BandejaController {
         comando.set("action", cuerpo.get("action"));
         comando.put("operador_id", bot.operador().toString());
         return pasar(bot.atencion(id, comando, clave));
+    }
+
+    /**
+     * Leída, no leída, archivada o fijada (spec 052): común a todo el equipo y no cambia lo que hace el bot. Sin clave de
+     * idempotencia: repetirla deja lo mismo.
+     */
+    @PatchMapping("/conversaciones/{id}/marcas")
+    public ResponseEntity<JsonNode> marcas(@PathVariable UUID id, @RequestBody JsonNode cuerpo) {
+        ObjectNode cambio = json.createObjectNode();
+        for (String campo : List.of("leida", "hasta", "archivada", "fijada")) {
+            if (cuerpo.has(campo)) cambio.set(campo, cuerpo.get(campo));
+        }
+        return pasar(bot.marcar(id, cambio));
     }
 
     /** Programar un seguimiento: sin responsable, o a cargo de la consola ({@code "CONSOLA"}). */
@@ -520,11 +554,33 @@ public class BandejaController {
         return bot.operador().toString().equals(operador.asString()) ? CONSOLA : "OTRA_PERSONA";
     }
 
-    /** En la Bandeja se busca por teléfono: «+51 999-000 101» y «51999000101» buscan lo mismo. */
+    /** Un teléfono se busca escrito como sea: «+51 999-000 101» y «51999000101» buscan lo mismo. */
     static String telefonoBuscado(String texto) {
         if (texto == null || texto.isBlank()) return null;
         String limpio = texto.trim();
         return limpio.matches("[+\\d\\s().-]+") ? limpio.replaceAll("\\D", "") : limpio;
+    }
+
+    /** Cuántos teléfonos de un mismo nombre se le pasan al bot; el bot admite hasta 100. */
+    private static final int TOPE_POR_NOMBRE = 100;
+
+    /**
+     * Los teléfonos (solo dígitos, separados por comas) de quienes el CRM conoce con ese nombre, los más recientes
+     * primero; null si lo buscado no es un nombre o no hay nadie. Sin distinguir tildes ni mayúsculas.
+     */
+    private String telefonosPorNombre(String buscado) {
+        if (buscado == null || buscado.trim().length() < 2 || buscado.chars().noneMatch(Character::isLetter)) return null;
+        String plano = Normalizer.normalize(buscado.trim().toLowerCase(Locale.ROOT), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        List<String> telefonos = jdbc.sql("""
+                select telefono_normalizado from (
+                    select telefono_normalizado, nombre, creado_en as cuando from crm.asistente
+                    union all
+                    select telefono_normalizado, nombre, ultimo_contacto from crm.interesado) p
+                where position(:nombre in translate(lower(nombre), 'áéíóúàèìòùäëïöüâêîôûñç', 'aeiouaeiouaeiouaeiounc')) > 0
+                group by telefono_normalizado order by max(cuando) desc nulls last limit :tope""")
+                .param("nombre", plano).param("tope", TOPE_POR_NOMBRE).query(String.class).list();
+        String lista = telefonos.stream().filter(t -> t.matches("\\+\\d{5,20}")).map(t -> t.substring(1)).collect(Collectors.joining(","));
+        return lista.isEmpty() ? null : lista;
     }
 
     /** Cada conversación del bot con quién la atiende y, si su teléfono está en el CRM, el contacto. */
@@ -559,6 +615,8 @@ public class BandejaController {
                 ObjectNode k = n.putObject("contacto").put("id", contacto.id().toString());
                 if (contacto.nombre() != null) k.put("nombre", contacto.nombre());
             }
+            // La vista previa de una plantilla dice lo que leyó la persona, igual que el chat (spec 049).
+            if (n.path("ultimo_mensaje") instanceof ObjectNode ultimo) plantillasEnElChat.ponerTextos(List.of(ultimo), cuentaDelChat);
             salida.add(n);
         }
         return salida;

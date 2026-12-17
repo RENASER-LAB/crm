@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { expect, request, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { CUENTA_EXTERNA, SECRETO_META, entrarEnLaConsola } from './consola';
+import { CUENTA_EXTERNA, SECRETO_META, abrirExportar, entrarEnLaConsola } from './consola';
 
 // Varios números de WhatsApp en un solo bot, con coexistencia (spec 025), por la consola y de punta a punta en local:
 //   1. Ajustes → «Números de WhatsApp»: la lista con el principal, «Conectar número» con el registro integrado falso del
-//      perfil dev (AC-17), «Comprobar conexión» punto por punto (AC-14) y la edición del propósito MARCA con su guía;
+//      perfil dev (AC-17), «Comprobar conexión» punto por punto (AC-14) y la edición del propósito Ventas con su guía;
 //   2. el formulario del evento: «Números que lo atienden» marca el número de Kelin y el enlace de la lista de
 //      verificación y el botón de Instagram hacia WhatsApp llevan a wa.me/51969485100 con el código (AC-08; la landing la cubre
 //      NumerosWhatsAppIT, porque la vista previa necesita registro.js, que el JAR de ensayo no trae);
-//   3. Conversaciones: el filtro «Número de WhatsApp» y la etiqueta de cada chat (AC-09);
+//   3. Conversaciones: los números a la vista y la etiqueta de cada chat (AC-09);
 //   4. «Exportar a Excel» por número, sin las personas del otro número (AC-10);
 //   5. nunca aparece un token, ni en la pantalla ni en lo que responde el CRM (AC-12);
 //   6. a 1280 × 800 y a 390 × 844, sin desplazamiento lateral.
@@ -35,9 +35,6 @@ const PARECE_TOKEN = /token-de-ensayo|EAA[A-Za-z0-9]{20,}|Bearer\s+\S+|[A-Za-z0-
 
 /** Un número peruano nuevo en cada corrida. */
 const numeroNuevo = (): string => `519${String(randomInt(0, 100_000_000)).padStart(8, '0')}`;
-
-/** Como lo escribe la Bandeja: 51923987982 → «+51 923 987 982». */
-const legible = (n: string): string => `+${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5, 8)} ${n.slice(8)}`;
 
 /** Una persona le escribe «Hola» a un número de WhatsApp del bot por el webhook firmado de Meta. */
 async function escribirAlBot(bot: APIRequestContext, cuentaExterna: string, numero: string, perfil: string, texto = 'Hola'): Promise<void> {
@@ -220,20 +217,21 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
       await expect(tarjeta(page, 'Número de ensayo')).toContainText('Activo');
     });
 
-    await test.step('editar: nombre «Kelin Merma», propósito MARCA (sin guía no deja) y su guía', async () => {
+    await test.step('editar: nombre «Kelin Merma», propósito Ventas (sin guía no deja) y su guía', async () => {
       const nuevo = tarjeta(page, 'Número de ensayo');
       await nuevo.getByRole('button', { name: 'Editar' }).click();
       await nuevo.getByLabel('Nombre', { exact: true }).fill(nombreKelin);
-      await nuevo.getByLabel('Para qué se usa').selectOption('MARCA');
+      await nuevo.getByLabel('Para qué se usa').selectOption('VENTAS');
+      await nuevo.getByLabel(/^Guía del bot/).fill(''); // trae una guía sugerida
       await nuevo.getByRole('button', { name: 'Guardar' }).click();
-      await expect(nuevo.getByRole('alert').filter({ hasText: 'Un número de marca necesita su guía' })).toBeVisible();
+      await expect(nuevo.getByRole('alert').filter({ hasText: 'Este propósito necesita su guía' })).toBeVisible();
       await nuevo.getByLabel(/^Bienvenida/).fill('¡Hola! Soy el asistente de Kelin Merma.');
       await nuevo.getByLabel(/^Guía del bot/).fill('Kelin Merma acompaña a quienes quieren ordenar sus finanzas personales con calma.');
       await captura(page, '04-editar-numero-marca');
       await nuevo.getByRole('button', { name: 'Guardar' }).click();
       await expect(seccionNumeros(page).getByText('Cambios guardados.')).toBeVisible();
       const kelin = tarjeta(page, nombreKelin);
-      await expect(kelin).toContainText('Marca');
+      await expect(kelin).toContainText('Ventas');
       await expect(kelin).toContainText('Activo');
       await sinTokens(page);
       await captura(page, '05-ajustes-dos-numeros');
@@ -242,7 +240,7 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
     const numeros = (await (await crm.get('/api/admin/numeros-whatsapp')).json()) as { id: string; nombre: string; numeroVisible: string | null; proposito: string }[];
     cuentaKelin = `9${WABA_FALSA}`;
     numeroKelinId = numeros.find((n) => n.nombre === nombreKelin)!.id;
-    expect(numeros.find((n) => n.id === numeroKelinId)).toMatchObject({ numeroVisible: NUMERO_KELIN, proposito: 'MARCA' });
+    expect(numeros.find((n) => n.id === numeroKelinId)).toMatchObject({ numeroVisible: NUMERO_KELIN, proposito: 'VENTAS' });
 
     const evento = await eventoConCampana(crm, `Retiro de Kelin e2e ${corrida}`);
     const delPrincipal = await eventoConCampana(crm, `Taller de Renaser e2e ${corrida}`);
@@ -272,32 +270,32 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
       expect(preparacion.piezas.find((p) => p.clave === 'enlace')?.estado).toBe('LISTO');
     });
 
-    await test.step('Conversaciones: el filtro «Número de WhatsApp» y la etiqueta de cada chat', async () => {
+    await test.step('Conversaciones: los números a la vista y la etiqueta de cada chat', async () => {
       await escribirAlBot(bot, CUENTA_EXTERNA, ana, 'Ana Perfil', 'Hola');
       await page.goto('/conversaciones?pestana=bandeja&vista=todas');
       const filas = page.locator('.cv-filas .cv-fila');
-      const deAna = filas.filter({ hasText: legible(ana) });
-      const deBeto = filas.filter({ hasText: legible(beto) });
+      const deAna = filas.filter({ hasText: 'Ana Perfil' });
+      const deBeto = filas.filter({ hasText: 'Beto Perfil' });
       await expect(deAna).toHaveCount(1, { timeout: 30_000 });
       await expect(deBeto).toHaveCount(1);
       await expect(deAna.locator('.numero-chat')).toHaveText('Renaser');
       await expect(deBeto.locator('.numero-chat')).toHaveText(nombreKelin);
-      const filtro = page.getByLabel('Número de WhatsApp');
-      await filtro.selectOption({ label: `${nombreKelin} · +51 969 485 100` });
+      const numeros = page.getByRole('navigation', { name: 'Números de WhatsApp' }).filter({ visible: true });
+      await numeros.getByRole('button', { name: nombreKelin }).click();
       await expect(deBeto).toHaveCount(1);
       await expect(deAna).toHaveCount(0);
       await captura(page, '07-bandeja-filtrada-kelin');
-      await filtro.selectOption({ label: 'Renaser · +51 928 439 930' });
+      await numeros.getByRole('button', { name: 'Renaser' }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(0);
-      await filtro.selectOption({ label: 'Todos los números' });
+      await numeros.getByRole('button', { name: 'Todos' }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(1);
     });
 
     await test.step('Exportar a Excel por número: solo quienes le escribieron a ese número', async () => {
       await page.goto('/conversaciones');
-      await page.getByRole('button', { name: 'Exportar a Excel' }).click();
+      await abrirExportar(page);
       const panel = page.getByRole('region', { name: 'Exportar contactos a Excel' });
       await expect(panel).toBeVisible();
       const porNumero = panel.getByLabel('De qué número');
@@ -345,7 +343,7 @@ test('390 × 844: Ajustes, el evento, la Bandeja y la exportación con dos núme
     await page.goto('/ajustes');
     const kelin = tarjeta(page, nombreKelin);
     await expect(kelin).toContainText('+51 969 485 100');
-    await expect(kelin).toContainText('Marca');
+    await expect(kelin).toContainText('Ventas');
     await expect(kelin).toContainText('Activo');
     await expect(kelin).toContainText('En coexistencia');
     const renaser = tarjeta(page, 'Renaser');
@@ -373,19 +371,19 @@ test('390 × 844: Ajustes, el evento, la Bandeja y la exportación con dos núme
 
   await test.step('la Bandeja filtra por número y cada chat dice a cuál llegó', async () => {
     await page.goto('/conversaciones?pestana=bandeja&vista=todas');
-    const filtro = page.getByLabel('Número de WhatsApp');
-    await expect(filtro).toBeVisible();
-    await filtro.selectOption({ label: `${nombreKelin} · +51 969 485 100` });
+    const numeros = page.getByRole('navigation', { name: 'Números de WhatsApp' }).filter({ visible: true });
+    await expect(numeros).toBeVisible();
+    await numeros.getByRole('button', { name: nombreKelin }).click();
     const filas = page.locator('.cv-filas .cv-fila');
-    await expect(filas.filter({ hasText: legible(beto) })).toHaveCount(1, { timeout: 30_000 });
-    await expect(filas.filter({ hasText: legible(ana) })).toHaveCount(0);
+    await expect(filas.filter({ hasText: 'Beto Perfil' })).toHaveCount(1, { timeout: 30_000 });
+    await expect(filas.filter({ hasText: 'Ana Perfil' })).toHaveCount(0);
     await sinDesplazamientoLateral(page);
     await captura(page, '13-movil-bandeja');
   });
 
   await test.step('el panel de exportar ofrece «De qué número»', async () => {
     await page.goto('/conversaciones');
-    await page.getByRole('button', { name: 'Exportar a Excel' }).click();
+    await abrirExportar(page);
     const panel = page.getByRole('region', { name: 'Exportar contactos a Excel' });
     await expect(panel.getByLabel('De qué número')).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Descargar', exact: true })).toBeVisible();

@@ -1,541 +1,547 @@
-import {
-  Component,
-  DestroyRef,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  computed,
-  effect,
-  inject,
-  input,
-  signal,
-  untracked,
-  viewChild,
-} from '@angular/core';
-import { Location } from '@angular/common';
-import { RouterLink } from '@angular/router';
-import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { Location, NgTemplateOutlet } from '@angular/common';
+import { Router, RouterLink } from '@angular/router';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { AparienciaStore } from '../../core/apariencia/apariencia';
 import type { CuentaDeRed } from '../../core/api/models/cuenta-de-red';
-import { BandejaApi, ConversacionBandejaApi, MensajeBandeja, PaseEnLista, falloDe } from '../../core/conversaciones/bandeja-api';
+import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
+import { BandejaApi, CambioMarcas, ConversacionBandejaApi, MensajeBandeja, falloDe } from '../../core/conversaciones/bandeja-api';
 import {
   FILTRO_BANDEJA_VACIO,
   FiltroBandeja,
   IdVistaBandeja,
-  TotalesBandeja,
+  VISTAS_A_LA_VISTA,
   VISTAS_BANDEJA,
-  avisoDeEscondidas,
+  VISTAS_EN_MAS,
   consultaBandeja,
   filtroBandejaDesdeQuery,
-  nombreDelAlcance,
   queryDesdeFiltroBandeja,
-  soloDigitos,
   textoVacioBandeja,
   textoVacioDeAlcance,
 } from '../../core/conversaciones/filtros';
-import { formatoFechaHora, formatoHora } from '../../shared/fechas';
-import { haceCuanto } from '../../shared/numeros';
-import { Etiqueta } from '../../shared/ui/etiqueta';
-import { Numero, NumerosApi, etiquetaNumero, numeroLegible } from '../../core/numeros/numeros-api';
-import { RedesAutoApi } from '../../core/redes-auto/redes-auto-api';
-import type { Regla } from '../../core/redes-auto/tipos';
-import {
-  FILTRO_RED,
-  NOMBRE_CANAL,
-  canalDe,
-  chipDeRed,
-  esDeRed,
-  motivoVentanaDeRed,
-  vinoDe,
-} from '../redes/automatizaciones/conversacion-red';
-import { iconoDeRed } from '../redes/automatizaciones/red-icono';
-import { textoDeMotivo } from '../../core/conversaciones/pase-api';
-import { AtencionConversacion } from './atencion';
-import { demorada, duracionEspera, minutosEsperando } from './avisos';
+import { PaseApi, textoDeMotivo } from '../../core/conversaciones/pase-api';
+import { Numero, NumerosApi, numeroLegible } from '../../core/numeros/numeros-api';
+import { Icono } from '../../shared/icono';
+import { Dialogo } from '../../shared/ui/dialogo';
+import { FILTRO_RED, NOMBRE_CANAL, canalDe, esDeRed, motivoVentanaDeRed } from '../redes/automatizaciones/conversacion-red';
+import { BurbujaChat } from './burbuja-chat';
+import { CabeceraChat } from './cabecera-chat';
+import { CabezaMenu } from './cabeza-menu';
+import { CELULAR, Capa, CapaDeDialogo, Capas, conHojas, esCelular } from './capas';
 import { ConversacionAbierta } from './conversacion-abierta';
-import { PaseHumanoTarjeta } from './pase-humano';
-import { ScorecardChip } from './scorecard-chip';
-import { MedioMensaje } from './medio-mensaje';
+import { EnvioConversacion } from './envio';
+import { FichaChat } from './ficha-chat';
+import { FilaChat } from './fila-chat';
+import { NumerosChat } from './numeros-chat';
+import { claveDeDia, colorDeNumero, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeFallo } from './presentacion';
 import { Responder } from './responder';
-import {
-  atendidaDesdeCelular,
-  autorMensaje,
-  esEco,
-  esImportado,
-  cuerpoMensaje,
-  leyendaDeMedio,
-  estadoConversacion,
-  estadoEntrega,
-  etiquetaPostulante,
-  etiquetaResponsable,
-  opcionesMensaje,
-  rotuloPlantilla,
-  telefonoLegible,
-  textoDeFallo,
-  ventanaAbierta,
-} from './presentacion';
 
 /** Cada cuánto se refrescan la lista y el hilo: lo mismo que el contador (SC-005). */
 export const SONDEO_BANDEJA_MS = 5_000;
+/** Cuánto se espera a que se termine de escribir en el buscador. */
+export const ESPERA_BUSQUEDA_MS = 250;
+/** Cuánto dura a la vista el aviso de que algo se hizo. */
+const DURA_AVISO_MS = 4_000;
+/** Cuánto se sostiene el hilo en el primer mensaje no leído mientras cargan las fotos, si nadie lo mueve. */
+const SOSTIENE_MS = 4_000;
+/** El número elegido la última vez, en este navegador. */
+export const CLAVE_NUMERO = 'crm.chats.numero';
+/** Lo que trae una URL que ya dice qué ver: ahí no manda el número de la última vez. */
+const YA_DICE_QUE_VER = ['vista', 'q', 'id', 'pestana', 'pendientes'];
 
 type Lector = { get(nombre: string): string | null };
 
+/** Lo que va en el hilo: un mensaje, o la marca de otro día o de dónde empieza lo no leído, justo antes de él. */
+interface Renglon {
+  m: MensajeBandeja;
+  dia: string | null;
+  nuevos: number;
+  /** El texto que se copia; nulo si no tiene. */
+  copiable: string | null;
+  /** El texto que se puede volver a mandar: es del equipo, no salió y la ventana sigue abierta. */
+  repetible: string | null;
+  /** Aquí el bot pasó el chat a una persona: la nota interna va antes de este mensaje. */
+  nota: boolean;
+}
+
 /**
- * Pestaña «Bandeja» de Conversaciones (spec 011): el bot nuevo, por `/api/bandeja/**` del CRM.
+ * Los chats del bot nuevo como en WhatsApp (specs 011 y 052): los números a la vista, la lista por último mensaje y el chat.
  *
- * La misma pantalla de siempre —lista a la izquierda, hilo a la derecha, el esqueleto `cv-*` que
- * comparte con «Historial»— con lo que solo tenía la bandeja aparte: vistas por estado y
- * «Postulantes», «Cargar más», historial paginado, estado de entrega de cada mensaje, avisos, y
- * en la cabecera del hilo tomar, devolver y resolver. Sin segundo inicio de sesión: el CRM habla con
- * el bot en nombre de «Consola del equipo».
+ * En la computadora se ve todo a la vez; en el celular, la lista o el chat a pantalla completa, y «atrás» vuelve a la lista.
+ * Todo pasa por `/api/bandeja/**` del CRM, que habla con el bot en nombre de «Consola del equipo».
  *
- * Se refresca cada 5 s con la pestaña visible, salvo mientras hay una acción en curso o incierta
- * (la bandeja aparte hacía lo mismo). Los mensajes nuevos no mueven el hilo mientras alguien
- * escribe o lee más arriba: aparece «2 mensajes nuevos · Ver».
+ * Se refresca cada 5 s con la pestaña visible, salvo mientras hay una acción en curso o incierta. Los mensajes nuevos no mueven
+ * el hilo mientras alguien lee más arriba: aparece «2 mensajes nuevos».
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta, AtencionConversacion, PaseHumanoTarjeta, Responder, ScorecardChip, MedioMensaje],
-  providers: [ConversacionAbierta],
+  imports: [RouterLink, NgTemplateOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, NumerosChat, FilaChat, CabeceraChat, BurbujaChat, Responder, FichaChat],
+  providers: [ConversacionAbierta, EnvioConversacion],
+  host: { '[class.con-chat]': '!!abierta.conversacion()' },
   template: `
-    <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
+    <section class="marco" [class.con-chat]="!!abierta.conversacion()" [class.con-riel]="variosNumeros()" [class.con-ficha]="conFicha()">
+      @if (variosNumeros()) {
+        <app-numeros-chat class="riel-numeros" [riel]="true" [numeros]="numeros()" [elegido]="numeroFiltro()" [sinLeer]="sinLeer()" (elegir)="elegirNumero($event)" />
+      }
+
       <!-- ------------------------------------------------ lista -->
-      <div class="cv-panel cv-lista">
-        <header class="cv-cabecera">
-          <input type="search" class="cv-buscar" inputmode="tel" [value]="filtro().q" (input)="buscar($event)"
-                 placeholder="Buscar por teléfono" aria-label="Buscar por teléfono" />
-          <div class="cv-chips" role="group" aria-label="Qué conversaciones ver">
+      <div class="lista">
+        <header>
+          <div class="titulo">
+            <div>
+              <!-- En el celular los números ya están justo debajo: ahí es «Chats», como en WhatsApp. -->
+              <h1><span class="amplio">{{ titulo().nombre }}</span><span class="angosto">Chats</span></h1>
+              @if (sinConexion()) { <p class="urgente" role="status">Sin conexión con el bot: lo que ves puede no estar al día</p> }
+              @else if (titulo().detalle; as d) { <p class="amplio">{{ d }}</p> }
+            </div>
+            <button type="button" class="redondo" (click)="cambiarTema()" [title]="oscuro() ? 'Usar modo claro' : 'Usar modo oscuro'" [attr.aria-label]="oscuro() ? 'Usar modo claro' : 'Usar modo oscuro'">
+              <app-icono [nombre]="oscuro() ? 'sol' : 'luna'" />
+            </button>
+            <button type="button" class="redondo" [cdkMenuTriggerFor]="menu" aria-label="Más opciones"><app-icono nombre="opciones" /></button>
+          </div>
+          @if (variosNumeros()) {
+            <app-numeros-chat class="fila-numeros" [numeros]="numeros()" [elegido]="numeroFiltro()" [sinLeer]="sinLeer()" (elegir)="elegirNumero($event)" />
+          }
+          <div class="buscador">
+            <app-icono nombre="buscar" />
+            <input #buscador type="search" [value]="filtro().q" (input)="buscar(buscador.value)" enterkeyhint="search"
+                   placeholder="Buscar nombre, teléfono o mensaje" aria-label="Buscar nombre, teléfono o mensaje" />
+          </div>
+          <div class="cv-chips" role="group" aria-label="Qué chats ver">
             @for (v of vistas; track v.id) {
-              <button type="button" class="chip" [class.activo]="filtro().vista === v.id"
-                      [attr.aria-pressed]="filtro().vista === v.id" (click)="elegir(v.id)">
-                {{ v.etiqueta }}
-                @if (v.id === 'esperan' && atencionPendiente.total() > 0) {
-                  <span class="num">{{ atencionPendiente.total() > 99 ? '99+' : atencionPendiente.total() }}</span>
-                }
+              <button type="button" class="filtro" [class.activo]="elegida(v.id)" [attr.aria-pressed]="elegida(v.id)" (click)="elegir(v.id)">
+                {{ v.etiqueta }}@if (cuantos(v.id); as n) { <b class="num">{{ n > 99 ? '99+' : n }}</b> }
               </button>
             }
           </div>
-          <label class="filtro-red">
-            <span class="sr-only">Red</span>
-            <select aria-label="Red" (change)="elegirRed($any($event.target).value)">
-              @for (r of redes; track r.valor) {
-                <option [value]="r.valor" [selected]="r.valor === redFiltro()">{{ r.etiqueta }}</option>
+          @if (masAbierto() || deMas()) {
+            <div class="mas-filtros" role="group" aria-label="Más filtros">
+              <p><b>Más filtros</b><button type="button" (click)="quitarMas()">{{ deMas() ? 'Quitar' : 'Cerrar' }}</button></p>
+              <div class="cv-chips" role="group" aria-label="Más vistas">
+                @for (v of vistasEnMas; track v.id) {
+                  <button type="button" class="filtro" [class.activo]="elegida(v.id)" [attr.aria-pressed]="elegida(v.id)" (click)="elegir(v.id)">{{ v.etiqueta }}</button>
+                }
+              </div>
+              <select aria-label="Red" (change)="elegirRed($any($event.target).value)">
+                @for (r of redes; track r.valor) { <option [value]="r.valor" [selected]="r.valor === redFiltro()">{{ r.etiqueta }}</option> }
+              </select>
+              @if (cuentasDeLaRed().length > 0) {
+                <select aria-label="Cuenta" (change)="elegirCuenta($any($event.target).value)">
+                  <option value="" [selected]="!cuentaFiltro()">Todas las cuentas de {{ nombreRed() }}</option>
+                  @for (k of cuentasDeLaRed(); track k.id) { <option [value]="k.id" [selected]="k.id === cuentaFiltro()">&#64;{{ k.usuario }}</option> }
+                </select>
               }
-            </select>
-          </label>
-          @if (cuentasDeLaRed().length > 0) {
-            <label class="filtro-red">
-              <span class="sr-only">Cuenta</span>
-              <select aria-label="Cuenta" (change)="elegirCuenta($any($event.target).value)">
-                <option value="" [selected]="!cuentaFiltro()">Todas las cuentas de {{ nombreRedElegida() }}</option>
-                @for (k of cuentasDeLaRed(); track k.id) {
-                  <option [value]="k.id" [selected]="k.id === cuentaFiltro()">&#64;{{ k.usuario }}</option>
-                }
-              </select>
-            </label>
-          }
-          @if (numeros().length > 1 && (!redFiltro() || redFiltro() === 'whatsapp')) {
-            <label class="filtro-red">
-              <span class="sr-only">Número de WhatsApp</span>
-              <select aria-label="Número de WhatsApp" (change)="elegirNumero($any($event.target).value)">
-                <option value="" [selected]="!numeroFiltro()">Todos los números</option>
-                @for (n of numeros(); track n.id) {
-                  <option [value]="n.id" [selected]="n.id === numeroFiltro()">{{ etiquetaDe(n) }}</option>
-                }
-              </select>
-            </label>
-          }
-          @if (digitosBuscados(); as d) {
-            <p class="buscando">Buscando «{{ d }}» en todas las conversaciones.</p>
+            </div>
           }
         </header>
 
-        @if (errorLista(); as e) {
-          <p class="cv-nota mala" role="alert">{{ e }}</p>
-        } @else if (conversaciones().length === 0) {
-          <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : vacio() }}</p>
-        } @else if (visibles().length === 0) {
-          <p class="cv-nota">Ninguna de las conversaciones cargadas es de {{ nombreAlcance() ?? 'esa red' }}. Prueba con «Todas».</p>
-        } @else if (avisoLista(); as a) {
-          <p class="cv-nota">{{ a }}</p>
-        }
-        @if (avisoEscondidas(); as e) {
-          <p class="cv-nota escondidas" role="status">
-            {{ e }}
-            <button type="button" class="ver-todas" (click)="elegir('todas')">Ver todas</button>
-          </p>
-        }
-
-        <ul class="cv-filas" aria-label="Conversaciones de la bandeja">
-          @for (c of visibles(); track c.conversation_id) {
-            <li>
-              <button type="button" class="cv-fila" [class.activa]="c.conversation_id === abiertaId()"
-                      [attr.aria-current]="c.conversation_id === abiertaId() ? 'true' : null" (click)="abrir(c)">
-                <span class="cv-fila-linea">
-                  <span class="cv-fila-titulo" [title]="nombre(c)">{{ nombre(c) }}</span>
-                  <span class="cv-hora">{{ hace(c.last_activity) }}</span>
-                </span>
-                <span class="cv-fila-pie">
-                  @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
-                  <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
-                  @if (postulante(c); as po) { <app-etiqueta class="postulante" [texto]="po" tono="info" /> }
-                  @if (c.pase; as p) { <app-etiqueta class="motivo-pase" [texto]="motivoPase(p)" tono="aviso" /> }
-                  <app-scorecard-chip [conversacionId]="c.conversation_id" [compacto]="true" />
-                  @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
-                  @if (numeroDe(c); as nd) { <app-etiqueta class="numero-chat" [texto]="nd" tono="neutro" /> }
-                  @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
-                  @if (esDemorada(c)) { <span class="demorada">Espera hace {{ espera(c) }}</span> }
-                  @if (c.contacto?.nombre) { <span class="tel">{{ telefono(c) }}</span> }
-                </span>
-              </button>
-            </li>
+        <div class="desplaza">
+          @if (filtro().vista === 'archivadas' && !buscando()) {
+            <button type="button" class="archivados" (click)="elegir('todas')"><app-icono nombre="volver" /><span>Archivados</span></button>
+          } @else if (filtro().vista === 'todas' && !buscando() && archivadas() > 0) {
+            <button type="button" class="archivados" (click)="elegir('archivadas')"><app-icono nombre="archivar" /><span>Archivados</span><span class="num">{{ archivadas() }}</span></button>
           }
-        </ul>
-        @if (siguiente()) {
-          <button type="button" class="cargar-mas" (click)="cargarMas()" [disabled]="cargandoMas()">
-            {{ cargandoMas() ? 'Cargando más conversaciones…' : 'Cargar más' }}
-          </button>
-        }
-        @if (bloqueo(); as b) { <p class="cv-nota mala" role="alert">{{ b }}</p> }
+          @if (errorLista(); as e) {
+            <p class="nota mala" role="alert">{{ e }}</p>
+          } @else if (chats().length === 0) {
+            <p class="nota">{{ cargando() ? 'Cargando los chats…' : vacio() }}</p>
+            @if (buscando() && numeroFiltro() && !cargando()) {
+              <button type="button" class="en-todos" (click)="filtrarNumero('')">Buscar en todos los números</button>
+            }
+          } @else if (avisoLista(); as a) {
+            <p class="nota mala" role="status">{{ a }}</p>
+          }
+          <ul class="cv-filas" aria-label="Chats">
+            @for (c of chats(); track c.conversation_id) {
+              <li>
+                <app-fila-chat [chat]="c" [ahora]="ahora()" [activa]="c.conversation_id === abiertaId()" [franja]="variosNumeros()" [numero]="numeroDe(c)" [color]="colorDe(c)"
+                               [borrador]="abierta.borradores()[c.conversation_id] ?? ''" [marcarArchivado]="buscando()"
+                               (abrir)="abrir(c)" (marcar)="marcar(c, $event)" />
+              </li>
+            }
+          </ul>
+          @if (siguiente()) {
+            <button type="button" class="cargar-mas" (click)="cargarMas()" [disabled]="cargandoMas()">{{ cargandoMas() ? 'Cargando más chats…' : 'Cargar más' }}</button>
+          }
+        </div>
+        @if (bloqueo(); as b) { <p class="bloqueo" role="alert">{{ b }}</p> }
       </div>
 
-      <!-- ------------------------------------------------ hilo -->
-      <article class="cv-panel cv-hilo" aria-label="Conversación abierta">
+      <!-- ------------------------------------------------ chat -->
+      <article class="chat" aria-label="Chat abierto">
         @if (abierta.conversacion(); as c) {
-          <header class="cv-hilo-cabecera">
-            <button type="button" class="cv-volver" (click)="cerrar()">‹ Conversaciones</button>
-            <div class="titulo">
-              <h2 class="cv-hilo-titulo">{{ nombre(c) }}</h2>
-              @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
-              <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
-              @if (postulante(c); as po) { <app-etiqueta class="postulante" [texto]="po" tono="info" /> }
-              @if (desdeCelular(c)) { <app-etiqueta texto="Atendida desde el celular" tono="info" /> }
-              @if (numeroDe(c); as nd) { <app-etiqueta [texto]="nd" tono="neutro" /> }
-              @if (responsable(c); as r) { <span class="responsable">{{ r }}</span> }
+          @if (numeroDe(c)) { <span class="franja" [attr.data-color]="colorDe(c)" aria-hidden="true"></span> }
+          <app-cabecera-chat [chat]="c" [ahora]="ahora()" [numero]="numeroDe(c)" [color]="colorDe(c)" [fichaAbierta]="conFicha()"
+                             (volver)="volver()" (ficha)="conFicha() ? cerrarFicha() : abrirFicha()" (marcar)="marcar(c, $event)" (resolver)="resolviendo.set(true)" />
+          @if (abierta.error(); as e) { <p class="tira mala" role="alert">{{ e }}</p> }
+          @if (abierta.aviso(); as a) { <p class="aviso" role="status">{{ a }}</p> }
+          <div class="hilo" #hilo (scroll)="alDesplazar()" (wheel)="soltar()" (touchmove)="soltar()" (pointerdown)="soltar()" (keydown)="soltar()" tabindex="0" role="region" aria-label="Mensajes">
+            <div class="contenido" #contenido>
+              @if (abierta.cursorAnteriores()) {
+                <p class="anteriores">
+                  <button type="button" (click)="verAnteriores()" [disabled]="abierta.cargandoAnteriores()">
+                    {{ abierta.cargandoAnteriores() ? 'Cargando mensajes anteriores…' : 'Ver mensajes anteriores' }}
+                  </button>
+                </p>
+              }
+              <ol class="cv-mensajes">
+                @for (r of renglones(); track r.m.message_id) {
+                  @if (r.nota) { <ng-container [ngTemplateOutlet]="nota" /> }
+                  @if (r.dia) { <li class="separador"><span>{{ r.dia }}</span></li> }
+                  @if (r.nuevos) { <li class="separador sin-leer"><span>{{ r.nuevos === 1 ? '1 mensaje no leído' : r.nuevos + ' mensajes no leídos' }}</span></li> }
+                  <li [class.saliente]="r.m.direction === 'SALIENTE'">
+                    <app-burbuja-chat [mensaje]="r.m" [conversacionId]="c.conversation_id" />
+                    @if (r.repetible; as t) {
+                      <button type="button" class="reintentar" (click)="reintentar(t)" [disabled]="abierta.ocupada()">Reintentar</button>
+                    }
+                    @if (r.copiable) {
+                      <button type="button" class="del-mensaje" [cdkMenuTriggerFor]="menuMensaje" [cdkMenuTriggerData]="{ texto: r.copiable }" aria-label="Opciones del mensaje"><app-icono nombre="desplegar" /></button>
+                    }
+                  </li>
+                } @empty {
+                  <li class="vacio">{{ abierta.errorHilo() ?? (abierta.cargandoHilo() ? 'Cargando el chat…' : 'Todavía no hay mensajes.') }}</li>
+                }
+                @if (notaAlFinal()) { <ng-container [ngTemplateOutlet]="nota" /> }
+                @for (p of envio.cola(); track p) {
+                  <li class="saliente">
+                    <div class="pendiente" aria-live="polite">
+                      <p>{{ p.texto }}</p>
+                      <span><app-icono nombre="reloj" />{{ p.estado === 'sin-confirmar' ? 'Sin confirmar' : 'Enviando…' }}</span>
+                    </div>
+                  </li>
+                }
+              </ol>
             </div>
-            @if (origen(c); as o) {
-              <aside class="vino-de" aria-label="De dónde vino esta conversación">
-                <b>{{ o.titulo }}</b>
-                @if (o.usuario) { <span>de {{ o.usuario }}</span> }
-                @if (o.publicacion) { <span>en {{ o.publicacion }}</span> }
-                @if (o.palabras) { <span class="comentario">· palabra de la regla: {{ o.palabras }}</span> }
-              </aside>
-            }
-            <p class="cv-meta">
-              <span class="numero">{{ telefono(c) }}</span>
-              @if (c.contacto?.id; as contactoId) {
-                · <a [routerLink]="['/contactos', contactoId]">Ver ficha</a>
-                · <a [routerLink]="['/contactos', contactoId]"
-                     [queryParams]="{ seguimiento: 'nuevo', conversacion: c.conversation_id }">Programar seguimiento</a>
-              } @else {
-                · <span>No está en Contactos</span>
-              }
-            </p>
-            <app-atencion />
-            <app-pase-humano [conversacionId]="c.conversation_id" [revision]="c.revision" />
-            <app-scorecard-chip [conversacionId]="c.conversation_id" [detalle]="true" />
-            <ul class="avisos-hilo" aria-live="polite">
-              @for (a of avisosHilo(); track a.texto) {
-                <li [attr.data-tono]="a.tono">{{ a.texto }}</li>
-              }
-              @if (abierta.error(); as e) { <li data-tono="mal" role="alert">{{ e }}</li> }
-              @if (abierta.aviso(); as a) { <li data-tono="ok" role="status">{{ a }}</li> }
-            </ul>
-          </header>
-
-          <ol class="cv-mensajes" #hilo (scroll)="alDesplazar()" aria-label="Mensajes">
-            @if (abierta.cursorAnteriores()) {
-              <li class="anteriores">
-                <button type="button" (click)="verAnteriores()" [disabled]="abierta.cargandoAnteriores()">
-                  {{ abierta.cargandoAnteriores() ? 'Cargando mensajes anteriores…' : 'Ver mensajes anteriores' }}
-                </button>
-              </li>
-            }
-            @for (m of abierta.mensajes(); track m.message_id) {
-              <li [class.saliente]="m.direction === 'SALIENTE'" [class.problema]="entrega(m)?.problema">
-                <div class="cv-burbuja">
-                  <span class="autor">{{ autor(m) }}@if (eco(m)) { <app-etiqueta class="eco" texto="desde el celular" tono="info" /> }</span>
-                  <app-medio-mensaje [conversacionId]="c.conversation_id" [mensaje]="m" [leyenda]="leyenda(m)" />
-                  @if (rotulo(m); as r) { <app-etiqueta class="plantilla" [texto]="r" tono="info" /> }
-                  <p class="cv-texto">{{ cuerpo(m) }}</p>
-                  @if (opciones(m); as o) {
-                    @if (o.length) { <p class="opciones">{{ o.join(' · ') }}</p> }
-                  }
-                  <span class="cv-hora">
-                    {{ cuando(m.occurred_at) }}
-                    @if (importado(m)) {
-                      · <span class="importado" title="Es historia traída de Meta: no es un mensaje nuevo y el bot no lo atiende.">importado</span>
-                    }
-                    @if (entrega(m); as e) {
-                      · <span class="entrega" [attr.data-entrega]="e.clave" [title]="e.ayuda"><span aria-hidden="true">{{ e.simbolo }}</span> {{ e.texto }}</span>
-                    }
-                  </span>
-                </div>
-              </li>
-            } @empty {
-              <li class="cv-vacio-hilo">
-                {{ abierta.cargandoHilo() ? 'Cargando la conversación…' : (abierta.errorHilo() ?? 'Todavía no hay mensajes.') }}
-              </li>
-            }
-          </ol>
+          </div>
           @if (nuevos() > 0) {
-            <button type="button" class="nuevos" (click)="verNuevos()">
-              {{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }} · Ver
-            </button>
+            <button type="button" class="nuevos" (click)="verNuevos()">{{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }} · Ver</button>
           }
-          @if (ventanaDeRed(c); as v) {
-            <p class="sin-responder" role="status">{{ v }}</p>
-          } @else {
-            <app-responder />
-          }
+          <app-responder [ahora]="ahora()" [motivo]="ventanaDeRed()" [persona]="c.contacto?.nombre ?? c.nombre ?? null" />
         } @else {
-          <p class="cv-vacio-hilo">Elige una conversación para ver sus mensajes.</p>
+          <p class="vacio">Elige un chat para ver sus mensajes.</p>
         }
       </article>
+
+      @if (conFicha() && abierta.conversacion(); as c) {
+        <div class="tras-ficha" (click)="cerrarFicha()" aria-hidden="true"></div>
+        <app-ficha-chat class="ficha" [chat]="c" [ahora]="ahora()" [numero]="numeroDe(c)" (cerrar)="cerrarFicha()" />
+      }
     </section>
+
+    @if (resolviendo()) {
+      <app-dialogo appCapa titulo="¿Marcar como resuelta?" (cerrar)="resolviendo.set(false)">
+        <p class="pregunta">El chat sale de los pendientes. Si vuelve a escribir, aparecerá otra vez.</p>
+        <p class="botones">
+          <button type="button" (click)="resolviendo.set(false)">Cancelar</button>
+          <button type="button" class="primary" data-foco (click)="resolver()">Sí, resuelta</button>
+        </p>
+      </app-dialogo>
+    }
+
+    <ng-template #nota>
+      <li class="nota-interna"><button type="button" (click)="abrirFicha()" title="Ver el resumen en la ficha">Nota interna: {{ notaDelPase() }}</button></li>
+    </ng-template>
+    <ng-template #menu>
+      <div class="menu-chat" cdkMenu>
+        <app-cabeza-menu titulo="Más opciones" />
+        @if (celular()) {
+          <a cdkMenuItem routerLink="/inicio" [replaceUrl]="enHoja()"><app-icono nombre="inicio" />Ir al inicio del CRM</a>
+        }
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="masAbierto.set(true)"><app-icono nombre="filtros" />Más filtros</button>
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportar.emit()"><app-icono nombre="descargar" />Exportar a Excel</button>
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="historial.emit()"><app-icono nombre="reloj" />Historial del bot anterior</button>
+      </div>
+    </ng-template>
+    <ng-template #menuMensaje let-texto="texto">
+      <div class="menu-chat" cdkMenu>
+        <app-cabeza-menu titulo="Opciones del mensaje" />
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="copiar(texto)"><app-icono nombre="copiar" />Copiar</button>
+      </div>
+    </ng-template>
   `,
-  styles: `
-    :host { display: block; }
-    .buscando { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
-    .demorada { color: var(--mal-texto); font-weight: 650; }
-    .tel { font-variant-numeric: tabular-nums; }
-    .plantilla { justify-self: start; }
-    .filtro-red select { width: 100%; }
-    .escondidas { background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 550; }
-    .ver-todas { margin-left: var(--e-2); border: 0; background: none; padding: 0; color: var(--acento-texto); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .vino-de {
-      display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2);
-      padding: var(--e-2) var(--e-3); border-radius: var(--r-md);
-      background: var(--acento-suave); color: var(--texto); font-size: var(--fs-sm);
-    }
-    .vino-de .comentario { overflow-wrap: anywhere; font-weight: 600; }
-    .sin-responder { margin: 0; padding: var(--e-3); background: var(--aviso-fondo); color: var(--aviso-texto); font-size: var(--fs-sm); font-weight: 550; }
-    .cargar-mas { width: 100%; border: 0; border-radius: 0; background: var(--superficie-2); color: var(--acento-texto); }
-
-    .titulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
-    .responsable { font-size: var(--fs-xs); color: var(--texto-sec); }
-    .numero { font-variant-numeric: tabular-nums; }
-
-    .avisos-hilo { display: grid; gap: var(--e-1); margin: 0; padding: 0; list-style: none; }
-    .avisos-hilo:empty { display: none; }
-    .avisos-hilo li {
-      padding: 0.35rem 0.6rem;
-      border-radius: var(--r-md);
-      background: var(--c-100);
-      font-size: var(--fs-xs);
-      font-weight: 550;
-    }
-    .avisos-hilo [data-tono='ok'] { background: var(--ok-fondo); color: var(--ok-texto); }
-    .avisos-hilo [data-tono='aviso'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
-    .avisos-hilo [data-tono='mal'] { background: var(--mal-fondo); color: var(--mal-texto); }
-    .avisos-hilo [data-tono='info'] { background: var(--info-fondo); color: var(--info-texto); }
-
-    .anteriores { justify-content: center; }
-    .anteriores button { font-size: var(--fs-sm); }
-    .autor { font-size: var(--fs-xs); font-weight: 650; color: var(--texto-sec); }
-    .importado { font-style: italic; color: var(--texto-sec); }
-    .eco { margin-left: 0.35rem; }
-    .opciones { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
-    .problema .cv-burbuja { outline: 1px solid var(--mal-texto); }
-    .entrega[data-entrega='no-salio'] { color: var(--mal-texto); font-weight: 650; }
-    .entrega[data-entrega='sin-confirmar'] { color: var(--aviso-texto); font-weight: 650; }
-    .entrega[data-entrega='leido'] { color: var(--info-texto); }
-
-    .nuevos {
-      align-self: center;
-      margin: calc(-1 * var(--e-6)) 0 var(--e-2);
-      position: relative;
-      border-radius: var(--r-full);
-      background: var(--acento);
-      border-color: var(--acento);
-      color: var(--sobre-acento);
-      box-shadow: var(--sombra-2);
-    }
-  `,
+  styleUrl: './bandeja.scss',
 })
 export class BandejaConversaciones implements OnInit {
-  /** Los parámetros de la URL con que se abrió la pantalla, o nada si se llegó cambiando de pestaña. */
+  /** Los parámetros de la URL con que se abrió la pantalla, o nada si se volvió del historial. */
   readonly consulta = input<Lector | null>(null);
+  readonly exportar = output<void>();
+  readonly historial = output<void>();
 
   protected readonly abierta = inject(ConversacionAbierta);
-  protected readonly atencionPendiente = inject(AtencionPendiente);
+  protected readonly envio = inject(EnvioConversacion);
+  private readonly pendientes = inject(AtencionPendiente);
   private readonly bandeja = inject(BandejaApi);
-  private readonly redesAuto = inject(RedesAutoApi);
   private readonly numerosApi = inject(NumerosApi);
-  /** Las reglas de redes, para ponerle nombre a «Vino de». Se piden una vez, la primera vez que hace falta. */
-  protected readonly reglasDeRed = signal<Regla[]>([]);
-  private reglasPedidas = false;
+  private readonly pases = inject(PaseApi);
+  private readonly capas = inject(Capas);
+  private readonly router = inject(Router, { optional: true });
+  private capaFicha: Capa | null = null;
   private readonly location = inject(Location, { optional: true });
-  private readonly injector = inject(Injector);
 
-  protected readonly vistas = VISTAS_BANDEJA;
+  protected readonly vistas = VISTAS_A_LA_VISTA.map((id) => VISTAS_BANDEJA.find((v) => v.id === id)!);
+  protected readonly vistasEnMas = VISTAS_EN_MAS.map((id) => VISTAS_BANDEJA.find((v) => v.id === id)!);
+  protected readonly redes = FILTRO_RED;
+
   protected readonly filtro = signal<FiltroBandeja>(FILTRO_BANDEJA_VACIO);
-  protected readonly conversaciones = signal<ConversacionBandejaApi[]>([]);
+  /** Instagram, Facebook…: está en «Más filtros». Con una red elegida no hay número elegido, y al revés. */
+  protected readonly redFiltro = signal('');
+  protected readonly cuentaFiltro = signal('');
+  protected readonly numeroFiltro = signal('');
+  protected readonly masAbierto = signal(false);
+  /** Las cuentas de Instagram y Facebook conectadas. Se piden una vez, la primera vez que se elige una red. */
+  private readonly cuentasDeRedes = signal<CuentaDeRed[]>([]);
+  private cuentasPedidas = false;
+  protected readonly numeros = signal<Numero[]>([]);
+
+  protected readonly chats = signal<ConversacionBandejaApi[]>([]);
   protected readonly siguiente = signal<string | null>(null);
   protected readonly cargando = signal(true);
   protected readonly cargandoMas = signal(false);
   protected readonly errorLista = signal<string | null>(null);
   protected readonly avisoLista = signal<string | null>(null);
   protected readonly bloqueo = signal<string | null>(null);
+  protected readonly archivadas = signal(0);
+  /** Chats sin leer de cada número o cuenta de red. */
+  protected readonly sinLeer = signal<Record<string, number>>({});
+  /** Chats que esperan a una persona, de cada número. */
+  private readonly esperan = signal<Record<string, number>>({});
+
+  protected readonly conFicha = signal(false);
+  protected readonly resolviendo = signal(false);
   protected readonly nuevos = signal(0);
-  protected readonly redes = FILTRO_RED;
-  protected readonly redFiltro = signal('');
-  /** Los números de WhatsApp (spec 025). Hay filtro y etiqueta por chat solo si hay más de uno. */
-  protected readonly numeros = signal<Numero[]>([]);
-  /** El `id` del número elegido en «Número de WhatsApp», o '' = todos. */
-  protected readonly numeroFiltro = signal('');
-  /** Las cuentas de Instagram y Facebook conectadas. Se piden una vez, la primera vez que se elige una red. */
-  protected readonly cuentasDeRedes = signal<CuentaDeRed[]>([]);
-  private cuentasPedidas = false;
-  /** El `id` de la cuenta elegida en «Cuenta», o '' = todas las de la red. */
-  protected readonly cuentaFiltro = signal('');
-  /** Lo que dijo el servidor: cuántas hay en esta vista y cuántas en «Todas». */
-  protected readonly totales = signal<TotalesBandeja | null>(null);
   protected readonly ahora = signal(Date.now());
 
-  /** La lista con el filtro «Red» aplicado a lo que ya se cargó (el CRM manda el canal de cada conversación). */
-  protected readonly visibles = computed(() => {
-    // El servidor ya filtró por red; esto solo cubre lo que ya estaba cargado mientras llega la lista nueva.
-    const red = this.redFiltro();
-    const usuario = this.cuentaElegida()?.usuario;
-    const todas = this.conversaciones();
-    const mismo = (c: ConversacionBandejaApi) => canalDe(c) === red || (red === 'facebook' && canalDe(c) === 'messenger');
-    const deLaCuenta = (c: ConversacionBandejaApi) => !usuario || c.cuenta_usuario === usuario;
-    return red ? todas.filter((c) => mismo(c) && deLaCuenta(c)) : todas;
-  });
-
-  /** Solo hay selector «Cuenta» con Instagram o Facebook elegidos: las cuentas de esa red. */
+  /** Con un solo número no hay nada que distinguir: ni riel, ni color, ni etiqueta. */
+  protected readonly variosNumeros = computed(() => this.numeros().length > 1);
+  protected readonly buscando = computed(() => this.filtro().q.trim().length > 0);
   protected readonly cuentasDeLaRed = computed(() => {
     const red = this.redFiltro() === 'instagram' ? 'INSTAGRAM' : this.redFiltro() === 'facebook' ? 'FACEBOOK' : null;
     return red ? this.cuentasDeRedes().filter((k) => k.red === red) : [];
   });
-  protected readonly cuentaElegida = computed(() => this.cuentasDeLaRed().find((k) => k.id === this.cuentaFiltro()) ?? null);
-  protected readonly nombreRedElegida = computed(() => NOMBRE_CANAL[this.redFiltro()] ?? 'la red');
-  /** «@escuela_renaser», «Instagram» o nada: de qué se está mirando la lista. */
-  protected readonly nombreAlcance = computed(() =>
-    nombreDelAlcance({ red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }),
-  );
-  protected readonly avisoEscondidas = computed(() =>
-    avisoDeEscondidas(this.filtro(), { red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }, this.totales()),
-  );
-
-  protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
-  protected readonly vacio = computed(
-    () =>
-      textoVacioDeAlcance(this.filtro(), { red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }) ??
-      textoVacioBandeja(this.filtro()),
-  );
-  protected readonly digitosBuscados = computed(() => soloDigitos(this.filtro().q) || null);
-
-  /** Lo que hay que saber de la abierta, encima del hilo: ventana, espera y quién la tiene. */
-  protected readonly avisosHilo = computed(() => {
-    const c = this.abierta.conversacion();
-    const ahora = this.ahora();
-    if (!c) return [];
-    const lista: { texto: string; tono: 'ok' | 'aviso' | 'mal' | 'info' }[] = [];
-    if (c.responsable === 'OTRA_PERSONA') {
-      lista.push({ texto: 'La tiene otra persona, fuera de esta consola. Aquí no se puede responder.', tono: 'info' });
+  protected readonly nombreRed = computed(() => NOMBRE_CANAL[this.redFiltro()] ?? 'la red');
+  /** De qué número son los chats que se ven, y debajo su teléfono o cuántos números hay. */
+  protected readonly titulo = computed(() => {
+    const numeros = this.numeros();
+    const numero = numeros.length === 1 && !this.redFiltro() ? numeros[0] : numeros.find((n) => n.id === this.numeroFiltro());
+    if (numero) {
+      const telefono = numeroLegible(numero.numeroVisible);
+      return { nombre: numero.nombre || telefono, detalle: numero.nombre ? telefono : null };
     }
-    if (c.state === 'PENDIENTE_HUMANO') {
-      const m = minutosEsperando(c, ahora);
-      lista.push(
-        demorada(c, ahora)
-          ? { texto: `Lleva ${duracionEspera(m)} esperando a una persona.`, tono: 'mal' }
-          : { texto: m === null ? 'Espera a una persona.' : `Espera a una persona desde hace ${duracionEspera(m)}.`, tono: 'aviso' },
-      );
-    }
-    if (c.responsable === 'OTRA_PERSONA') return lista;
-    if (atendidaDesdeCelular(c, ahora)) {
-      lista.push({
-        texto: `Atendida desde el celular: el bot no contesta hasta las ${formatoHora(c.celular_hasta)}. Pulsa «Devolver al bot» para que vuelva a contestar antes.`,
-        tono: 'info',
-      });
-    }
-    if (ventanaAbierta(c.window_until, ahora)) {
-      lista.push({ texto: `Se le puede escribir hasta las ${formatoHora(c.window_until)} (ventana de 24 horas).`, tono: 'ok' });
-    } else if (c.window_until && !esDeRed(c)) {
-      lista.push({ texto: 'Pasaron más de 24 horas desde su último mensaje: solo se le puede escribir con una plantilla aprobada.', tono: 'aviso' });
-    }
-    return lista;
+    if (this.redFiltro()) return { nombre: this.nombreRed(), detalle: null };
+    const conectados = numeros.filter((n) => n.estado !== 'DESCONECTADO').length;
+    return numeros.length ? { nombre: 'Todos los números', detalle: conectados === 1 ? '1 número conectado' : `${conectados} números conectados` } : { nombre: 'Chats', detalle: null };
+  });
+  protected readonly sinConexion = this.pendientes.sinConexion;
+  private readonly apariencia = inject(AparienciaStore);
+  protected readonly oscuro = this.apariencia.oscuro;
+  /** El filtro elegido dentro de «Más filtros»; nulo si no hay ninguno. Mientras haya uno, quedan a la vista. */
+  protected readonly deMas = computed(() => {
+    const vista = this.vistasEnMas.find((v) => v.id === this.filtro().vista)?.etiqueta;
+    const red = this.redFiltro() ? this.nombreRed() : null;
+    return vista && red ? `${vista} · ${red}` : (vista ?? red);
+  });
+  protected readonly vacio = computed(() => {
+    if (this.buscando() && this.numeroFiltro()) return `Ningún chat de ${this.titulo().nombre} coincide con lo que buscas.`;
+    const usuario = this.cuentasDeLaRed().find((k) => k.id === this.cuentaFiltro())?.usuario ?? null;
+    return textoVacioDeAlcance(this.filtro(), { red: this.redFiltro(), usuario }) ?? textoVacioBandeja(this.filtro());
   });
 
-  private readonly hilo = viewChild<ElementRef<HTMLOListElement>>('hilo');
+  protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
+  protected readonly ventanaDeRed = computed(() => {
+    const c = this.abierta.conversacion();
+    return c ? motivoVentanaDeRed(c, this.ahora()) : null;
+  });
+  /** Por qué el chat espera a una persona. Cuánto espera lo dice la lista. */
+  protected readonly notaDelPase = computed(() => {
+    const c = this.abierta.conversacion();
+    if (c?.state !== 'PENDIENTE_HUMANO' || !c.pase || !this.abierta.mensajes().length) return null;
+    const motivo = textoDeMotivo(c.pase);
+    return `${motivo.charAt(0).toLocaleLowerCase('es-PE')}${motivo.slice(1).replace(/\.$/, '')}.`;
+  });
+
+  /** Cuándo el bot pasó el chat a una persona: la nota va en ese punto del hilo. */
+  private readonly paseEn = signal<string | null>(null);
+  private readonly claveDelPase = computed(() => {
+    const c = this.abierta.conversacion();
+    return c?.state === 'PENDIENTE_HUMANO' && c.pase ? `${c.conversation_id} ${c.pase.motivo}` : null;
+  });
+  protected readonly notaAlFinal = computed(() => !!this.notaDelPase() && !this.renglones().some((r) => r.nota));
+
+  /** El primer mensaje que faltaba leer al abrir el chat, y cuántos eran. */
+  private readonly primerNoLeido = signal<{ id: string; cuantos: number } | null>(null);
+  protected readonly renglones = computed<Renglon[]>(() => {
+    const ahora = this.ahora();
+    const nuevo = this.primerNoLeido();
+    const mensajes = this.abierta.mensajes();
+    const pase = this.notaDelPase() && Date.parse(this.paseEn() ?? '');
+    const trasElPase = pase ? mensajes.find((m) => Date.parse(m.occurred_at) > pase)?.message_id : undefined;
+    const conVentana = minutosDeVentana(this.abierta.conversacion()?.window_until, ahora) !== null;
+    let dia = '';
+    return mensajes.map((m, i) => {
+      const suDia = claveDeDia(m.occurred_at);
+      const cambia = suDia !== dia;
+      dia = suDia;
+      return { m, dia: cambia ? diaDeMensaje(m.occurred_at, ahora) : null, nuevos: nuevo?.id === m.message_id ? nuevo.cuantos : 0, copiable: textoCopiable(m), repetible: conVentana ? repetible(m, mensajes.slice(i + 1)) : null, nota: m.message_id === trasElPase };
+    });
+  });
+
+  private readonly hilo = viewChild<ElementRef<HTMLElement>>('hilo');
+  private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');
   /** El hilo está abajo del todo: los mensajes nuevos se ven sin hacer nada. */
   private alFondo = true;
-  /** Cuántas páginas de la lista se cargaron con «Cargar más». */
-  private paginas = 1;
+  /** Hasta cuándo se sostiene el hilo en lo primero que faltaba leer. */
+  private sostener = 0;
+  private topeAnterior = 0;
+  /** El hilo que llegue es el de un chat que se acaba de abrir: se lee entero. */
+  private recienAbierto = false;
+  private enCola = 0;
+  /** De dónde se abrió la ficha: al cerrarla se vuelve ahí. */
+  private antesDeLaFicha: HTMLElement | null = null;
   private ultimoCambio = 0;
+  private espera_: ReturnType<typeof setTimeout> | undefined;
+  /** El chat que se pidió abrir mientras salía un mensaje: se abre en cuanto termine. */
+  private readonly porAbrir = signal<ConversacionBandejaApi | null>(null);
+  /** Cuántos faltaban leer en el chat que se acaba de abrir, hasta que llegue su hilo. */
+  private faltaban = 0;
+  /** Se entró con un enlace a un chat que todavía no abre: hasta saber, la URL no se toca. */
+  private readonly llegando = signal(false);
+  /** Abrir el chat añadió una entrada al historial del navegador: volver es ir atrás. */
+  private empujada = false;
 
   ngOnInit(): void {
-    // Sin la lista (bot caído) no hay filtro por número: la bandeja sigue igual.
-    void this.numerosApi.listar().then((n) => this.numeros.set(n)).catch(() => undefined);
+    // Sin los números (bot caído) no hay filtro por número: la lista sigue igual.
+    void this.numerosApi.listar().catch(() => []).then((n) => {
+      this.numeros.set(n.filter((x) => x.estado !== 'POR_CONECTAR'));
+      // El número de la última vez ya no está, o no hay entre cuáles elegir: un filtro que no se ve escondería chats.
+      if (this.numeroFiltro() && (!this.variosNumeros() || !this.numeros().some((x) => x.id === this.numeroFiltro()))) this.filtrarNumero('');
+    });
     const consulta = this.consulta();
+    this.numeroFiltro.set(consulta?.get('numero') ?? (YA_DICE_QUE_VER.some((p) => consulta?.get(p)) ? '' : numeroGuardado()));
     if (!consulta) return;
     this.filtro.set(filtroBandejaDesdeQuery(consulta));
     const id = consulta.get('id');
-    if (id) void this.abrirPorId(id, consulta.get('tel'));
+    if (!id) return;
+    // Se vuelve con «atrás» a un chat que tenía la ficha abierta (se fue a Contactos, por ejemplo).
+    const pagina = this.pagina();
+    const conFicha = pagina.capa === 'ficha';
+    this.empujada = !!pagina.chat;
+    this.llegando.set(true);
+    void this.abrirPorId(id, consulta.get('tel')).then(() => {
+      if (conFicha && this.abiertaId() === id) this.abrirFicha(true);
+      this.llegando.set(false);
+    });
   }
 
   constructor() {
-    // Al entrar y al cambiar de chip o de búsqueda: la lista desde la primera página.
+    const destruir = inject(DestroyRef);
+    this.capas.encender();
+    destruir.onDestroy(() => this.capas.apagar());
+    // Al entrar y al cambiar de vista o de búsqueda: la lista desde la primera página.
     effect(() => {
       this.filtro();
       untracked(() => void this.cargarLista());
     });
-    effect(() => this.sincronizarUrl(this.filtro(), this.abiertaId()));
-    // Tomar, devolver, resolver o responder: la lista se pone al día enseguida.
+    effect(() => {
+      if (!this.llegando()) this.sincronizarUrl(this.filtro(), this.abiertaId(), this.numeroFiltro());
+    });
+    // Tomar, devolver, resolver o escribir: la lista se pone al día enseguida.
     effect(() => {
       const n = this.abierta.cambios();
       if (n === this.ultimoCambio) return;
       this.ultimoCambio = n;
-      untracked(() => void this.cargarLista({ silencioso: true }));
+      untracked(() => void this.cargarLista(true));
     });
-    // Al abrir otra conversación, el aviso de nuevos y la posición del hilo empiezan de cero.
     effect(() => {
-      this.abiertaId();
-      this.nuevos.set(0);
-      this.alFondo = true;
+      const c = this.porAbrir();
+      if (c && !this.abierta.enCurso()) untracked(() => this.abrir(c));
+    });
+    effect(() => {
+      if (!this.abierta.incierta()) this.bloqueo.set(null);
+    });
+    effect(() => {
+      const clave = this.claveDelPase();
+      untracked(() => void this.ubicarElPase(clave));
+    });
+    // Lo que se acaba de escribir se ve, aunque se estuviera leyendo más arriba.
+    effect(() => {
+      const cuantos = this.envio.cola().length;
+      if (cuantos > this.enCola) untracked(() => this.verNuevos());
+      this.enCola = cuantos;
+    });
+    // Lo que se ve, se marca como leído para todo el equipo.
+    effect(() => {
+      const mensajes = this.abierta.mensajes();
+      const c = this.abierta.conversacion();
+      if (c && mensajes.length) untracked(() => this.llegoElHilo(c, mensajes));
+    });
+    effect((alLimpiar) => {
+      if (!this.abierta.aviso()) return;
+      const t = setTimeout(() => this.abierta.aviso.set(null), DURA_AVISO_MS);
+      alLimpiar(() => clearTimeout(t));
+    });
+    // Un mensaje, una foto que termina de cargar o el cuadro que crece: si se estaba abajo, se sigue abajo.
+    effect((alLimpiar) => {
+      const hilo = this.hilo()?.nativeElement;
+      const contenido = this.contenido()?.nativeElement;
+      if (!hilo || !contenido || typeof ResizeObserver === 'undefined') return;
+      const observador = new ResizeObserver(() => {
+        if (Date.now() < this.sostener) this.irAlNoLeido();
+        else if (this.alFondo) this.bajar();
+      });
+      observador.observe(hilo);
+      observador.observe(contenido);
+      alLimpiar(() => observador.disconnect());
     });
 
     const reloj = setInterval(() => void this.sondear(), SONDEO_BANDEJA_MS);
     const minuto = setInterval(() => this.ahora.set(Date.now()), 30_000);
-    inject(DestroyRef).onDestroy(() => {
+    const alVolver = () => void this.sondear();
+    document.addEventListener('visibilitychange', alVolver);
+    const atras = this.location?.subscribe(() => this.alNavegar());
+    destruir.onDestroy(() => {
       clearInterval(reloj);
       clearInterval(minuto);
+      clearTimeout(this.espera_);
+      document.removeEventListener('visibilitychange', alVolver);
+      atras?.unsubscribe();
     });
+    this.seguirAlTeclado(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, destruir);
   }
 
   // ---------------------------------------------------------------- lista
 
   protected elegir(vista: IdVistaBandeja): void {
-    this.filtro.update((f) => ({ ...f, vista }));
+    clearTimeout(this.espera_);
+    this.filtro.set({ vista, q: '' });
   }
 
-  /** Lo que se pide a la lista: la vista, la búsqueda y la red elegida (el filtro de red lo hace el servidor). */
-  private pedidoDeLista() {
-    const red = this.redFiltro();
-    const cuenta = this.cuentaFiltro();
-    const numero = this.numeroFiltro();
-    return {
-      ...consultaBandeja(this.filtro()),
-      ...(red ? { red } : {}),
-      ...(red && cuenta ? { cuenta } : {}),
-      ...(numero && (!red || red === 'whatsapp') ? { numero } : {}),
-    };
+  /** Al buscar se busca en todos los chats: ninguna vista queda marcada. */
+  protected elegida(vista: IdVistaBandeja): boolean {
+    return !this.buscando() && this.filtro().vista === vista;
+  }
+
+  protected elegirNumero(id: string): void {
+    guardarNumero(id);
+    this.filtrarNumero(id);
+  }
+
+  protected filtrarNumero(id: string): void {
+    this.numeroFiltro.set(id);
+    this.redFiltro.set('');
+    this.cuentaFiltro.set('');
+    void this.cargarLista();
   }
 
   protected elegirRed(valor: string): void {
     this.redFiltro.set(valor);
-    // Otra red, otras cuentas: se vuelve a «Todas las cuentas».
     this.cuentaFiltro.set('');
-    if (valor === 'instagram' || valor === 'facebook' || valor === 'messenger') this.numeroFiltro.set('');
-    if (valor === 'instagram' || valor === 'facebook') this.traerCuentasDeRedes();
-    void this.cargarLista();
-  }
-
-  protected elegirNumero(id: string): void {
-    this.numeroFiltro.set(id);
+    // Una red no es de ningún número; al quitarla se vuelve al que estaba elegido.
+    const guardado = numeroGuardado();
+    this.numeroFiltro.set(!valor && this.variosNumeros() && this.numeros().some((n) => n.id === guardado) ? guardado : '');
+    if ((valor === 'instagram' || valor === 'facebook') && !this.cuentasPedidas) {
+      this.cuentasPedidas = true;
+      void this.bandeja.cuentasDeRedes().then((c) => this.cuentasDeRedes.set(c)).catch(() => (this.cuentasPedidas = false));
+    }
     void this.cargarLista();
   }
 
@@ -544,15 +550,55 @@ export class BandejaConversaciones implements OnInit {
     void this.cargarLista();
   }
 
-  private traerCuentasDeRedes(): void {
-    if (this.cuentasPedidas) return;
-    this.cuentasPedidas = true;
-    void this.bandeja.cuentasDeRedes().then((c) => this.cuentasDeRedes.set(c)).catch(() => (this.cuentasPedidas = false));
+  protected buscar(q: string): void {
+    clearTimeout(this.espera_);
+    this.espera_ = setTimeout(() => this.filtro.update((f) => ({ ...f, q })), ESPERA_BUSQUEDA_MS);
   }
 
-  protected buscar(e: Event): void {
-    const q = (e.target as HTMLInputElement).value;
-    this.filtro.update((f) => ({ ...f, q }));
+  /** Cierra «Más filtros» y, si había uno elegido, vuelve a «Todos». */
+  protected quitarMas(): void {
+    this.masAbierto.set(false);
+    if (this.redFiltro()) this.elegirRed('');
+    if (this.deMas()) this.elegir('todas');
+  }
+
+  /** Claro u oscuro, para toda la consola en este navegador: es el mismo ajuste de Apariencia. */
+  protected cambiarTema(): void {
+    this.apariencia.actualizar({ tema: this.oscuro() ? 'claro' : 'oscuro' });
+  }
+
+  /** En el celular no está el menú del CRM: la salida va en «Más opciones». */
+  protected celular(): boolean {
+    return esCelular();
+  }
+  /** La hoja ya sumó una página: el enlace ocupa esa. */
+  protected enHoja(): boolean {
+    return conHojas();
+  }
+
+  protected async copiar(texto: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(texto);
+      this.abierta.aviso.set('Mensaje copiado.');
+    } catch {
+      this.abierta.aviso.set('Este navegador no deja copiar. Selecciona el texto y cópialo.');
+    }
+  }
+
+  /** El número de un chip, del número elegido o de todos. De una red no se sabe, así que no se dice. */
+  protected cuantos(vista: IdVistaBandeja): number {
+    if (this.redFiltro()) return 0;
+    const numero = this.numeroFiltro();
+    if (vista === 'esperan') return numero ? (this.esperan()[numero] ?? 0) : this.pendientes.total();
+    if (vista !== 'no-leidos') return 0;
+    return numero ? (this.sinLeer()[numero] ?? 0) : Object.values(this.sinLeer()).reduce((a, b) => a + b, 0);
+  }
+
+  private pedido() {
+    const red = this.redFiltro();
+    const cuenta = this.cuentaFiltro();
+    const numero = this.numeroFiltro();
+    return { ...consultaBandeja(this.filtro()), ...(red ? { red } : {}), ...(cuenta ? { cuenta } : {}), ...(numero ? { numero } : {}) };
   }
 
   protected async cargarMas(): Promise<void> {
@@ -560,11 +606,11 @@ export class BandejaConversaciones implements OnInit {
     if (!cursor || this.cargandoMas()) return;
     this.cargandoMas.set(true);
     try {
-      const pagina = await this.bandeja.listar(this.pedidoDeLista(), cursor);
+      const pagina = await this.bandeja.listar(this.pedido(), cursor);
       if (!pagina) return;
-      this.conversaciones.update((actuales) => juntar(actuales, pagina.items));
+      const vistos = new Set(this.chats().map((c) => c.conversation_id));
+      this.chats.update((c) => [...c, ...pagina.items.filter((x) => !vistos.has(x.conversation_id))]);
       this.siguiente.set(pagina.next_cursor ?? null);
-      this.paginas++;
     } catch (e) {
       this.avisoLista.set(textoDeFallo(falloDe(e)));
     } finally {
@@ -572,227 +618,398 @@ export class BandejaConversaciones implements OnInit {
     }
   }
 
-  /**
-   * La primera página. En silencio (sondeo), si ya se habían cargado más páginas, se mezclan las
-   * novedades arriba sin perder las de abajo; si no, se reemplaza.
-   */
-  private async cargarLista(opciones: { silencioso?: boolean } = {}): Promise<void> {
-    if (!opciones.silencioso) this.cargando.set(true);
+  /** La primera página. En silencio (sondeo) se conserva lo que se cargó con «Cargar más» y el chat abierto. */
+  private async cargarLista(silencioso = false): Promise<void> {
+    // «Cargar más» en marcha: pedir otra vez la primera página descartaría la que viene en camino.
+    if (silencioso && this.cargandoMas()) return;
+    if (!silencioso) {
+      this.cargando.set(true);
+      this.siguiente.set(null);
+    }
     try {
-      const pagina = await this.bandeja.listar(this.pedidoDeLista());
+      const pagina = await this.bandeja.listar(this.pedido());
       if (!pagina) return;
-      if (opciones.silencioso && this.paginas > 1) {
-        const nuevas = new Set(pagina.items.map((c) => c.conversation_id));
-        this.conversaciones.update((actuales) => [...pagina.items, ...actuales.slice(pagina.items.length).filter((c) => !nuevas.has(c.conversation_id))]);
+      if (silencioso && this.chats().length) {
+        const { lista, deAbajo } = mezclar(pagina.items, this.chats(), this.abiertaId(), !!pagina.next_cursor);
+        this.chats.set(lista);
+        if (!deAbajo) this.siguiente.set(pagina.next_cursor ?? null);
       } else {
-        this.conversaciones.set(pagina.items);
+        this.chats.set(pagina.items);
         this.siguiente.set(pagina.next_cursor ?? null);
-        this.paginas = 1;
       }
-      this.totales.set(typeof pagina.total === 'number' && typeof pagina.total_en_todas === 'number' ? { vista: pagina.total, todas: pagina.total_en_todas } : null);
+      this.archivadas.set(pagina.archivadas_total ?? 0);
+      const porCuenta = pagina.no_leidas_por_cuenta ?? [];
+      this.sinLeer.set(Object.fromEntries(porCuenta.map((g) => [g.cuentaId, g.no_leidas])));
+      this.esperan.set(Object.fromEntries(porCuenta.map((g) => [g.cuentaId, g.esperan ?? 0])));
       this.errorLista.set(null);
       this.avisoLista.set(null);
       const abierta = pagina.items.find((c) => c.conversation_id === this.abiertaId());
-      if (abierta) this.abierta.actualizar(abierta);
+      if (abierta && !this.abierta.ocupada()) this.abierta.actualizar(abierta);
     } catch (e) {
       const texto = textoDeFallo(falloDe(e));
-      if (this.conversaciones().length === 0) this.errorLista.set(texto);
+      if (!silencioso) this.chats.set([]);
+      if (this.chats().length === 0) this.errorLista.set(texto);
       else this.avisoLista.set(`No pudimos actualizar la lista: ${texto}`);
     } finally {
-      this.cargando.set(false);
+      if (!silencioso) this.cargando.set(false);
     }
   }
 
-  /** Cada 5 s: la lista, el estado de la abierta y su hilo. En pausa con una acción en curso o incierta. */
+  /** Cada 5 s: la lista, el estado del chat abierto y su hilo. En pausa con una acción en curso o incierta. */
   private async sondear(): Promise<void> {
     if (document.visibilityState !== 'visible' || this.abierta.ocupada()) return;
-    await this.cargarLista({ silencioso: true });
-    const c = this.abierta.conversacion();
-    if (!c) return;
-    if (!this.conversaciones().some((x) => x.conversation_id === c.conversation_id)) await this.abierta.refrescar();
+    const id = this.abiertaId();
+    await this.cargarLista(true);
+    if (!id || id !== this.abiertaId()) return;
+    if (!this.chats().some((x) => x.conversation_id === id)) await this.abierta.refrescar();
     const llegaron = await this.abierta.cargarHilo({ silencioso: true });
-    if (llegaron > 0) this.llegaronMensajes(llegaron);
+    if (llegaron > 0 && !this.alFondo) this.nuevos.update((n) => n + llegaron);
   }
 
-  // ---------------------------------------------------------------- abrir
-
-  private traerReglasDeRed(): void {
-    if (this.reglasPedidas) return;
-    this.reglasPedidas = true;
-    void this.redesAuto.reglas().then((r) => this.reglasDeRed.set(r)).catch(() => (this.reglasPedidas = false));
+  /** Fijar, archivar, marcar como leído o no. Se ve al instante; si falla, se deshace y se dice. */
+  protected async marcar(c: ConversacionBandejaApi, cambio: CambioMarcas): Promise<void> {
+    const id = c.conversation_id;
+    // Marcar como no leído el chat abierto lo cierra, como en WhatsApp: si no, se volvería a leer solo.
+    if ((cambio.leida === false || cambio.archivada) && id === this.abiertaId()) this.volver();
+    this.cambiar(id, {
+      ...(cambio.leida === undefined ? {} : { marcada_no_leida: !cambio.leida, ...(cambio.leida ? { no_leidos: 0 } : {}) }),
+      ...(cambio.fijada === undefined ? {} : { fijada: cambio.fijada }),
+      ...(cambio.archivada === undefined ? {} : { archivada: cambio.archivada }),
+    });
+    try {
+      await this.bandeja.marcar(id, cambio);
+    } catch (e) {
+      this.avisoLista.set(textoDeFallo(falloDe(e)));
+      this.cambiar(id, { no_leidos: c.no_leidos, marcada_no_leida: c.marcada_no_leida, fijada: c.fijada, archivada: c.archivada });
+      return;
+    }
+    void this.cargarLista(true);
   }
+
+  private cambiar(id: string, cambio: Partial<ConversacionBandejaApi>): void {
+    this.chats.update((l) => l.map((x) => (x.conversation_id === id ? { ...x, ...cambio } : x)));
+    const abierta = this.abierta.conversacion();
+    if (abierta?.conversation_id === id) this.abierta.actualizar({ ...abierta, ...cambio });
+  }
+
+  // ---------------------------------------------------------------- abrir y cerrar
 
   protected abrir(c: ConversacionBandejaApi): void {
-    if (esDeRed(c)) this.traerReglasDeRed();
+    const otro = c.conversation_id !== this.abiertaId();
+    if (otro && this.abierta.enCurso()) {
+      this.porAbrir.set(c);
+      return;
+    }
+    this.porAbrir.set(null);
     if (!this.abierta.abrir(c)) {
-      this.bloqueo.set('Antes de abrir otra conversación, verifica la acción pendiente de esta.');
+      this.bloqueo.set('No sabemos si salió lo último de este chat. Pulsa «Verificar» antes de abrir otro.');
       return;
     }
     this.bloqueo.set(null);
+    if (!otro) return;
     this.alFondo = true;
-    this.bajarCuandoCargue();
+    this.sostener = 0;
+    this.topeAnterior = 0;
+    this.recienAbierto = true;
+    this.nuevos.set(0);
+    this.primerNoLeido.set(null);
+    this.faltaban = c.no_leidos ?? 0;
   }
 
-  protected cerrar(): void {
-    if (!this.abierta.cerrar()) {
-      this.bloqueo.set('Antes de salir de esta conversación, verifica la acción pendiente.');
+  /** La flecha del celular. Si abrir el chat sumó una página al navegador, se vuelve por ella. */
+  protected volver(): void {
+    if (!this.empujada || this.abierta.ocupada()) return this.cerrar();
+    // La página del chat y las de lo que tenga encima.
+    this.location?.historyGo(-1 - this.capas.salir());
+  }
+
+  private cerrar(): void {
+    this.porAbrir.set(null);
+    if (this.abierta.cerrar()) {
+      this.conFicha.set(false);
+      this.capas.olvidar();
+      this.bloqueo.set(null);
+    } else if (this.abierta.incierta()) {
+      this.bloqueo.set('No sabemos si salió lo último de este chat. Pulsa «Verificar» antes de salir.');
     }
   }
 
-  /** Un enlace `?id=` (la campana, Inicio): se busca en lo que ya hay y, si no, en el bot. */
+  /**
+   * «Atrás» y «adelante» en el celular. Atrás cierra lo que esté encima del chat y, si no hay nada, el chat, y deja la lista
+   * como estaba. Adelante vuelve a abrirlo.
+   */
+  private alNavegar(): void {
+    this.capas.atras();
+    const [ruta, query] = (this.location?.path() ?? '').split('?');
+    if (ruta !== '/conversaciones') return;
+    const id = new URLSearchParams(query ?? '').get('id');
+    const abierta = this.abiertaId();
+    if (id && id !== abierta) {
+      this.empujada = true;
+      void this.abrirPorId(id, null);
+    } else if (id && this.pagina().capa === 'ficha') {
+      this.abrirFicha(true);
+    } else if (!id && abierta) {
+      this.empujada = false;
+      const enviando = this.abierta.enCurso();
+      this.cerrar();
+      if (!this.abiertaId()) return;
+      // Con un envío en curso o sin confirmar el chat no se cierra: se dice por qué y la URL vuelve a decir cuál es.
+      this.abierta.aviso.set(enviando ? 'Espera un momento: el mensaje todavía se está enviando.' : 'No sabemos si salió lo último. Pulsa «Verificar» antes de salir.');
+      this.reponerPagina(abierta);
+    }
+  }
+
+  /** Vuelve a poner la página del chat, cuando el navegador termina de ir a la lista: antes, la borraría. */
+  private reponerPagina(id: string): void {
+    setTimeout(() => {
+      if (this.abiertaId() !== id || this.empujada) return;
+      if (this.router?.currentNavigation()) this.reponerPagina(id);
+      else this.sincronizarUrl(this.filtro(), id, this.numeroFiltro());
+    }, 50);
+  }
+
+  /** Lo que el navegador recuerda de esta página, en el celular. */
+  private pagina(): { chat?: boolean; capa?: string } {
+    return (esCelular() && (this.location?.getState() as { chat?: boolean; capa?: string } | null)) || {};
+  }
+
+  protected abrirFicha(yaEnHistorial = false): void {
+    if (this.conFicha()) return;
+    this.antesDeLaFicha = document.activeElement as HTMLElement | null;
+    this.conFicha.set(true);
+    this.capaFicha = this.capas.abrir('ficha', () => this.ocultarFicha(), yaEnHistorial);
+  }
+
+  protected cerrarFicha(): void {
+    this.ocultarFicha();
+    this.capas.cerrada(this.capaFicha);
+  }
+
+  private ocultarFicha(): void {
+    this.conFicha.set(false);
+    // El foco se va con la ficha: vuelve a lo que la abrió.
+    setTimeout(() => {
+      if (document.activeElement === document.body && this.antesDeLaFicha?.isConnected) this.antesDeLaFicha.focus({ preventScroll: true });
+    });
+  }
+
+  /** Un enlace `?id=` (la campana, Inicio, una ficha): se busca en lo que ya hay y, si no, en el bot. */
   private async abrirPorId(id: string, telefono: string | null): Promise<void> {
-    const conocida = [...this.conversaciones(), ...this.atencionPendiente.items()].find((c) => c.conversation_id === id);
+    const conocida = [...this.chats(), ...(this.pendientes.items() as ConversacionBandejaApi[])].find((c) => c.conversation_id === id);
     try {
       const c = conocida ?? (await this.bandeja.localizar(id, telefono));
       if (c) this.abrir(c);
-      else this.bloqueo.set('No encontramos esa conversación en la bandeja. Búscala por su teléfono.');
+      else this.bloqueo.set('No encontramos ese chat. Búscalo por su nombre o su teléfono.');
     } catch (e) {
       this.bloqueo.set(textoDeFallo(falloDe(e)));
     }
   }
 
+  /** Dos pulsaciones seguidas mandan uno solo. */
+  protected reintentar(texto: string): void {
+    if (!this.envio.cola().some((m) => m.texto === texto)) void this.envio.mandar({ type: 'text', body: texto }, texto);
+  }
+
+  protected resolver(): void {
+    this.resolviendo.set(false);
+    void this.abierta.atender('CERRAR');
+  }
+
   // ---------------------------------------------------------------- hilo
 
+  private llegoElHilo(c: ConversacionBandejaApi, mensajes: MensajeBandeja[]): void {
+    if (this.faltaban) {
+      const entrantes = mensajes.filter((m) => m.direction === 'ENTRANTE');
+      const primero = entrantes.at(-this.faltaban) ?? entrantes[0];
+      if (primero) {
+        this.primerNoLeido.set({ id: primero.message_id, cuantos: Math.min(this.faltaban, entrantes.length) });
+        this.sostener = Date.now() + SOSTIENE_MS;
+      }
+      this.faltaban = 0;
+    }
+    const abriendo = this.recienAbierto;
+    this.recienAbierto = false;
+    // Quien lee más arriba todavía no vio lo que acaba de llegar.
+    if (abriendo || this.alFondo) this.marcarLeido(c, mensajes);
+  }
+
+  private marcarLeido(c: ConversacionBandejaApi, mensajes: MensajeBandeja[]): void {
+    if (!mensajes.length || (!c.no_leidos && !c.marcada_no_leida) || document.visibilityState !== 'visible') return;
+    const id = c.conversation_id;
+    this.cambiar(id, { no_leidos: 0, marcada_no_leida: false });
+    // Si falla, la lista lo volverá a traer sin leer en el próximo sondeo.
+    void this.bandeja.marcar(id, { leida: true, hasta: mensajes[mensajes.length - 1].sequence }).then(() => this.cargarLista(true), () => undefined);
+  }
+
   protected async verAnteriores(): Promise<void> {
-    const ol = this.hilo()?.nativeElement;
-    const antes = ol?.scrollHeight ?? 0;
+    const hilo = this.hilo()?.nativeElement;
+    const primero = hilo?.querySelector<HTMLElement>('app-burbuja-chat');
+    if (!hilo || !primero) return;
+    const donde = () => primero.getBoundingClientRect().top + hilo.scrollTop;
+    const antes = donde();
+    // Lo de arriba crece: se compensa para que lo que se lee no se mueva. Safari no lo hace solo; a los que sí, se les pide que no.
+    hilo.style.overflowAnchor = 'none';
     await this.abierta.cargarHilo({ anteriores: true });
-    // Lo de arriba crece: se compensa para que lo que se estaba leyendo no se mueva.
-    afterNextRender(() => {
-      if (ol) ol.scrollTop += ol.scrollHeight - antes;
-    }, { injector: this.injector });
+    requestAnimationFrame(() => {
+      hilo.scrollTop += donde() - antes;
+      this.topeAnterior = hilo.scrollTop;
+      requestAnimationFrame(() => (hilo.style.overflowAnchor = ''));
+    });
+  }
+
+  /** La hora del pase no viene en la lista. Si no se sabe, la nota va al final. */
+  private async ubicarElPase(clave: string | null): Promise<void> {
+    this.paseEn.set(null);
+    const id = this.abiertaId();
+    if (!clave || !id) return;
+    const pase = await this.pases.leer(id).catch(() => null);
+    if (pase && clave === this.claveDelPase()) this.paseEn.set(pase.abierto_en);
   }
 
   protected verNuevos(): void {
-    this.nuevos.set(0);
+    this.sostener = 0;
     this.alFondo = true;
     this.bajar();
+    this.llegoAbajo();
+  }
+
+  private llegoAbajo(): void {
+    this.nuevos.set(0);
+    const c = this.abierta.conversacion();
+    if (c) this.marcarLeido(c, this.abierta.mensajes());
+  }
+
+  /** Alguien movió el hilo: ya no se le lleva a ningún lado. */
+  protected soltar(): void {
+    this.sostener = 0;
   }
 
   protected alDesplazar(): void {
-    const ol = this.hilo()?.nativeElement;
-    if (!ol) return;
-    this.alFondo = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 48;
-    if (this.alFondo) this.nuevos.set(0);
-  }
-
-  /** Mensajes nuevos: si se está escribiendo o leyendo más arriba, el hilo no se mueve. */
-  private llegaronMensajes(cuantos: number): void {
-    if (this.alFondo && !this.abierta.borrador().trim()) this.bajarCuandoCargue();
-    else this.nuevos.update((n) => n + cuantos);
-  }
-
-  private bajarCuandoCargue(): void {
-    afterNextRender(() => this.bajar(), { injector: this.injector });
+    const h = this.hilo()?.nativeElement;
+    if (!h) return;
+    const subio = h.scrollTop < this.topeAnterior - 1;
+    this.topeAnterior = h.scrollTop;
+    // Deja de seguir lo último solo quien sube: una foto que termina de cargar también aleja el final.
+    if (h.scrollHeight - h.scrollTop - h.clientHeight < 48) this.alFondo = true;
+    else if (subio) this.alFondo = false;
+    if (this.alFondo && (this.nuevos() || this.abierta.conversacion()?.no_leidos)) this.llegoAbajo();
+    if (h.scrollTop < 60 && h.scrollHeight > h.clientHeight && this.abierta.cursorAnteriores() && !this.abierta.cargandoAnteriores()) void this.verAnteriores();
   }
 
   private bajar(): void {
-    const ol = this.hilo()?.nativeElement;
-    if (ol) ol.scrollTop = ol.scrollHeight;
+    const h = this.hilo()?.nativeElement;
+    if (!h) return;
+    h.scrollTop = h.scrollHeight;
+    this.topeAnterior = h.scrollTop;
+  }
+
+  /** Deja arriba la marca «N mensajes no leídos», o baja del todo si lo que falta leer cabe en la pantalla. */
+  private irAlNoLeido(): void {
+    const h = this.hilo()?.nativeElement;
+    const marca = h?.querySelector<HTMLElement>('.sin-leer');
+    if (!h || !marca) return this.bajar();
+    const arriba = h.scrollTop + marca.getBoundingClientRect().top - h.getBoundingClientRect().top - 12;
+    this.alFondo = arriba >= h.scrollHeight - h.clientHeight - 1;
+    if (this.alFondo) return this.bajar();
+    h.scrollTop = arriba;
+    this.topeAnterior = h.scrollTop;
   }
 
   // ---------------------------------------------------------------- para la vista
 
-  protected chip(c: ConversacionBandejaApi) {
-    return chipDeRed(c);
-  }
-  protected icono(canal: string) {
-    return iconoDeRed(canal);
-  }
-  protected origen(c: ConversacionBandejaApi) {
-    return vinoDe(c, this.reglasDeRed());
-  }
-  protected ventanaDeRed(c: ConversacionBandejaApi): string | null {
-    return motivoVentanaDeRed(c, this.ahora());
-  }
-  /** En una red, el `interlocutor` no es un teléfono: sin nombre en Contactos se dice de dónde es. */
-  protected motivoPase(p: PaseEnLista): string {
-    return textoDeMotivo(p);
-  }
-
-  protected nombre(c: ConversacionBandejaApi): string {
-    const propio = c.contacto?.nombre?.trim();
-    if (propio) return propio;
-    if (!esDeRed(c)) return telefonoLegible(c.interlocutor);
-    // Messenger: el nombre público; Instagram: @usuario; si no se sabe, de qué red es.
-    const publico = c.nombre?.trim();
-    if (publico) return publico;
-    const usuario = c.usuario?.trim().replace(/^@/, '');
-    return usuario ? `@${usuario}` : `Persona de ${NOMBRE_CANAL[canalDe(c)] ?? 'una red'}`;
-  }
-  protected telefono(c: ConversacionBandejaApi): string {
-    return esDeRed(c) ? 'Sin teléfono todavía' : telefonoLegible(c.interlocutor);
-  }
-  protected estado(c: ConversacionBandejaApi) {
-    return estadoConversacion(c.state, !!c.importada);
-  }
-  protected postulante(c: ConversacionBandejaApi): string | null {
-    return etiquetaPostulante(c);
-  }
-  protected responsable(c: ConversacionBandejaApi): string | null {
-    return etiquetaResponsable(c.responsable);
-  }
-  protected esDemorada(c: ConversacionBandejaApi): boolean {
-    return demorada(c, this.ahora());
-  }
-  protected espera(c: ConversacionBandejaApi): string {
-    return duracionEspera(minutosEsperando(c, this.ahora()));
-  }
-  protected hace(instante: string | null | undefined): string {
-    return haceCuanto(instante, new Date(this.ahora()));
-  }
-  protected cuando(instante: string): string {
-    return formatoFechaHora(instante);
-  }
-  protected cuerpo(m: MensajeBandeja): string {
-    return cuerpoMensaje(m);
-  }
-  protected leyenda(m: MensajeBandeja): string | null {
-    return leyendaDeMedio(m);
-  }
-  protected rotulo(m: MensajeBandeja): string | null {
-    return rotuloPlantilla(m);
-  }
-
-  protected opciones(m: MensajeBandeja): string[] {
-    return opcionesMensaje(m);
-  }
-  protected eco(m: MensajeBandeja): boolean {
-    return esEco(m);
-  }
-  protected desdeCelular(c: ConversacionBandejaApi): boolean {
-    return atendidaDesdeCelular(c, this.ahora());
-  }
-  protected etiquetaDe(n: Numero): string {
-    return etiquetaNumero(n);
-  }
-  /** A qué número llegó el chat: solo se dice si hay más de uno (con uno solo sería ruido). */
+  /** A qué número llegó el chat: solo se dice si hay más de uno. */
   protected numeroDe(c: ConversacionBandejaApi): string | null {
-    if (esDeRed(c) || !c.numeroVisible || this.numeros().length === 1) return null;
+    if (!this.variosNumeros() || esDeRed(c)) return null;
     const propio = this.numeros().find((n) => n.id === c.cuentaId)?.nombre?.trim();
-    return propio || numeroLegible(c.numeroVisible);
+    return propio || (c.numeroVisible ? numeroLegible(c.numeroVisible) : null);
   }
-  protected autor(m: MensajeBandeja): string {
-    return autorMensaje(m);
-  }
-  protected importado(m: MensajeBandeja): boolean {
-    return esImportado(m);
-  }
-  protected entrega(m: MensajeBandeja) {
-    return estadoEntrega(m);
+  protected colorDe(c: ConversacionBandejaApi): number | null {
+    return canalDe(c) === 'whatsapp' ? colorDeNumero(this.numeros(), c.cuentaId) : null;
   }
 
-  /** La URL refleja lo que se ve, sin navegar: así se puede copiar y compartir. */
-  private sincronizarUrl(f: FiltroBandeja, abierta: string | null): void {
+  /** La URL refleja lo que se ve, sin navegar. En el celular, abrir un chat suma una página: «atrás» vuelve a la lista. */
+  private sincronizarUrl(f: FiltroBandeja, abierta: string | null, numero: string): void {
     if (!this.location) return;
     const query = new URLSearchParams(queryDesdeFiltroBandeja(f));
-    if (abierta) query.set('id', abierta);
-    this.location.replaceState('/conversaciones', query.toString());
+    if (numero) query.set('numero', numero);
+    if (!abierta) {
+      this.empujada = false;
+      this.location.replaceState('/conversaciones', query.toString());
+      return;
+    }
+    const enLista = !new URLSearchParams(this.location.path().split('?')[1] ?? '').has('id');
+    query.set('id', abierta);
+    if (enLista && globalThis.matchMedia?.(CELULAR).matches) {
+      this.empujada = true;
+      this.location.go('/conversaciones', query.toString(), { chat: true });
+    } else {
+      this.location.replaceState('/conversaciones', query.toString(), this.location.getState());
+    }
+  }
+
+  /** En el celular el teclado tapa la página en vez de achicarla: el chat toma el alto que queda a la vista. */
+  private seguirAlTeclado(raiz: HTMLElement, destruir: DestroyRef): void {
+    const vista = globalThis.visualViewport;
+    if (!vista) return;
+    const medir = () => {
+      raiz.style.setProperty('--alto-visible', `${vista.height}px`);
+      raiz.style.setProperty('--corrido', `${vista.offsetTop}px`);
+    };
+    medir();
+    vista.addEventListener('resize', medir);
+    vista.addEventListener('scroll', medir);
+    destruir.onDestroy(() => {
+      vista.removeEventListener('resize', medir);
+      vista.removeEventListener('scroll', medir);
+    });
   }
 }
 
-/** Añade una página a la lista sin repetir conversaciones. */
-function juntar(actuales: ConversacionBandejaApi[], nuevas: ConversacionBandejaApi[]): ConversacionBandejaApi[] {
-  const vistas = new Set(actuales.map((c) => c.conversation_id));
-  return [...actuales, ...nuevas.filter((c) => !vistas.has(c.conversation_id))];
+/** El texto de un mensaje del equipo que no salió, si nadie lo volvió a mandar después. */
+function repetible(m: MensajeBandeja, despues: readonly MensajeBandeja[]): string | null {
+  if (m.source !== 'MANUAL' || estadoEntrega(m)?.clave !== 'no-salio') return null;
+  const texto = textoDe(m);
+  return texto && !despues.some((x) => x.direction === 'SALIENTE' && textoDe(x) === texto) ? texto : null;
+}
+const textoDe = (m: MensajeBandeja) => (m.content['type'] === 'text' ? cuerpoMensaje(m).trim() : '');
+
+function numeroGuardado(): string {
+  try {
+    return localStorage.getItem(CLAVE_NUMERO) ?? '';
+  } catch {
+    return '';
+  }
+}
+function guardarNumero(id: string): void {
+  try {
+    if (id) localStorage.setItem(CLAVE_NUMERO, id);
+    else localStorage.removeItem(CLAVE_NUMERO);
+  } catch {
+    // Modo privado: la elección vale mientras la pantalla siga abierta.
+  }
+}
+
+const instante = (c: ConversacionBandejaApi) => Date.parse(c.last_activity ?? '') || 0;
+
+/**
+ * La primera página nueva con lo que ya se había cargado debajo. De lo viejo se queda lo que va después del último de la página;
+ * lo que iba dentro y no vino es que ya no es de esta vista. El chat abierto se queda donde estaba: leerlo lo saca de «No leídos»
+ * y contestarlo, de «Te esperan», y no debe desaparecer mientras se mira.
+ */
+export function mezclar(
+  nuevos: ConversacionBandejaApi[],
+  viejos: ConversacionBandejaApi[],
+  abierto: string | null,
+  hayMas: boolean,
+): { lista: ConversacionBandejaApi[]; deAbajo: boolean } {
+  const vinieron = new Set(nuevos.map((c) => c.conversation_id));
+  const ultimo = nuevos.at(-1);
+  const abajo = hayMas && ultimo
+    ? viejos.filter((c) => !vinieron.has(c.conversation_id) && (!c.fijada || !!ultimo.fijada) && instante(c) < instante(ultimo) && c.conversation_id !== abierto)
+    : [];
+  const lista = [...nuevos, ...abajo];
+  const i = viejos.findIndex((c) => c.conversation_id === abierto);
+  if (i >= 0 && !vinieron.has(abierto!)) lista.splice(Math.min(i, lista.length), 0, viejos[i]);
+  return { lista, deAbajo: abajo.length > 0 };
 }

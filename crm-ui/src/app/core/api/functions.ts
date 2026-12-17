@@ -217,6 +217,8 @@ export type { ApiBandejaConversacionesIdMensajesPost$Params as ApiBandejaConvers
 export { apiBandejaConversacionesIdMensajesPost as apiBandejaConversacionesIdMensajesPost } from './fn/operations/api-bandeja-conversaciones-id-mensajes-post';
 export type { ApiBandejaConversacionesIdAtencionPost$Params as ApiBandejaConversacionesIdAtencionPost$Params } from './fn/operations/api-bandeja-conversaciones-id-atencion-post';
 export { apiBandejaConversacionesIdAtencionPost as apiBandejaConversacionesIdAtencionPost } from './fn/operations/api-bandeja-conversaciones-id-atencion-post';
+export type { ApiBandejaConversacionesIdMarcasPatch$Params as ApiBandejaConversacionesIdMarcasPatch$Params } from './fn/operations/api-bandeja-conversaciones-id-marcas-patch';
+export { apiBandejaConversacionesIdMarcasPatch as apiBandejaConversacionesIdMarcasPatch } from './fn/operations/api-bandeja-conversaciones-id-marcas-patch';
 export type { ApiBandejaPlantillasGet$Params as ApiBandejaPlantillasGet$Params } from './fn/operations/api-bandeja-plantillas-get';
 export { apiBandejaPlantillasGet as apiBandejaPlantillasGet } from './fn/operations/api-bandeja-plantillas-get';
 export type { ApiBandejaSeguimientosGet$Params as ApiBandejaSeguimientosGet$Params } from './fn/operations/api-bandeja-seguimientos-get';

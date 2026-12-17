@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   FILTRO_BANDEJA_VACIO,
   FILTRO_VACIO,
-  VISTAS_BANDEJA,
-  avisoDeEscondidas,
+  VISTAS_A_LA_VISTA,
+  VISTAS_EN_MAS,
   nombreDelAlcance,
   textoVacioDeAlcance,
   consultaBandeja,
   filtroBandejaDesdeQuery,
   pestanaDesdeQuery,
   queryDesdeFiltroBandeja,
-  soloDigitos,
   textoVacioBandeja,
   conteo,
   etiquetaUltimo,
@@ -86,49 +85,47 @@ describe('filtros de Conversaciones · pestañas', () => {
 });
 
 describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
-  it('los chips están en llano y la primera es «Esperan a una persona»', () => {
-    expect(VISTAS_BANDEJA.map((v) => v.etiqueta)).toEqual([
-      'Esperan a una persona', 'Tomadas', 'Las atiende el bot', 'Resueltas', 'Postulantes', 'Todas',
-    ]);
-    expect(FILTRO_BANDEJA_VACIO.vista).toBe('esperan');
+  it('abre en «Todos»; las demás vistas están a la vista o en «Más filtros»', () => {
+    expect(FILTRO_BANDEJA_VACIO.vista).toBe('todas');
+    expect(VISTAS_A_LA_VISTA).toEqual(['todas', 'no-leidos', 'esperan', 'bot']);
+    expect(VISTAS_EN_MAS).toEqual(['tomadas', 'resueltas', 'postulantes']);
   });
 
-  it('cada chip pide al bot lo suyo; «Postulantes» pide solo esas', () => {
+  it('cada vista pide al bot lo suyo, y solo «Archivados» enseña los archivados', () => {
     const consulta = (vista: string) => consultaBandeja({ ...FILTRO_BANDEJA_VACIO, vista: vista as never });
-    expect(consulta('esperan')).toEqual({ pending: true });
-    expect(consulta('tomadas')).toEqual({ state: 'TOMADA' });
-    expect(consulta('bot')).toEqual({ state: 'AUTOMATICA' });
-    expect(consulta('resueltas')).toEqual({ state: 'CERRADA' });
-    expect(consulta('postulantes')).toEqual({ postulantes: 'solo' });
-    expect(consulta('todas')).toEqual({});
+    expect(consulta('todas')).toEqual({ archivadas: false });
+    expect(consulta('no-leidos')).toEqual({ noLeidas: true, archivadas: false });
+    expect(consulta('esperan')).toEqual({ pending: true, archivadas: false });
+    expect(consulta('bot')).toEqual({ state: 'AUTOMATICA', archivadas: false });
+    expect(consulta('tomadas')).toEqual({ state: 'TOMADA', archivadas: false });
+    expect(consulta('resueltas')).toEqual({ state: 'CERRADA', archivadas: false });
+    expect(consulta('postulantes')).toEqual({ postulantes: 'solo', archivadas: false });
+    expect(consulta('archivadas')).toEqual({ archivadas: true });
   });
 
-  it('buscar un teléfono busca en todas, con solo sus dígitos; en «Postulantes», entre postulantes', () => {
-    expect(soloDigitos('+51 999-888 777')).toBe('51999888777');
-    expect(consultaBandeja({ vista: 'esperan', q: '+51 999 888' })).toEqual({ search: '51999888' });
-    expect(consultaBandeja({ vista: 'postulantes', q: '999' })).toEqual({ postulantes: 'solo', search: '999' });
-    // Sin dígitos (un nombre), el bot no sabe buscar: se queda el chip.
-    expect(consultaBandeja({ vista: 'tomadas', q: 'Rosa' })).toEqual({ state: 'TOMADA' });
+  it('buscar busca en todos los chats, también archivados y postulantes; en «Postulantes», solo entre ellos', () => {
+    expect(consultaBandeja({ vista: 'esperan', q: ' Rosa ' })).toEqual({ search: 'Rosa', postulantes: 'todos' });
+    expect(consultaBandeja({ vista: 'postulantes', q: '999' })).toEqual({ search: '999', postulantes: 'solo' });
   });
 
-  it('vive en la URL: ida y vuelta, y los enlaces viejos a «Por atender» abren «Esperan a una persona»', () => {
+  it('vive en la URL: ida y vuelta, y los enlaces viejos a «Por atender» abren «Te esperan»', () => {
     expect(queryDesdeFiltroBandeja(FILTRO_BANDEJA_VACIO)).toEqual({});
     const f = { vista: 'postulantes' as const, q: ' 999 ' };
     expect(queryDesdeFiltroBandeja(f)).toEqual({ vista: 'postulantes', q: '999' });
     expect(filtroBandejaDesdeQuery(new URLSearchParams(queryDesdeFiltroBandeja(f)))).toEqual({ vista: 'postulantes', q: '999' });
     expect(filtroBandejaDesdeQuery(query('vista=pendientes')).vista).toBe('esperan');
     expect(filtroBandejaDesdeQuery(query('pendientes=true')).vista).toBe('esperan');
-    expect(filtroBandejaDesdeQuery(query('vista=inventada')).vista).toBe('esperan');
+    expect(filtroBandejaDesdeQuery(query('vista=inventada')).vista).toBe('todas');
   });
 
   it('dice algo útil con la lista vacía', () => {
-    expect(textoVacioBandeja(FILTRO_BANDEJA_VACIO)).toBe('Nadie espera a una persona ahora mismo.');
-    expect(textoVacioBandeja({ vista: 'esperan', q: 'Rosa' })).toContain('solo los números');
-    expect(textoVacioBandeja({ vista: 'esperan', q: '999' })).toBe('Ninguna conversación con ese teléfono.');
+    expect(textoVacioBandeja(FILTRO_BANDEJA_VACIO)).toBe('Todavía no hay chats.');
+    expect(textoVacioBandeja({ vista: 'esperan', q: '' })).toBe('Nadie espera a una persona ahora mismo.');
+    expect(textoVacioBandeja({ vista: 'esperan', q: 'Rosa' })).toBe('No encontramos ningún chat con «Rosa».');
   });
 });
 
-describe('filtro por red y cuenta: el vacío y lo escondido, dichos en simple', () => {
+describe('filtro por red y cuenta: el vacío, dicho en simple', () => {
   const esperan = { ...FILTRO_BANDEJA_VACIO, vista: 'esperan' as const };
   const todas = { ...FILTRO_BANDEJA_VACIO, vista: 'todas' as const };
   const x = { red: 'instagram', usuario: 'escuela_renaser' };
@@ -140,22 +137,10 @@ describe('filtro por red y cuenta: el vacío y lo escondido, dichos en simple', 
   });
 
   it('el vacío dice de quién y qué probar', () => {
-    expect(textoVacioDeAlcance(esperan, x)).toBe('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todas».');
+    expect(textoVacioDeAlcance(esperan, x)).toBe('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todos».');
     expect(textoVacioDeAlcance(todas, x)).toBe('Todavía no hay conversaciones de @escuela_renaser.');
     expect(textoVacioDeAlcance(esperan, { red: 'instagram', usuario: null })).toContain('de Instagram en esta vista');
-    expect(textoVacioDeAlcance({ ...esperan, q: '999111' }, x)).toBe('Ninguna conversación de @escuela_renaser con ese teléfono.');
+    expect(textoVacioDeAlcance({ ...esperan, q: '999111' }, x)).toBe('No encontramos ningún chat de @escuela_renaser con «999111».');
     expect(textoVacioDeAlcance(esperan, { red: '', usuario: null })).toBeNull();
-  });
-
-  it('avisa cuántas esconde la vista y cuántas hay en «Todas»', () => {
-    expect(avisoDeEscondidas(esperan, x, { vista: 0, todas: 12 })).toBe('Esta vista no muestra 12 conversaciones de @escuela_renaser: hay 12 en «Todas».');
-    expect(avisoDeEscondidas(esperan, { red: '', usuario: null }, { vista: 2, todas: 3 })).toBe('Esta vista no muestra 1 conversación: hay 3 en «Todas».');
-  });
-
-  it('no avisa si no esconde nada, si ya se ve «Todas» o si se busca un teléfono', () => {
-    expect(avisoDeEscondidas(esperan, x, { vista: 4, todas: 4 })).toBeNull();
-    expect(avisoDeEscondidas(todas, x, { vista: 4, todas: 9 })).toBeNull();
-    expect(avisoDeEscondidas({ ...esperan, q: '999111' }, x, { vista: 0, todas: 9 })).toBeNull();
-    expect(avisoDeEscondidas(esperan, x, null)).toBeNull();
   });
 });

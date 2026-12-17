@@ -6,11 +6,17 @@
  * ResumenConversacion del bot + contacto del CRM (si el teléfono coincide) + quién la atiende
  */
 export interface ConversacionBandeja {
+  archivada?: boolean;
 
   /**
    * Por dónde escribe; ausente = whatsapp
    */
   canal?: ('whatsapp' | 'instagram' | 'messenger' | 'tiktok') | null;
+
+  /**
+   * Spec 052: al buscar con letras, el trozo del mensaje más reciente donde aparece
+   */
+  coincidencia?: string | null;
   contacto?: ({
 'id'?: string;
 'nombre'?: string;
@@ -18,9 +24,15 @@ export interface ConversacionBandeja {
   conversation_id: string;
 
   /**
+   * Spec 025: la cuenta del bot a la que le escribieron (account_id)
+   */
+  cuentaId?: string | null;
+
+  /**
    * @usuario de NUESTRA cuenta de red a la que escribió la persona; null en WhatsApp
    */
   cuenta_usuario?: string | null;
+  fijada?: boolean;
 
   /**
    * Traída de Meta, sin mensajes en vivo de la persona y sin que nadie la tomara: el bot no la atiende (state sigue AUTOMATICA). La consola la muestra como «Importada» y no entra en «Las atiende el bot»
@@ -39,9 +51,24 @@ export interface ConversacionBandeja {
   last_activity?: string | null;
 
   /**
+   * Spec 052: alguien del equipo la marcó como no leída
+   */
+  marcada_no_leida?: boolean;
+
+  /**
+   * Spec 052: mensajes de la persona que nadie leyó ni contestó. Común a todo el equipo
+   */
+  no_leidos?: number;
+
+  /**
    * Nombre público de la persona en la red (Messenger), si Meta lo dio. Nunca un correo
    */
   nombre?: string | null;
+
+  /**
+   * Spec 025: el número de WhatsApp de esa cuenta, si es uno de GET /api/admin/numeros-whatsapp
+   */
+  numeroVisible?: string | null;
   operador_id?: string | null;
 
   /**
@@ -67,6 +94,12 @@ export interface ConversacionBandeja {
   responsable?: ('CONSOLA' | 'OTRA_PERSONA') | null;
   revision: number;
   state: 'AUTOMATICA' | 'PENDIENTE_HUMANO' | 'TOMADA' | 'CERRADA';
+
+  /**
+   * Spec 052: MensajeListado del bot, la vista previa. Si es una plantilla, con plantilla: { texto, botones, cabecera }
+   */
+  ultimo_mensaje?: {
+} | null;
 
   /**
    * Usuario público de la persona en la red (nunca su nombre real)

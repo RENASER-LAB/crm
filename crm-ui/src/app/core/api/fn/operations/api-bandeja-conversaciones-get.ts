@@ -12,7 +12,17 @@ import { PaginaBandeja } from '../../models/pagina-bandeja';
 export interface ApiBandejaConversacionesGet$Params {
   state?: 'AUTOMATICA' | 'PENDIENTE_HUMANO' | 'TOMADA' | 'CERRADA';
   pending?: boolean;
-  postulantes?: 'excluir' | 'solo';
+  postulantes?: 'excluir' | 'solo' | 'todos';
+
+/**
+ * Spec 052: solo las que faltan leer
+ */
+  noLeidas?: boolean;
+
+/**
+ * Spec 052: true, solo las archivadas; false, sin ellas; ausente, todas
+ */
+  archivadas?: boolean;
   search?: string;
 
 /**
@@ -21,7 +31,7 @@ export interface ApiBandejaConversacionesGet$Params {
   red?: 'TODAS' | 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK';
 
 /**
- * Filtro de cuenta en el servidor: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Exige red=INSTAGRAM o FACEBOOK; si no, 422 cuenta_sin_red
+ * Filtro de cuenta en el servidor. Con red=INSTAGRAM o FACEBOOK: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Sin red o con red=WHATSAPP (spec 025): solo las del número de WhatsApp con ese id (GET /api/admin/numeros-whatsapp); ausente = todos los números. Con otra red (TikTok), 422 cuenta_sin_red
  */
   cuenta?: string;
   cursor?: string;
@@ -34,6 +44,8 @@ export function apiBandejaConversacionesGet(http: HttpClient, rootUrl: string, p
     rb.query('state', params.state, {});
     rb.query('pending', params.pending, {});
     rb.query('postulantes', params.postulantes, {});
+    rb.query('noLeidas', params.noLeidas, {});
+    rb.query('archivadas', params.archivadas, {});
     rb.query('search', params.search, {});
     rb.query('red', params.red, {});
     rb.query('cuenta', params.cuenta, {});
