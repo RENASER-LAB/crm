@@ -20,7 +20,7 @@ from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, sin_afirma
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
-from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
+from renaser_conversacion.dominio.recorridos import PROPOSITOS_POR_GUIA, Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
 from renaser_conversacion.infraestructura.agente_crm import CrmAgente
 from renaser_conversacion.infraestructura.agente_puertos import PuertosReales
@@ -37,7 +37,6 @@ CONTINUA_POR_WHATSAPP = (
 )
 
 
-PROPOSITOS_POR_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
 BOTON_WHATSAPP = "\n\n👉 Seguir por WhatsApp: {enlace}"
 DATO_SIN_VERIFICAR = (
     "Gracias, anoté ese dato, pero no lo uso hasta que lo confirmes. Para seguir por WhatsApp y confirmar "

@@ -13,6 +13,9 @@ la persona escribe en vez de tocar un botón: **la IA entiende, el código actú
                                                   enlace con código en 30 días o inscripción en el CRM):
                                                   «¿Me escribes por el {evento}?» o «¿Sobre cuál evento?».
                                                   Nunca se supone; sin relación, el menú de siempre.
+    texto que NOMBRA un evento de pago, «quiero pagar» o «Próximos eventos» / «Inscribirme» del menú
+                                               -> la persona nombra o elige, así que no se supone nada:
+                                                  una campaña abre su recorrido; varias, una lista.
 
 Reglas que no se negocian:
 - Un solo recorrido abierto por conversación; cambiar de campaña cierra el anterior (`CAMBIO_DE_CAMPANA`)
@@ -72,6 +75,18 @@ ANULADOS = ("CANCELADO", "BAJA")
 # «Otro evento»: la lista de eventos para elegir en cuál inscribirse (el botón «Inscribirme» del menú).
 ID_OTRO = "menu:inscribir"
 OTRO_EVENTO = "Otro evento"
+# Quien nombra o elige un evento de pago (sin código): se abre su recorrido o se le deja elegir.
+ELEGIR_CAMPANA = "¿Cuál de estas opciones de {evento} te interesa? 😊 Elige una."
+VER_OTROS = "Ver otros eventos"
+# «Ver otros eventos» de la lista: lleva al menú de siempre (dominio/menu.py) en vez de volver a esta lista.
+ID_OTROS = {"eventos": "menu:otros_eventos", "inscribir": "menu:otros_inscribir"}
+PROPOSITOS_POR_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
+PIDE_PAGAR = re.compile(
+    r"\b(?:(?:quiero|quisiera|deseo|puedo|podria|como|donde|para|voy a)\s+pagar|como\s+pago|donde\s+pago"
+    r"|(?:link|enlace)\s+(?:de|para)\s+(?:el\s+)?pag(?:o|ar))\b"
+)
+PALABRA = re.compile(r"[a-z0-9]+")
+VACIAS = frozenset("de del la el los las en y a al para por con un una que mi me quiero".split())
 SIN_DATO = "Déjame pedirle ese dato al equipo 🙏: una persona te escribe por aquí lo antes posible."
 PENDIENTE_INSCRIPCION = (
     "¡Gracias! 🙌 Estamos registrando tu interés. En cuanto el sistema responda te confirmamos por aquí; "
@@ -277,6 +292,10 @@ def id_campana(campana_id) -> str:
     return f"rec:{campana_id}"
 
 
+def id_evento(evento_id) -> str:
+    return f"evt:{evento_id}"
+
+
 def boton_de(entrada: dict) -> str:
     """El id del botón que tocó la persona. En WhatsApp viene como respuesta interactiva; en una red (spec
     014) el portero entrega el `payload` del botón y el ingreso lo guarda como el texto del mensaje."""
@@ -287,13 +306,16 @@ def boton_de(entrada: dict) -> str:
 
 
 def leer_boton(boton: str) -> tuple | None:
-    """`("paso", campaña, versión, paso, opción)` o `("rec", campaña)`; None si no es de un recorrido."""
+    """`("paso", campaña, versión, paso, opción)`, `("rec", campaña)` o `("evt", evento)`; None si no es de
+    un recorrido."""
     partes = boton.split(":")
     try:
         if partes[0] == "paso" and len(partes) == 5:
             return "paso", UUID(partes[1]), int(partes[2]), partes[3], partes[4]
         if partes[0] == "rec" and len(partes) == 2:
             return "rec", UUID(partes[1])
+        if partes[0] == "evt" and len(partes) == 2 and partes[1]:
+            return "evt", partes[1]
     except ValueError:
         return None
     return None
@@ -362,7 +384,7 @@ class Situacion:
 
 @dataclass
 class Decision:
-    tipo: str  # PRESENTAR | DATO | OPCION | REPETIR | PREGUNTAR | OFRECER | CERRAR
+    tipo: str  # PRESENTAR | DATO | OPCION | REPETIR | PREGUNTAR | OFRECER | CERRAR | ELEGIR
     campana_id: UUID | None = None
     paso: str | None = None
     opcion: str | None = None
@@ -480,7 +502,10 @@ class Recorridos:
                 {
                     "id": str(campana_id),
                     "evento": evento.get("nombre") or hechos.get("nombre") or "Evento",
+                    "campana": hechos.get("nombre") or "",
                     "ciudad": hechos.get("ciudad") or "",
+                    "acceso": hechos.get("acceso"),
+                    "precio": _precio(hechos) if hechos.get("acceso") == "PAGO" else None,
                     "fecha": fecha,
                     "previo": previo is not None,
                     "evento_id": str(hechos.get("evento_id") or ""),
@@ -509,11 +534,18 @@ class Recorridos:
             if referencia[1] in s.versiones:
                 return Decision("PRESENTAR", referencia[1], motivo="eligio_evento")
             return Decision("PREGUNTAR", candidatas=self._candidatas(s))
+        if referencia and referencia[0] == "evt":
+            propias = [c for c in self._pagables(s) if c["evento_id"] == referencia[1]]
+            return self._decidir_ofrecido(propias) if propias else None
         if referencia:  # paso:… (la referencia manda, aunque la persona esté en otra campaña)
             _, campana_id, _, paso, opcion = referencia
             if campana_id not in s.recorridos and campana_id not in s.versiones:
                 return None
             return Decision("OPCION", campana_id, paso, opcion)
+        if boton and not s.abierto and self._atiende_ofrecimiento(turno):
+            via = self._via_del_menu(turno)
+            if via and (pagables := self._pagables(s)):
+                return self._decidir_del_menu(turno, pagables, via)
         if boton:  # un botón de otro flujo (menú, inscripción…): no es de los recorridos
             return None
         # El código de una campaña manda sobre el texto.
@@ -532,6 +564,10 @@ class Recorridos:
         if ultima["tipo"] != "text" or not textos:
             return None
         texto = textos[-1]["texto"].strip()
+        if not s.abierto and self._atiende_ofrecimiento(turno) and (via := self._via_del_menu(turno)):
+            # «1» o «2» justo después del menú: lo mismo que tocar «Próximos eventos» o «Inscribirme».
+            if pagables := self._pagables(s):
+                return self._decidir_del_menu(turno, pagables, via)
         if s.abierto:
             return await self._decidir_texto_abierto(turno, s, texto)
         return await self._decidir_sin_recorrido(turno, s, texto)
@@ -571,6 +607,8 @@ class Recorridos:
             or (menu.MARCA in anterior and any(n.match(texto) for n in menu.NUMEROS.values()))
         ):
             return None  # la persona va contestando otra pregunta del bot (nombre, o 1, 2, 3 del menú)
+        if self._atiende_ofrecimiento(turno) and (ofrecida := self._decidir_nombrado(s, texto)):
+            return ofrecida
         candidatas = [c for c in self._candidatas(s) if c["futura"] or c["previo"]]
         if not candidatas:
             return None
@@ -607,6 +645,122 @@ class Recorridos:
         if elegida != NINGUNA:
             return Decision("PRESENTAR", UUID(elegida), motivo="texto_nombra_el_evento")
         return Decision("PREGUNTAR", candidatas=pertinentes)
+
+    # ---- eventos de pago que la persona nombra o elige ----
+    @staticmethod
+    def _atiende_ofrecimiento(turno: dict) -> bool:
+        """Solo el WhatsApp de eventos: las redes y los números por guía siguen como siempre."""
+        return (
+            turno.get("proveedor", "whatsapp") == "whatsapp"
+            and turno.get("cuenta_proposito") not in PROPOSITOS_POR_GUIA
+        )
+
+    def _pagables(self, s: Situacion) -> list[dict]:
+        """Campañas de pago, publicadas, futuras y con recorrido (menos las que la persona ya terminó)."""
+        return [c for c in self._candidatas(s) if c["acceso"] == "PAGO" and c["futura"]]
+
+    @staticmethod
+    def _via_del_menu(turno: dict) -> str | None:
+        """«eventos» o «inscribir» si la persona tocó (o escribió 1 o 2 tras) esos botones del menú de
+        bienvenida."""
+        anterior = captacion._ultimo_saliente(turno)
+        opcion = menu._opcion(turno, anterior)
+        return opcion if opcion in ("eventos", "inscribir") and menu.MARCA in anterior else None
+
+    def _decidir_del_menu(self, turno: dict, pagables: list[dict], via: str) -> Decision | None:
+        """Los eventos con recorrido se eligen en una lista; con eventos que no son de pago, la lista ofrece
+        verlos aparte (el menú de siempre). Con un solo evento y nada más que mostrar, se sigue directo."""
+        ids = {c["evento_id"] for c in pagables}
+        hay_otros = any(
+            str((p["contenido"].get("facts") or {}).get("evento_id")) not in ids for p in menu._eventos(turno)
+        )
+        if hay_otros or len(ids) > 1:
+            return Decision("ELEGIR", candidatas=pagables, opcion=via if hay_otros else None, motivo="evento")
+        return self._decidir_ofrecido(pagables)
+
+    def _decidir_nombrado(self, s: Situacion, texto: str) -> Decision | None:
+        """El texto nombra un evento de pago, o pide pagar: se abre su recorrido o se pregunta cuál."""
+        pagables = self._pagables(s)
+        nombrados = eventos_nombrados(s.publicaciones, texto)
+        if nombrados:
+            propias = [c for c in pagables if c["evento_id"] in nombrados]
+            return self._decidir_ofrecido(propias, texto) if propias else None
+        if pagables and len(texto) <= MAX_PREGUNTA and PIDE_PAGAR.search(_sin_tildes(texto)):
+            return self._decidir_ofrecido(pagables, texto)
+        return None
+
+    def _decidir_ofrecido(self, candidatas: list[dict], texto: str = "") -> Decision | None:
+        """Una campaña: su recorrido. Varias: una lista (de campañas de un evento o de eventos); nunca se
+        supone."""
+        # Orden estable para la lista: por fecha, evento y nombre de la campaña (no por id).
+        candidatas = sorted(
+            self._acotar_por_texto(candidatas, texto),
+            key=lambda c: (c["fecha"] or date.max, c["evento"], c["campana"]),
+        )
+        if len(candidatas) == 1:
+            return Decision("PRESENTAR", UUID(candidatas[0]["id"]), motivo="texto_nombra_el_evento")
+        if len({c["evento_id"] for c in candidatas}) == 1:
+            return Decision("ELEGIR", candidatas=candidatas, motivo="campana")
+        return Decision("ELEGIR", candidatas=candidatas, motivo="evento")
+
+    @staticmethod
+    def _acotar_por_texto(candidatas: list[dict], texto: str) -> list[dict]:
+        """Si el texto dice la ciudad o el tipo («VIP en Lima»), quedan las que más palabras propias
+        coinciden;
+        sin ninguna coincidencia, quedan todas."""
+        if len(candidatas) < 2 or not texto:
+            return candidatas
+
+        def palabras(c: dict) -> set[str]:
+            junto = _sin_tildes(f"{c['evento']} {c['campana']} {c['ciudad']}")
+            return {w for w in PALABRA.findall(junto) if len(w) >= 3 and w not in VACIAS}
+
+        conjuntos = [palabras(c) for c in candidatas]
+        comunes = set.intersection(*conjuntos)
+        dichas = {w for w in PALABRA.findall(_sin_tildes(texto)) if w not in VACIAS}
+        puntos = [len((p - comunes) & dichas) for p in conjuntos]
+        mejor = max(puntos)
+        return [c for c, n in zip(candidatas, puntos, strict=True) if n == mejor] if mejor else candidatas
+
+    @staticmethod
+    def _detalle(c: dict) -> str | None:
+        fecha = _fechas_texto([c["fecha"]]) if c["fecha"] else ""
+        return _titulo(" · ".join(p for p in (c["precio"], fecha) if p), 72) or None
+
+    def _lista_para_elegir(self, d: Decision) -> Propuesta:
+        """Una fila por campaña (nombre y precio) o por evento, con «Ver otros eventos» si hay de otro
+        tipo."""
+        if d.motivo == "campana":
+            cuerpo = ELEGIR_CAMPANA.format(evento=d.candidatas[0]["evento"])
+            filas = [
+                {
+                    "id": id_campana(c["id"]),
+                    "title": _titulo(c["campana"] or c["evento"], 24),
+                    "description": self._detalle(c),
+                }
+                for c in d.candidatas[:10]
+            ]
+        else:
+            cuerpo = SOBRE_CUAL
+            por_evento: dict[str, list[dict]] = {}
+            for c in d.candidatas:
+                por_evento.setdefault(c["evento_id"], []).append(c)
+            filas = []
+            for propias in list(por_evento.values())[:9]:
+                una = len(propias) == 1
+                filas.append(
+                    {
+                        "id": id_campana(propias[0]["id"]) if una else id_evento(propias[0]["evento_id"]),
+                        "title": _titulo(propias[0]["evento"], 24),
+                        "description": self._detalle(propias[0]) if una else f"{len(propias)} opciones",
+                    }
+                )
+            if d.opcion in ID_OTROS:
+                filas.append({"id": ID_OTROS[d.opcion], "title": VER_OTROS})
+        contenido = ContenidoInteractivo(type="interactive", body=cuerpo, button_text=BOTON_LISTA, rows=filas)
+        return PropuestaInteractiva(
+            respuesta=cuerpo, contenido=contenido, motivo=f"recorrido_elegir_{d.motivo}"
+        )
 
     @staticmethod
     def _ya_ofrecido(turno: dict) -> bool:
@@ -666,6 +820,8 @@ class Recorridos:
             return self._preguntar(d.candidatas)
         if d.tipo == "OFRECER":
             return self._ofrecer(d.candidatas[0])
+        if d.tipo == "ELEGIR":
+            return self._lista_para_elegir(d)
         if d.tipo == "CERRAR":
             return await asyncio.to_thread(self._cerrar_campana, turno, d)
         if d.tipo == "PRESENTAR":

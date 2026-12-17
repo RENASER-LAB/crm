@@ -162,7 +162,7 @@ def _opcion(turno: dict, anterior: str) -> str | None:
     entrada = turno["entradas"][-1]
     boton = opcion_elegida(entrada.get("contenido") or {})
     if boton.startswith("menu:"):
-        return boton.split(":", 1)[1]
+        return boton.split(":", 1)[1].removeprefix("otros_")  # «Ver otros eventos» de la lista de recorridos
     if MARCA not in anterior or entrada.get("tipo") != "text":
         return None
     texto = (entrada.get("texto") or "").strip()
