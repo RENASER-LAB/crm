@@ -228,6 +228,12 @@ class MediosYCloud:
             raise MedioNoDisponible("origen_no_permitido")
         return url
 
+    async def abrir_enlace(self, enlace: str, max_bytes: int):
+        """Como `descargar_enlace`, pero entrega el archivo a medida que llega (videos, spec 052)."""
+        from renaser_conversacion.infraestructura.medios import abrir_en_vivo
+
+        return await abrir_en_vivo(self.http, self._enlace(enlace), {"X-API-Key": self._api_key}, max_bytes)
+
     async def descargar_enlace(self, enlace: str, max_bytes: int):
         from renaser_conversacion.infraestructura.medios import (
             MedioDescargado,

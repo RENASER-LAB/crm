@@ -916,10 +916,10 @@ paths:
         de YCloud, de su enlace (spec 051). Se guarda unos minutos en memoria y no
         expone el token, la clave ni
 
-        la URL del proveedor. 404 `medio_no_disponible`, 413 `medio_excedido`, 503
-        si el canal no está
+        la URL del proveedor. Un video no se guarda: pasa a medida que llega (spec
+        052).
 
-        configurado.'
+        404 `medio_no_disponible`, 413 `medio_excedido`, 503 si el canal no está configurado.'
       operationId: medio_v1_conversaciones__id__mensajes__mensaje_id__medio_get
       parameters:
       - name: id

@@ -15,6 +15,7 @@ from renaser_conversacion.infraestructura.medios import (
     CanalMediosFake,
     MedioDescargado,
     MedioExcedido,
+    en_vivo_desde,
 )
 
 TELEFONO = "51999999001"
@@ -152,7 +153,7 @@ def test_un_archivo_que_pasa_el_tope_es_413(almacen, cuenta, api, consola):
     assert r.status_code == 413 and r.json()["code"] == "medio_excedido"
 
 
-def test_los_topes_son_25_mb_el_video_y_16_mb_el_resto(almacen, cuenta, api, consola, canal):
+def test_un_video_pasa_sin_guardarse_y_sin_el_tope_de_16_mb(almacen, cuenta, api, consola, canal):
     class Tope(CanalMediosFake):
         topes = []
 
@@ -160,10 +161,17 @@ def test_los_topes_son_25_mb_el_video_y_16_mb_el_resto(almacen, cuenta, api, con
             self.topes.append(max_bytes)
             return MedioDescargado(b"x", "image/png")
 
+        async def abrir(self, cuenta_externa, media_id, max_bytes, token=None):
+            self.topes.append(max_bytes)
+            return en_vivo_desde(MedioDescargado(b"\x00" * 20, "video/mp4"))
+
     api.app.state.canal_medios = Tope()
     api.get(ruta(mensaje_con_medio(almacen, "w1", "image", {"id": "a"})), headers=consola)
     api.get(ruta(mensaje_con_medio(almacen, "w2", "video", {"id": "b"})), headers=consola)
-    assert Tope.topes == [16 * 1024 * 1024, 25 * 1024 * 1024]
+    assert Tope.topes == [16 * 1024 * 1024, 2048 * 1024 * 1024]
+    # No queda en la caché: se vuelve a pedir.
+    api.get(ruta(mensaje_con_medio(almacen, "w3", "video", {"id": "c"})), headers=consola)
+    assert len(Tope.topes) == 3
 
 
 def test_meta_sin_el_archivo_es_404(almacen, cuenta, api, consola):
