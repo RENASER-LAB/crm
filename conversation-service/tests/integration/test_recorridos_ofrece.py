@@ -10,7 +10,7 @@ import pytest
 from recorridos_util import Mundo, campana_ficticia, gratuita, pagada, publicar, sembrar_version
 from test_pago_avisado import Chat
 
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ahora, nuevo_id
 
 
 class Tienda(Chat):
@@ -238,3 +238,76 @@ async def test_el_mundo_original_sigue_igual_sin_relacion(almacen, cuenta):
     mundo.campana(definicion=gratuita())
     propuesta = await mundo.decir("buenas tardes, ¿qué tal?")
     assert propuesta is None
+
+
+# ---- coherencia: quien ya dio su nombre, «quiero inscribirme» y mensajes seguidos ----
+
+
+async def test_quien_ya_dio_su_nombre_es_saludado_por_su_nombre_y_no_se_le_piden_datos(tienda):
+    await tienda.decir("Hola")
+    with tienda.almacen.conexion() as conn:
+        m = conn.execute(
+            "SELECT id, conversacion_id, ambito FROM mensaje ORDER BY created_at LIMIT 1"
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO observacion(id,ambito,conversacion_id,mensaje_id,sujeto,campo,valor,evidencia,
+            confianza) VALUES(%s,%s,%s,%s,'interlocutor','nombre','Kelin Merma','soy Kelin Merma',1)""",
+            (nuevo_id(), m["ambito"], m["conversacion_id"], m["id"]),
+        )
+    assert (await tienda.decir("buenas")).startswith("¡Hola, Kelin! 👋")
+    await tienda.tocar("menu:inscribir")
+    cuerpo, filas = tienda.ultimo()
+    assert cuerpo.startswith("Kelin, ya tenemos tus datos 🙌")
+    assert "nombre" not in cuerpo.lower()
+    assert len(filas) == 2
+
+
+async def test_quiero_inscribirme_sin_decir_a_que_lista_los_eventos_de_pago(tienda):
+    cuerpo = await tienda.decir("quiero inscribirme")
+    assert cuerpo == "¿A cuál evento quieres inscribirte? 😊 Elige uno."
+    assert "no tenemos inscripción abierta" not in cuerpo.lower()
+
+
+async def test_dos_hola_casi_juntos_reciben_una_sola_respuesta(tienda):
+    """El segundo «Hola» entra mientras el bot contesta el primero: la cola los junta en un solo turno."""
+    from renaser_conversacion.workers.envios import Despachador
+
+    tomar = tienda.turnos.cola.tomar
+
+    def tomar_y_llega_otro(*a, **k):
+        turno = tomar(*a, **k)
+        tienda.turnos.cola.tomar = tomar
+        tienda.almacen.ingresar([tienda.entrada("text", {"text": {"body": "Hola"}}, "Hola")])
+        return turno
+
+    tienda.almacen.ingresar([tienda.entrada("text", {"text": {"body": "Hola"}}, "Hola")])
+    tienda.turnos.cola.tomar = tomar_y_llega_otro
+    while await tienda.turnos.una_vez():
+        pass
+    despacho = Despachador(tienda.almacen, tienda.canal)
+    while despacho.una_vez():
+        pass
+    assert len(tienda.canal.enviados) == 1
+
+
+async def test_un_mensaje_vacio_justo_despues_no_repite_el_saludo(tienda):
+    await tienda.decir("Hola bro")
+    antes = len(tienda.canal.enviados)
+    with pytest.raises(AssertionError):  # el turno se atiende en silencio: no sale nada
+        await tienda.mandar("unsupported", {})
+    assert len(tienda.canal.enviados) == antes
+
+
+async def test_una_foto_justo_despues_si_se_atiende(tienda):
+    await tienda.decir("Hola")
+    assert await tienda.mandar("image", {"image": {"id": "m1", "mime_type": "image/jpeg"}})
+
+
+async def test_tocar_reenviar_el_enlace_si_lo_vuelve_a_mandar(tienda):
+    online = tienda.master["Online"]
+    await tienda.tocar(f"rec:{online}")
+    await tienda.tocar(f"paso:{online}:1:bienvenida:o1")
+    primero = await tienda.tocar(f"paso:{online}:1:condiciones:o1")
+    antes = len(tienda.canal.enviados)
+    assert await tienda.tocar(f"paso:{online}:1:checkout:o1") is not None
+    assert len(tienda.canal.enviados) == antes + 1 and "pago.invalid" in primero

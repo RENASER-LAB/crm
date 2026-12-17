@@ -85,6 +85,13 @@ PIDE_PAGAR = re.compile(
     r"\b(?:(?:quiero|quisiera|deseo|puedo|podria|como|donde|para|voy a)\s+pagar|como\s+pago|donde\s+pago"
     r"|(?:link|enlace)\s+(?:de|para)\s+(?:el\s+)?pag(?:o|ar))\b"
 )
+PIDE_INSCRIBIR = re.compile(
+    r"\b(?:inscribirme|inscribir|inscripcion|registrarme|como me (?:inscribo|registro)"
+    r"|(?:quiero|quisiera|deseo|puedo)\s+(?:ir|asistir|participar|reservar|separar)"
+    r"|(?:reservar|separar|comprar)\s+(?:mi|un|una|el)\s+(?:lugar|cupo|entrada|ticket))\b"
+)
+YA_TE_CONOCEMOS = "{nombre}, ya tenemos tus datos 🙌 ¿A cuál quieres inscribirte? Elige uno."
+A_CUAL_INSCRIBIRTE = "¿A cuál evento quieres inscribirte? 😊 Elige uno."
 PALABRA = re.compile(r"[a-z0-9]+")
 VACIAS = frozenset("de del la el los las en y a al para por con un una que mi me quiero".split())
 SIN_DATO = "Déjame pedirle ese dato al equipo 🙏: una persona te escribe por aquí lo antes posible."
@@ -390,6 +397,9 @@ class Decision:
     opcion: str | None = None
     candidatas: list = field(default_factory=list)
     motivo: str | None = None
+    pedida: str | None = (
+        None  # «eventos» o «inscribir»: cómo pidió la lista (cambia el texto que la presenta)
+    )
 
 
 class TurnoPerdido(Exception):
@@ -607,7 +617,7 @@ class Recorridos:
             or (menu.MARCA in anterior and any(n.match(texto) for n in menu.NUMEROS.values()))
         ):
             return None  # la persona va contestando otra pregunta del bot (nombre, o 1, 2, 3 del menú)
-        if self._atiende_ofrecimiento(turno) and (ofrecida := self._decidir_nombrado(s, texto)):
+        if self._atiende_ofrecimiento(turno) and (ofrecida := self._decidir_nombrado(turno, s, texto)):
             return ofrecida
         candidatas = [c for c in self._candidatas(s) if c["futura"] or c["previo"]]
         if not candidatas:
@@ -675,11 +685,14 @@ class Recorridos:
             str((p["contenido"].get("facts") or {}).get("evento_id")) not in ids for p in menu._eventos(turno)
         )
         if hay_otros or len(ids) > 1:
-            return Decision("ELEGIR", candidatas=pagables, opcion=via if hay_otros else None, motivo="evento")
+            return Decision(
+                "ELEGIR", candidatas=pagables, opcion=via if hay_otros else None, motivo="evento", pedida=via
+            )
         return self._decidir_ofrecido(pagables)
 
-    def _decidir_nombrado(self, s: Situacion, texto: str) -> Decision | None:
-        """El texto nombra un evento de pago, o pide pagar: se abre su recorrido o se pregunta cuál."""
+    def _decidir_nombrado(self, turno: dict, s: Situacion, texto: str) -> Decision | None:
+        """El texto nombra un evento de pago, pide pagar o pide inscribirse: se abre su recorrido o se
+        pregunta cuál. «Quiero inscribirme» sin decir a qué ya no cae en «no tenemos inscripción abierta»."""
         pagables = self._pagables(s)
         nombrados = eventos_nombrados(s.publicaciones, texto)
         if nombrados:
@@ -687,6 +700,8 @@ class Recorridos:
             return self._decidir_ofrecido(propias, texto) if propias else None
         if pagables and len(texto) <= MAX_PREGUNTA and PIDE_PAGAR.search(_sin_tildes(texto)):
             return self._decidir_ofrecido(pagables, texto)
+        if pagables and len(texto) <= MAX_PREGUNTA and PIDE_INSCRIBIR.search(_sin_tildes(texto)):
+            return self._decidir_del_menu(turno, pagables, "inscribir")
         return None
 
     def _decidir_ofrecido(self, candidatas: list[dict], texto: str = "") -> Decision | None:
@@ -727,7 +742,7 @@ class Recorridos:
         fecha = _fechas_texto([c["fecha"]]) if c["fecha"] else ""
         return _titulo(" · ".join(p for p in (c["precio"], fecha) if p), 72) or None
 
-    def _lista_para_elegir(self, d: Decision) -> Propuesta:
+    def _lista_para_elegir(self, d: Decision, turno: dict | None = None) -> Propuesta:
         """Una fila por campaña (nombre y precio) o por evento, con «Ver otros eventos» si hay de otro
         tipo."""
         if d.motivo == "campana":
@@ -741,7 +756,15 @@ class Recorridos:
                 for c in d.candidatas[:10]
             ]
         else:
-            cuerpo = SOBRE_CUAL
+            nombre = (turno or {}).get("nombre_conocido")
+            if d.pedida == "inscribir":
+                cuerpo = (
+                    YA_TE_CONOCEMOS.format(nombre=captacion._de_cortesia(nombre))
+                    if nombre
+                    else A_CUAL_INSCRIBIRTE
+                )
+            else:
+                cuerpo = SOBRE_CUAL
             por_evento: dict[str, list[dict]] = {}
             for c in d.candidatas:
                 por_evento.setdefault(c["evento_id"], []).append(c)
@@ -821,7 +844,7 @@ class Recorridos:
         if d.tipo == "OFRECER":
             return self._ofrecer(d.candidatas[0])
         if d.tipo == "ELEGIR":
-            return self._lista_para_elegir(d)
+            return self._lista_para_elegir(d, turno)
         if d.tipo == "CERRAR":
             return await asyncio.to_thread(self._cerrar_campana, turno, d)
         if d.tipo == "PRESENTAR":

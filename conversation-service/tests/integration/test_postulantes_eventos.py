@@ -144,7 +144,9 @@ async def test_eventos_de_la_lista_entra_en_el_modo_y_solo_la_vuelta_explicita_s
     # «MENÚ» otra vez: sigue en el modo y contesta el flujo normal.
     almacen.ingresar([mensaje("w5", "MENÚ")])
     assert await turno(almacen, ex, ia)
-    assert ultima(almacen)["texto"] == menu.BIENVENIDA and modo(almacen)["flujo_normal_desde"] == desde
+    # Ya dio su nombre en la captación: se le saluda por su nombre (no como a una desconocida).
+    saludo = menu.SALUDO_CON_NOMBRE.format(nombre="Rosa")
+    assert ultima(almacen)["texto"] == saludo and modo(almacen)["flujo_normal_desde"] == desde
     assert ex.peticiones == [] and ia.postulantes == []
     # Pedir su postulación explícitamente la devuelve: novedades y fuera del modo.
     almacen.ingresar([mensaje("w6", "¿Cómo va mi postulación?")])

@@ -129,7 +129,11 @@ def _con_asistente(turno: dict | None) -> bool:
 
 def bienvenida_por_defecto(turno: dict | None = None, nombre: str | None = None) -> str:
     """La bienvenida cuando el número no escribió la suya: con el nombre de su asistente si lo tiene (FR-22),
-    y la de siempre si no. La bienvenida propia nunca pasa por aquí: manda sobre todas."""
+    y la de siempre si no. La bienvenida propia nunca pasa por aquí: manda sobre todas. Sin `nombre`, el que
+    ya se le conoce (`turno["nombre_conocido"]`): a quien ya dio sus datos no se le saluda como a un
+    desconocido."""
+    conocido = (turno or {}).get("nombre_conocido")
+    nombre = nombre or (captacion._de_cortesia(conocido) if conocido else None)
     if _con_asistente(turno):
         return SALUDO_CON_NOMBRE_Y_ASISTENTE.format(nombre=nombre) if nombre else BIENVENIDA_CON_ASISTENTE
     return SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA
