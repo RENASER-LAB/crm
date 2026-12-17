@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     lease_seconds: int = Field(default=30, ge=10, le=120)
     burst_seconds: float = Field(default=0.3, ge=0, le=3)
     response_limit: int = Field(default=30, ge=1, le=100)
+    # Lo que escribe el equipo en un mismo chat por hora (spec 052): una persona conversando no debe toparse
+    # con el tope del bot. Es solo un freno a un error que repita envíos.
+    manual_limit: int = Field(default=500, ge=1, le=2000)
     model_request_limit: int = Field(default=2, ge=1, le=5)
     # Tope por turno (suma el reintento de formato). Se reserva al llamar; se cobra lo usado (~2.000).
     model_token_limit: int = Field(default=10000, ge=256, le=10000)

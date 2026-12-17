@@ -1,6 +1,6 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { expect, request, test } from '@playwright/test';
-import { CUENTA_EXTERNA, SECRETO_META, SIN_RESULTADOS, buscarEnLaBandeja, entrarEnLaConsola } from './consola';
+import { CUENTA_EXTERNA, SECRETO_META, buscarEnLaBandeja, entrarEnLaConsola, filasDeTodos, legible } from './consola';
 
 // Postulantes de EX (spec 007) contra el trabajo del harness: API y worker con
 // CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO), y la
@@ -101,16 +101,11 @@ test('un postulante vinculado no sale en la bandeja por defecto ni cuenta en las
     expect(despues.conversations).toBeLessThanOrEqual(antes.conversations);
     expect(despues.executions_by_model['postulantes-v1']).toBeUndefined();
 
-    // En la consola: no aparece por defecto y sí con «Postulantes».
+    // En la consola: no aparece por defecto y sí con «Postulantes» o buscándolo (spec 052: se busca en todos los chats).
     await entrarEnLaConsola(page);
-    let filas = await buscarEnLaBandeja(page, numero);
-    await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
-    await expect(filas).toHaveCount(0);
-    filas = await buscarEnLaBandeja(page, numero, true);
-    await expect(filas).toHaveCount(1);
-    await page.locator('.cv-chips .chip', { hasText: 'Todas' }).click();
-    await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
-    await expect(filas).toHaveCount(0);
+    await expect((await filasDeTodos(page)).filter({ hasText: legible(numero) })).toHaveCount(0);
+    await expect(await buscarEnLaBandeja(page, numero, true)).toHaveCount(1);
+    await expect(await buscarEnLaBandeja(page, numero)).toHaveCount(1);
   } finally {
     await api.dispose();
   }

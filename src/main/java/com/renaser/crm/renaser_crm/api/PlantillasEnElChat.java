@@ -50,8 +50,14 @@ class PlantillasEnElChat {
     JsonNode agregar(JsonNode pagina, UUID cuenta) {
         if (pagina == null || !pagina.path("items").isArray()) return pagina;
         JsonNode copia = pagina.deepCopy();
+        ponerTextos(copia.path("items"), cuenta);
+        return copia;
+    }
+
+    /** Lo mismo sobre mensajes sueltos, que se modifican: el último de cada chat de la lista (spec 052). */
+    void ponerTextos(Iterable<? extends JsonNode> mensajes, UUID cuenta) {
         Map<Clave, Optional<Texto>> vistas = new HashMap<>();
-        for (JsonNode m : copia.path("items")) {
+        for (JsonNode m : mensajes) {
             JsonNode c = m.path("content");
             if (!(m instanceof ObjectNode mensaje) || !"template".equals(c.path("type").asString(""))) continue;
             vistas.computeIfAbsent(new Clave(c.path("name").asString(""), c.path("language").asString("")), k -> buscar(k, cuenta))
@@ -60,6 +66,19 @@ class PlantillasEnElChat {
                         t.botones().forEach(p.putArray("botones")::add);
                         p.put("cabecera", t.cabecera());
                     });
+        }
+    }
+
+    /** Las plantillas que se pueden mandar, cada una con el texto que leerá la persona (sus datos quedan como {{1}}). */
+    JsonNode conTexto(JsonNode plantillas, UUID cuenta) {
+        if (plantillas == null || !plantillas.path("items").isArray()) return plantillas;
+        JsonNode copia = plantillas.deepCopy();
+        for (JsonNode n : copia.path("items")) {
+            if (!(n instanceof ObjectNode plantilla)) continue;
+            buscar(new Clave(n.path("name").asString(""), n.path("language").asString("")), cuenta).ifPresent(t -> {
+                plantilla.put("texto", t.cuerpo()).put("cabecera", t.cabecera());
+                t.botones().forEach(plantilla.putArray("botones")::add);
+            });
         }
         return copia;
     }

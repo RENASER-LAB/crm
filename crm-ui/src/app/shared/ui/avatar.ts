@@ -89,6 +89,9 @@ export class Avatar {
   /** `true` si el avatar va solo y tiene que decir de quién es. */
   readonly describir = input(false);
 
-  protected readonly texto = computed(() => iniciales(this.nombre()));
-  protected readonly tono = computed(() => tonoDe(this.nombre()));
+  /** Lo que se escribe en vez de las iniciales, en gris: «#» para quien solo tiene teléfono. */
+  readonly signo = input<string | null>(null);
+
+  protected readonly texto = computed(() => this.signo() ?? iniciales(this.nombre()));
+  protected readonly tono = computed(() => (this.signo() ? TONOS_AVATAR : tonoDe(this.nombre())));
 }

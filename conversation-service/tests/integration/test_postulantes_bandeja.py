@@ -82,7 +82,7 @@ async def test_bandeja_oculta_postulantes_salvo_con_el_filtro_tambien_al_paginar
     assert numeros(pagina) | numeros(siguiente) == set(OTROS)
     assert (
         cliente.get(
-            "/v1/conversaciones", params={"account_id": str(cuenta["id"]), "postulantes": "todos"}
+            "/v1/conversaciones", params={"account_id": str(cuenta["id"]), "postulantes": "otros"}
         ).status_code
         == 422
     )

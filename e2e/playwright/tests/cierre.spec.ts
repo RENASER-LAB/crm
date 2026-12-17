@@ -2,7 +2,7 @@ import { createHash, createHmac, randomInt, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
-import { buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRETO_META } from './consola';
+import { abrirFicha, buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRETO_META } from './consola';
 
 // Cierre (spec 042, R19 a R22) visto desde la consola real. Pila de pila-grupos.py: CRM dev, bot real con canal falso,
 // alertas en modo «falso» y la validación de pagos a mano (sin pasarela). Sin dinero real ni WhatsApp real.
@@ -55,6 +55,7 @@ async function abrirConversacion(page: Page, telefono: string): Promise<void> {
   const filas = await buscarEnLaBandeja(page, telefono);
   await expect(filas.first()).toBeVisible({ timeout: 60_000 });
   await filas.first().click();
+  await abrirFicha(page); // ahí está la tarjeta «Pase a una persona»
 }
 
 test('cierre: alertas al equipo, pase a una persona, pagos por validar y la insignia VIP', async ({ page }) => {

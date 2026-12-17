@@ -796,152 +796,233 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
    lado lo dice; el color no es la única pista. Va aquí porque el lateral es de app.scss. */
 :root .lateral .canales .canal[data-bot='pausado'] .punto { background: var(--lateral-aviso); }
 
-/* ====  Conversaciones: lista e hilo (specs/011)  ====
-   La misma pantalla tiene dos pestañas, «Bandeja» (el bot nuevo) e «Historial» (el chat viejo),
-   y las dos se ven igual: lista a la izquierda, hilo a la derecha. El esqueleto vive aquí una sola
-   vez y lo usan las dos (features/conversations/bandeja.ts e historial.ts). En el móvil se ve la
-   lista o el hilo, con un botón para volver. */
-.cv-monitor {
-  display: grid;
-  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
-  gap: var(--e-4);
-  align-items: start;
-}
-.cv-panel {
-  min-width: 0;
-  background: var(--superficie);
-  border: 1px solid var(--borde);
-  border-radius: var(--r-lg);
-  overflow: hidden;
-}
-.cv-cabecera {
-  display: grid;
-  gap: var(--e-2);
-  padding: var(--e-3) var(--e-4);
-  border-bottom: 1px solid var(--borde);
-}
-.cv-buscar { width: 100%; min-height: 2.75rem; }
-.cv-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--e-2);
-  .chip { flex: none; }
-}
-.cv-nota {
-  margin: 0;
-  padding: var(--e-3) var(--e-4);
-  font-size: var(--fs-sm);
-  color: var(--texto-sec);
-  &.mala { color: var(--peligro); font-weight: 600; }
-}
-/* La lista no salta: las filas nuevas entran arriba y el navegador ancla lo que se está mirando. */
-.cv-filas {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 70dvh;
-  overflow-y: auto;
-  overflow-anchor: auto;
-}
-.cv-fila {
-  display: grid;
-  gap: 0.2rem;
-  width: 100%;
-  min-height: 3rem;
-  padding: 0.7rem var(--e-4);
-  border: 0;
-  border-bottom: 1px solid var(--borde);
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 400;
-  text-align: left;
-  cursor: pointer;
-  &.activa, &.activa:hover:not(:disabled) { background: var(--acento-suave); }
-}
-.cv-fila-linea {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--e-2);
-  min-width: 0;
-}
-.cv-fila-titulo {
-  min-width: 0;
-  font-weight: 650;
-  font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.cv-fila-pie {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: var(--fs-xs);
-  color: var(--texto-sec);
-}
-.cv-hilo { display: flex; flex-direction: column; min-height: 60dvh; }
-.cv-hilo-cabecera {
-  display: grid;
-  gap: var(--e-2);
-  padding: var(--e-3) var(--e-4);
-  border-bottom: 1px solid var(--borde);
-}
-.cv-hilo-titulo { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
-.cv-meta {
-  margin: 0;
-  font-size: var(--fs-xs);
-  color: var(--texto-sec);
-  a { color: var(--acento-texto); font-weight: 600; }
-}
-.cv-mensajes {
-  list-style: none;
-  margin: 0;
-  padding: var(--e-3) var(--e-4);
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  overflow-y: auto;
-  max-height: 62dvh;
-  > li { display: flex; }
-  > li.saliente { justify-content: flex-end; }
-}
-.cv-burbuja {
-  max-width: min(76%, 32.5rem);
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.5rem 0.7rem;
-  border-radius: 12px;
-  background: var(--entrante, #f1f5f9);
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-li.saliente > .cv-burbuja { background: var(--saliente, #dcf8c6); }
-.cv-texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cv-hora { font-size: var(--fs-xs); color: var(--texto-sec); white-space: nowrap; }
-.cv-vacio-hilo {
-  margin: auto;
-  padding: var(--e-5);
-  color: var(--texto-sec);
-  font-size: var(--fs-sm);
-  text-align: center;
-}
-.cv-volver { display: none; }
-@media (max-width: 760px) {
-  .cv-monitor { grid-template-columns: 1fr; }
-  .cv-monitor.con-abierta > .cv-lista { display: none; }
-  .cv-monitor:not(.con-abierta) > .cv-hilo { display: none; }
-  .cv-volver {
-    display: inline-flex;
-    justify-self: start;
-    min-height: 2.75rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--acento-texto);
+/* ===================  Conversaciones  ===================
+   El historial del bot anterior (features/conversations/historial.ts) conserva su lista y su hilo de siempre. Los chats nuevos
+   tienen los suyos en bandeja.scss. */
+app-historial-conversaciones {
+  .cv-monitor {
+    display: grid;
+    grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+    gap: var(--e-4);
+    align-items: start;
   }
-  .cv-mensajes { max-height: none; }
+  .cv-panel {
+    min-width: 0;
+    background: var(--superficie);
+    border: 1px solid var(--borde);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .cv-cabecera {
+    display: grid;
+    gap: var(--e-2);
+    padding: var(--e-3) var(--e-4);
+    border-bottom: 1px solid var(--borde);
+  }
+  .cv-buscar { width: 100%; min-height: 2.75rem; }
+  .cv-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+    .chip { flex: none; }
+  }
+  .cv-nota {
+    margin: 0;
+    padding: var(--e-3) var(--e-4);
+    font-size: var(--fs-sm);
+    color: var(--texto-sec);
+    &.mala { color: var(--peligro); font-weight: 600; }
+  }
+  /* La lista no salta: las filas nuevas entran arriba y el navegador ancla lo que se está mirando. */
+  .cv-filas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 70dvh;
+    overflow-y: auto;
+    overflow-anchor: auto;
+  }
+  .cv-fila {
+    display: grid;
+    gap: 0.2rem;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.7rem var(--e-4);
+    border: 0;
+    border-bottom: 1px solid var(--borde);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 400;
+    text-align: left;
+    cursor: pointer;
+    &.activa, &.activa:hover:not(:disabled) { background: var(--acento-suave); }
+  }
+  .cv-fila-linea {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-2);
+    min-width: 0;
+  }
+  .cv-fila-titulo {
+    min-width: 0;
+    font-weight: 650;
+    font-size: var(--fs-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cv-fila-pie {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--fs-xs);
+    color: var(--texto-sec);
+  }
+  .cv-hilo { display: flex; flex-direction: column; min-height: 60dvh; }
+  .cv-hilo-cabecera {
+    display: grid;
+    gap: var(--e-2);
+    padding: var(--e-3) var(--e-4);
+    border-bottom: 1px solid var(--borde);
+  }
+  .cv-hilo-titulo { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+  .cv-meta {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--texto-sec);
+    a { color: var(--acento-texto); font-weight: 600; }
+  }
+  .cv-mensajes {
+    list-style: none;
+    margin: 0;
+    padding: var(--e-3) var(--e-4);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    overflow-y: auto;
+    max-height: 62dvh;
+    > li { display: flex; }
+    > li.saliente { justify-content: flex-end; }
+  }
+  .cv-burbuja {
+    max-width: min(76%, 32.5rem);
+    display: grid;
+    gap: 0.2rem;
+    padding: 0.5rem 0.7rem;
+    border-radius: 12px;
+    background: var(--entrante, #f1f5f9);
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+  }
+  li.saliente > .cv-burbuja { background: var(--saliente, #dcf8c6); }
+  .cv-texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cv-hora { font-size: var(--fs-xs); color: var(--texto-sec); white-space: nowrap; }
+  .cv-vacio-hilo {
+    margin: auto;
+    padding: var(--e-5);
+    color: var(--texto-sec);
+    font-size: var(--fs-sm);
+    text-align: center;
+  }
+  .cv-volver { display: none; }
+  @media (max-width: 760px) {
+    .cv-monitor { grid-template-columns: 1fr; }
+    .cv-monitor.con-abierta > .cv-lista { display: none; }
+    .cv-monitor:not(.con-abierta) > .cv-hilo { display: none; }
+    .cv-volver {
+      display: inline-flex;
+      justify-self: start;
+      min-height: 2.75rem;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--acento-texto);
+    }
+    .cv-mensajes { max-height: none; }
+  }
 }
+
+/* Los chats como en WhatsApp (spec 052): el fondo del hilo, las burbujas y los seis colores de los números. Cada color tiene dos
+   usos: el cuadro, con letras blancas encima (≥4,5:1), y la marca —franja o punto— sobre el fondo de la lista (≥3:1). */
+:root {
+  --chat-fondo: #edf1f9;
+  --chat-entrante: var(--superficie);
+  --chat-saliente: #dbe6ff;
+  --chat-campo: #eef1f8;
+  --chat-nota: #fff6d6;
+  --chat-nota-texto: #6b4a05;
+  --chat-leido: #1a66c9;
+}
+:root[data-tema='oscuro'] {
+  --chat-fondo: #0b1120;
+  --chat-entrante: #1a2540;
+  --chat-saliente: #22408a;
+  --chat-campo: #1a2540;
+  --chat-nota: #3a300f;
+  --chat-nota-texto: #f2dc97;
+  --chat-leido: #7db8ff;
+}
+/* La paleta de la propuesta B, solo dentro de los chats: el resto de la consola conserva la suya. */
+:root[data-consola] app-bandeja-conversaciones {
+  --borde: #dfe4ef; --texto-sec: #4b5a70; --aviso-fondo: #fdebc8; --aviso-texto: #7d3f04; --c-100: #eef1f8;
+  /* Los avatares son los mismos en claro y en oscuro, como una foto. */
+  --tono-1-texto: #1e3a8a; --tono-2-texto: #085041; --tono-3-texto: #7a3b06; --tono-4-texto: #4c1d95; --tono-5-texto: #72243e;
+  --tono-1-fondo: #dbe6ff; --tono-2-fondo: #d5f0e6; --tono-3-fondo: #faeada; --tono-4-fondo: #eee3fb; --tono-5-fondo: #f9e1ea; --tono-6-fondo: #dfe5ef; --tono-6-texto: #1e293b;
+}
+:root[data-consola][data-tema='oscuro'] app-bandeja-conversaciones {
+  --borde: #263556; --texto-sec: #b0bdd3; --aviso-fondo: #47320d; --aviso-texto: #f5c878;
+  --c-100: #1a2540;
+}
+[data-color='1'] { --color-numero: #1d4ed8; --marca-numero: #1d4ed8; }
+[data-color='2'] { --color-numero: #a84a08; --marca-numero: #a84a08; }
+[data-color='3'] { --color-numero: #0b6b63; --marca-numero: #0b6b63; }
+[data-color='4'] { --color-numero: #9d174d; --marca-numero: #9d174d; }
+[data-color='5'] { --color-numero: #6d28d9; --marca-numero: #6d28d9; }
+[data-color='6'] { --color-numero: #475569; --marca-numero: #475569; }
+
+/* Los menús del chat. Se abren en una capa aparte, fuera del componente que los pide. */
+.menu-chat {
+  display: grid;
+  width: 17.5rem;
+  max-width: calc(100vw - 1rem);
+  padding: 0.5rem 0;
+  border: 1px solid var(--borde);
+  border-radius: 1rem;
+  background: var(--superficie);
+  box-shadow: var(--sombra-2);
+  button, a {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    color: inherit;
+    text-decoration: none;
+    min-height: 2.875rem;
+    padding: 0 1.125rem;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    text-align: left;
+    font-weight: 500;
+    &:focus-visible { outline-offset: -2px; background: var(--superficie-2); }
+  }
+  app-icono { width: 1.375rem; height: 1.375rem; color: var(--texto-sec); }
+  /* En el celular es una hoja desde abajo. La sombra oscurece lo de atrás. */
+  @media (max-width: 700px) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 1;
+    width: auto;
+    max-width: none;
+    padding: 0.5rem 0 calc(1.375rem + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 1.375rem 1.375rem 0 0;
+    box-shadow: 0 0 0 100vmax rgb(8 14 24 / 0.45);
+  }
+}
+
+/* Solo para lectores de pantalla. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

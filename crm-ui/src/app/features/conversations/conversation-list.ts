@@ -1,129 +1,83 @@
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Sesion } from '../../core/auth/sesion';
-import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import { IdPestana, pestanaDesdeQuery } from '../../core/conversaciones/filtros';
-import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
-import { calcularAvisos } from './avisos';
+import { Icono } from '../../shared/icono';
+import { Dialogo } from '../../shared/ui/dialogo';
 import { BandejaConversaciones } from './bandeja';
 import { ExportarContactos } from './exportar-contactos';
+import { CapaDeDialogo } from './capas';
 import { HistorialConversaciones } from './historial';
 
 type Lector = { get(nombre: string): string | null };
 
 /**
- * «Conversaciones» (`/conversaciones`): una sola pantalla para atender WhatsApp (spec 011).
+ * «Conversaciones» (`/conversaciones`): los chats del bot nuevo, a pantalla completa (specs 011 y 052), y, desde su menú, el
+ * historial del bot anterior, de solo lectura.
  *
- * Dos pestañas: **«Bandeja»**, la del bot nuevo, donde se toma, se responde, se devuelve al bot y se
- * resuelve; e **«Historial»**, el chat del bot antiguo, de solo lectura. Ya no hay que abrir la
- * bandeja aparte ni entrar con otro usuario: quien entró a la consola atiende desde aquí.
- *
- * Arriba, la franja de avisos: cuántas esperan, cuántas llevan más de 15 min y si estamos fuera
- * del horario de atención (hora de Lima). Sale del mismo contador que el menú y la campana.
- *
- * Qué pestaña abre la URL lo decide `pestanaDesdeQuery`. Un enlace con solo `?id=` (Interesados, la
- * ficha de contacto) puede ser de una conversación del chat viejo: se pregunta primero al CRM y, si
- * la conoce, se abre en «Historial».
+ * Qué se abre lo decide `pestanaDesdeQuery`. Un enlace con solo `?id=` (Interesados, la ficha de contacto) puede ser de una
+ * conversación del bot anterior: se pregunta primero al CRM y, si la conoce, se abre en el historial.
  */
 @Component({
   selector: 'app-conversation-list',
-  imports: [Pestanas, BandejaConversaciones, HistorialConversaciones, ExportarContactos],
+  imports: [CapaDeDialogo, BandejaConversaciones, HistorialConversaciones, ExportarContactos, Dialogo, Icono],
   template: `
-    <header class="cabecera">
-      <h1>Conversaciones</h1>
-      @if (franja(); as f) {
-        <p class="franja" [class.urgente]="f.urgente" role="status">{{ f.texto }}</p>
-      }
-      <button type="button" class="exportar" [attr.aria-expanded]="exportando()" aria-controls="panel-exportar"
-              (click)="exportando.set(!exportando())">Exportar a Excel</button>
-    </header>
-
-    @if (exportando()) {
-      <app-exportar-contactos id="panel-exportar" />
-    }
-
     @if (resolviendo()) {
-      <p class="cv-nota" aria-live="polite">Abriendo la conversación…</p>
+      <p class="abriendo" aria-live="polite">Abriendo la conversación…</p>
+    } @else if (pestana() === 'historial') {
+      <div class="historial">
+        <button type="button" class="volver" (click)="ir('bandeja')"><app-icono nombre="volver" />Chats</button>
+        <h1>Historial del bot anterior</h1>
+        <app-historial-conversaciones [consulta]="consulta()" />
+      </div>
     } @else {
-      <app-pestanas [opciones]="opciones()" [(seleccionada)]="pestana" etiqueta="Conversaciones" variante="subrayado">
-        @if (pestana() === 'historial') {
-          <app-historial-conversaciones [consulta]="consultaPara('historial')" />
-        } @else {
-          <app-bandeja-conversaciones [consulta]="consultaPara('bandeja')" />
-        }
-      </app-pestanas>
+      <div class="chats">
+        <app-bandeja-conversaciones [consulta]="consulta()" (exportar)="exportando.set(true)" (historial)="ir('historial')" />
+      </div>
+    }
+    @if (exportando()) {
+      <app-dialogo appCapa titulo="Exportar a Excel" (cerrar)="exportando.set(false)">
+        <app-exportar-contactos />
+        <button type="button" class="cerrar" (click)="exportando.set(false)">Cerrar</button>
+      </app-dialogo>
     }
   `,
   styles: `
     :host { display: block; }
-    .cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-4); margin-bottom: var(--e-3); }
-    .franja {
-      margin: 0;
-      padding: 0.35rem 0.75rem;
-      border-radius: var(--r-full);
-      background: var(--aviso-fondo);
-      color: var(--aviso-texto);
-      font-size: var(--fs-sm);
-      font-weight: 550;
-    }
-    .exportar { margin-left: auto; font-weight: 550; font-size: var(--fs-sm); }
-    .franja.urgente { background: var(--mal-fondo); color: var(--mal-texto); }
+    .chats { container: chats / inline-size; }
+    .abriendo { margin: 0; padding: var(--e-5); color: var(--texto-sec); }
+    .historial { display: grid; gap: var(--e-3); max-width: 1200px; margin: 0 auto; padding: var(--e-5) var(--e-4); }
+    .historial h1 { margin: 0; }
+    .volver { display: inline-flex; align-items: center; justify-self: start; gap: 0.3rem; min-height: 2.75rem; padding: 0 0.6rem 0 0; border: 0; background: none; color: var(--acento-texto); }
+    .cerrar { align-self: flex-end; }
   `,
 })
 export class ConversationList {
   private readonly sesion = inject(Sesion);
-  protected readonly atencion = inject(AtencionPendiente);
 
-  /** La URL con que se entró. Solo la usa la pestaña que abre; al cambiar de pestaña se empieza limpio. */
   private readonly inicial: Lector | null = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap ?? null;
-  private pestanaInicial: IdPestana = this.inicial ? pestanaDesdeQuery(this.inicial) : 'bandeja';
-  /** Ya se cambió de pestaña: la URL de entrada no se vuelve a aplicar. */
-  private consumida = false;
-
-  protected readonly pestana = signal<string | undefined>(this.pestanaInicial);
+  protected readonly pestana = signal<IdPestana>(this.inicial ? pestanaDesdeQuery(this.inicial) : 'bandeja');
+  /** La URL con que se entró. Solo la usa lo que se abre al entrar: al cambiar se empieza limpio. */
+  protected readonly consulta = signal<Lector | null>(this.inicial);
   protected readonly resolviendo = signal(false);
   protected readonly exportando = signal(false);
-  protected readonly ahora = signal(Date.now());
-
-  protected readonly opciones = computed<OpcionPestana[]>(() => [
-    { valor: 'bandeja', etiqueta: 'Bandeja', contador: this.atencion.total(), tipoContador: 'urgente' },
-    { valor: 'historial', etiqueta: 'Historial' },
-  ]);
-
-  /** La franja de avisos: esperan, demoradas, horario y, si el bot no contesta, que puede no estar al día. */
-  protected readonly franja = computed(() => {
-    const avisos = calcularAvisos(this.atencion.items(), this.ahora(), { total: this.atencion.total() });
-    const partes = avisos.texto ? [avisos.texto] : [];
-    if (this.atencion.sinConexion()) partes.push('Sin conexión con el bot: lo que ves puede no estar al día');
-    return partes.length ? { texto: partes.join(' · '), urgente: avisos.demoradas > 0 || this.atencion.sinConexion() } : null;
-  });
 
   constructor() {
-    effect(() => {
-      if (this.pestana() !== this.pestanaInicial) this.consumida = true;
-    });
-    const minuto = setInterval(() => this.ahora.set(Date.now()), 30_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(minuto));
-
     const id = this.inicial?.get('id');
-    if (id && !this.inicial?.get('pestana') && this.pestanaInicial === 'bandeja') {
-      this.resolviendo.set(true);
-      void this.esDelHistorial(id).then((historial) => {
-        if (historial) {
-          this.pestanaInicial = 'historial';
-          this.pestana.set('historial');
-        }
-        this.resolviendo.set(false);
-      });
-    }
+    if (!id || this.inicial?.get('pestana') || this.pestana() !== 'bandeja') return;
+    this.resolviendo.set(true);
+    void this.esDelHistorial(id).then((historial) => {
+      if (historial) this.pestana.set('historial');
+      this.resolviendo.set(false);
+    });
   }
 
-  /** Los parámetros de la URL para la pestaña que se abrió al entrar; las demás empiezan limpias. */
-  protected consultaPara(pestana: IdPestana): Lector | null {
-    return !this.consumida && pestana === this.pestanaInicial ? this.inicial : null;
+  protected ir(pestana: IdPestana): void {
+    this.consulta.set(null);
+    this.pestana.set(pestana);
   }
 
-  /** ¿Es una conversación del chat viejo? El CRM la conoce en `/api/conversaciones/{id}`. */
+  /** ¿Es una conversación del bot anterior? El CRM la conoce en `/api/conversaciones/{id}`. */
   private async esDelHistorial(id: string): Promise<boolean> {
     try {
       const cabecera = this.sesion.cabecera();

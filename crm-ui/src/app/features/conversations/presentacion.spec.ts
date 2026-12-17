@@ -10,16 +10,23 @@ import {
   estadoConversacion,
   etiquetaPostulante,
   estadoEntrega,
-  etiquetaResponsable,
-  motivoSinRespuesta,
   opcionesMensaje,
   rotuloPlantilla,
-  puedeEnviar,
   telefonoLegible,
   textoDeFallo,
   tomaVigente,
   ventanaAbierta,
+  colorDeNumero,
+  diaDeMensaje,
+  duracionCorta,
+  horaDeLista,
+  horaDeMensaje,
+  minutosDeVentana,
+  partesDeTexto,
+  siglasDeNumero,
+  vistaPrevia,
 } from './presentacion';
+import { guardarBorrador, leerBorradores } from './borradores';
 
 const AHORA = Date.parse('2026-10-14T15:00:00Z');
 const ABIERTA = '2026-10-15T10:00:00Z';
@@ -41,12 +48,12 @@ const toma: EstadoAtencion = {
 };
 
 describe('estado «Importada»', () => {
-  it('una conversación traída de Meta y sin tráfico en vivo no es «La atiende el bot»', () => {
+  it('una conversación traída de Meta y sin tráfico en vivo no es «Bot»', () => {
     expect(estadoConversacion('AUTOMATICA', true)).toEqual({ texto: 'Importada', tono: 'neutro' });
-    expect(estadoConversacion('AUTOMATICA', false).texto).toBe('La atiende el bot');
-    expect(estadoConversacion('AUTOMATICA').texto).toBe('La atiende el bot');
+    expect(estadoConversacion('AUTOMATICA', false).texto).toBe('Bot');
+    expect(estadoConversacion('AUTOMATICA').texto).toBe('Bot');
     // Si una persona la tomó, manda su estado real.
-    expect(estadoConversacion('TOMADA', true).texto).toBe('Tomada');
+    expect(estadoConversacion('TOMADA', true).texto).toBe('Equipo');
   });
 });
 
@@ -96,8 +103,8 @@ describe('presentación de la bandeja · mensajes', () => {
 
   it('dice quién escribió', () => {
     expect(autorMensaje({ direction: 'ENTRANTE', source: 'WHATSAPP' })).toBe('La persona');
-    expect(autorMensaje({ direction: 'SALIENTE', source: 'MANUAL' })).toBe('Consola del equipo');
-    expect(autorMensaje({ direction: 'SALIENTE', source: 'RESPUESTA' })).toBe('El bot');
+    expect(autorMensaje({ direction: 'SALIENTE', source: 'MANUAL' })).toBe('El equipo');
+    expect(autorMensaje({ direction: 'SALIENTE', source: 'RESPUESTA' })).toBe('Bot');
     // lo importado de Meta lo escribió la cuenta (la Página), no el bot
     expect(autorMensaje({ direction: 'SALIENTE', source: 'WHATSAPP', content: { importado: true, body: 'Hola' } })).toBe('La cuenta');
     expect(autorMensaje({ direction: 'ENTRANTE', source: 'WHATSAPP', content: { importado: true } })).toBe('La persona');
@@ -138,47 +145,91 @@ describe('presentación de la bandeja · estado de entrega', () => {
 });
 
 describe('presentación de la bandeja · conversación y responder', () => {
-  it('estado y responsable en llano', () => {
-    expect(estadoConversacion('PENDIENTE_HUMANO')).toEqual({ texto: 'Espera a una persona', tono: 'aviso' });
-    expect(estadoConversacion('AUTOMATICA').texto).toBe('La atiende el bot');
+  it('estado y teléfono en llano', () => {
+    expect(estadoConversacion('PENDIENTE_HUMANO')).toEqual({ texto: 'Espera', tono: 'aviso' });
+    expect(estadoConversacion('AUTOMATICA').texto).toBe('Bot');
     expect(estadoConversacion('CERRADA').texto).toBe('Resuelta');
-    expect(etiquetaResponsable('CONSOLA')).toBe('Consola del equipo');
-    expect(etiquetaResponsable('OTRA_PERSONA')).toBe('Otra persona');
-    expect(etiquetaResponsable(null)).toBeNull();
     expect(telefonoLegible('51999888777')).toBe('+51 999 888 777');
     expect(telefonoLegible('15551234567')).toBe('+15551234567');
   });
 
-  it('permite texto solo con la toma propia, vigente, con prueba y la ventana abierta', () => {
-    expect(puedeEnviar(conv, toma, 'Hola Rosa', AHORA)).toBe(true);
-    expect(puedeEnviar(conv, null, 'Hola', AHORA)).toBe(false);
-    expect(puedeEnviar({ ...conv, responsable: 'OTRA_PERSONA' }, toma, 'Hola', AHORA)).toBe(false);
-    expect(puedeEnviar(conv, { ...toma, subject_ref: null }, 'Hola', AHORA)).toBe(false);
-    expect(puedeEnviar(conv, { ...toma, authorization_ref: null }, 'Hola', AHORA)).toBe(false);
-  });
-
-  it('no envía si la revisión cambió después de la toma, ni con la toma pendiente', () => {
-    expect(puedeEnviar({ ...conv, revision: 5 }, toma, 'Hola', AHORA)).toBe(false);
-    expect(puedeEnviar(conv, { ...toma, state: 'PENDIENTE_HUMANO' }, 'Hola', AHORA)).toBe(false);
+  it('la prueba de la toma vale si es propia, vigente y de esta revisión', () => {
+    expect(tomaVigente(conv, toma)).toBe(true);
+    expect(tomaVigente(conv, null)).toBe(false);
+    expect(tomaVigente({ ...conv, responsable: 'OTRA_PERSONA' }, toma)).toBe(false);
+    expect(tomaVigente({ ...conv, revision: 5 }, toma)).toBe(false);
     expect(tomaVigente({ ...conv, state: 'PENDIENTE_HUMANO' }, toma)).toBe(false);
-  });
-
-  it('bloquea la ventana cerrada, el texto vacío y el que pasa de 4096', () => {
-    expect(puedeEnviar({ ...conv, window_until: CERRADA }, { ...toma, window_until: CERRADA }, 'Hola', AHORA)).toBe(false);
-    expect(puedeEnviar(conv, toma, '   ', AHORA)).toBe(false);
-    expect(puedeEnviar(conv, toma, 'a'.repeat(4097), AHORA)).toBe(false);
-    expect(puedeEnviar(conv, toma, '😀'.repeat(4096), AHORA)).toBe(true); // un emoji cuenta uno
+    expect(tomaVigente(conv, { ...toma, state: 'PENDIENTE_HUMANO' })).toBe(false);
+    expect(tomaVigente(conv, { ...toma, subject_ref: null })).toBe(false);
+    expect(tomaVigente(conv, { ...toma, authorization_ref: null })).toBe(false);
     expect(ventanaAbierta(null, AHORA)).toBe(false);
   });
+});
 
-  it('explica por qué no se puede escribir, en cada caso', () => {
-    expect(motivoSinRespuesta({ ...conv, state: 'AUTOMATICA' }, null, AHORA)).toContain('Tomar');
-    expect(motivoSinRespuesta({ ...conv, state: 'PENDIENTE_HUMANO' }, null, AHORA)).toContain('Tomar');
-    expect(motivoSinRespuesta({ ...conv, responsable: 'OTRA_PERSONA' }, toma, AHORA)).toContain('otra persona');
-    expect(motivoSinRespuesta({ ...conv, state: 'CERRADA' }, null, AHORA)).toContain('resuelta');
-    expect(motivoSinRespuesta({ ...conv, window_until: CERRADA }, { ...toma, window_until: CERRADA }, AHORA))
-      .toContain('plantilla aprobada');
-    expect(motivoSinRespuesta(conv, toma, AHORA)).toBeNull();
+describe('como en WhatsApp (spec 052)', () => {
+  // AHORA son las 10:00 del miércoles 14 en Lima.
+  it('la hora de la lista: hoy, ayer, el día de la semana o la fecha, siempre en Lima', () => {
+    expect(horaDeLista('2026-10-14T14:05:00Z', AHORA)).toBe('09:05');
+    expect(horaDeLista('2026-10-14T04:59:00Z', AHORA)).toBe('Ayer'); // 23:59 del 13 en Lima
+    expect(horaDeLista('2026-10-10T15:00:00Z', AHORA)).toBe('Sábado');
+    expect(horaDeLista('2026-10-07T15:00:00Z', AHORA)).toMatch(/^0?7\/10\/26$/);
+    expect(horaDeLista(null, AHORA)).toBe('');
+    expect(horaDeMensaje('2026-10-14T05:00:00Z')).toBe('00:00');
+  });
+
+  it('el separador de días', () => {
+    expect(diaDeMensaje('2026-10-14T14:00:00Z', AHORA)).toBe('Hoy');
+    expect(diaDeMensaje('2026-10-13T14:00:00Z', AHORA)).toBe('Ayer');
+    expect(diaDeMensaje('2026-10-05T14:00:00Z', AHORA)).toBe('Lunes, 5 de octubre');
+    expect(diaDeMensaje('2026-10-12T14:00:00Z', AHORA)).toBe('Lunes');
+  });
+
+  it('cuánto queda de la ventana de 24 h', () => {
+    expect(minutosDeVentana(ABIERTA, AHORA)).toBe(19 * 60);
+    expect(minutosDeVentana(CERRADA, AHORA)).toBeNull();
+    expect(minutosDeVentana(null, AHORA)).toBeNull();
+    expect(duracionCorta(52)).toBe('52 min');
+    expect(duracionCorta(119)).toBe('1 h');
+  });
+
+  it('la vista previa dice si fue el bot y, si fue el equipo, cómo va el envío', () => {
+    expect(vistaPrevia(mensaje({ content: { type: 'text', body: 'Hola\n\n¿qué tal?' } }))).toEqual({ bot: false, texto: 'Hola ¿qué tal?', entrega: null });
+    expect(vistaPrevia(mensaje({ direction: 'SALIENTE', source: 'RESPUESTA', execution: 'ACEPTADO', content: { type: 'text', body: 'Va' } }))).toMatchObject({ bot: true, entrega: null });
+    expect(vistaPrevia(mensaje({ direction: 'SALIENTE', source: 'MANUAL', execution: 'ACEPTADO', delivery: 'read', content: { type: 'text', body: 'Va' } }))).toMatchObject({ bot: false, entrega: { clave: 'leido' } });
+    expect(vistaPrevia(null)).toBeNull();
+  });
+
+  it('parte el texto en enlaces, *negrita* y _cursiva_, y nunca interpreta HTML ni javascript:', () => {
+    expect(partesDeTexto('Mira *esto* en https://renaser.pe/a_b?x=1. _Gracias_')).toEqual([
+      { tipo: 'texto', texto: 'Mira ' }, { tipo: 'negrita', texto: 'esto' }, { tipo: 'texto', texto: ' en ' },
+      { tipo: 'enlace', texto: 'https://renaser.pe/a_b?x=1' }, { tipo: 'texto', texto: '. ' }, { tipo: 'cursiva', texto: 'Gracias' },
+    ]);
+    const igual = (t: string) => expect(partesDeTexto(t)).toEqual([{ tipo: 'texto', texto: t }]);
+    igual('<b>hola</b> javascript:alert(1)');
+    igual('2*3*4 y mi_archivo_final');
+    igual('* no es negrita *');
+    expect(partesDeTexto('')).toEqual([]);
+  });
+
+  it('cada número tiene su color y sus siglas', () => {
+    const numeros = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}` }));
+    expect(colorDeNumero(numeros, 'n0')).toBe(1);
+    expect(colorDeNumero(numeros, 'n6')).toBe(1);
+    expect(colorDeNumero(numeros, 'otro')).toBeNull();
+    expect(siglasDeNumero('Kelin Merma')).toBe('KM');
+    expect(siglasDeNumero('Ventas')).toBe('VE');
+    expect(siglasDeNumero(null)).toBe('#');
+  });
+
+  it('los borradores se guardan por chat en la pestaña y vacíos se borran', () => {
+    const datos = new Map<string, string>();
+    const almacen = () => ({ getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v) }) as unknown as Storage;
+    const uno = guardarBorrador({}, 'a', 'Hola', almacen);
+    expect(leerBorradores(almacen)).toEqual({ a: 'Hola' });
+    expect(guardarBorrador(uno, 'a', '', almacen)).toEqual({});
+    expect(leerBorradores(almacen)).toEqual({});
+    expect(leerBorradores(() => { throw new Error('bloqueado'); })).toEqual({});
+    expect(guardarBorrador({}, 'a', 'x', () => { throw new Error('bloqueado'); })).toEqual({ a: 'x' });
   });
 });
 

@@ -3,18 +3,28 @@
 import base64
 import hmac
 import json
+import re
+import unicodedata
+from datetime import datetime
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.atencion import (
+    PROPOSITOS,
     auditar,
     cargar_conversacion,
     inicio_ventana_humana,
     sujeto,
     ventana_humana,
 )
-from renaser_conversacion.dominio.contratos import MensajeListado, ResultadoEnvio, ResumenConversacion
+from renaser_conversacion.dominio.contratos import (
+    MarcasConversacion,
+    MensajeListado,
+    NoLeidasDeCuenta,
+    ResultadoEnvio,
+    ResumenConversacion,
+)
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
@@ -26,9 +36,84 @@ IMPORTADA = """(c.atencion='AUTOMATICA'
     AND NOT EXISTS(SELECT 1 FROM mensaje v WHERE v.conversacion_id=c.id AND v.direccion='ENTRANTE'
                    AND v.procedencia='VIVO')
     AND EXISTS(SELECT 1 FROM mensaje x WHERE x.conversacion_id=c.id AND x.procedencia='IMPORTADO'))"""
+
+
+# Sin mayúsculas ni tildes, igual en SQL y en lo que se busca (`_plano`).
+def _plano_sql(columna: str) -> str:
+    return f"translate(lower(coalesce({columna},'')),'áàâãäéèêëíìîïóòôõöúùûüñç','aaaaaeeeeiiiiooooouuuunc')"
+
+
+# Desde cuántas letras se mira dentro de los mensajes: con menos coincide casi todo.
+MINIMO_EN_MENSAJES = 3
+SIN_LEER = "(b.no_leidos>0 OR b.marcada_no_leida)"
+# Los chats del filtro, sin contar el estado: de aquí salen la página, `total` y `total_en_todas`.
+DESDE = """FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+    LEFT JOIN conversacion_bandeja b ON b.conversacion_id=c.id"""
+VISIBLES = """NOT c.equipo AND CASE %(postulantes)s::text WHEN 'solo' THEN c.postulante WHEN 'todos' THEN true
+    ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END"""
+FILTRO_BUSQUEDA = f"""(%(busca)s::text IS NULL
+    OR position(%(busca)s in lower(i.interlocutor))>0
+    OR position(%(busca)s in {_plano_sql("i.evidencia->>'usuario'")})>0
+    OR i.interlocutor=ANY(%(telefonos)s::text[])
+    OR (%(letras)s AND position(%(busca)s in {_plano_sql("i.evidencia->>'nombre'")})>0)
+    OR (%(en_mensajes)s AND EXISTS(SELECT 1 FROM mensaje t WHERE t.conversacion_id=c.id
+        AND position(%(busca)s in {_plano_sql("t.texto")})>0)))"""
+FILTRO_LISTA = f"""c.cuenta_id=ANY(%(cuentas)s::uuid[]) AND {VISIBLES} AND {FILTRO_BUSQUEDA}
+    AND (%(archivadas)s::boolean IS NULL OR (b.archivada_en IS NOT NULL)=%(archivadas)s)"""
 # `AUTOMATICA` en el filtro de estado no incluye las importadas.
-FILTRO_ESTADO = f"""(%s::text IS NULL OR c.atencion=%s)
-    AND (%s::text IS DISTINCT FROM 'AUTOMATICA' OR NOT {IMPORTADA})"""
+FILTRO_ESTADO = f"""(%(state)s::text IS NULL OR c.atencion=%(state)s)
+    AND (%(state)s::text IS DISTINCT FROM 'AUTOMATICA' OR NOT {IMPORTADA})
+    AND (%(pending)s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%(pending)s)
+    AND (NOT %(no_leidas)s::boolean OR {SIN_LEER})"""
+# Primero las fijadas; después, la que tuvo el último mensaje.
+ORDEN = "(b.fijada_en IS NOT NULL, coalesce(b.ultimo_en,c.created_at), c.id)"
+
+
+def _plano(texto: str) -> str:
+    sin_tildes = unicodedata.normalize("NFD", texto.lower())
+    return "".join(x for x in sin_tildes if not unicodedata.combining(x))
+
+
+def _busqueda(search, telefonos):
+    """Lo escrito en el buscador. Sin letras es un teléfono, escrito como sea («+51 999-888»); con letras se
+    busca en el nombre, el usuario y los mensajes. `telefonos`: los que el CRM sabe que son de ese nombre."""
+    texto = _plano(search or "").strip().removeprefix("@")
+    letras = any(x.isalpha() for x in texto)
+    if not letras:
+        texto = re.sub(r"\D", "", texto) or texto
+    return {
+        "busca": texto or None,
+        "letras": letras,
+        "en_mensajes": letras and len(texto) >= MINIMO_EN_MENSAJES,
+        "telefonos": telefonos or [],
+    }
+
+
+def _mensaje(m):
+    return MensajeListado(
+        message_id=m["id"],
+        sequence=m["secuencia"],
+        direction=m["direccion"],
+        content=m["contenido"],
+        occurred_at=m["occurred_at"],
+        source=m["origen"] or "WHATSAPP",
+        execution=m["estado"],
+        delivery=m["delivery"],
+        eco=bool((m["contenido"] or {}).get("eco")),
+    )
+
+
+def _recorte(texto, busca, antes=30, largo=160):
+    """El trozo del mensaje donde está lo buscado."""
+    if not texto or not busca:
+        return None
+    en = max(_plano(texto).find(busca) - antes, 0)
+    return ("…" if en else "") + " ".join(texto[en : en + largo].split())
+
+
+def _orden(c):
+    """La posición de una fila en `ORDEN`, para seguir desde ahí."""
+    return [c["fijada_en"] is not None, (c["ultimo_en"] or c["created_at"]).isoformat(), str(c["id"])]
 
 
 class Bandeja:
@@ -107,6 +192,9 @@ class Bandeja:
         postulantes="excluir",
         canal=None,
         cuenta_red=None,
+        no_leidas=False,
+        archivadas=None,
+        telefonos=None,
     ):
         """`canal` (spec 014): sin él, solo la cuenta pedida (WhatsApp, como siempre); `todos` o el nombre
         de un canal (`instagram`, `messenger`, `whatsapp`) lista las conversaciones de todas las cuentas del
@@ -114,9 +202,13 @@ class Bandeja:
         «Cuenta» de la consola). `total` y `total_en_todas` (esta vista y lo mismo sin estado ni `pending`)
         permiten avisar cuántas conversaciones esconde el filtro de estado. `postulantes`: `excluir` (por
         defecto) oculta las de postulantes de EX salvo que esperen a una persona; `solo` muestra únicamente
-        esas (spec 007)."""
-        if postulantes not in ("excluir", "solo"):
-            raise ErrorDominio("filtro_invalido", "postulantes admite excluir o solo", 422)
+        esas (spec 007); `todos` no distingue, para buscar a alguien.
+
+        Spec 052: primero las fijadas y después por último mensaje. `no_leidas` deja las que faltan leer;
+        `archivadas` es None para no distinguir. `no_leidas_por_cuenta` y `archivadas_total` no dependen del
+        estado, la búsqueda ni la cuenta elegida: son los globos de los números y del archivo."""
+        if postulantes not in ("excluir", "solo", "todos"):
+            raise ErrorDominio("filtro_invalido", "postulantes admite excluir, solo o todos", 422)
         contexto = digest(
             {
                 "actor": str(actor["id"]),
@@ -127,12 +219,18 @@ class Bandeja:
                 "postulantes": postulantes,
                 "canal": canal,
                 "cuenta_red": str(cuenta_red) if cuenta_red else None,
+                "no_leidas": no_leidas,
+                "archivadas": archivadas,
+                "telefonos": telefonos,
                 "type": "conversations",
             }
         )
         posicion = self._posicion(cursor, contexto)
         try:
-            anterior = UUID(posicion) if posicion is not None else None
+            anterior = None
+            if posicion is not None:
+                fijada, en, ultimo = posicion
+                anterior = (bool(fijada), datetime.fromisoformat(en), UUID(ultimo))
         except (ValueError, TypeError):
             raise ErrorDominio("cursor_invalido", "Cursor inválido", 422) from None
         with self.almacen.conexion() as conn:
@@ -144,6 +242,7 @@ class Bandeja:
                     c = self._cuenta(conn, actor, otra)
                     if c["ambito"] == cuenta["ambito"] and canal in ("todos", c["proveedor"]):
                         cuentas.append(c["id"])
+            todas = cuentas
             if cuenta_red:
                 if not canal or cuenta_red not in cuentas:
                     raise ErrorDominio(
@@ -151,49 +250,59 @@ class Bandeja:
                     )
                 cuentas = [cuenta_red]
             usuarios = self._usuarios(conn, cuentas)
+            filtro = {
+                "cuentas": cuentas,
+                "state": state,
+                "pending": pending,
+                "postulantes": postulantes,
+                "no_leidas": no_leidas,
+                "archivadas": archivadas,
+                **_busqueda(search, telefonos),
+            }
             totales = conn.execute(
-                f"""SELECT count(*) FILTER (WHERE {FILTRO_ESTADO}
-                       AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)) AS vista,
-                    count(*) AS todas
-                FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo
-                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
-                     OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
-                AND CASE WHEN %s::text='solo' THEN c.postulante
-                    ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END""",
-                (state, state, state, pending, pending, cuentas, search, search, search, postulantes),
+                f"""SELECT count(*) FILTER (WHERE {FILTRO_ESTADO}) AS vista, count(*) AS todas
+                {DESDE} WHERE {FILTRO_LISTA}""",
+                filtro,
             ).fetchone()
             rows = conn.execute(
                 f"""SELECT c.*,i.interlocutor,i.evidencia->>'usuario' AS usuario,
                 i.evidencia->>'nombre' AS nombre,{IMPORTADA} AS importada,a.proveedor,
-                (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
-                FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                JOIN cuenta_canal a ON a.id=c.cuenta_id
-                WHERE c.cuenta_id=ANY(%s::uuid[]) AND NOT c.equipo AND (%s::uuid IS NULL OR c.id<%s)
-                AND {FILTRO_ESTADO}
-                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
-                     OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
-                AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)
-                AND CASE WHEN %s::text='solo' THEN c.postulante
-                    ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END
-                ORDER BY c.id DESC LIMIT %s""",
-                (
-                    cuentas,
-                    anterior,
-                    anterior,
-                    state,
-                    state,
-                    state,
-                    search,
-                    search,
-                    search,
-                    pending,
-                    pending,
-                    postulantes,
-                    limit + 1,
-                ),
+                b.ultimo_mensaje_id,b.ultimo_en,coalesce(b.no_leidos,0) AS no_leidos,
+                coalesce(b.marcada_no_leida,false) AS marcada_no_leida,b.archivada_en,b.fijada_en,
+                CASE WHEN %(en_mensajes)s THEN (SELECT t.texto FROM mensaje t WHERE t.conversacion_id=c.id
+                    AND position(%(busca)s in {_plano_sql("t.texto")})>0
+                    ORDER BY t.secuencia DESC LIMIT 1) END AS coincidencia
+                {DESDE} JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE {FILTRO_LISTA} AND {FILTRO_ESTADO}
+                AND (NOT %(sigue)s OR {ORDEN}<(%(a_fijada)s::boolean,%(a_en)s::timestamptz,%(a_id)s::uuid))
+                ORDER BY {ORDEN} DESC LIMIT %(limite)s""",
+                filtro
+                | {
+                    "sigue": anterior is not None,
+                    "a_fijada": anterior[0] if anterior else None,
+                    "a_en": anterior[1] if anterior else None,
+                    "a_id": anterior[2] if anterior else None,
+                    "limite": limit + 1,
+                },
             ).fetchall()
-            vistas = pases().vistas(conn, [c["id"] for c in rows[:limit]])
+            globos = conn.execute(
+                f"""SELECT c.cuenta_id,
+                count(*) FILTER (WHERE b.archivada_en IS NULL AND {SIN_LEER}) AS no_leidas,
+                count(*) FILTER (WHERE b.archivada_en IS NULL AND c.atencion='PENDIENTE_HUMANO') AS esperan,
+                count(*) FILTER (WHERE b.archivada_en IS NOT NULL) AS archivadas
+                {DESDE} WHERE c.cuenta_id=ANY(%(cuentas)s::uuid[]) AND {VISIBLES} GROUP BY c.cuenta_id""",
+                {"cuentas": todas, "postulantes": "excluir"},
+            ).fetchall()
+            pagina = rows[:limit]
+            ultimos = {
+                m["id"]: _mensaje(m)
+                for m in conn.execute(
+                    """SELECT m.*,e.origen,e.estado,e.delivery FROM mensaje m
+                    LEFT JOIN envio e ON e.mensaje_id=m.id WHERE m.id=ANY(%s::uuid[])""",
+                    ([c["ultimo_mensaje_id"] for c in pagina if c["ultimo_mensaje_id"]],),
+                ).fetchall()
+            }
+            vistas = pases().vistas(conn, [c["id"] for c in pagina])
             items = [
                 ResumenConversacion(
                     conversation_id=c["id"],
@@ -204,7 +313,7 @@ class Bandeja:
                     window_until=ventana_humana(c),
                     interlocutor=c["interlocutor"],
                     operador_id=c["operador_id"],
-                    last_activity=c["last_activity"],
+                    last_activity=c["ultimo_en"],
                     canal=c["proveedor"] if canal else None,
                     usuario=c["usuario"],
                     cuenta_usuario=usuarios.get(c["cuenta_id"]),
@@ -216,17 +325,66 @@ class Bandeja:
                     if c["celular_hasta"] and c["celular_hasta"] > ahora()
                     else None,
                     pase=vistas.get(c["id"]),
+                    ultimo_mensaje=ultimos.get(c["ultimo_mensaje_id"]),
+                    no_leidos=c["no_leidos"],
+                    marcada_no_leida=c["marcada_no_leida"],
+                    archivada=c["archivada_en"] is not None,
+                    fijada=c["fijada_en"] is not None,
+                    coincidencia=_recorte(c["coincidencia"], filtro["busca"]),
                 )
-                for c in rows[:limit]
+                for c in pagina
             ]
             return {
                 "items": items,
                 "total": totales["vista"],
                 "total_en_todas": totales["todas"],
-                "next_cursor": self._cursor(contexto, str(rows[limit - 1]["id"]))
-                if len(rows) > limit
-                else None,
+                "no_leidas_por_cuenta": [
+                    NoLeidasDeCuenta(
+                        account_id=g["cuenta_id"], no_leidas=g["no_leidas"], esperan=g["esperan"]
+                    )
+                    for g in globos
+                    if g["no_leidas"] or g["esperan"]
+                ],
+                "archivadas_total": sum(g["archivadas"] for g in globos if g["cuenta_id"] in cuentas),
+                "next_cursor": self._cursor(contexto, _orden(pagina[-1])) if len(rows) > limit else None,
             }
+
+    def marcar(self, actor, conversation_id, body):
+        """Leída, no leída, archivada o fijada (spec 052): común a todo el equipo. No toca la revisión de la
+        conversación ni lo que hace el bot. Repetirla deja lo mismo, así que no lleva Idempotency-Key."""
+        with self.almacen.conexion() as conn:
+            cargar_conversacion(conn, actor, conversation_id, "chat:assign")
+            conn.execute(
+                """INSERT INTO conversacion_bandeja(conversacion_id) VALUES(%s)
+                ON CONFLICT (conversacion_id) DO NOTHING""",
+                (conversation_id,),
+            )
+            # `hasta`: lo que llegó después de lo que se estaba viendo sigue sin leer. Los no leídos son
+            # siempre los últimos, así que nunca suben por marcar una lectura vieja.
+            fila = conn.execute(
+                """UPDATE conversacion_bandeja b SET
+                no_leidos=CASE WHEN %(leida)s::boolean IS TRUE THEN least(b.no_leidos, CASE
+                    WHEN %(hasta)s::bigint IS NULL THEN 0 ELSE (SELECT count(*) FROM mensaje m
+                        WHERE m.conversacion_id=b.conversacion_id AND m.secuencia>%(hasta)s
+                        AND m.direccion='ENTRANTE' AND m.procedencia='VIVO' AND m.tipo<>'reaction') END)
+                    ELSE b.no_leidos END,
+                marcada_no_leida=coalesce(NOT %(leida)s::boolean, b.marcada_no_leida),
+                archivada_en=CASE WHEN %(archivada)s::boolean IS NULL THEN b.archivada_en
+                    WHEN %(archivada)s THEN coalesce(b.archivada_en,now()) END,
+                fijada_en=CASE WHEN %(archivada)s::boolean IS TRUE THEN NULL
+                    WHEN %(fijada)s::boolean IS NULL THEN b.fijada_en
+                    WHEN %(fijada)s THEN coalesce(b.fijada_en,now()) END,
+                actualizada_por=%(actor)s,updated_at=now()
+                WHERE b.conversacion_id=%(id)s RETURNING *""",
+                body.model_dump() | {"id": conversation_id, "actor": str(actor["id"])},
+            ).fetchone()
+            return MarcasConversacion(
+                conversation_id=conversation_id,
+                no_leidos=fila["no_leidos"],
+                marcada_no_leida=fila["marcada_no_leida"],
+                archivada=fila["archivada_en"] is not None,
+                fijada=fila["fijada_en"] is not None,
+            )
 
     def mensajes(self, actor, conversation_id, limit=100, cursor=None):
         contexto = digest(
@@ -246,20 +404,7 @@ class Bandeja:
                 ORDER BY m.secuencia DESC LIMIT %s""",
                 (conversation_id, posicion, posicion, limit + 1),
             ).fetchall()
-            items = [
-                MensajeListado(
-                    message_id=m["id"],
-                    sequence=m["secuencia"],
-                    direction=m["direccion"],
-                    content=m["contenido"],
-                    occurred_at=m["occurred_at"],
-                    source=m["origen"] or "WHATSAPP",
-                    execution=m["estado"],
-                    delivery=m["delivery"],
-                    eco=bool((m["contenido"] or {}).get("eco")),
-                )
-                for m in reversed(rows[:limit])
-            ]
+            items = [_mensaje(m) for m in reversed(rows[:limit])]
             return {
                 "items": items,
                 "next_cursor": self._cursor(contexto, rows[limit - 1]["secuencia"])
@@ -312,7 +457,7 @@ class Bandeja:
             if (
                 not aut
                 or aut["evidencia"].get("message_id") != str(acreditado.message_id)
-                or (aut["evidencia"].get("proposito") != "atencion_humana_solicitada")
+                or aut["evidencia"].get("proposito") not in PROPOSITOS
             ):
                 raise ErrorDominio("sin_autorizacion", "Autorización de atención humana requerida", 403)
             if body.valid_until > aut["valid_until"]:
@@ -326,7 +471,7 @@ class Bandeja:
             )
             enviados = conn.execute(
                 """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
-                AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO')
+                AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO') AND origen='MANUAL'
                 AND created_at>now()-interval '1 hour'""",
                 (c["id"],),
             ).fetchone()["n"]
@@ -352,7 +497,7 @@ class Bandeja:
                     "operador_envio": responsable,
                     "valid_until": body.valid_until,
                     "envios_hora": enviados,
-                    "limite": self.almacen.settings.response_limit,
+                    "limite": self.almacen.settings.manual_limit,
                     "derivacion": False,
                     "contenido": contenido,
                     "autorizacion_ref": body.authorization_ref.model_dump(mode="json"),

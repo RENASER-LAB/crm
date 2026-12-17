@@ -3,12 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Api } from '../api/api';
 import { apiBandejaConversacionesGet } from '../api/fn/operations/api-bandeja-conversaciones-get';
 import { apiBandejaConversacionesIdAtencionPost } from '../api/fn/operations/api-bandeja-conversaciones-id-atencion-post';
+import { apiBandejaConversacionesIdMarcasPatch } from '../api/fn/operations/api-bandeja-conversaciones-id-marcas-patch';
 import { apiBandejaConversacionesIdMensajesGet } from '../api/fn/operations/api-bandeja-conversaciones-id-mensajes-get';
 import { apiBandejaConversacionesIdMensajesPost } from '../api/fn/operations/api-bandeja-conversaciones-id-mensajes-post';
 import { apiBandejaEstadoGet } from '../api/fn/operations/api-bandeja-estado-get';
 import { apiBandejaPendientesGet } from '../api/fn/operations/api-bandeja-pendientes-get';
 import { apiBandejaPlantillasGet } from '../api/fn/operations/api-bandeja-plantillas-get';
 import { apiBandejaCuentasDeRedesGet } from '../api/fn/operations/api-bandeja-cuentas-de-redes-get';
+import type { CambioMarcasBandeja } from '../api/models/cambio-marcas-bandeja';
+import type { MarcasBandeja } from '../api/models/marcas-bandeja';
 import type { ConversacionBandeja } from '../api/models/conversacion-bandeja';
 import type { CuentaDeRed } from '../api/models/cuenta-de-red';
 import type { EstadoBandeja } from '../api/models/estado-bandeja';
@@ -50,7 +53,8 @@ export interface PaseEnLista {
   motivo: string;
   motivo_texto?: string | null;
 }
-export type ConversacionBandejaApi = ConversacionBandeja & DatosDeNumero & { pase?: PaseEnLista | null };
+export type ConversacionBandejaApi = Omit<ConversacionBandeja, 'ultimo_mensaje'> &
+  DatosDeNumero & { pase?: PaseEnLista | null; ultimo_mensaje?: MensajeBandeja | null };
 export type EstadoConversacion = ConversacionBandeja['state'];
 export type AccionAtencion = 'TOMAR' | 'DEVOLVER' | 'CERRAR';
 
@@ -71,6 +75,10 @@ export interface MensajeBandeja {
   /** Si es una plantilla, lo que leyó la persona (spec 049). Lo agrega el CRM; sin texto guardado, no viene. */
   plantilla?: { texto: string; botones: string[]; cabecera?: string | null } | null;
 }
+
+export type CambioMarcas = CambioMarcasBandeja;
+/** Una página de la lista, con cada conversación como la manda el CRM. */
+export type PaginaDeChats = Omit<PaginaBandeja, 'items'> & { items: ConversacionBandejaApi[] };
 
 export interface PaginaMensajes {
   items: MensajeBandeja[];
@@ -137,13 +145,20 @@ export interface PlantillaDisponible {
   language: string;
   /** Nombres de las variables que hay que llenar, en orden. */
   variables: string[];
+  /** Lo que leerá la persona, con sus datos como `{{1}}`; sin texto guardado en el CRM, no viene. */
+  texto?: string;
+  botones?: string[];
+  cabecera?: string | null;
 }
 
 /** Lo que se pide a la lista. Lo que no viene, no se manda. */
 export interface ConsultaBandeja {
   state?: EstadoConversacion;
   pending?: boolean;
-  postulantes?: 'excluir' | 'solo';
+  postulantes?: 'excluir' | 'solo' | 'todos';
+  noLeidas?: boolean;
+  /** `true`, solo las archivadas; `false`, sin ellas; ausente, todas. */
+  archivadas?: boolean;
   search?: string;
   /** Filtro de red, en el servidor: `instagram`, `facebook`, `messenger`, `whatsapp`; sin él, todas. */
   red?: string;
@@ -308,30 +323,28 @@ export class BandejaApi {
   }
 
   /** Una página de la lista. `null` si mientras tanto se pidió otra (llegó tarde). */
-  async listar(consulta: ConsultaBandeja, cursor?: string | null): Promise<PaginaBandeja | null> {
+  async listar(consulta: ConsultaBandeja, cursor?: string | null): Promise<PaginaDeChats | null> {
     const params = {
       ...(consulta.state ? { state: consulta.state } : {}),
       ...(consulta.pending ? { pending: true } : {}),
-      ...(consulta.postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
+      ...(consulta.postulantes && consulta.postulantes !== 'excluir' ? { postulantes: consulta.postulantes } : {}),
+      ...(consulta.noLeidas ? { noLeidas: true } : {}),
+      ...(consulta.archivadas === undefined ? {} : { archivadas: consulta.archivadas }),
       ...(consulta.search?.trim() ? { search: consulta.search.trim() } : {}),
       ...(consulta.red ? { red: consulta.red.toUpperCase() as 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK' } : {}),
       ...(consulta.cuenta || consulta.numero ? { cuenta: (consulta.cuenta || consulta.numero) as string } : {}),
       ...(cursor ? { cursor } : {}),
       limit: TAMANO_PAGINA,
     };
-    return this.ultima('lista', () => this.api.invoke(apiBandejaConversacionesGet, params));
+    return this.ultima('lista', () => this.api.invoke(apiBandejaConversacionesGet, params) as Promise<PaginaDeChats>);
   }
 
   /** Una conversación por su id, buscándola por teléfono en el bot (no hay lectura de una sola). */
-  async buscar(id: string, telefono: string, postulantes: 'excluir' | 'solo' = 'excluir'): Promise<ConversacionBandeja | null> {
+  async buscar(id: string, telefono: string): Promise<ConversacionBandejaApi | null> {
     const pagina = await this.llamar(() =>
-      this.api.invoke(apiBandejaConversacionesGet, {
-        search: telefono,
-        limit: TAMANO_PAGINA,
-        ...(postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
-      }),
+      this.api.invoke(apiBandejaConversacionesGet, { search: telefono, limit: TAMANO_PAGINA, postulantes: 'todos' }),
     );
-    return pagina.items.find((c) => c.conversation_id === id) ?? null;
+    return (pagina as PaginaDeChats).items.find((c) => c.conversation_id === id) ?? null;
   }
 
   /**
@@ -339,11 +352,9 @@ export class BandejaApi {
    * de Inicio). Con el teléfono, lo busca; sin él, mira primero entre las que esperan y las tomadas,
    * que es de donde vienen esos enlaces, y después en la primera página de todas y de postulantes.
    */
-  async localizar(id: string, telefono?: string | null): Promise<ConversacionBandeja | null> {
+  async localizar(id: string, telefono?: string | null): Promise<ConversacionBandejaApi | null> {
     const digitos = telefono?.replace(/\D/g, '') ?? '';
-    if (digitos) {
-      return (await this.buscar(id, digitos, 'excluir')) ?? (await this.buscar(id, digitos, 'solo'));
-    }
+    if (digitos) return this.buscar(id, digitos);
     const consultas: ConsultaBandeja[] = [{ pending: true }, { state: 'TOMADA' }, {}, { postulantes: 'solo' }];
     for (const consulta of consultas) {
       const pagina = await this.llamar(() =>
@@ -354,7 +365,7 @@ export class BandejaApi {
           limit: 100,
         }),
       );
-      const encontrada = pagina.items.find((c) => c.conversation_id === id);
+      const encontrada = (pagina as PaginaDeChats).items.find((c) => c.conversation_id === id);
       if (encontrada) return encontrada;
     }
     return null;
@@ -372,9 +383,14 @@ export class BandejaApi {
     });
   }
 
-  /** Plantillas aprobadas de servicio, para la ventana cerrada. */
-  async plantillas(): Promise<PlantillaDisponible[]> {
-    const r = (await this.llamar(() => this.api.invoke(apiBandejaPlantillasGet))) as { items?: unknown } | null;
+  /** Leída, no leída, archivada o fijada, para todo el equipo. Repetirla deja lo mismo. */
+  async marcar(id: string, cambio: CambioMarcas): Promise<MarcasBandeja> {
+    return this.llamar(() => this.api.invoke(apiBandejaConversacionesIdMarcasPatch, { id, body: cambio }));
+  }
+
+  /** Plantillas aprobadas de servicio, para la ventana cerrada. Cada número tiene las suyas: `cuenta` es la del chat. */
+  async plantillas(cuenta?: string | null): Promise<PlantillaDisponible[]> {
+    const r = (await this.llamar(() => this.api.invoke(apiBandejaPlantillasGet, cuenta ? { cuenta } : {}))) as { items?: unknown } | null;
     return Array.isArray(r?.items) ? (r.items as PlantillaDisponible[]) : [];
   }
 

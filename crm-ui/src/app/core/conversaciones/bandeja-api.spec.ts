@@ -192,11 +192,36 @@ describe('BandejaApi · cliente de /api/bandeja', () => {
     expect(await vacia).toEqual([]);
   });
 
+  it('las plantillas son las del número del chat (spec 052)', async () => {
+    const r = api.plantillas(CONV);
+    const req = http.expectOne((q) => q.url === '/api/bandeja/plantillas');
+    expect(req.request.params.get('cuenta')).toBe(CONV);
+    req.flush({ items: [] });
+    await r;
+  });
+
+  it('marcar manda solo el cambio; la lista pide no leídos y archivados (spec 052)', async () => {
+    const m = api.marcar(CONV, { leida: true, hasta: 9 });
+    const req = http.expectOne(`/api/bandeja/conversaciones/${CONV}/marcas`);
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ leida: true, hasta: 9 });
+    req.flush({ conversation_id: CONV, no_leidos: 0, marcada_no_leida: false, archivada: false, fijada: false });
+    expect((await m).no_leidos).toBe(0);
+
+    const l = api.listar({ noLeidas: true, archivadas: false, postulantes: 'todos' });
+    const lista = http.expectOne((q) => q.url === '/api/bandeja/conversaciones');
+    expect(lista.request.params.get('noLeidas')).toBe('true');
+    expect(lista.request.params.get('archivadas')).toBe('false');
+    expect(lista.request.params.get('postulantes')).toBe('todos');
+    lista.flush({ items: [], next_cursor: null });
+    await l;
+  });
+
   it('busca una conversación por teléfono y se queda con la de ese id', async () => {
-    const r = api.buscar(CONV, '51999999999', 'solo');
+    const r = api.buscar(CONV, '51999999999');
     const req = http.expectOne((q) => q.url === '/api/bandeja/conversaciones');
     expect(req.request.params.get('search')).toBe('51999999999');
-    expect(req.request.params.get('postulantes')).toBe('solo');
+    expect(req.request.params.get('postulantes')).toBe('todos');
     req.flush({ items: [
       { conversation_id: 'otra', interlocutor: '519999999990', state: 'AUTOMATICA', revision: 1 },
       { conversation_id: CONV, interlocutor: '51999999999', state: 'TOMADA', revision: 7 },

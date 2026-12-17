@@ -29,9 +29,9 @@ export function textoContador(valor: number | null | undefined): string | null {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 1.5rem;
-      height: 1.5rem;
-      padding: 0 0.45rem;
+      min-width: var(--contador-lado, 1.5rem);
+      height: var(--contador-lado, 1.5rem);
+      padding: 0 var(--contador-relleno, 0.45rem);
       border-radius: var(--r-full);
       font-size: var(--fs-xs);
       font-weight: 650;

@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { BandejaApi, ContenidoEnvio, PlantillaDisponible, falloDe } from '../../core/conversaciones/bandeja-api';
 import { textoDeFallo } from './presentacion';
 
@@ -13,117 +13,121 @@ export function nombreVariable(variable: string): string {
   return /^\d+$/.test(variable) ? `Dato ${variable}` : nombrePlantilla(variable);
 }
 
+const MARCA = /\{\{\s*([\w.-]+)\s*\}\}/g;
+
+/** El texto con los datos puestos; el que falta se ve como «…». */
+export function conValores(texto: string, valores: Record<string, string>): string {
+  return texto.replace(MARCA, (_, v: string) => valores[v]?.trim() || '…');
+}
+
+/** Si la plantilla saluda por el nombre («Hola {{1}}») o pide un dato que se llama así, ya va puesto. */
+export function datosConocidos(p: PlantillaDisponible, nombre: string | null): Record<string, string> {
+  const primero = nombre?.trim().split(/\s+/)[0];
+  if (!primero) return {};
+  const saludo = p.texto?.match(/hola,?\s*\{\{\s*([\w.-]+)\s*\}\}/i)?.[1];
+  const variable = p.variables.find((v) => v === saludo || /^nombre$/i.test(v));
+  return variable ? { [variable]: primero } : {};
+}
+
 /**
- * Escribir con la ventana de 24 horas cerrada (spec 011, FR-002 y escenario 1.3): WhatsApp solo deja
- * mandar una plantilla aprobada. Aquí se elige una de las plantillas de ATENCIÓN que el bot tiene
- * aprobadas (`/api/bandeja/plantillas`) y se llenan sus datos. Ninguna de las dos aplicaciones lo
- * tenía: la bandeja aparte solo decía «espera un nuevo mensaje».
+ * Escribir con la ventana de 24 horas cerrada (specs 011 y 052): WhatsApp solo deja mandar una plantilla aprobada. Cada una se
+ * ve con el texto que leerá la persona y sus datos ya puestos. Son las del número al que escribió: cada número tiene las suyas.
  *
- * No envía nada por su cuenta: entrega el contenido a `responder.ts`, que lo manda con la misma
- * prueba de la toma, la misma clave de idempotencia y los mismos avisos que un texto.
+ * No envía nada por su cuenta: entrega el contenido a `responder.ts`, que lo manda como cualquier mensaje.
  */
 @Component({
   selector: 'app-plantilla-aprobada',
   template: `
-    <section class="plantillas" aria-label="Plantillas aprobadas">
-      @switch (estado()) {
-        @case ('cargando') {
-          <p class="nota" aria-live="polite">Cargando las plantillas aprobadas…</p>
-        }
-        @case ('error') {
-          <p class="nota mala" role="alert">{{ error() }}</p>
-          <button type="button" (click)="cargar()">Volver a intentar</button>
-        }
-        @default {
-          @if (plantillas().length === 0) {
-            <p class="nota">
-              No hay plantillas de atención aprobadas. Pide a quien administra el WhatsApp que apruebe una;
-              mientras tanto, si es urgente, llámale.
-            </p>
-          } @else {
-            <fieldset>
-              <legend>Elige la plantilla</legend>
-              @for (p of plantillas(); track p.name + p.language) {
-                <label class="opcion">
-                  <input type="radio" name="plantilla" [checked]="elegida() === p" (change)="elegir(p)" [disabled]="bloqueado()" />
-                  <span>{{ nombre(p.name) }}</span>
-                  <span class="idioma">{{ p.language }}</span>
-                </label>
-              }
-            </fieldset>
-            @if (elegida(); as p) {
-              @for (v of p.variables; track v) {
-                <label class="dato">
-                  <span>{{ variable(v) }}</span>
-                  <input type="text" [value]="valores()[v] ?? ''" (input)="poner(v, $event)" [disabled]="bloqueado()"
-                         maxlength="1000" [attr.aria-label]="variable(v)" />
-                </label>
-              }
-              <button type="button" class="primary enviar" (click)="enviar()" [disabled]="!lista() || bloqueado()">
-                {{ enviando() ? 'Enviando…' : 'Enviar plantilla' }}
-              </button>
+    @switch (estado()) {
+      @case ('cargando') { <p class="nota" aria-live="polite">Cargando las plantillas aprobadas…</p> }
+      @case ('error') {
+        <p class="nota mala" role="alert">{{ error() }}</p>
+        <button type="button" (click)="cargar()">Volver a intentar</button>
+      }
+      @default {
+        @if (plantillas().length === 0) {
+          <p class="nota">Este número no tiene plantillas de atención aprobadas. Pide a quien administra el WhatsApp que apruebe una; si es urgente, llámale.</p>
+        } @else {
+          <p class="nota">Aprobadas por WhatsApp. Cada envío tiene costo.</p>
+          <ul>
+            @for (p of plantillas(); track p.name + p.language) {
+              <li>
+                <h3>{{ nombre(p.name) }}</h3>
+                @if (p.texto) { <p class="texto">{{ vista(p) }}</p> }
+                <!-- Los datos que ya se saben se leen en el texto: solo se piden los que faltan. -->
+                @for (v of pedidas(p); track v) {
+                  <label>
+                    <span>{{ variable(v) }}</span>
+                    <input type="text" [value]="valor(p, v)" (input)="poner(p, v, $event)" [disabled]="bloqueado()" maxlength="1000" />
+                  </label>
+                }
+                <p class="acciones">
+                <button type="button" class="primary enviar" (click)="enviar(p)" [disabled]="!lista(p) || bloqueado()">Enviar esta plantilla</button>
+                @if (pedidas(p).length < p.variables.length) { <button type="button" class="cambiar" (click)="editar(p)" [disabled]="bloqueado()">Cambiar los datos</button> }
+                </p>
+              </li>
             }
-          }
+          </ul>
         }
       }
-    </section>
+    }
   `,
   styles: `
-    :host { display: block; }
-    .plantillas { display: grid; gap: var(--e-2); }
-    fieldset { display: grid; gap: var(--e-1); margin: 0; padding: 0; border: 0; }
-    legend { margin-bottom: var(--e-1); font-size: var(--fs-sm); font-weight: 600; }
-    .opcion {
-      display: flex;
-      align-items: center;
-      gap: var(--e-2);
-      min-height: 2.75rem;
-      padding: 0 var(--e-3);
-      border: 1px solid var(--borde);
-      border-radius: var(--r-md);
-      cursor: pointer;
-    }
-    .opcion:has(input:checked) { border-color: var(--acento); background: var(--acento-suave); }
-    .idioma { margin-left: auto; font-size: var(--fs-xs); color: var(--texto-sec); }
-    .dato { display: grid; gap: 2px; font-size: var(--fs-sm); }
-    .dato input { width: 100%; }
+    :host { display: grid; gap: 0.625rem; padding: 0 1rem 0.5rem; }
+    :host > button { justify-self: start; }
+    ul { display: grid; gap: 0.625rem; margin: 0; padding: 0; list-style: none; }
+    li { display: grid; gap: var(--e-2); padding: 0.875rem; border-radius: 0.875rem; background: var(--chat-campo); }
+    h3 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+    .texto { margin: 0; color: var(--texto-sec); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .acciones { display: flex; flex-wrap: wrap; gap: 0 0.5rem; margin: 0; }
+    .cambiar { min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: none; color: var(--acento-texto); font-size: var(--fs-sm); }
+    label { display: grid; gap: 2px; font-size: var(--fs-sm); }
+    label input { width: 100%; font-size: var(--fs-base); }
     .nota { margin: 0; font-size: var(--fs-sm); color: var(--texto-sec); }
     .nota.mala { color: var(--peligro); font-weight: 600; }
-    .enviar { justify-self: end; min-height: 2.75rem; padding: 0 var(--e-5); }
+    .enviar, .enviar:hover:not(:disabled) { justify-self: start; min-height: 2.75rem; padding: 0 1.125rem; border: 0; border-radius: var(--r-full); background: var(--acento); color: var(--sobre-acento); font-weight: 600; }
   `,
 })
 export class PlantillaAprobada implements OnInit {
   private readonly bandeja = inject(BandejaApi);
 
-  /** Hay algo en marcha: no se elige ni se envía. */
+  /** La cuenta del número al que escribió la persona. */
+  readonly cuenta = input<string | null>(null);
+  /** Cómo se llama la persona, si se sabe. */
+  readonly persona = input<string | null>(null);
   readonly bloqueado = input(false);
-  /** Se está enviando lo que se eligió: el botón lo dice. */
-  readonly enviando = input(false);
-  /** La plantilla elegida con sus datos, lista para mandar. */
-  readonly elegidaLista = output<ContenidoPlantilla>();
+  /** La plantilla elegida con sus datos, lista para mandar, y cómo se lee. */
+  readonly elegida = output<{ contenido: ContenidoPlantilla; texto: string }>();
 
   protected readonly estado = signal<'cargando' | 'listo' | 'error'>('cargando');
   protected readonly error = signal<string | null>(null);
   protected readonly plantillas = signal<PlantillaDisponible[]>([]);
-  protected readonly elegida = signal<PlantillaDisponible | null>(null);
-  protected readonly valores = signal<Record<string, string>>({});
+  private readonly valores = signal<Record<string, Record<string, string>>>({});
 
-  /** Todos los datos llenos. */
-  protected readonly lista = computed(() => {
-    const p = this.elegida();
-    return !!p && p.variables.every((v) => (this.valores()[v] ?? '').trim().length > 0);
-  });
+  /** Los datos que se saben de cada plantilla, y las que se pidió cambiar a mano. */
+  private readonly conocidos = signal<Record<string, Record<string, string>>>({});
+  private readonly abiertas = signal<readonly string[]>([]);
 
   ngOnInit(): void {
     void this.cargar();
   }
 
+  protected pedidas(p: PlantillaDisponible): string[] {
+    if (this.abiertas().includes(clave(p))) return p.variables;
+    return p.variables.filter((v) => !this.conocidos()[clave(p)]?.[v] || !p.texto);
+  }
+  protected editar(p: PlantillaDisponible): void {
+    this.abiertas.update((a) => [...a, clave(p)]);
+  }
+
   async cargar(): Promise<void> {
     this.estado.set('cargando');
     try {
-      const lista = await this.bandeja.plantillas();
+      const lista = await this.bandeja.plantillas(this.cuenta());
+      const conocidos = Object.fromEntries(lista.map((p) => [clave(p), datosConocidos(p, this.persona())]));
+      this.conocidos.set(conocidos);
+      this.valores.set(conocidos);
       this.plantillas.set(lista);
-      if (lista.length === 1) this.elegir(lista[0]);
       this.estado.set('listo');
     } catch (e) {
       this.error.set(textoDeFallo(falloDe(e)));
@@ -131,26 +135,31 @@ export class PlantillaAprobada implements OnInit {
     }
   }
 
-  protected elegir(p: PlantillaDisponible): void {
-    this.elegida.set(p);
-    this.valores.set({});
+  protected valor(p: PlantillaDisponible, variable: string): string {
+    return this.valores()[clave(p)]?.[variable] ?? '';
   }
 
-  protected poner(variable: string, e: Event): void {
+  protected poner(p: PlantillaDisponible, variable: string, e: Event): void {
     const valor = (e.target as HTMLInputElement).value;
-    this.valores.update((v) => ({ ...v, [variable]: valor }));
+    this.valores.update((v) => ({ ...v, [clave(p)]: { ...v[clave(p)], [variable]: valor } }));
   }
 
-  protected enviar(): void {
-    const p = this.elegida();
-    if (!p || !this.lista() || this.bloqueado()) return;
-    const variables = Object.fromEntries(p.variables.map((v) => [v, (this.valores()[v] ?? '').trim()]));
-    this.elegidaLista.emit({ type: 'template', name: p.name, language: p.language, ...(p.variables.length ? { variables } : {}) });
+  /** Todos los datos llenos. */
+  protected lista(p: PlantillaDisponible): boolean {
+    return p.variables.every((v) => this.valor(p, v).trim().length > 0);
   }
 
-  /** Después de enviarla bien, se vacían los datos. */
-  limpiar(): void {
-    this.valores.set({});
+  protected vista(p: PlantillaDisponible): string {
+    return conValores(p.texto ?? '', this.valores()[clave(p)] ?? {});
+  }
+
+  protected enviar(p: PlantillaDisponible): void {
+    if (!this.lista(p) || this.bloqueado()) return;
+    const variables = Object.fromEntries(p.variables.map((v) => [v, this.valor(p, v).trim()]));
+    this.elegida.emit({
+      contenido: { type: 'template', name: p.name, language: p.language, ...(p.variables.length ? { variables } : {}) },
+      texto: p.texto ? this.vista(p) : `Plantilla: ${nombrePlantilla(p.name)}`,
+    });
   }
 
   protected nombre(n: string): string {
@@ -160,3 +169,5 @@ export class PlantillaAprobada implements OnInit {
     return nombreVariable(v);
   }
 }
+
+const clave = (p: PlantillaDisponible) => `${p.name}|${p.language}`;

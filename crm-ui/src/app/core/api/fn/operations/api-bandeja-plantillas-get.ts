@@ -9,12 +9,18 @@ import { RequestBuilder } from '../../request-builder';
 
 
 export interface ApiBandejaPlantillasGet$Params {
+
+/**
+ * Spec 052: la cuenta del chat (su cuentaId): cada número tiene sus plantillas. Ausente, el número principal
+ */
+  cuenta?: string;
 }
 
 export function apiBandejaPlantillasGet(http: HttpClient, rootUrl: string, params?: ApiBandejaPlantillasGet$Params, context?: HttpContext): Observable<StrictHttpResponse<{
 }>> {
   const rb = new RequestBuilder(rootUrl, apiBandejaPlantillasGet.PATH, 'get');
   if (params) {
+    rb.query('cuenta', params.cuenta, {});
   }
 
   return http.request(

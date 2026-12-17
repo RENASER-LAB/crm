@@ -2,7 +2,7 @@ import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, request, test, type APIRequestContext } from '@playwright/test';
-import { buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRETO_META } from './consola';
+import { abrirFicha, buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRETO_META } from './consola';
 
 // Coach (spec 043, R24 a R28) visto desde la consola real, con los componentes reales de crm-ui. Pila de pila-grupos.py: CRM dev con el
 // coach habilitado (informe y medición de 48 h cada minuto), bot real con el juez falso (sin gastar cuota) y canal falso.
@@ -118,6 +118,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     const filas = await buscarEnLaBandeja(page, personas.g.slice(-8));
     await expect(filas.first()).toBeVisible({ timeout: 60_000 });
     await filas.first().click();
+    await abrirFicha(page);
     await expect(page.getByText('Sin calificar').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-puntaje]')).toHaveCount(0);
 
@@ -137,6 +138,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     await expect(async () => {
       const lista = await buscarEnLaBandeja(page, personas.g.slice(-8));
       await lista.first().click();
+      await abrirFicha(page);
       await expect(page.locator('[data-puntaje]').first()).toBeVisible({ timeout: 5_000 });
     }).toPass({ timeout: 300_000, intervals: [10_000] });
     await expect(page.locator('[data-puntaje]').first()).toContainText(/\d+ · (Ganadora|Bien|Regular|Mejorar)/);

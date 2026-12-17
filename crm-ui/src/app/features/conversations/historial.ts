@@ -121,7 +121,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
   imports: [DatePipe, RouterLink, ResumenIaPanel],
   template: `
     <p class="solo-lectura" role="note">
-      Mensajes del bot antiguo, de solo lectura. Lo que llega desde el 13 de octubre se atiende en «Bandeja».
+      Mensajes del bot antiguo, de solo lectura. Lo que llega desde el 13 de octubre se atiende en «Chats».
     </p>
     <section class="cv-monitor" [class.con-abierta]="abierta() !== null">
       <!-- ------------------------------------------------ panel izquierdo -->
@@ -290,7 +290,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
               </li>
             }
           </ol>
-          <p class="cv-nota pie-lectura">Solo lectura: para escribirle, búscala por su teléfono en «Bandeja».</p>
+          <p class="cv-nota pie-lectura">Solo lectura: para escribirle, búscala por su teléfono en «Chats».</p>
         } @else {
           <p class="cv-vacio-hilo">Elige una conversación para ver el hilo.</p>
         }

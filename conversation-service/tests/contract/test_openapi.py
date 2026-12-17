@@ -75,12 +75,36 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
     assert all(_conserva(datos, actual["paths"].get(p)) for p, datos in anterior["paths"].items())
 
 
-def _conserva(anterior, actual) -> bool:
+def _conserva(anterior, actual, en_parametros=False) -> bool:
     if isinstance(anterior, dict):
         return isinstance(actual, dict) and all(
-            k in actual and _conserva(v, actual[k]) for k, v in anterior.items()
+            k in actual and _conserva(v, actual[k], en_parametros or k == "parameters")
+            for k, v in anterior.items()
         )
+    if en_parametros and isinstance(anterior, list) and isinstance(actual, list):
+        if not all(isinstance(x, dict) and "name" in x for x in [*anterior, *actual]):
+            # El `enum` de un parámetro es lo que se puede pedir: aceptar un valor más no rompe a nadie.
+            return set(map(str, anterior)) <= set(map(str, actual))
+        # Los parámetros publicados siguen igual; los nuevos caben si son opcionales (spec 052).
+        previos = {(x["in"], x["name"]) for x in anterior}
+        nuevos = {(x["in"], x["name"]): x for x in actual}
+        return all(
+            (x["in"], x["name"]) in nuevos and _conserva(x, nuevos[x["in"], x["name"]], True)
+            for x in anterior
+        ) and not any(x.get("required") for k, x in nuevos.items() if k not in previos)
     return anterior == actual
+
+
+def test_conserva_acepta_parametros_opcionales_y_nada_mas():
+    antes = {"parameters": [{"name": "a", "in": "query", "schema": {"enum": ["x", "y"]}}]}
+    a = antes["parameters"][0]
+    mas = {"name": "b", "in": "query", "required": False}
+    assert _conserva(antes, {"parameters": [a, mas]})
+    assert _conserva(antes, {"parameters": [{**a, "schema": {"enum": ["x", "y", "z"]}}]})
+    assert not _conserva(antes, {"parameters": [a, {**mas, "required": True}]})
+    assert not _conserva(antes, {"parameters": [mas]})
+    assert not _conserva(antes, {"parameters": [{**a, "schema": {"enum": ["x"]}}]})
+    assert not _conserva({"enum": ["x"]}, {"enum": ["x", "z"]})
 
 
 def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():

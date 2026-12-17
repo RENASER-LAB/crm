@@ -1,7 +1,7 @@
 import { expect, request as contextos, test, type APIRequestContext } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { entrarEnLaConsola } from './consola';
+import { abrirFicha, abrirMasFiltros, entrarEnLaConsola } from './consola';
 
 // Recorrido local COMPLETO de redes (spec 014, cierre): consola -> CRM real -> portero real -> bot real, con Meta
 // falso (el CRM en `fake` y el portero con canales falsos). Lo levanta pila-redes.py; nada sale a internet.
@@ -185,6 +185,7 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
   await expect(fila).toHaveCount(1);
   await expect(fila).toContainText(`IG · @${CUENTA_IG}`);
   await page.screenshot({ path: `${CAPTURAS}/06-bandeja-con-chip.png` });
+  await abrirMasFiltros(page);
   const red = page.getByLabel('Red', { exact: true });
   await red.selectOption('instagram');
   await expect(fila).toBeVisible();
@@ -243,9 +244,10 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
   // La conversación de WhatsApp ahora dice de qué red vino.
   await page.goto(`/conversaciones?pestana=bandeja&vista=todas&q=${TELEFONO}`);
   await page.locator('.cv-fila').first().click();
+  await abrirFicha(page);
   // Sigue siendo una conversación de WhatsApp (se puede responder), pero dice de qué red vino.
   await expect(page.locator('.vino-de')).toContainText('Vino de un comentario en Instagram', { timeout: 30_000 });
-  await expect(page.locator('.sin-responder')).toHaveCount(0);
+  await expect(page.locator('app-responder .cerrada')).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/08-whatsapp-vinculado.png` });
 
   // La ficha del contacto muestra «De las redes».

@@ -101,4 +101,15 @@ class PlantillasEnElChatTest {
         assertThat(chat.agregar(p, PRINCIPAL)).isEqualTo(p);
         assertThat(chat.agregar(null, PRINCIPAL)).isNull();
     }
+
+    @Test
+    @DisplayName("Spec 052: las que se pueden mandar traen su texto, con las marcas sin reemplazar")
+    void disponiblesConSuTexto() {
+        when(catalogo.textos("recordatorio_evento", "es")).thenReturn(List.of(new Texto(null, CUERPO, List.of("Voy"), null)));
+        JsonNode r = chat.conTexto(json.readTree("""
+                {"items":[{"name":"recordatorio_evento","language":"es","variables":["1"]},{"name":"otra","language":"es","variables":[]}]}"""), PRINCIPAL);
+        assertThat(r.at("/items/0/texto").asString()).isEqualTo(CUERPO);
+        assertThat(r.at("/items/0/botones/0").asString()).isEqualTo("Voy");
+        assertThat(r.at("/items/1").has("texto")).isFalse();
+    }
 }

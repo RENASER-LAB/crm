@@ -1,0 +1,151 @@
+/* «Conversaciones» como WhatsApp (spec 052). Computadora: números, lista y chat a la vez. Cuando el espacio no alcanza se ve la
+   lista o el chat. El tamaño manda por el ancho del marco, no de la ventana: el menú lateral puede estar abierto o plegado. */
+:host { display: block; height: 100dvh; }
+
+.marco {
+  position: relative; display: grid; grid-template-columns: 23.5rem minmax(0, 1fr); height: 100%; min-height: 0;
+  background: var(--superficie); overflow: hidden;
+  &.con-riel { grid-template-columns: 6.5rem 23.5rem minmax(0, 1fr); }
+}
+.redondo { display: grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); app-icono { width: 1.375rem; height: 1.375rem; } }
+.primary, .primary:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+
+/* ---------------- lista */
+.lista { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--borde); }
+.lista > header { display: grid; gap: 0.75rem; padding: 0.75rem 0; border-bottom: 1px solid var(--borde); }
+.titulo {
+  display: flex; align-items: center; padding: 0 0.375rem 0 0.875rem;
+  > div { flex: 1; min-width: 0; }
+  h1 { margin: 0; font-size: var(--fs-lg); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+  p { margin: 0; font-size: var(--fs-xs); line-height: 1.35; color: var(--texto-sec); }
+  p.urgente { color: var(--mal-texto); font-weight: 600; }
+}
+.angosto { display: none; }
+.fila-numeros { display: none; }
+.buscador {
+  position: relative; margin: 0 0.875rem;
+  app-icono { position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: var(--texto-sec); pointer-events: none; }
+  input { width: 100%; min-height: 2.75rem; padding: 0 0.9rem 0 2.75rem; border-color: transparent; border-radius: var(--r-full); background: var(--chat-campo); font-size: var(--fs-base); }
+  input::placeholder { color: var(--texto-sec); opacity: 1; }
+  input:focus { outline: none; border-color: var(--acento); }
+}
+.cv-chips { display: flex; gap: 0.375rem; padding: 0 0.875rem; overflow-x: auto; scrollbar-width: none; }
+.filtro {
+  display: inline-flex; align-items: center; gap: 0.35rem; flex: none; min-height: 2.25rem; padding: 0 0.6875rem;
+  border: 1px solid var(--borde); border-radius: var(--r-full); background: none; font-size: var(--fs-xs); font-weight: 500;
+  .num { color: var(--texto); font-weight: 700; }
+  &.activo, &.activo:hover { border-color: var(--acento); background: var(--acento-suave); color: var(--acento-texto); font-weight: 500; }
+}
+.mas-filtros {
+  display: grid; gap: var(--e-2);
+  .cv-chips { flex-wrap: wrap; }
+  select { margin: 0 0.875rem; }
+  p { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 0 0.25rem 0 0.875rem; font-size: var(--fs-sm); }
+  p button { min-height: 2.25rem; border: 0; background: none; color: var(--acento-texto); }
+}
+
+.desplaza { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cv-filas { margin: 0; padding: 0; list-style: none; }
+.archivados, .cargar-mas {
+  display: flex; align-items: center; gap: 0.875rem; width: 100%; min-height: 2.875rem; padding: 0 1.125rem;
+  border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; background: none; font-size: var(--fs-base); font-weight: 500; color: var(--texto-sec);
+  .num { margin-left: auto; }
+  app-icono { width: 1.375rem; height: 1.375rem; }
+}
+.cargar-mas { justify-content: center; color: var(--acento-texto); }
+.en-todos { display: block; margin: 0 var(--e-4) var(--e-4); min-height: 2.75rem; border-radius: var(--r-full); }
+.nota { margin: 0; padding: var(--e-4); font-size: var(--fs-sm); color: var(--texto-sec); &.mala { color: var(--mal-texto); font-weight: 600; } }
+.bloqueo { margin: 0; padding: var(--e-3) var(--e-4); background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 600; }
+
+/* ---------------- chat */
+.chat { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chat-fondo); }
+.franja { display: none; }
+/* Lo que se acaba de hacer: encima del chat, sin mover los mensajes. */
+.aviso {
+  position: absolute; top: 4.9rem; left: 50%; z-index: 2; transform: translateX(-50%); width: max-content; max-width: 86%; margin: 0; padding: 0.65rem 1.125rem;
+  border-radius: 1.375rem; background: var(--texto); color: var(--superficie); font-size: var(--fs-sm); font-weight: 500;
+}
+.tira {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); margin: 0; padding: 0.45rem var(--e-4);
+  background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550;
+}
+.hilo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; &:focus-visible { outline-offset: -2px; } }
+.contenido { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+.cv-mensajes {
+  display: grid; gap: 0.5rem; margin: 0; padding: 1.25rem 2.75rem; list-style: none;
+  > li { display: flex; align-items: center; min-width: 0; }
+  > li.saliente { flex-direction: row-reverse; }
+}
+.del-mensaje {
+  display: grid; place-items: center; flex: none; width: 2.25rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-sec);
+  app-icono { width: 1.1rem; height: 1.1rem; transform: rotate(90deg); }
+}
+.reintentar { flex: none; margin: 0 0.25rem; min-height: 2.75rem; border-radius: var(--r-full); font-size: var(--fs-sm); }
+.nota-interna {
+  justify-content: center;
+  button { max-width: 90%; min-height: 0; padding: 0.5rem 0.875rem; border: 0; border-radius: 0.75rem; background: var(--chat-nota); color: var(--chat-nota-texto); font-size: var(--fs-sm); font-weight: 400; text-align: left; white-space: normal; }
+  button:hover:not(:disabled) { background: var(--chat-nota); text-decoration: underline; }
+}
+.separador {
+  justify-content: center; margin: 0.3rem 0;
+  span { padding: 0.25rem 0.75rem; border-radius: 0.625rem; background: var(--superficie); color: var(--texto-sec); font-size: var(--fs-xs); }
+  &.sin-leer span { background: var(--acento-suave); color: var(--acento-texto); font-weight: 600; }
+}
+.anteriores { margin: var(--e-3) 0 0; text-align: center; button { border-radius: var(--r-full); font-size: var(--fs-sm); } }
+.vacio { margin: auto; padding: var(--e-5); color: var(--texto-sec); font-size: var(--fs-sm); text-align: center; }
+.pendiente {
+  display: grid; max-width: 31.25rem; padding: 0.5rem 0.75rem 0.4rem; border-radius: 0.875rem 0.875rem 0.25rem 0.875rem; background: var(--chat-saliente);
+  p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+  span { display: inline-flex; align-items: center; justify-self: end; gap: 0.3rem; font-size: var(--fs-xs); color: var(--texto-sec); }
+  app-icono { width: 1rem; height: 1rem; }
+}
+.nuevos { position: relative; align-self: center; height: 0; min-height: 0; padding: 0; border: 0; overflow: visible; background: none; }
+.nuevos {
+  height: auto; min-height: 2.5rem; margin: -3.25rem 0 0.75rem; padding: 0 var(--e-4); border-radius: var(--r-full);
+  background: var(--acento); color: var(--sobre-acento); box-shadow: var(--sombra-2);
+  &:hover:not(:disabled) { background: var(--acento); }
+}
+.ficha { position: absolute; inset: 0 0 0 auto; z-index: 1; width: min(20rem, 100%); border-left: 1px solid var(--borde); box-shadow: var(--sombra-2); }
+.pregunta { margin: 0; }
+.botones { display: flex; justify-content: flex-end; gap: var(--e-2); margin: 0; }
+
+/* Cuando la ficha no cabe al lado, tapa el chat: lo de atrás se apaga y un toque ahí la cierra. */
+.tras-ficha { position: absolute; inset: 0; z-index: 1; background: rgb(8 14 24 / 0.45); }
+
+/* ---------------- según el ancho */
+@container chats (min-width: 1180px) {
+  .marco.con-ficha { grid-template-columns: 23.5rem minmax(0, 1fr) 20rem; }
+  .marco.con-riel.con-ficha { grid-template-columns: 6.5rem 23.5rem minmax(0, 1fr) 20rem; }
+  .ficha { position: static; width: auto; box-shadow: none; }
+  .tras-ficha { display: none; }
+}
+@container chats (max-width: 960px) {
+  .marco, .marco.con-riel { grid-template-columns: minmax(17rem, 20rem) minmax(0, 1fr); }
+  .riel-numeros { display: none; }
+  .fila-numeros { display: block; }
+}
+@container chats (max-width: 700px) {
+  .marco, .marco.con-riel { grid-template-columns: minmax(0, 1fr); }
+  .marco.con-chat > .lista, .marco:not(.con-chat) > .chat { display: none; }
+  .lista { border-right: 0; }
+  .lista > header { gap: 0.625rem; padding-top: 0.375rem; }
+  .mas-filtros p button { min-height: 2.75rem; min-width: 2.75rem; }
+  .titulo { padding-left: 1rem; }
+  .titulo h1 { font-size: 1.5625rem; }
+  .amplio { display: none; }
+  .angosto { display: inline; }
+  .buscador { margin-inline: 1rem; }
+  .cv-chips { padding-inline: 1rem; }
+  .filtro { min-height: 2.75rem; padding: 0 0.8125rem; font-size: var(--fs-sm); }
+  .cv-mensajes { padding: 0.875rem 0.75rem; }
+  .pendiente { max-width: 17rem; }
+  .aviso { top: 8.2rem; }
+  .franja { display: block; flex: none; height: 5px; background: var(--marca-numero); }
+  .ficha { width: 100%; border-left: 0; }
+}
+
+/* En el celular la pantalla es toda de los chats, como una app aparte. */
+@media (max-width: 899px) {
+  :host { position: fixed; inset: 0; z-index: calc(var(--z-nav) + 1); height: auto; padding-top: env(safe-area-inset-top); background: var(--superficie); }
+  :host(.con-chat) { inset: 0 0 auto; height: var(--alto-visible, 100dvh); transform: translateY(var(--corrido, 0)); }
+}

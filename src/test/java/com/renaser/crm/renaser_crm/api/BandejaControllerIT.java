@@ -618,4 +618,56 @@ class BandejaControllerIT extends PruebaDeIntegracion {
                 .andExpect(status().isAccepted());
         assertThat(json.readTree(ultima().cuerpo()).path("account_id").asString()).isEqualTo(cuentaIg.toString());
     }
+
+    // ------------------------------------------------------------------ como WhatsApp (spec 052)
+
+    @Test
+    void buscarPorNombreLlevaAlBotLosTelefonosDelCrm() throws Exception {
+        asistente("+51999000101", "José Núñez");
+        asistente("+51999000102", "Rosa Prueba");
+        mvc.perform(get("/api/bandeja/conversaciones").param("search", "  jose nun").param("postulantes", "todos")
+                .param("archivadas", "false").param("noLeidas", "true")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("telefonos", "51999000101").containsEntry("postulantes", "todos")
+                .containsEntry("archivadas", "false").containsEntry("no_leidas", "true");
+        // Un teléfono, o un nombre que nadie tiene: no hay nada que añadir. Un % es texto, no un comodín.
+        for (String otro : List.of("+51 999-000 101", "zacarias", "%a")) {
+            mvc.perform(get("/api/bandeja/conversaciones").param("search", otro)).andExpect(status().isOk());
+            assertThat(ultima().query()).doesNotContainKey("telefonos");
+        }
+    }
+
+    @Test
+    void laListaTraeElUltimoMensajeYLosGlobos() throws Exception {
+        String item = resumen("51999000101", "AUTOMATICA", null).replaceFirst("\\{", """
+                {"no_leidos":2,"archivada":false,"fijada":true,"marcada_no_leida":false,
+                 "ultimo_mensaje":{"message_id":"x","direction":"ENTRANTE","content":{"type":"text","body":"hola"}},""");
+        responde("GET /v1/conversaciones", 200, """
+                {"items":[%s],"next_cursor":null,"total":1,"total_en_todas":1,"archivadas_total":4,
+                 "no_leidas_por_cuenta":[{"account_id":"%s","no_leidas":3,"esperan":1}]}""".formatted(item, CUENTA));
+        JsonNode r = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk()));
+        assertThat(r.path("archivadas_total").asInt()).isEqualTo(4);
+        assertThat(r.path("no_leidas_por_cuenta").get(0).path("cuentaId").asString()).isEqualTo(CUENTA.toString());
+        assertThat(r.path("no_leidas_por_cuenta").get(0).path("no_leidas").asInt()).isEqualTo(3);
+        assertThat(r.path("no_leidas_por_cuenta").get(0).path("esperan").asInt()).isEqualTo(1);
+        JsonNode c = r.path("items").get(0);
+        assertThat(c.path("no_leidos").asInt()).isEqualTo(2);
+        assertThat(c.path("ultimo_mensaje").path("content").path("body").asString()).isEqualTo("hola");
+    }
+
+    @Test
+    void marcarPasaSoloLasMarcas() throws Exception {
+        responde("PATCH /v1/conversaciones/" + CONV + "/marcas", 200, "{\"no_leidos\":0,\"archivada\":true}");
+        mvc.perform(patch("/api/bandeja/conversaciones/" + CONV + "/marcas").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"leida\":true,\"hasta\":7,\"archivada\":true,\"actor\":\"otro\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.archivada").value(true));
+        assertThat(ultima().cuerpo()).isEqualTo("{\"leida\":true,\"hasta\":7,\"archivada\":true}");
+    }
+
+    @Test
+    void lasPlantillasSonLasDelNumeroDelChat() throws Exception {
+        mvc.perform(get("/api/bandeja/plantillas").param("cuenta", OTRO.toString())).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("account_id", OTRO.toString());
+        mvc.perform(get("/api/bandeja/plantillas")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("account_id", CUENTA.toString());
+    }
 }

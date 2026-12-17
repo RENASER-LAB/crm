@@ -81,8 +81,15 @@ public interface BandejaConversacion {
     /** {@code GET /v1/cuentas}. */
     Respuesta cuentas();
 
-    /** {@code GET /v1/conversaciones}; {@code filtros} solo admite state, pending, postulantes, search, cursor, limit, canal y cuenta_red. */
+    /** {@code GET /v1/conversaciones}; {@code filtros} solo admite los de {@link #FILTROS}. */
     Respuesta conversaciones(UUID cuenta, Map<String, String> filtros);
+
+    /** Los filtros de la lista que conoce el bot. */
+    java.util.List<String> FILTROS = java.util.List.of("state", "pending", "postulantes", "search", "telefonos", "no_leidas",
+            "archivadas", "cursor", "limit", "canal", "cuenta_red");
+
+    /** {@code PATCH /v1/conversaciones/{id}/marcas}: leída, archivada o fijada (spec 052). */
+    Respuesta marcar(UUID conversacion, JsonNode cambio);
 
     /** {@code GET /v1/conversaciones/{id}/mensajes}. */
     Respuesta mensajes(UUID conversacion, String cursor, Integer limit);
@@ -351,7 +358,7 @@ public interface BandejaConversacion {
         public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) {
             var q = new LinkedHashMap<String, String>();
             q.put("account_id", cuenta.toString());
-            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit", "canal", "cuenta_red"}) {
+            for (String k : FILTROS) {
                 if (filtros.get(k) != null) q.put(k, filtros.get(k));
             }
             return llamar("GET", "/v1/conversaciones", q, null, null);
@@ -384,6 +391,11 @@ public interface BandejaConversacion {
         @Override
         public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) {
             return llamar("POST", "/v1/conversaciones/" + conversacion + "/mensajes", Map.of(), solicitud, clave);
+        }
+
+        @Override
+        public Respuesta marcar(UUID conversacion, JsonNode cambio) {
+            return llamar("PATCH", "/v1/conversaciones/" + conversacion + "/marcas", Map.of(), cambio, null);
         }
 
         @Override
@@ -741,6 +753,7 @@ public interface BandejaConversacion {
         @Override public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) { throw no(); }
         @Override public Respuesta mensajes(UUID conversacion, String cursor, Integer limit) { throw no(); }
         @Override public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) { throw no(); }
+        @Override public Respuesta marcar(UUID conversacion, JsonNode cambio) { throw no(); }
         @Override public Respuesta atencion(UUID conversacion, JsonNode comando, String clave) { throw no(); }
         @Override public Respuesta plantillas(UUID cuenta) { throw no(); }
         @Override public Respuesta seguimientos(UUID cuenta, UUID conversacion, Boolean abiertos, String cursor, Integer limit) { throw no(); }

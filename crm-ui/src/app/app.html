@@ -94,17 +94,22 @@
           <app-icono [nombre]="ajustes.icono" />
           <span class="texto">{{ ajustes.etiqueta }}</span>
         </a>
-        <button type="button" class="colapsar" (click)="alternarLateral()" [attr.aria-pressed]="colapsado()"
-                [attr.title]="colapsado() ? 'Mostrar el menú completo' : null">
-          <app-icono nombre="colapsar" />
-          <span class="texto">Solo iconos</span>
-        </button>
+        @if (inmersivo()) {
+          <!-- Sin barra de arriba no hay menú de usuario: «Salir» va aquí. El menú ya está en iconos. -->
+          <button type="button" class="salir" (click)="sesion.salir()" title="Salir" aria-label="Salir"><app-icono nombre="salir" /></button>
+        } @else {
+          <button type="button" class="colapsar" (click)="alternarLateral()" [attr.aria-pressed]="colapsado()"
+                  [attr.title]="colapsado() ? 'Mostrar el menú completo' : null">
+            <app-icono nombre="colapsar" />
+            <span class="texto">Solo iconos</span>
+          </button>
+        }
       </div>
     </aside>
   }
 
   <div class="area">
-    @if (!fullscreen()) {
+    @if (!fullscreen() && !inmersivo()) {
       <header class="barra">
         <button type="button" class="boton-icono plegar" (click)="alternarLateral()"
                 [attr.aria-label]="colapsado() ? 'Desplegar el menú' : 'Plegar el menú a iconos'">
@@ -188,7 +193,7 @@
               <p class="desplegable-nota">{{ mas }}</p>
             }
           }
-          <a cdkMenuItem class="ver-todo" routerLink="/conversaciones">Ver todas en Conversaciones</a>
+          <a cdkMenuItem class="ver-todo" routerLink="/conversaciones" [queryParams]="{ vista: 'esperan' }">Ver todas en Conversaciones</a>
         </div>
       </ng-template>
 
@@ -211,7 +216,7 @@
     </main>
   </div>
 
-  @if (!fullscreen()) {
+  @if (!fullscreen() && !inmersivo()) {
     <app-menu-movil [url]="url()" />
   }
 </div>

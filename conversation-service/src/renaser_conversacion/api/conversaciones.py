@@ -10,10 +10,13 @@ from renaser_conversacion.api.acceso import principal
 from renaser_conversacion.dominio.atencion import Atencion
 from renaser_conversacion.dominio.bandeja import Bandeja
 from renaser_conversacion.dominio.contratos import (
+    CambioMarcas,
     ComandoAtencion,
     EstadoAtencion,
     IdNuevo,
+    MarcasConversacion,
     MensajeListado,
+    NoLeidasDeCuenta,
     ResultadoEnvio,
     ResumenConversacion,
     SolicitudEnvio,
@@ -53,6 +56,13 @@ class PaginaConversaciones(BaseModel):
     total_en_todas: int | None = Field(
         default=None, ge=0, description="Las mismas sin filtro de estado: lo que hay en «Todas»."
     )
+    no_leidas_por_cuenta: list[NoLeidasDeCuenta] = Field(
+        default_factory=list,
+        description="Globos de los números: conversaciones sin leer ni archivar, con cualquier filtro.",
+    )
+    archivadas_total: int | None = Field(
+        default=None, ge=0, description="Conversaciones archivadas de la cuenta elegida o de todas."
+    )
 
 
 class PaginaMensajes(BaseModel):
@@ -76,10 +86,10 @@ async def conversaciones(
     search: Annotated[str | None, Query(max_length=100)] = None,
     pending: bool | None = None,
     postulantes: Annotated[
-        Literal["excluir", "solo"],
+        Literal["excluir", "solo", "todos"],
         Query(
             description="Postulantes de EX: `excluir` los oculta salvo que esperen a una persona; "
-            "`solo` muestra únicamente sus conversaciones."
+            "`solo` muestra únicamente sus conversaciones; `todos` no los distingue."
         ),
     ] = "excluir",
     canal: Annotated[
@@ -95,7 +105,22 @@ async def conversaciones(
             description="Con `canal`: solo esa cuenta de red (Instagram o Facebook), no todas las del canal."
         ),
     ] = None,
+    no_leidas: Annotated[bool, Query(description="Solo las que faltan leer (spec 052).")] = False,
+    archivadas: Annotated[
+        bool | None, Query(description="Solo las archivadas o solo las que no; sin él, todas.")
+    ] = None,
+    telefonos: Annotated[
+        str | None,
+        Query(
+            pattern="^[0-9]{5,20}(,[0-9]{5,20})*$",
+            max_length=2100,
+            description="Con `search`: teléfonos separados por comas que quien llama ya sabe que coinciden "
+            "(sus contactos con ese nombre).",
+        ),
+    ] = None,
 ):
+    """Primero las fijadas y después por último mensaje. `search` sin letras busca un teléfono; con letras, en
+    el nombre, el usuario y, desde 3 letras, en los mensajes, sin distinguir tildes ni mayúsculas."""
     actor = await principal(request)
     return await run_in_threadpool(
         Bandeja(request.app.state.almacen).conversaciones,
@@ -109,7 +134,18 @@ async def conversaciones(
         postulantes,
         canal,
         cuenta_red,
+        no_leidas,
+        archivadas,
+        telefonos.split(",") if telefonos else None,
     )
+
+
+@router.patch("/conversaciones/{id}/marcas", response_model=MarcasConversacion)
+async def marcas(request: Request, conversation_id: IdConversacion, body: CambioMarcas):
+    """Marcar como leída o no leída, archivar o fijar (spec 052). Es común al equipo y no sube la
+    revisión de la conversación ni cambia lo que hace el bot. Un mensaje nuevo de la persona la desarchiva."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(Bandeja(request.app.state.almacen).marcar, actor, conversation_id, body)
 
 
 @router.get("/conversaciones/{id}/mensajes", response_model=PaginaMensajes)
@@ -164,10 +200,10 @@ async def atencion(
     request: Request, response: Response, conversation_id: IdConversacion, body: ComandoAtencion
 ):
     """TOMAR, DEVOLVER o CERRAR. Al TOMAR con la ventana de 24 h abierta llegan `subject_ref` y
-    `authorization_ref` para responder. Con la ventana cerrada solo llegan si la persona pidió hablar con
-    alguien (la conversación esperaba a una persona, o este mismo responsable la tomó desde ahí): autorizan
-    únicamente plantillas aprobadas de servicio, por 24 h desde esa toma (spec 011). `window_until` puede
-    estar en el pasado y aun así venir `authorization_ref`."""
+    `authorization_ref` para responder. Con la ventana cerrada, si la persona escribió alguna vez, también
+    llegan, pero autorizan únicamente plantillas aprobadas de servicio, por 24 h (specs 011 y 052): nunca
+    texto libre ni campañas, y una baja lo impide. `window_until` puede estar en el pasado y aun así venir
+    `authorization_ref`."""
     actor = await principal(request, escritura=True)
     result = await run_in_threadpool(
         Atencion(request.app.state.almacen).comando,

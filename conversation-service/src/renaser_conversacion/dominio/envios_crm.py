@@ -146,7 +146,7 @@ class EnviosCRM:
             )
             enviados = conn.execute(
                 """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
-                AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO')
+                AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO') AND origen<>'MANUAL'
                 AND created_at>now()-interval '1 hour'""",
                 (c["id"],),
             ).fetchone()["n"]
