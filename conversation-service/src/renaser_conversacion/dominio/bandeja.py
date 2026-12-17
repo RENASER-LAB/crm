@@ -339,7 +339,9 @@ class Bandeja:
                 "total": totales["vista"],
                 "total_en_todas": totales["todas"],
                 "no_leidas_por_cuenta": [
-                    NoLeidasDeCuenta(account_id=g["cuenta_id"], no_leidas=g["no_leidas"], esperan=g["esperan"])
+                    NoLeidasDeCuenta(
+                        account_id=g["cuenta_id"], no_leidas=g["no_leidas"], esperan=g["esperan"]
+                    )
                     for g in globos
                     if g["no_leidas"] or g["esperan"]
                 ],

@@ -7597,9 +7597,9 @@ components:
       - no_leidas
       title: NoLeidasDeCuenta
       description: 'Cuántas conversaciones sin archivar tiene una cuenta sin leer
-        (el globo de cada número) y cuántas esperan
+        (el globo de cada número) y cuántas
 
-        a una persona. Las cuentas con cero en las dos no vienen.'
+        esperan a una persona. Las cuentas con cero en las dos no vienen.'
     NotaDeVoz:
       properties:
         clave:
