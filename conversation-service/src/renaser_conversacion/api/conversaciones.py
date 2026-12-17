@@ -3,7 +3,9 @@ from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.acceso import principal
@@ -21,7 +23,7 @@ from renaser_conversacion.dominio.contratos import (
     ResumenConversacion,
     SolicitudEnvio,
 )
-from renaser_conversacion.dominio.medio_consola import CABECERAS_SEGURAS, MedioDeConsola
+from renaser_conversacion.dominio.medio_consola import CABECERAS_SEGURAS, MedioDeConsola, Video
 
 router = APIRouter(prefix="/v1")
 Estado = Literal["AUTOMATICA", "PENDIENTE_HUMANO", "TOMADA", "CERRADA"]
@@ -175,8 +177,8 @@ async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: I
     """El archivo (imagen, video, audio, sticker o documento) que mandó la persona en un mensaje ENTRANTE de
     esta conversación, para verlo en la consola (spec 048). Se baja en el momento: de Meta o, si el número es
     de YCloud, de su enlace (spec 051). Se guarda unos minutos en memoria y no expone el token, la clave ni
-    la URL del proveedor. 404 `medio_no_disponible`, 413 `medio_excedido`, 503 si el canal no está
-    configurado."""
+    la URL del proveedor. Un video no se guarda: pasa a medida que llega (spec 052).
+    404 `medio_no_disponible`, 413 `medio_excedido`, 503 si el canal no está configurado."""
     actor = await principal(request)
     servicio = MedioDeConsola(
         request.app.state.almacen,
@@ -186,6 +188,15 @@ async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: I
     )
     archivo = await servicio.obtener(actor, conversation_id, mensaje_id, run_in_threadpool)
     cabeceras = dict(CABECERAS_SEGURAS)
+    if isinstance(archivo, Video):
+        if archivo.medio.largo:
+            cabeceras["Content-Length"] = str(archivo.medio.largo)
+        return StreamingResponse(
+            archivo.medio.partes,
+            media_type=archivo.mime_seguro,
+            headers=cabeceras,
+            background=BackgroundTask(archivo.medio.cerrar),
+        )
     if archivo.nombre or not archivo.inline:
         cabeceras["Content-Disposition"] = _disposicion(archivo.nombre, archivo.inline)
     return Response(archivo.datos, media_type=archivo.mime_seguro, headers=cabeceras)

@@ -15,6 +15,7 @@ import hashlib
 import logging
 import os
 import re
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -110,6 +111,59 @@ class InfoAudio:
 class MedioDescargado:
     datos: bytes
     mime: str | None = None
+
+
+@dataclass
+class MedioEnVivo:
+    """Un archivo que se pasa a medida que llega, sin tenerlo entero en memoria (los videos, spec 052): el bot
+    tiene poca memoria y un video de WhatsApp puede pesar cientos de MB. `cerrar` suelta la conexión si no se
+    llega a leer."""
+
+    partes: AsyncIterator[bytes]
+    mime: str | None
+    largo: int | None
+    cerrar: Callable[[], Awaitable[None]]
+
+
+async def abrir_en_vivo(http: httpx.AsyncClient, url, cabeceras: dict, max_bytes: int) -> MedioEnVivo:
+    """Pide el archivo y devuelve sus partes según llegan. Lo que pase de `max_bytes` no se entrega."""
+    respuesta = await http.send(
+        http.build_request("GET", url, headers=cabeceras), stream=True, follow_redirects=False
+    )
+    try:
+        if respuesta.status_code != 200:
+            raise MedioNoDisponible()
+        largo = int(respuesta.headers.get("content-length") or 0) or None
+        if largo and largo > max_bytes:
+            raise MedioExcedido()
+    except BaseException:
+        await respuesta.aclose()
+        raise
+
+    async def partes():
+        total = 0
+        try:
+            async for parte in respuesta.aiter_bytes():
+                total += len(parte)
+                if total > max_bytes:
+                    return
+                yield parte
+        finally:
+            await respuesta.aclose()
+
+    return MedioEnVivo(partes(), respuesta.headers.get("content-type"), largo, respuesta.aclose)
+
+
+def en_vivo_desde(medio: MedioDescargado) -> MedioEnVivo:
+    """Un archivo que ya está en memoria, como si llegara: para los canales de ensayo."""
+
+    async def partes():
+        yield medio.datos
+
+    async def cerrar():
+        return None
+
+    return MedioEnVivo(partes(), medio.mime, len(medio.datos), cerrar)
 
 
 # --- Inspección de audio -------------------------------------------------------------------
@@ -266,6 +320,14 @@ class CanalMediosFake:
             raise MedioExcedido()
         return medio
 
+    async def abrir(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioEnVivo:
+        return en_vivo_desde(await self.descargar(cuenta_externa, media_id, max_bytes, token))
+
+    async def abrir_enlace(self, enlace: str, max_bytes: int) -> MedioEnVivo:
+        return en_vivo_desde(await self.descargar_enlace(enlace, max_bytes))
+
     async def descargar_enlace(self, enlace: str, max_bytes: int) -> MedioDescargado:
         """Como `MediosYCloud.descargar_enlace`: el enlace es la clave de los medios de ensayo (spec 051)."""
         self.llamadas.append(("ycloud", enlace))
@@ -289,9 +351,8 @@ class CanalMediosMeta:
             raise ErrorDominio("canal_no_configurado", "Descarga de medios Meta no configurada", 503)
         self.token, self.version, self.http = token, version, http
 
-    async def descargar(
-        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
-    ) -> MedioDescargado:
+    async def _resolver(self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None):
+        """La URL de descarga que da Meta para el `media_id`, ya revisada, y lo que dice del archivo."""
         validar_media_id(media_id)
         # El token propio del número (spec 025); sin él, el global del bot.
         auth = {"Authorization": f"Bearer {token or self.token}"}
@@ -314,6 +375,20 @@ class CanalMediosMeta:
             raise MedioNoDisponible("origen_no_permitido")
         if declarado > max_bytes:
             raise MedioExcedido()
+        return url, auth, datos
+
+    async def abrir(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioEnVivo:
+        url, auth, datos = await self._resolver(cuenta_externa, media_id, max_bytes, token)
+        medio = await abrir_en_vivo(self.http, url, auth, max_bytes)
+        medio.mime = datos.get("mime_type") or medio.mime
+        return medio
+
+    async def descargar(
+        self, cuenta_externa: str, media_id: str, max_bytes: int, token: str | None = None
+    ) -> MedioDescargado:
+        url, auth, datos = await self._resolver(cuenta_externa, media_id, max_bytes, token)
         partes, total = [], 0
         async with self.http.stream("GET", url, headers=auth, follow_redirects=False) as r:
             if r.status_code != 200:

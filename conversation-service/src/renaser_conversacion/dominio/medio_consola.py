@@ -3,6 +3,9 @@
 El bot descarga el archivo de Meta en el momento, por `media_id` y con el token propio del número (el mismo
 camino que ya usa para transcribir audios), y lo entrega tal cual. Nunca expone el token ni la URL de Meta.
 Una caché corta en memoria evita bajar dos veces el mismo archivo al abrir la conversación.
+
+Los videos (spec 052) no se guardan: pasan a medida que llegan, porque pueden pesar cientos de MB y el bot
+tiene poca memoria.
 """
 
 import re
@@ -17,12 +20,14 @@ from renaser_conversacion.dominio.modelos import ErrorDominio
 from renaser_conversacion.infraestructura.cifrado import ErrorCifrado, token_propio
 from renaser_conversacion.infraestructura.medios import (
     TIPOS_MEDIO,
+    MedioEnVivo,
     MedioExcedido,
     MedioNoDisponible,
 )
 
 MB = 1024 * 1024
-TOPE_VIDEO = 25 * MB
+# Un video no pasa por la memoria, así que su tope es el de WhatsApp y no el de la caché.
+TOPE_VIDEO = 2048 * MB
 TOPE_OTROS = 16 * MB
 VIGENCIA_CACHE_S = 300
 TOPE_CACHE = 64 * MB
@@ -55,6 +60,27 @@ CABECERAS_SEGURAS = {
 }
 
 
+def mime_seguro(mime: str) -> str:
+    return mime if mime in MIME_INLINE else BINARIO
+
+
+def _mime(propio: str | None, declarado: str | None) -> str:
+    mime = (propio or declarado or BINARIO).split(";")[0].strip().lower()
+    return mime if MIME_VALIDO.match(mime) else BINARIO
+
+
+@dataclass(frozen=True)
+class Video:
+    """Un video que se entrega a medida que llega."""
+
+    medio: MedioEnVivo
+    mime: str
+
+    @property
+    def mime_seguro(self) -> str:
+        return mime_seguro(self.mime)
+
+
 @dataclass(frozen=True)
 class Archivo:
     datos: bytes
@@ -64,7 +90,7 @@ class Archivo:
 
     @property
     def mime_seguro(self) -> str:
-        return self.mime if self.mime in MIME_INLINE else BINARIO
+        return mime_seguro(self.mime)
 
     @property
     def inline(self) -> bool:
@@ -134,16 +160,18 @@ class MedioDeConsola:
             raise ErrorDominio("medio_no_disponible", "El mensaje no tiene un archivo disponible", 404)
         return mensaje, cuenta
 
-    def _por_ycloud(self, datos: dict, tope: int):
+    def _por_ycloud(self, datos: dict, tope: int, en_vivo: bool = False):
         """Spec 051: YCloud deja cada archivo en un enlace propio que se baja con su clave (30 días)."""
         if self.ycloud is None:
             raise ErrorDominio("canal_no_configurado", "La descarga de archivos no está configurada", 503)
         enlace = datos.get("link")
         if not isinstance(enlace, str) or not enlace:
             raise ErrorDominio("medio_no_disponible", "El archivo ya no está disponible", 404)
+        if en_vivo:
+            return self.ycloud.abrir_enlace(enlace, tope)
         return self.ycloud.descargar_enlace(enlace, tope)
 
-    def _por_meta(self, cuenta: dict, datos: dict, tope: int):
+    def _por_meta(self, cuenta: dict, datos: dict, tope: int, en_vivo: bool = False):
         if self.canal is None:
             raise ErrorDominio("canal_no_configurado", "La descarga de archivos no está configurada", 503)
         try:
@@ -152,20 +180,22 @@ class MedioDeConsola:
             raise ErrorDominio(
                 "medio_no_disponible", "El archivo no está disponible por este número", 404
             ) from None
-        return self.canal.descargar(cuenta["cuenta_externa"], str(datos["id"]), tope, token)
+        traer = self.canal.abrir if en_vivo else self.canal.descargar
+        return traer(cuenta["cuenta_externa"], str(datos["id"]), tope, token)
 
-    async def obtener(self, principal: dict, conversacion_id, mensaje_id, ejecutar) -> Archivo:
+    async def obtener(self, principal: dict, conversacion_id, mensaje_id, ejecutar) -> Archivo | Video:
         """`ejecutar` corre lo bloqueante (la base) fuera del bucle de eventos."""
         mensaje, cuenta = await ejecutar(self._preparar, principal, conversacion_id, mensaje_id)
         en_cache = self.cache.leer(str(mensaje["id"]))
         if en_cache:
             return en_cache
         tipo, datos = _media(mensaje)
-        tope = TOPE_VIDEO if tipo == "video" else TOPE_OTROS
+        video = tipo == "video"
+        tope = TOPE_VIDEO if video else TOPE_OTROS
         if cuenta["via"] == "ycloud":
-            bajar = self._por_ycloud(datos, tope)
+            bajar = self._por_ycloud(datos, tope, video)
         else:
-            bajar = self._por_meta(cuenta, datos, tope)
+            bajar = self._por_meta(cuenta, datos, tope, video)
         try:
             medio = await bajar
         except MedioExcedido:
@@ -178,11 +208,9 @@ class MedioDeConsola:
             raise ErrorDominio(
                 "canal_no_disponible", "No se pudo traer el archivo ahora", 503, True
             ) from None
-        mime = (
-            (medio.mime or datos.get("mime_type") or "application/octet-stream").split(";")[0].strip().lower()
-        )
-        if not MIME_VALIDO.match(mime):
-            mime = "application/octet-stream"
+        if video:
+            return Video(medio, _mime(medio.mime, datos.get("mime_type")))
+        mime = _mime(medio.mime, datos.get("mime_type"))
         nombre = datos.get("filename") if tipo == "document" else None
         archivo = Archivo(
             medio.datos,
