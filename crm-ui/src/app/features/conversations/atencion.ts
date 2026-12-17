@@ -1,162 +1,71 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
-import { AccionAtencion, BandejaApi, IntentoAtencion, falloDe, prepararAtencion } from '../../core/conversaciones/bandeja-api';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Icono } from '../../shared/icono';
 import { ConversacionAbierta } from './conversacion-abierta';
-import { esDeRed } from '../redes/automatizaciones/conversacion-red';
-import { atendidaDesdeCelular, textoDeFallo, ventanaAbierta } from './presentacion';
+import { atendidaDesdeCelular } from './presentacion';
 
-/** El verbo en curso, para el botón pulsado (R13: el botón cambia al instante). */
-const EN_CURSO: Record<AccionAtencion, string> = {
-  TOMAR: 'Tomando…',
-  DEVOLVER: 'Devolviendo…',
-  CERRAR: 'Resolviendo…',
-};
-
-/** Lo que quedó hecho, en una frase. */
-const HECHO: Record<AccionAtencion, string> = {
-  TOMAR: 'La tomaste: ya puedes responderle.',
-  DEVOLVER: 'Volvió al bot: él sigue atendiendo.',
-  CERRAR: 'Quedó resuelta. Si vuelve a escribir, aparecerá otra vez.',
-};
+const NOMBRE = { TOMAR: 'pasar al equipo', DEVOLVER: 'devolver al bot', CERRAR: 'marcar como resuelta' } as const;
 
 /**
- * «Tomar», «Devolver al bot» y «Resolver» en la cabecera de la conversación abierta (spec 011,
- * research R1 filas 15–18). Portado de la bandeja aparte, ya retirada (`app.ts`,
- * `command`), sin su inicio de sesión: el CRM actúa como «Consola del equipo».
+ * «Bot | Equipo»: quién lleva el chat, y con un toque lo lleva el otro (spec 052). Reemplaza a «Tomar» y «Devolver al bot».
  *
- * - Cada pulsación arma UN intento con la revisión que se veía y su `Idempotency-Key`.
- * - Si la respuesta se pierde (sin red, bot caído), el botón pasa a «Verificar»: reintenta ese
- *   MISMO intento —misma clave, misma revisión—, así que nunca toma ni resuelve dos veces.
- * - Un conflicto (otra persona la tomó, cambió la revisión) recarga la conversación y lo dice; el
- *   borrador de la respuesta no se toca.
- * - «Resolver» no se deshace: pide confirmación aquí mismo, nunca con `confirm()` del navegador.
- *   Tomar y devolver no piden nada.
+ * - Marcado «Equipo»: el bot está en pausa, porque alguien lo tomó o porque el chat espera a una persona.
+ * - Ninguno marcado: está resuelto, o el dueño del número lo atiende desde su celular.
+ * - Si se pierde la respuesta, el interruptor se cambia por «Verificar», que repite el MISMO intento.
  */
 @Component({
   selector: 'app-atencion',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icono],
   template: `
-    @if (abierta.conversacion(); as c) {
-      <div class="acciones" role="group" aria-label="Atender esta conversación">
-        @if (incierta(); as intento) {
-          <button type="button" class="primary" (click)="ejecutar(intento.cuerpo.action)" [disabled]="enCurso()">
-            {{ enCurso() ? 'Verificando…' : 'Verificar' }}
-          </button>
-          <span class="nota">No sabemos si se hizo «{{ nombre(intento) }}». «Verificar» lo consulta sin repetirlo.</span>
-        } @else if (confirmando()) {
-          <span class="pregunta">¿Dar por resuelta? Si vuelve a escribir, aparecerá otra vez.</span>
-          <button type="button" class="primary" (click)="ejecutar('CERRAR')" [disabled]="bloqueada()">
-            {{ boton('CERRAR', 'Sí, resolver') }}
-          </button>
-          <button type="button" (click)="confirmando.set(false)" [disabled]="bloqueada()">Cancelar</button>
-        } @else {
-          @if (puedeTomar()) {
-            <button type="button" class="primary" (click)="ejecutar('TOMAR')" [disabled]="bloqueada()">
-              {{ boton('TOMAR', 'Tomar') }}
-            </button>
-          }
-          @if (esNuestra() || desdeCelular()) {
-            <button type="button" (click)="ejecutar('DEVOLVER')" [disabled]="bloqueada()">
-              {{ boton('DEVOLVER', 'Devolver al bot') }}
-            </button>
-          }
-          @if (esNuestra()) {
-            <button type="button" (click)="confirmando.set(true)" [disabled]="bloqueada()">Resolver</button>
-          }
-        }
+    @if (abierta.tomaIncierta(); as intento) {
+      <button type="button" class="primary verificar" (click)="abierta.atender(intento.cuerpo.action)" [disabled]="abierta.enCurso()">
+        {{ abierta.enCurso() ? 'Verificando…' : 'Verificar' }}
+        <span class="sr-only">si se pudo {{ nombre[intento.cuerpo.action] }}</span>
+      </button>
+    } @else {
+      <div class="interruptor" role="group" aria-label="Quién lleva este chat">
+        <button type="button" [class.activo]="lleva() === 'bot'" [attr.aria-pressed]="lleva() === 'bot'" [disabled]="bloqueado()" (click)="pasar('bot')">
+          <app-icono nombre="bot" />Bot
+        </button>
+        <button type="button" [class.activo]="lleva() === 'equipo'" [attr.aria-pressed]="lleva() === 'equipo'" [disabled]="bloqueado()" (click)="pasar('equipo')">
+          <app-icono nombre="asistentes" />Equipo
+        </button>
       </div>
     }
   `,
   styles: `
-    :host { display: block; }
-    .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
-    .acciones button { min-height: 2.5rem; padding: 0 var(--e-4); }
-    .nota, .pregunta { font-size: var(--fs-sm); color: var(--texto-sec); }
-    .pregunta { color: var(--texto); font-weight: 550; }
+    :host { display: inline-flex; }
+    .interruptor { display: inline-flex; padding: 4px; border-radius: var(--r-full); background: var(--chat-campo); }
+    .interruptor button {
+      display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0 var(--atencion-lado, 1rem); border: 0; border-radius: var(--r-full);
+      background: none; color: var(--texto); font-size: var(--fs-sm); font-weight: 600;
+    }
+    .interruptor .activo, .interruptor .activo:hover { background: var(--superficie); box-shadow: 0 1px 3px rgb(15 27 61 / 0.2); opacity: 1; }
+    .interruptor app-icono { width: 1.2rem; height: 1.2rem; }
+    @container chats (max-width: 700px) { .interruptor { padding: 2px 4px; } .interruptor button { min-height: 2.75rem; } }
+    .verificar { min-height: 2.5rem; padding: 0 var(--e-4); border-radius: var(--r-full); }
   `,
 })
 export class AtencionConversacion {
   protected readonly abierta = inject(ConversacionAbierta);
-  private readonly bandeja = inject(BandejaApi);
-  private readonly pendientes = inject(AtencionPendiente);
+  protected readonly nombre = NOMBRE;
 
-  /** Se está preguntando «¿Dar por resuelta?». */
-  protected readonly confirmando = signal(false);
-  protected readonly incierta = this.abierta.tomaIncierta;
-  protected readonly enCurso = computed(() => this.abierta.accionEnCurso() !== null);
-  /** Hay algo en marcha (aquí o en el cuadro de respuesta): los botones esperan. */
-  protected readonly bloqueada = computed(() => this.abierta.enCurso() || this.abierta.envioIncierto() !== null);
+  protected readonly bloqueado = computed(
+    () => this.abierta.ocupada() || this.abierta.conversacion()?.responsable === 'OTRA_PERSONA',
+  );
 
-  /** Se puede tomar si nadie de fuera la tiene y no es ya nuestra (tomada). */
-  protected readonly puedeTomar = computed(() => {
+  /** Quién lo lleva; mientras se cambia, a quién va: el interruptor responde al instante. */
+  protected readonly lleva = computed<'bot' | 'equipo' | null>(() => {
     const c = this.abierta.conversacion();
-    if (!c || c.responsable === 'OTRA_PERSONA') return false;
-    return c.state !== 'TOMADA';
-  });
-  /** Es de la consola: se puede devolver al bot o resolver. */
-  protected readonly esNuestra = computed(() => {
-    const c = this.abierta.conversacion();
-    return !!c && c.responsable === 'CONSOLA' && (c.state === 'TOMADA' || c.state === 'PENDIENTE_HUMANO');
+    if (!c) return null;
+    const accion = this.abierta.accionEnCurso();
+    if (accion === 'DEVOLVER') return 'bot';
+    if (accion === 'TOMAR') return 'equipo';
+    if (c.state === 'TOMADA' || c.state === 'PENDIENTE_HUMANO') return 'equipo';
+    return c.state === 'CERRADA' || atendidaDesdeCelular(c, Date.now()) ? null : 'bot';
   });
 
-  /** «Atendida desde el celular» (spec 025): el bot espera; «Devolver al bot» lo hace contestar de nuevo. */
-  protected readonly desdeCelular = computed(() => {
-    const c = this.abierta.conversacion();
-    return !!c && c.responsable !== 'OTRA_PERSONA' && atendidaDesdeCelular(c, Date.now());
-  });
-
-  protected boton(accion: AccionAtencion, texto: string): string {
-    return this.abierta.accionEnCurso() === accion ? EN_CURSO[accion] : texto;
-  }
-
-  protected nombre(intento: IntentoAtencion): string {
-    return { TOMAR: 'Tomar', DEVOLVER: 'Devolver al bot', CERRAR: 'Resolver' }[intento.cuerpo.action];
-  }
-
-  /**
-   * Tomar, devolver o resolver. Con una acción incierta, solo se puede verificar ESA acción: se manda
-   * el mismo intento, aunque la conversación haya cambiado de revisión mientras tanto.
-   */
-  async ejecutar(accion: AccionAtencion): Promise<void> {
-    const c = this.abierta.conversacion();
-    if (!c || this.abierta.enCurso() || this.abierta.envioIncierto()) return;
-    const previo = this.abierta.tomaIncierta();
-    if (previo && previo.cuerpo.action !== accion) return;
-    const intento = previo ?? prepararAtencion(c, accion);
-
-    this.abierta.accionEnCurso.set(accion);
-    this.abierta.error.set(null);
-    this.abierta.aviso.set(null);
-    try {
-      const estado = await this.bandeja.atencion(intento);
-      this.abierta.tomaIncierta.set(null);
-      this.confirmando.set(false);
-      this.abierta.aplicar(estado);
-      this.abierta.aviso.set(
-        estado.state === 'PENDIENTE_HUMANO'
-          ? 'Hay un mensaje del bot saliendo ahora mismo. En cuanto termine podrás responder.'
-          : accion === 'TOMAR' && !ventanaAbierta(estado.window_until, Date.now()) && !esDeRed(c)
-            ? 'La tomaste. Pasaron más de 24 horas: escríbele con una plantilla aprobada.'
-            : HECHO[accion],
-      );
-      void this.pendientes.consultar();
-      void this.abierta.cargarHilo({ silencioso: true });
-    } catch (e) {
-      const fallo = falloDe(e);
-      this.abierta.tomaIncierta.set(fallo.incierto ? intento : null);
-      if (fallo.incierto) {
-        this.abierta.error.set(`${fallo.message} No sabemos si se hizo: pulsa «Verificar».`);
-      } else {
-        this.abierta.error.set(textoDeFallo(fallo));
-        this.confirmando.set(false);
-        // Conflicto: otra persona la tomó o cambió algo. Se recarga; el borrador se queda.
-        if (fallo.status === 409) {
-          this.abierta.atencion.set(null);
-          await this.abierta.refrescar();
-          this.abierta.cambio();
-        }
-      }
-    } finally {
-      this.abierta.accionEnCurso.set(null);
-    }
+  protected pasar(a: 'bot' | 'equipo'): void {
+    if (this.lleva() !== a) void this.abierta.atender(a === 'bot' ? 'DEVOLVER' : 'TOMAR');
   }
 }

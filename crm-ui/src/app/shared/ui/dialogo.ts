@@ -1,4 +1,5 @@
 import { Component, ElementRef, effect, input, output, viewChild } from '@angular/core';
+import { Icono } from '../icono';
 
 let siguiente = 0;
 
@@ -11,11 +12,16 @@ let siguiente = 0;
  */
 @Component({
   selector: 'app-dialogo',
+  imports: [Icono],
   template: `
-    <div class="velo" (click)="cerrar.emit()" aria-hidden="true"></div>
-    <div #caja class="caja" role="dialog" aria-modal="true" [attr.aria-labelledby]="idTitulo"
+    <div class="velo" [class.hoja]="hoja()" (click)="cerrar.emit()" aria-hidden="true"></div>
+    <div #caja class="caja" [class.hoja]="hoja()" role="dialog" aria-modal="true" [attr.aria-labelledby]="idTitulo"
          (keydown.escape)="cerrar.emit()" (keydown)="atrapar($event)">
-      <h2 [id]="idTitulo">{{ titulo() }}</h2>
+      @if (hoja()) {
+        <div class="cabeza"><h2 [id]="idTitulo">{{ titulo() }}</h2><button type="button" class="cruz" (click)="cerrar.emit()" aria-label="Cerrar"><app-icono nombre="cerrar" /></button></div>
+      } @else {
+        <h2 [id]="idTitulo">{{ titulo() }}</h2>
+      }
       <ng-content />
     </div>
   `,
@@ -40,10 +46,27 @@ let siguiente = 0;
       .caja { animation-name: entra-velo; }
     }
     h2 { margin: 0; font-size: 1.1rem; }
+
+    /* En hoja (spec 052): pegada encima de lo que la abre y, en un chat angosto, desde abajo a todo el ancho. */
+    .velo.hoja { background: transparent; }
+    .caja.hoja {
+      position: absolute; top: auto; left: 0.75rem; bottom: calc(100% + 0.5rem); transform: none; width: min(27rem, calc(100% - 1.5rem)); max-height: min(38rem, 70dvh);
+      gap: 0; padding: 0 0 var(--e-3); border: 1px solid var(--borde); border-radius: 1rem; animation-name: entra-velo;
+    }
+    .cabeza { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.5rem 0.2rem 1.125rem; background: var(--superficie); }
+    .cruz { display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); }
+    @container chats (max-width: 700px) {
+      .velo.hoja { background: rgb(8 14 24 / 0.45); }
+      .caja.hoja { position: fixed; inset: auto 0 0; width: auto; max-height: 76%; padding-bottom: calc(1.375rem + env(safe-area-inset-bottom)); border: 0; border-radius: 1.375rem 1.375rem 0 0; animation-name: sube-hoja; }
+    }
+    @keyframes sube-hoja { from { transform: translateY(100%); } to { transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .caja.hoja { animation-name: entra-velo; } }
   `,
 })
 export class Dialogo {
   readonly titulo = input.required<string>();
+  /** Al lado de lo que la abre, o desde abajo en el celular, con su botón de cerrar. Quien la usa lleva `position: relative`. */
+  readonly hoja = input(false);
   /** Escape o un clic en el fondo: quien lo usa decide si cierra. */
   readonly cerrar = output<void>();
 
@@ -55,7 +78,7 @@ export class Dialogo {
     // Al abrirse (el componente se crea al abrirse) el foco entra; al destruirse vuelve.
     effect((alLimpiar) => {
       const caja = this.caja().nativeElement;
-      queueMicrotask(() => (caja.querySelector<HTMLElement>('[data-foco]') ?? this.enfocables(caja)[0] ?? caja)?.focus());
+      queueMicrotask(() => (caja.querySelector<HTMLElement>('[data-foco]') ?? this.enfocables(caja).find((e) => !e.matches('.cruz')) ?? this.enfocables(caja)[0] ?? caja)?.focus());
       alLimpiar(() => this.vino?.focus?.());
     });
   }

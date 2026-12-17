@@ -60,12 +60,12 @@ describe('MedioMensaje', () => {
     expect(v.getAttribute('preload')).toBe('metadata');
   });
 
-  it('audio: controles y sin precarga', () => {
+  it('audio: una nota de voz que solo pide los metadatos', () => {
     pintar(mensaje({ type: 'audio', audio: { id: 'x' } }));
     const a = el().querySelector<HTMLAudioElement>('audio')!;
     expect(a.getAttribute('src')).toBe(URL_BASE);
-    expect(a.controls).toBe(true);
-    expect(a.getAttribute('preload')).toBe('none');
+    expect(a.getAttribute('preload')).toBe('metadata');
+    expect(el().querySelector('button')?.getAttribute('aria-label')).toBe('Escuchar la nota de voz');
   });
 
   it('documento: enlace de descarga con el nombre del archivo', () => {
@@ -74,6 +74,7 @@ describe('MedioMensaje', () => {
     expect(a.getAttribute('href')).toBe(URL_BASE);
     expect(a.getAttribute('download')).toBe('temario.pdf');
     expect(a.textContent).toContain('temario.pdf');
+    expect(a.textContent).toContain('PDF · Descargar');
   });
 
   it('si la carga falla dice «Ya no está disponible» y quita el archivo', () => {

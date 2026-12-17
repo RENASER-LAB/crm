@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { entrarEnLaConsola } from './consola';
+import { abrirFicha, abrirMasFiltros, entrarEnLaConsola } from './consola';
 
 // Redes ▸ Automatizaciones (spec 014, F4): el flujo principal de una persona del equipo, sin servidor.
 //
@@ -275,6 +275,7 @@ test('la Bandeja distingue las conversaciones de una red y no ofrece escribir co
   await expect(filaIg.locator('.cv-fila-titulo')).toHaveText('@rosa_ig');
   await page.screenshot({ path: `${CAPTURAS}/10-bandeja-chip.png` });
 
+  await abrirMasFiltros(page);
   await page.getByLabel('Red', { exact: true }).selectOption('instagram');
   await expect(page.locator('.cv-fila')).toHaveCount(1);
   // Con Instagram elegido aparece «Cuenta»: cada cuenta de la red ve solo sus conversaciones (filtro del servidor).
@@ -290,11 +291,12 @@ test('la Bandeja distingue las conversaciones de una red y no ofrece escribir co
   await expect(cuenta).toHaveCount(0);
 
   await filaIg.click();
+  await abrirFicha(page);
   await expect(page.locator('.vino-de')).toContainText('Vino de un comentario');
   await expect(page.locator('.vino-de')).toContainText('@renaser.pe');
   await expect(page.locator('.vino-de')).toContainText('una publicación de la cuenta');
-  await expect(page.locator('.sin-responder')).toContainText('Instagram no permite escribirle');
-  await expect(page.locator('app-responder')).toHaveCount(0);
+  await expect(page.locator('app-responder .cerrada')).toContainText('Instagram no permite escribirle');
+  await expect(page.locator('app-responder textarea')).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/11-bandeja-vino-de.png` });
 });
 

@@ -196,8 +196,9 @@ class Despachador:
             suprimido = suprimida(conn, envio["ambito"], convo["interlocutor"])
             enviados = conn.execute(
                 """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
-                AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>now()-interval '1 hour'""",
-                (convo["id"],),
+                AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>now()-interval '1 hour'
+                AND (origen='MANUAL')=%s""",
+                (convo["id"], envio["origen"] == "MANUAL"),
             ).fetchone()["n"]
             momento = ahora()
             razon = rechazar(
@@ -212,7 +213,10 @@ class Despachador:
                     "bot_pausado": cuenta["bot_pausado"],
                     "suprimido": suprimido,
                     "envios_hora": enviados,
-                    "limite": self.almacen.settings.response_limit,
+                    # El equipo y el bot tienen topes aparte (spec 052): ninguno gasta el del otro.
+                    "limite": self.almacen.settings.manual_limit
+                    if envio["origen"] == "MANUAL"
+                    else self.almacen.settings.response_limit,
                     "autorizacion_ref": envio["autorizacion"],
                     "autorizacion_local": aut,
                     "plantilla_local": plantilla,

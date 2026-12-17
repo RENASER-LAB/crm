@@ -97,7 +97,7 @@ test('el chat muestra la plantilla que se mandó: evento gratuito y de pago', as
         for (const t of caso.contiene) await expect(burbuja.locator('.cv-texto')).toContainText(t);
         await expect(burbuja.locator('.cv-texto')).not.toContainText('{{');
         await expect(burbuja.locator('.plantilla')).toContainText('Plantilla: Recordatorio');
-        if (caso.botones.length) await expect(burbuja.locator('.opciones')).toHaveText(caso.botones.join(' · '));
+        if (caso.botones.length) await expect(burbuja.getByRole('list', { name: 'Botones del mensaje' }).getByRole('listitem')).toHaveText(caso.botones);
         await captura(page, `plantilla-0${i + 1}-${caso.evento.replace(' ', '-')}`);
       });
     }

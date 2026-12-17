@@ -1719,10 +1719,15 @@ paths:
   /api/bandeja/conversaciones:
     get:
       summary: Lista de la pestaña «Bandeja»
+      description: >-
+        Spec 052: primero las fijadas y después por último mensaje. search sin letras busca un teléfono; con letras, el nombre
+        que tiene el CRM o el de su perfil, el usuario de la red y, desde 3 letras, los mensajes, sin distinguir tildes.
       parameters:
         - { name: state, in: query, required: false, schema: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] } }
         - { name: pending, in: query, required: false, schema: { type: boolean } }
-        - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo], default: excluir } }
+        - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo, todos], default: excluir } }
+        - { name: noLeidas, in: query, required: false, description: 'Spec 052: solo las que faltan leer', schema: { type: boolean } }
+        - { name: archivadas, in: query, required: false, description: 'Spec 052: true, solo las archivadas; false, sin ellas; ausente, todas', schema: { type: boolean } }
         - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
         - { name: red, in: query, required: false, description: 'Filtro de red en el servidor; sin él, todos los canales', schema: { type: string, enum: [TODAS, WHATSAPP, INSTAGRAM, FACEBOOK, MESSENGER, TIKTOK] } }
         - { name: cuenta, in: query, required: false, description: 'Filtro de cuenta en el servidor. Con red=INSTAGRAM o FACEBOOK: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Sin red o con red=WHATSAPP (spec 025): solo las del número de WhatsApp con ese id (GET /api/admin/numeros-whatsapp); ausente = todos los números. Con otra red (TikTok), 422 cuenta_sin_red', schema: { type: string, format: uuid } }
@@ -1731,6 +1736,20 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaBandeja' } } } }
         '422': { description: 'red_invalida o cuenta_sin_red' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/marcas:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Marcar como leída o no leída, archivar o fijar (specs/052)
+      description: >-
+        Común a todo el equipo. No sube la revisión de la conversación ni cambia lo que hace el bot. Lo que no viene, no cambia.
+        Archivar quita el fijado, y un mensaje nuevo de la persona la saca del archivo. Sin Idempotency-Key: repetirla deja lo mismo.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CambioMarcasBandeja' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MarcasBandeja' } } } }
+        '404': { description: 'conversacion_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
   /api/bandeja/cuentas-de-redes:
@@ -1814,6 +1833,9 @@ paths:
   /api/bandeja/plantillas:
     get:
       summary: Plantillas aprobadas de servicio para responder fuera de la ventana (proxy de GET /v1/plantillas)
+      description: 'Spec 052: cada plantilla con texto guardado trae además texto, botones y cabecera, para verla antes de enviarla'
+      parameters:
+        - { name: cuenta, in: query, required: false, description: 'Spec 052: la cuenta del chat (su cuentaId): cada número tiene sus plantillas. Ausente, el número principal', schema: { type: string, format: uuid } }
       responses:
         '200': { description: 'Lista de PlantillaDisponible del bot ({items: [{name, language, variables}]})', content: { application/json: { schema: { type: object } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
@@ -6741,6 +6763,38 @@ components:
           properties:
             id: { type: string, format: uuid }
             nombre: { type: string }
+        ultimo_mensaje:
+          type: object
+          nullable: true
+          description: 'Spec 052: MensajeListado del bot, la vista previa. Si es una plantilla, con plantilla: { texto, botones, cabecera }'
+        no_leidos: { type: integer, minimum: 0, description: 'Spec 052: mensajes de la persona que nadie leyó ni contestó. Común a todo el equipo' }
+        marcada_no_leida: { type: boolean, description: 'Spec 052: alguien del equipo la marcó como no leída' }
+        archivada: { type: boolean }
+        fijada: { type: boolean }
+        coincidencia: { type: string, nullable: true, maxLength: 200, description: 'Spec 052: al buscar con letras, el trozo del mensaje más reciente donde aparece' }
+    CambioMarcasBandeja:
+      type: object
+      properties:
+        leida: { type: boolean }
+        hasta: { type: integer, minimum: 1, description: 'Con leida=true: la sequence del último mensaje que se estaba viendo. Lo que llegó después sigue sin leer' }
+        archivada: { type: boolean }
+        fijada: { type: boolean }
+    MarcasBandeja:
+      type: object
+      required: [conversation_id, no_leidos, marcada_no_leida, archivada, fijada]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        no_leidos: { type: integer, minimum: 0 }
+        marcada_no_leida: { type: boolean }
+        archivada: { type: boolean }
+        fijada: { type: boolean }
+    NoLeidasDeCuenta:
+      type: object
+      required: [cuentaId, no_leidas]
+      properties:
+        cuentaId: { type: string, format: uuid }
+        no_leidas: { type: integer, minimum: 0 }
+        esperan: { type: integer, minimum: 0, description: 'Cuántas esperan a una persona' }
     PendientesBandeja:
       type: object
       required: [total, hayMas, items]
@@ -6756,6 +6810,8 @@ components:
         next_cursor: { type: string, nullable: true }
         total: { type: integer, minimum: 0, description: 'Conversaciones de esta vista (con el filtro de estado), de la red y cuenta elegidas' }
         total_en_todas: { type: integer, minimum: 0, description: 'Las mismas sin filtro de estado: lo que hay en «Todas». La consola avisa si es mayor que total' }
+        no_leidas_por_cuenta: { type: array, items: { $ref: '#/components/schemas/NoLeidasDeCuenta' }, description: 'Spec 052: el globo de cada número: conversaciones sin leer ni archivar, y las que esperan a una persona, con cualquier filtro' }
+        archivadas_total: { type: integer, minimum: 0, description: 'Spec 052: conversaciones archivadas del número elegido o de todos' }
     CuentaDeRed:
       type: object
       required: [id, red, usuario]

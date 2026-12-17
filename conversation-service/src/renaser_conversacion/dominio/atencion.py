@@ -10,6 +10,13 @@ from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.pases import pases
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
+# Por qué se responde a mano. `SOLICITADA`: la ventana está abierta o la persona pidió hablar con alguien.
+# `CONTINUADA` (spec 052): pasaron las 24 h y el equipo retoma, con una plantilla de servicio, la consulta de
+# quien ya escribió. Se guarda distinto para que la evidencia no diga que la persona lo pidió.
+SOLICITADA = "atencion_humana_solicitada"
+CONTINUADA = "continuacion_de_consulta"
+PROPOSITOS = (SOLICITADA, CONTINUADA)
+
 
 def cargar_conversacion(conn, principal, conversation_id, scope, *, bloquear=False):
     c = conn.execute(
@@ -68,13 +75,17 @@ def sujeto(conn, c):
     )
 
 
-def _vigencia_fuera_de_ventana(conn, c, operador_id):
-    """Hasta cuándo vale la autorización de plantilla de una toma con la ventana de 24 h cerrada.
+def _es_whatsapp(conn, c):
+    """Las plantillas solo existen en WhatsApp: en una red, pasadas las 24 h no hay nada que autorizar."""
+    fila = conn.execute("SELECT proveedor FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
+    return fila["proveedor"] == "whatsapp"
 
-    Solo nace de la petición de la propia persona (principio I): la conversación esperaba a una persona
-    (PENDIENTE_HUMANO) o ya la tenía este mismo responsable y llegó a TOMADA desde PENDIENTE_HUMANO. Vale 24 h
-    desde esa toma; refrescar la toma no la alarga. Una toma por iniciativa propia (desde AUTOMATICA) no
-    autoriza escribir fuera de la ventana.
+
+def _vigencia_solicitada(conn, c, operador_id):
+    """Hasta cuándo vale, con la ventana de 24 h cerrada, la petición de la persona de hablar con alguien.
+
+    La conversación esperaba a una persona (PENDIENTE_HUMANO) o ya la tenía este mismo responsable y llegó a
+    TOMADA desde PENDIENTE_HUMANO. Vale 24 h desde esa toma; refrescarla no la alarga. None si no lo pidió.
     """
     if c["atencion"] == "PENDIENTE_HUMANO":
         return ahora() + timedelta(hours=24)
@@ -193,20 +204,24 @@ class Atencion:
                 operador_id=responsable,
                 window_until=ventana,
             )
-            vigencia, solo_plantilla = None, False
+            vigencia, solo_plantilla, proposito = None, False, SOLICITADA
             if estado == "TOMADA" and ventana and ventana > ahora():
                 vigencia = ventana
             elif estado == "TOMADA":
-                # Ventana cerrada (spec 011, R3): solo si la persona pidió hablar con alguien, y solo
-                # para plantillas aprobadas de servicio (la política rechaza el texto libre).
-                vigencia, solo_plantilla = _vigencia_fuera_de_ventana(conn, c, operador_id), True
+                # Ventana cerrada (spec 011, R3): solo plantillas aprobadas de servicio (la política rechaza
+                # el texto libre y las campañas, y la baja se comprueba al enviar). Si la persona no lo pidió,
+                # el equipo puede continuar la consulta de quien ya escribió (spec 052): sin ningún mensaje
+                # suyo no hay sujeto y no se autoriza nada.
+                vigencia, solo_plantilla = _vigencia_solicitada(conn, c, operador_id), True
+                if not vigencia and _es_whatsapp(conn, c):
+                    vigencia, proposito = ahora() + timedelta(hours=24), CONTINUADA
             acreditado = sujeto(conn, c) if vigencia else None
             if acreditado:
                 grant_id = nuevo_id()
                 evidencia = {
                     "message_id": str(acreditado.message_id),
                     "origen": "WHATSAPP",
-                    "proposito": "atencion_humana_solicitada",
+                    "proposito": proposito,
                 }
                 if solo_plantilla:
                     evidencia["solo_plantilla"] = True

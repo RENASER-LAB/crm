@@ -457,12 +457,32 @@ def test_tomar_fuera_de_ventana_si_pidio_persona_autoriza_solo_plantilla(almacen
         assert conn.execute("SELECT count(*) AS n FROM envio").fetchone()["n"] == 1
 
 
-def test_tomar_fuera_de_ventana_sin_peticion_de_la_persona_no_autoriza(almacen, cuenta, cliente):
+def test_tomar_fuera_de_ventana_por_iniciativa_del_equipo_autoriza_solo_plantilla(almacen, cuenta, cliente):
+    # Spec 052: quien ya escribió puede recibir una plantilla de servicio aunque no pidiera una persona.
     c = fuera_de_ventana(almacen, cargar(almacen), "AUTOMATICA")
     t = tomar(cliente, c)
-    assert t["state"] == "TOMADA" and t["subject_ref"] is None and t["authorization_ref"] is None
+    assert t["state"] == "TOMADA"
+    evidencia = autorizacion(almacen, t)["evidencia"]
+    # La evidencia no dice que la persona lo pidió.
+    assert evidencia["proposito"] == "continuacion_de_consulta" and evidencia["solo_plantilla"] is True
+    url = f"/v1/conversaciones/{c['id']}/mensajes"
+
+    def mandar(**cambios):
+        cuerpo = solicitud(c, t) | cambios
+        return cliente.post(url, json=cuerpo, headers={"Idempotency-Key": str(nuevo_id())})
+
+    assert mandar().json()["code"] == "ventana_cerrada"
+    campana = plantilla_servicio(almacen, cuenta, "promo", "CAMPANA")
+    assert mandar(content=campana).json()["code"] == "finalidad_plantilla_invalida"
+    servicio = plantilla_servicio(almacen, cuenta)
+    assert mandar(content=servicio).status_code == 202
     with almacen.conexion() as conn:
-        assert conn.execute("SELECT count(*) AS n FROM autorizacion_envio").fetchone()["n"] == 0
+        conn.execute(
+            """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
+            VALUES(%s,%s,'51999999001','baja','WHATSAPP')""",
+            (nuevo_id(), cuenta["ambito"]),
+        )
+    assert mandar(content=servicio).json()["code"] == "baja"
 
 
 def test_refrescar_la_toma_fuera_de_ventana_no_alarga_la_autorizacion(almacen, cuenta, cliente):
@@ -482,7 +502,7 @@ def test_refrescar_la_toma_fuera_de_ventana_no_alarga_la_autorizacion(almacen, c
     assert r.status_code == 202, r.text
 
 
-def test_toma_propia_dentro_de_ventana_no_autoriza_al_cerrarse(almacen, cuenta, cliente):
+def test_toma_propia_dentro_de_ventana_solo_autoriza_plantilla_al_cerrarse(almacen, cuenta, cliente):
     c = cargar(almacen)
     assert tomar(cliente, c)["authorization_ref"]
     with almacen.conexion() as conn:
@@ -491,7 +511,7 @@ def test_toma_propia_dentro_de_ventana_no_autoriza_al_cerrarse(almacen, cuenta, 
             (ahora() - timedelta(hours=30), c["id"]),
         ).fetchone()
     t = tomar(cliente, c)
-    assert t["state"] == "TOMADA" and t["authorization_ref"] is None
+    assert t["state"] == "TOMADA" and autorizacion(almacen, t)["evidencia"]["solo_plantilla"] is True
 
 
 def test_servicio_toma_fuera_de_ventana_en_nombre_de_la_consola(almacen, cuenta, operador):

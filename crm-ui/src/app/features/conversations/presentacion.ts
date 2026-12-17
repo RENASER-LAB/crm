@@ -27,9 +27,9 @@ export interface EstadoLegible {
 }
 
 const ESTADOS: Record<EstadoConversacion, EstadoLegible> = {
-  AUTOMATICA: { texto: 'La atiende el bot', tono: 'neutro' },
-  PENDIENTE_HUMANO: { texto: 'Espera a una persona', tono: 'aviso' },
-  TOMADA: { texto: 'Tomada', tono: 'info' },
+  AUTOMATICA: { texto: 'Bot', tono: 'neutro' },
+  PENDIENTE_HUMANO: { texto: 'Espera', tono: 'aviso' },
+  TOMADA: { texto: 'Equipo', tono: 'info' },
   CERRADA: { texto: 'Resuelta', tono: 'ok' },
 };
 
@@ -48,18 +48,6 @@ export function etiquetaPostulante(
 ): string | null {
   if (c.iniciada_por_bot) return 'Postulante · la empezó el bot';
   return c.postulante ? 'Postulante' : null;
-}
-
-/** Quién la tiene. Hoy la consola no distingue personas: todo el equipo es «Consola del equipo». */
-export function etiquetaResponsable(responsable: ConversacionBandejaApi['responsable']): string | null {
-  switch (responsable) {
-    case 'CONSOLA':
-      return 'Consola del equipo';
-    case 'OTRA_PERSONA':
-      return 'Otra persona';
-    default:
-      return null;
-  }
 }
 
 /** El teléfono como se lee: el bot lo da en dígitos (`51999888777` → `+51 999 888 777`). */
@@ -129,6 +117,11 @@ export function rotuloPlantilla(m: Pick<MensajeBandeja, 'content' | 'plantilla'>
   return texto(m.plantilla?.texto) ? `Plantilla: ${nombreLegible(objeto(m.content)?.['name'])}` : null;
 }
 
+/** El texto de un mensaje, para copiarlo: de un archivo, su leyenda. Nulo si no hay nada que copiar. */
+export function textoCopiable(m: MensajeBandeja): string | null {
+  return (medioDeMensaje(m) ? leyendaDeMedio(m) : cuerpoMensaje(m))?.trim() || null;
+}
+
 /** Los botones u opciones que llevaba un mensaje del bot, para verlos debajo del texto. */
 export function opcionesMensaje(m: Pick<MensajeBandeja, 'content' | 'plantilla'>): string[] {
   if (m.plantilla?.botones?.length) return m.plantilla.botones;
@@ -160,14 +153,120 @@ export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & P
   if (esImportado(m)) return 'La cuenta';
   switch (m.source) {
     case 'MANUAL':
-      return 'Consola del equipo';
+      return 'El equipo';
     case 'CAMPANA':
       return 'Campaña';
     case 'POSTULACION':
       return 'Aviso de postulación';
     default:
-      return 'El bot';
+      return 'Bot';
   }
+}
+
+// ------------------------------------------------------------------ como en WhatsApp (spec 052)
+
+const LIMA = { timeZone: 'America/Lima' } as const;
+const HORA = new Intl.DateTimeFormat('es-PE', { ...LIMA, hour: '2-digit', minute: '2-digit', hour12: false });
+const DIA_SEMANA = new Intl.DateTimeFormat('es-PE', { ...LIMA, weekday: 'long' });
+const DIA_LARGO = new Intl.DateTimeFormat('es-PE', { ...LIMA, weekday: 'long', day: 'numeric', month: 'long' });
+const DIA_CORTO = new Intl.DateTimeFormat('es-PE', { ...LIMA, day: '2-digit', month: '2-digit', year: '2-digit' });
+const CLAVE_DIA = new Intl.DateTimeFormat('en-CA', LIMA);
+
+/** El día de Lima de un instante, para comparar: `2026-12-16`. */
+export function claveDeDia(instante: string | number): string {
+  const d = new Date(instante);
+  return Number.isNaN(d.getTime()) ? '' : CLAVE_DIA.format(d);
+}
+
+function diasAtras(instante: string, ahora: number): number {
+  return Math.round((Date.parse(`${claveDeDia(ahora)}T00:00:00Z`) - Date.parse(`${claveDeDia(instante)}T00:00:00Z`)) / 86_400_000);
+}
+
+const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** La hora de un mensaje, en Lima: «10:41». */
+export function horaDeMensaje(instante: string | null | undefined): string {
+  return instante && claveDeDia(instante) ? HORA.format(new Date(instante)) : '';
+}
+
+/** La hora en la lista: «10:41» si es de hoy, «Ayer», el día de la semana o la fecha. */
+export function horaDeLista(instante: string | null | undefined, ahora: number): string {
+  if (!instante || !claveDeDia(instante)) return '';
+  const dias = diasAtras(instante, ahora);
+  if (dias <= 0) return HORA.format(new Date(instante));
+  if (dias === 1) return 'Ayer';
+  return dias < 7 ? mayuscula(DIA_SEMANA.format(new Date(instante))) : DIA_CORTO.format(new Date(instante));
+}
+
+/** El separador de días del hilo, como en WhatsApp: «Hoy», «Ayer», «Lunes» o, desde hace una semana, «Lunes, 14 de diciembre». */
+export function diaDeMensaje(instante: string, ahora: number): string {
+  const dias = diasAtras(instante, ahora);
+  if (dias <= 0) return 'Hoy';
+  if (dias === 1) return 'Ayer';
+  return mayuscula((dias < 7 ? DIA_SEMANA : DIA_LARGO).format(new Date(instante)));
+}
+
+/** Desde cuántos minutos antes de que cierre la ventana de 24 h se avisa. */
+export const AVISO_VENTANA_MIN = 120;
+
+/** Cuántos minutos quedan para escribir libremente; `null` si la ventana ya cerró o nunca se abrió. */
+export function minutosDeVentana(hasta: string | null | undefined, ahora: number): number | null {
+  return ventanaAbierta(hasta, ahora) ? Math.max(1, Math.floor((Date.parse(hasta!) - ahora) / 60_000)) : null;
+}
+
+/** «52 min» o «23 h». */
+export function duracionCorta(minutos: number): string {
+  return minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)} h`;
+}
+
+export interface VistaPrevia {
+  /** «Bot: …»: lo mandó el bot. Lo del equipo lleva solo las palomitas, como en WhatsApp. */
+  bot: boolean;
+  texto: string;
+  entrega: EstadoEntrega | null;
+}
+
+/** La segunda línea de cada chat: lo último que se dijo. */
+export function vistaPrevia(m: MensajeBandeja | null | undefined): VistaPrevia | null {
+  if (!m) return null;
+  const propio = m.direction === 'SALIENTE';
+  const equipo = m.source === 'MANUAL' || esEco(m) || esImportado(m);
+  const cuerpo = cuerpoMensaje(m).replace(/\s+/g, ' ');
+  return { bot: propio && !equipo, texto: cuerpo === 'Audio' && m.content['type'] === 'audio' ? 'Nota de voz' : cuerpo, entrega: propio && equipo ? estadoEntrega(m) : null };
+}
+
+/** Un trozo de un mensaje: texto, enlace, o el *negrita* y _cursiva_ de WhatsApp. */
+export interface ParteDeTexto {
+  tipo: 'texto' | 'enlace' | 'negrita' | 'cursiva';
+  texto: string;
+}
+
+const FORMATO = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'»*_])|(?<![\p{L}\p{N}*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\p{L}\p{N}*])|(?<![\p{L}\p{N}_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\p{L}\p{N}_])/gu;
+
+/** El texto en trozos, para pintarlo sin interpretar HTML. Solo `http` y `https` son enlaces. */
+export function partesDeTexto(entero: string): ParteDeTexto[] {
+  const partes: ParteDeTexto[] = [];
+  let desde = 0;
+  for (const m of entero.matchAll(FORMATO)) {
+    if (m.index > desde) partes.push({ tipo: 'texto', texto: entero.slice(desde, m.index) });
+    partes.push(m[1] ? { tipo: 'enlace', texto: m[1] } : m[2] ? { tipo: 'negrita', texto: m[2] } : { tipo: 'cursiva', texto: m[3] });
+    desde = m.index + m[0].length;
+  }
+  if (desde < entero.length) partes.push({ tipo: 'texto', texto: entero.slice(desde) });
+  return partes;
+}
+
+/** El color de un número (1 a 6): siempre el mismo mientras no cambie la lista de números. */
+export function colorDeNumero(numeros: readonly { id: string }[], cuentaId: string | null | undefined): number | null {
+  const i = numeros.findIndex((n) => n.id === cuentaId);
+  return i < 0 ? null : (i % 6) + 1;
+}
+
+/** Dos letras para el cuadro de un número: «Kelin Merma» → «KM», «Ventas» → «VE». */
+export function siglasDeNumero(nombre: string | null | undefined): string {
+  const palabras = (nombre ?? '').trim().split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p));
+  if (!palabras.length) return '#';
+  return (palabras.length === 1 ? palabras[0].slice(0, 2) : palabras[0][0] + palabras[1][0]).toLocaleUpperCase('es-PE');
 }
 
 // ------------------------------------------------------------------ estado de entrega
@@ -245,9 +344,6 @@ export function estadoEntrega(m: Pick<MensajeBandeja, 'direction' | 'execution' 
   }
 }
 
-/** El estado de la burbuja optimista, mientras la respuesta todavía no está en el hilo. */
-export const ENTREGA_ENVIANDO = ENTREGA.enviando;
-
 // ------------------------------------------------------------------ responder
 
 /** ¿La ventana de 24 h sigue abierta? Sin fecha (nunca escribió) cuenta como cerrada. */
@@ -276,49 +372,6 @@ export function tomaVigente(
 /** Caracteres como los cuenta WhatsApp (un emoji es uno), sin los espacios de los bordes. */
 export function largoTexto(borrador: string): number {
   return Array.from(borrador.trim()).length;
-}
-
-/** Se puede mandar texto libre: toma vigente, ventana abierta y un texto de 1 a 4096 caracteres. */
-export function puedeEnviar(
-  conversacion: Pick<ConversacionBandejaApi, 'state' | 'revision' | 'responsable' | 'window_until'>,
-  atencion: EstadoAtencion | null,
-  borrador: string,
-  ahora: number,
-): boolean {
-  const largo = largoTexto(borrador);
-  return (
-    tomaVigente(conversacion, atencion) &&
-    ventanaAbierta(atencion?.window_until ?? conversacion.window_until, ahora) &&
-    largo > 0 &&
-    largo <= MAX_TEXTO_BANDEJA
-  );
-}
-
-/**
- * Por qué no se puede escribir ahora, dicho para quien atiende; `null` si se puede. Es la frase
- * que va encima del cuadro de respuesta.
- */
-export function motivoSinRespuesta(
-  conversacion: Pick<ConversacionBandejaApi, 'state' | 'revision' | 'responsable' | 'window_until'>,
-  atencion: EstadoAtencion | null,
-  ahora: number,
-): string | null {
-  if (conversacion.responsable === 'OTRA_PERSONA') {
-    return 'La tiene otra persona del equipo. Para no escribirle dos veces, aquí no se puede responder.';
-  }
-  switch (conversacion.state) {
-    case 'AUTOMATICA':
-      return 'La está atendiendo el bot. Pulsa «Tomar» si quieres responder tú.';
-    case 'PENDIENTE_HUMANO':
-      return 'Espera a una persona. Pulsa «Tomar» para responderle.';
-    case 'CERRADA':
-      return 'Está resuelta. Si vuelve a escribir, aparecerá otra vez en la bandeja.';
-  }
-  if (!tomaVigente(conversacion, atencion)) return 'Preparando la conversación para responder…';
-  if (!ventanaAbierta(atencion?.window_until ?? conversacion.window_until, ahora)) {
-    return 'Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja escribirle con una plantilla aprobada.';
-  }
-  return null;
 }
 
 // ------------------------------------------------------------------ errores

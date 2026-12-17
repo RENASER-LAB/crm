@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// La consola del CRM (spec 011): «Conversaciones» → pestaña «Bandeja», que atiende al bot por el proxy
-// /api/bandeja del CRM. Reemplaza a la bandeja aparte, retirada en esa spec.
+// La consola del CRM (specs 011 y 052): «Conversaciones» abre en los chats, que atienden al bot por el proxy
+// /api/bandeja del CRM. El chat del bot anterior y «Exportar a Excel» están en el menú «Más opciones».
 
 /** Clave del panel. En local el CRM no la comprueba (la pide Caddy en el servidor); cualquiera sirve. */
 const CLAVE_PANEL = process.env.E2E_CLAVE_PANEL ?? 'clave-local';
@@ -18,8 +18,8 @@ export async function entrarEnLaConsola(page: Page): Promise<void> {
 }
 
 /**
- * Busca un teléfono en la Bandeja: en «Todas» (sin postulantes, como la bandeja por defecto) o en
- * «Postulantes». Devuelve las filas de la lista.
+ * Busca un teléfono. Al buscar se busca en todos los chats, también los de postulantes y los archivados; con
+ * `postulantes`, solo en los de ellos. Devuelve las filas de la lista.
  */
 export async function buscarEnLaBandeja(page: Page, numero: string, postulantes = false): Promise<Locator> {
   const vista = postulantes ? 'postulantes' : 'todas';
@@ -27,5 +27,38 @@ export async function buscarEnLaBandeja(page: Page, numero: string, postulantes 
   return page.locator('.cv-filas .cv-fila');
 }
 
-/** El texto que deja la Bandeja cuando el teléfono buscado no está en esa vista. */
-export const SIN_RESULTADOS = 'Ninguna conversación con ese teléfono.';
+/** El texto que queda cuando nada coincide con lo buscado. */
+export const sinResultados = (numero: string): string => `No encontramos ningún chat con «${numero}».`;
+
+/** 51923987982 → «+51 923 987 982», como lo escribe la lista. */
+export const legible = (n: string): string => `+${n.slice(0, 2)} ${n.slice(2, 5)} ${n.slice(5, 8)} ${n.slice(8)}`;
+
+/** La lista que se ve al entrar («Todos»), sin buscar nada: ahí no salen los chats automáticos de postulantes. */
+export async function filasDeTodos(page: Page): Promise<Locator> {
+  const respuesta = page.waitForResponse((r) => r.url().includes('/api/bandeja/conversaciones?'));
+  await page.goto('/conversaciones');
+  expect((await respuesta).status()).toBe(200);
+  await expect(page.getByText('Cargando los chats…')).toHaveCount(0);
+  return page.locator('.cv-filas .cv-fila');
+}
+
+/** «Más filtros», del menú de los chats: los filtros de red y cuenta y el resto de las vistas. */
+export async function abrirMasFiltros(page: Page): Promise<void> {
+  if (await page.locator('.mas-filtros').isVisible()) return;
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Más filtros' }).click();
+}
+
+/** La ficha del contacto (de dónde vino, el pase, el puntaje), que se abre tocando el nombre del chat. */
+export async function abrirFicha(page: Page): Promise<void> {
+  const quien = page.locator('app-cabecera-chat .quien');
+  await expect(quien).toBeVisible();
+  if ((await quien.getAttribute('aria-expanded')) !== 'true') await quien.click();
+  await expect(page.locator('app-ficha-chat')).toBeVisible();
+}
+
+/** «Exportar a Excel» está en el menú de los chats. */
+export async function abrirExportar(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Exportar a Excel' }).click();
+}

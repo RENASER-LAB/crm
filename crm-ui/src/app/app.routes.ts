@@ -216,6 +216,7 @@ export const routes: Routes = [
     // Va detras del basic_auth de Caddy, como /asistentes y /metricas.
     path: 'conversaciones',
     canActivate: [conSesion],
+    data: { plano: true, inmersivo: true },
     loadComponent: () =>
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
   },

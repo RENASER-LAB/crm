@@ -17,7 +17,7 @@ const ESTADO: Record<PaseHumano['estado'], string> = { ABIERTO: 'Sin atender', A
     @if (pase(); as p) {
       <section class="pase" aria-label="Pase a una persona">
         <header>
-          <app-etiqueta [texto]="motivo(p)" tono="aviso" />
+          <b class="motivo">{{ motivo(p) }}</b>
           <app-etiqueta [texto]="estado(p)" [tono]="p.estado === 'ABIERTO' ? 'mal' : 'neutro'" />
           @if (p.estado === 'ABIERTO') { <span class="espera">Espera hace {{ minutos(p) }} min</span> }
         </header>
@@ -44,6 +44,7 @@ const ESTADO: Record<PaseHumano['estado'], string> = { ABIERTO: 'Sin atender', A
     :host { display: block; }
     .pase { display: grid; gap: var(--e-2); padding: var(--e-3); border-radius: var(--r-md); background: var(--aviso-fondo); }
     header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+    .motivo { flex-basis: 100%; color: var(--aviso-texto); }
     .espera { font-size: var(--fs-sm); font-weight: 650; color: var(--mal-texto); }
     .resumen { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.15rem; font-size: var(--fs-sm); color: var(--texto); }
     .alertas { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-3); font-size: var(--fs-xs); }

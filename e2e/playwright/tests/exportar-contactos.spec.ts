@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
-import { CUENTA_EXTERNA, SECRETO_META, entrarEnLaConsola } from './consola';
+import { CUENTA_EXTERNA, SECRETO_META, abrirExportar, entrarEnLaConsola } from './consola';
 
 // Exportar a Excel a quienes le escribieron al bot (spec 024) por la consola, de punta a punta y en local:
 //   1. dos personas le escriben al bot por el webhook firmado de Meta con su nombre de perfil: Ana entra por el
@@ -140,7 +140,7 @@ test('el equipo exporta a Excel a quienes le escribieron al bot, de todos los ch
 
     await test.step('el botón abre el panel con «Todos los chats» y los eventos', async () => {
       await expect(panel).toHaveCount(0);
-      await page.getByRole('button', { name: 'Exportar a Excel' }).click();
+      await abrirExportar(page);
       await expect(panel).toBeVisible();
       const opciones = panel.getByRole('combobox');
       await expect(opciones).toHaveValue('');
@@ -186,7 +186,7 @@ test('el equipo exporta a Excel a quienes le escribieron al bot, de todos los ch
     await test.step('a 390 × 844 el panel abierto no se desplaza hacia los lados', async () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto('/conversaciones');
-      await page.getByRole('button', { name: 'Exportar a Excel' }).click();
+      await abrirExportar(page);
       await expect(panel).toBeVisible();
       await expect(panel.getByRole('button', { name: 'Descargar', exact: true })).toBeVisible();
       const { ancho, vista } = await page.evaluate(() => ({ ancho: document.documentElement.scrollWidth, vista: window.innerWidth }));
