@@ -15,6 +15,7 @@ from renaser_conversacion.dominio.material import Material
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
 from renaser_conversacion.dominio.numero_catalogo import redirigir
+from renaser_conversacion.dominio.pago_avisado import PagoAvisado
 from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, sin_afirmar_pago
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
@@ -82,6 +83,8 @@ class Turnos:
         # Elegir cómo pagar (spec 022): los botones «pago:…» y los datos de Yape, antes de todo lo demás y
         # sin IA.
         self.pagos = MetodosDePago(almacen, herramientas)
+        # Quien avisa que pagó por un enlace de afuera: «estamos confirmando tu pago» y a una persona.
+        self.pago_avisado = PagoAvisado(almacen)
         # Respuesta a un ofrecimiento de la landing (spec 026): «Sí», «Ahora no» o la fila de la lista.
         self.interes = RespuestaInteres(almacen)
         # Spec 040: material de la biblioteca, citas por chat y clientes. Sin CRM no hay enlaces ni agendas;
@@ -244,6 +247,9 @@ class Turnos:
             captura = await self.pagos.captura(turno)
             if captura is not None:
                 propuesta, modelo, consumo = captura, MetodosDePago.MODELO, SIN_PROVEEDOR
+            elif (avisado := await self.pago_avisado.captura(turno)) is not None:
+                # Pagó por un enlace de afuera: sin orden en el CRM, una persona lo confirma a mano.
+                propuesta, modelo, consumo = avisado, PagoAvisado.MODELO, SIN_PROVEEDOR
         efectos = config_version = None
         if not propuesta and self.testimonios and not red:
             # Spec 044: resumen, permiso y video de un testimonio; antes que el agente y los recorridos.
@@ -259,6 +265,9 @@ class Turnos:
         if not propuesta and not red:
             propuesta = await self.pagos.atender(turno)
             modelo = MetodosDePago.MODELO if propuesta else modelo
+        if not propuesta and not red:
+            propuesta = await self.pago_avisado.texto(turno)
+            modelo = PagoAvisado.MODELO if propuesta else modelo
         if not propuesta and not red:
             # Varios números (spec 025): quien escribe con el código de una campaña que este número no atiende
             # recibe el enlace al número que sí, y ningún dato del evento. Antes de captación y recorridos.

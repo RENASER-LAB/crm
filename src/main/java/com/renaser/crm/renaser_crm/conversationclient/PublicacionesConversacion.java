@@ -336,7 +336,7 @@ public class PublicacionesConversacion {
         // Spec 047, B5: dónde y cuándo en palabras y una sola vez («💻 Es virtual: … 📅 Jueves 10 y viernes 11 de diciembre…»).
         List<TextoDeLugarYFechas.Tramo> tramos = proximos.stream().map(d -> new TextoDeLugarYFechas.Tramo(d.getFecha(), d.getInicio(),
                 d.getFin(), d.tieneLugarPropio() ? descripcion(LugarDeDia.de(d, e)) : null)).toList();
-        String dondeYCuando = TextoDeLugarYFechas.armar(esVirtual(e, lugar), lugar, tramos, e.getZona());
+        String dondeYCuando = TextoDeLugarYFechas.armar(esVirtual(e, lugar), conGrupo(e), lugar, tramos, e.getZona());
         StringBuilder texto = new StringBuilder(e.getNombre());
         if (!dondeYCuando.isEmpty()) texto.append(". ").append(dondeYCuando);
         contenido.put("respuesta", recortar(texto.toString()));
@@ -539,6 +539,15 @@ public class PublicacionesConversacion {
         if (!modalidades.isEmpty()) return modalidades.stream().allMatch("VIRTUAL"::equals);
         String sede = lugar.sede() == null ? "" : lugar.sede().strip().toLowerCase(java.util.Locale.ROOT);
         return sede.equals("online") || sede.equals("virtual");
+    }
+
+    /** El evento o alguna de sus campañas vigentes tiene un grupo de WhatsApp encendido: solo así se habla de «el grupo». */
+    private boolean conGrupo(Evento e) {
+        return jdbc.sql("""
+                select count(*) from crm.grupo_whatsapp g where g.activo = true
+                and (g.id in (select ev.grupo_whatsapp_id from crm.evento ev where ev.id = ?)
+                     or g.id in (select ca.grupo_whatsapp_id from crm.campana ca where ca.evento_id = ? and ca.estado <> 'ARCHIVADA'))
+                """).params(e.getId(), e.getId()).query(Long.class).single() > 0;
     }
 
     private static String descripcion(com.renaser.crm.renaser_crm.shared.ports.Lugar l) {

@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
  * El «¿dónde y cuándo?» que el bot responde de un evento (spec 047, B5), en palabras y una sola vez, en español de Perú:
  * <ul>
  *   <li>virtual: «💻 Es virtual: el enlace se comparte en el grupo de WhatsApp. 📅 Jueves 10 y viernes 11 de diciembre, de
- *       7:00 a 9:00 p. m. (hora Perú).»</li>
+ *       7:00 a 9:00 p. m. (hora Perú).» Sin grupo de WhatsApp no se promete uno: «Es virtual: te damos el acceso por este
+ *       WhatsApp.»</li>
  *   <li>presencial: «📍 Auditorio Umacollo, Av. Víctor Andrés Belaúnde 117. 📅 Jueves 10 de diciembre, de 7:00 a 9:00 p. m.
  *       (hora Perú).»</li>
  * </ul>
@@ -28,6 +29,7 @@ final class TextoDeLugarYFechas {
     private static final Locale PERU = Locale.forLanguageTag("es-PE");
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
     private static final String VIRTUAL = "💻 Es virtual: el enlace se comparte en el grupo de WhatsApp.";
+    private static final String VIRTUAL_SIN_GRUPO = "💻 Es virtual: te damos el acceso por este WhatsApp.";
 
     /** Un día del evento; {@code lugarPropio} solo si ese día es en otra sede (nulo = la misma de todos). */
     record Tramo(LocalDate fecha, LocalTime inicio, LocalTime fin, String lugarPropio) {
@@ -39,10 +41,11 @@ final class TextoDeLugarYFechas {
     private TextoDeLugarYFechas() {
     }
 
-    static String armar(boolean virtual, Lugar lugar, List<Tramo> dias, ZoneId zona) {
+    /** @param conGrupo si el evento (o alguna de sus campañas) tiene su grupo de WhatsApp; solo cambia lo que dice de un virtual */
+    static String armar(boolean virtual, boolean conGrupo, Lugar lugar, List<Tramo> dias, ZoneId zona) {
         List<String> partes = new ArrayList<>();
         if (virtual) {
-            partes.add(VIRTUAL);
+            partes.add(conGrupo ? VIRTUAL : VIRTUAL_SIN_GRUPO);
         } else if (lugar != null && lugar.conocido()) {
             partes.add("📍 " + lugar.texto() + ".");
         }
