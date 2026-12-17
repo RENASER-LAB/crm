@@ -22,21 +22,20 @@ class Chat:
         self.turnos = Turnos(almacen, Coordinador(almacen.settings))
         self.mundo = Mundo(almacen, cuenta)
 
-    async def mandar(self, tipo, contenido, texto=""):
+    def entrada(self, tipo, contenido, texto=""):
         self.n += 1
-        self.almacen.ingresar(
-            [
-                Entrada(
-                    cuenta_externa="111",
-                    provider_message_id=f"p{self.n}",
-                    remitente="51999999001",
-                    tipo=tipo,
-                    texto=texto,
-                    timestamp=ahora().replace(microsecond=0),
-                    contenido=contenido,
-                )
-            ]
+        return Entrada(
+            cuenta_externa="111",
+            provider_message_id=f"p{self.n}",
+            remitente="51999999001",
+            tipo=tipo,
+            texto=texto,
+            timestamp=ahora().replace(microsecond=0),
+            contenido=contenido,
         )
+
+    async def mandar(self, tipo, contenido, texto=""):
+        self.almacen.ingresar([self.entrada(tipo, contenido, texto)])
         assert await self.turnos.una_vez()
         assert Despachador(self.almacen, self.canal).una_vez()
         return list(self.canal.enviados.values())[-1]["body"]

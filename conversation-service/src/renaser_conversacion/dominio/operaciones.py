@@ -878,39 +878,8 @@ class HerramientasNegocio:
         return turno["entradas"][-1]["tipo"] == "text" and bool(SI_ESCRITO.match(escrito))
 
     def _nombre_conocido(self, turno) -> str | None:
-        """El nombre con que ya se le conoce: el de la difusión o la invitación que recibió o, si no, el de su
-        perfil de WhatsApp. Solo si parece un nombre (sin emojis ni números en medio)."""
         with self.almacen.conexion() as conn:
-            fuentes = (
-                (
-                    "SELECT nombre FROM difusion_envio WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
-                    "AND nombre IS NOT NULL ORDER BY created_at DESC LIMIT 1"
-                ),
-                (
-                    "SELECT nombre FROM oferta_interes WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
-                    "ORDER BY created_at DESC LIMIT 1"
-                ),
-            )
-            candidatos = [
-                (
-                    conn.execute(
-                        sql_, (turno["ambito"], turno["cuenta_id"], turno["interlocutor"])
-                    ).fetchone()
-                    or {}
-                ).get("nombre")
-                for sql_ in fuentes
-            ]
-            perfil = conn.execute(
-                """SELECT i.evidencia->>'nombre' AS nombre FROM conversacion c
-                JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s""",
-                (turno["id"],),
-            ).fetchone()
-            candidatos.append((perfil or {}).get("nombre"))
-        for candidato in candidatos:
-            valor = limpiar_nombre(candidato or "")
-            if valor and len(valor) <= 80 and NOMBRE_LITERAL.fullmatch(valor) and parece_nombre(valor):
-                return valor
-        return None
+            return nombre_conocido(conn, turno)
 
     def _quiere_inscribirse(self, turno) -> bool:
         # «Quiero inscribirme» (dicho como sea) lo entiende el modelo: llega como turno["intencion"].
@@ -2118,3 +2087,36 @@ class HerramientasNegocio:
                     reintento = ahora() + timedelta(seconds=min(300, 2**intentos))
         await asyncio.to_thread(self._cerrar_qr, row, estado, motivo, medios, reintento)
         return True
+
+
+def nombre_conocido(conn, turno) -> str | None:
+    """El nombre con que ya se le conoce: el que dio en un chat con este número, el de la difusión o la
+    invitación que recibió o, si no, el de su perfil de WhatsApp. Solo si parece un nombre (sin emojis ni
+    números en medio). Así no se le vuelven a pedir sus datos ni se le saluda como a un desconocido."""
+    dicho = conn.execute(
+        """SELECT o.valor AS nombre FROM observacion o JOIN conversacion c ON c.id=o.conversacion_id
+        WHERE o.ambito=%s AND o.campo='nombre' AND c.cuenta_id=%s
+        AND c.identidad_id=(SELECT identidad_id FROM conversacion WHERE id=%s)
+        ORDER BY o.created_at DESC LIMIT 1""",
+        (turno["ambito"], turno["cuenta_id"], turno["id"]),
+    ).fetchone()
+    candidatos = [(dicho or {}).get("nombre")]
+    for sql_ in (
+        "SELECT nombre FROM difusion_envio WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
+        "AND nombre IS NOT NULL ORDER BY created_at DESC LIMIT 1",
+        "SELECT nombre FROM oferta_interes WHERE ambito=%s AND cuenta_id=%s AND interlocutor=%s "
+        "ORDER BY created_at DESC LIMIT 1",
+    ):
+        fila = conn.execute(sql_, (turno["ambito"], turno["cuenta_id"], turno["interlocutor"])).fetchone()
+        candidatos.append((fila or {}).get("nombre"))
+    perfil = conn.execute(
+        """SELECT i.evidencia->>'nombre' AS nombre FROM conversacion c
+        JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s""",
+        (turno["id"],),
+    ).fetchone()
+    candidatos.append((perfil or {}).get("nombre"))
+    for candidato in candidatos:
+        valor = limpiar_nombre(candidato or "")
+        if valor and len(valor) <= 80 and NOMBRE_LITERAL.fullmatch(valor) and parece_nombre(valor):
+            return valor
+    return None

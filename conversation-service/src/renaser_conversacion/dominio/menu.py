@@ -129,7 +129,11 @@ def _con_asistente(turno: dict | None) -> bool:
 
 def bienvenida_por_defecto(turno: dict | None = None, nombre: str | None = None) -> str:
     """La bienvenida cuando el número no escribió la suya: con el nombre de su asistente si lo tiene (FR-22),
-    y la de siempre si no. La bienvenida propia nunca pasa por aquí: manda sobre todas."""
+    y la de siempre si no. La bienvenida propia nunca pasa por aquí: manda sobre todas. Sin `nombre`, el que
+    ya se le conoce (`turno["nombre_conocido"]`): a quien ya dio sus datos no se le saluda como a un
+    desconocido."""
+    conocido = (turno or {}).get("nombre_conocido")
+    nombre = nombre or (captacion._de_cortesia(conocido) if conocido else None)
     if _con_asistente(turno):
         return SALUDO_CON_NOMBRE_Y_ASISTENTE.format(nombre=nombre) if nombre else BIENVENIDA_CON_ASISTENTE
     return SALUDO_CON_NOMBRE.format(nombre=nombre) if nombre else BIENVENIDA
@@ -162,7 +166,7 @@ def _opcion(turno: dict, anterior: str) -> str | None:
     entrada = turno["entradas"][-1]
     boton = opcion_elegida(entrada.get("contenido") or {})
     if boton.startswith("menu:"):
-        return boton.split(":", 1)[1]
+        return boton.split(":", 1)[1].removeprefix("otros_")  # «Ver otros eventos» de la lista de recorridos
     if MARCA not in anterior or entrada.get("tipo") != "text":
         return None
     texto = (entrada.get("texto") or "").strip()

@@ -12,15 +12,16 @@ from renaser_conversacion.dominio.dialogo_testimonio import DialogoDeTestimonio
 from renaser_conversacion.dominio.generico import Guias, cerebro_de, proposito_del_turno
 from renaser_conversacion.dominio.interes_respuesta import RespuestaInteres
 from renaser_conversacion.dominio.material import Material
-from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta, ahora
 from renaser_conversacion.dominio.numero_catalogo import MODELO as MODELO_REDIRECCION
 from renaser_conversacion.dominio.numero_catalogo import redirigir
+from renaser_conversacion.dominio.operaciones import nombre_conocido
 from renaser_conversacion.dominio.pago_avisado import PagoAvisado
-from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, sin_afirmar_pago
+from renaser_conversacion.dominio.pagos_metodos import MetodosDePago, PropuestaSilenciosa, sin_afirmar_pago
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
-from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
+from renaser_conversacion.dominio.recorridos import PROPOSITOS_POR_GUIA, Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
 from renaser_conversacion.infraestructura.agente_crm import CrmAgente
 from renaser_conversacion.infraestructura.agente_puertos import PuertosReales
@@ -37,7 +38,26 @@ CONTINUA_POR_WHATSAPP = (
 )
 
 
-PROPOSITOS_POR_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
+# Lo que llega sin nada que contestar. Una foto, un video, un audio o un documento siempre se atienden.
+VACIOS = frozenset({"unsupported", "reaction", "unknown"})
+# Un mensaje vacío que llega hasta estos segundos después de una respuesta no la repite.
+VENTANA_VACIO_S = 20
+
+
+def repetida(turno: dict, propuesta) -> bool:
+    """La persona solo mandó algo sin nada que contestar (una reacción, un mensaje que WhatsApp no entrega)
+    segundos después de que el bot le contestó: no se le repite la respuesta. Dos textos casi juntos ya los
+    junta la cola en un solo turno. Un pase a una persona nunca se calla."""
+    if propuesta.derivar or getattr(propuesta, "silencio", False):
+        return False
+    entradas = turno.get("entradas") or []
+    if not entradas or any(e.get("tipo") not in VACIOS for e in entradas):
+        return False
+    salientes = [m for m in turno.get("historial") or [] if m.get("direccion") == "SALIENTE"]
+    momento = (salientes[-1].get("created_at") or salientes[-1].get("occurred_at")) if salientes else None
+    return momento is not None and (ahora() - momento).total_seconds() <= VENTANA_VACIO_S
+
+
 BOTON_WHATSAPP = "\n\n👉 Seguir por WhatsApp: {enlace}"
 DATO_SIN_VERIFICAR = (
     "Gracias, anoté ese dato, pero no lo uso hasta que lo confirmes. Para seguir por WhatsApp y confirmar "
@@ -119,6 +139,10 @@ class Turnos:
         if not numero or not token:
             return None
         return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
+
+    def _nombre_conocido(self, turno: dict) -> str | None:
+        with self.cola.almacen.conexion() as conn:
+            return nombre_conocido(conn, turno)
 
     @staticmethod
     def _por_guia(turno: dict) -> bool:
@@ -224,6 +248,9 @@ class Turnos:
                     "asistente_tono": turno.get("cuenta_asistente_tono"),
                 }
             )
+        if not red:
+            # Quien ya dio su nombre (aquí o en otro chat con este número) no vuelve a dárselo a nadie.
+            turno["nombre_conocido"] = await asyncio.to_thread(self._nombre_conocido, turno)
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
         # Spec 044: contestar un pedido de resumen con un audio (sin transcripción) recibe «por escrito».
         pide_resumen = bool(self.testimonios and not red and await self.testimonios.pide_resumen(turno))
@@ -405,6 +432,9 @@ class Turnos:
             propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
+        if repetida(turno, propuesta):
+            # Dos mensajes seguidos («Hola» y un sticker, o dos «Hola»): una sola respuesta, no dos iguales.
+            propuesta = PropuestaSilenciosa(respuesta="-", motivo=f"repetida: {propuesta.motivo}")
         completado = await asyncio.to_thread(
             self.cola.completar,
             turno,
