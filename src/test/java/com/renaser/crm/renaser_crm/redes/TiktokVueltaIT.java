@@ -192,10 +192,20 @@ class TiktokVueltaIT extends PruebaDeIntegracion {
         // bloque aparte para la bandeja: la consola entra por /api/bandeja*, que sí va en @interno.
         List<String> lineas = new java.util.ArrayList<>(Files.readAllLines(Path.of("deploy", "crm.caddy")));
         lineas.addAll(Files.readAllLines(Path.of("deploy", "Caddyfile")));
-        List<String> protegidas = lineas.stream().map(String::strip)
-                .filter(l -> l.startsWith("@interno path "))
-                .flatMap(l -> Arrays.stream(l.substring("@interno path ".length()).split("\\s+")))
-                .toList();
+        // El matcher puede ir en una línea («@interno path …») o en bloque («@interno {» … «path …» … «}»).
+        List<String> protegidas = new java.util.ArrayList<>();
+        boolean enBloque = false;
+        for (String linea : lineas.stream().map(String::strip).toList()) {
+            if (linea.startsWith("@interno path ")) {
+                protegidas.addAll(Arrays.asList(linea.substring("@interno path ".length()).split("\\s+")));
+            } else if (linea.equals("@interno {")) {
+                enBloque = true;
+            } else if (enBloque && linea.equals("}")) {
+                enBloque = false;
+            } else if (enBloque && linea.startsWith("path ")) {
+                protegidas.addAll(Arrays.asList(linea.substring("path ".length()).split("\\s+")));
+            }
+        }
 
         assertThat(protegidas).as("el matcher del basic_auth").contains("/api/admin*");
         assertThat(protegidas).noneMatch(ruta -> cubre(ruta, VUELTA))
