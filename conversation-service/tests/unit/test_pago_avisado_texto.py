@@ -6,6 +6,7 @@ from renaser_conversacion.dominio.pago_avisado import (
     CONFIRMANDO,
     CONFIRMANDO_SIN_CAPTURA,
     dice_que_pago,
+    pide_ayuda_para_pagar,
     vende_con_enlace,
 )
 
@@ -68,3 +69,20 @@ def test_solo_cuenta_una_campana_de_pago_con_enlace_externo():
 def test_los_textos_nunca_dicen_que_el_pago_ya_esta_confirmado(texto):
     assert "Estamos confirmando tu pago" in texto
     assert "confirmado" not in texto and "recibimos" not in texto.lower()
+
+
+@pytest.mark.parametrize(
+    "texto,pide",
+    [
+        ("Hola, necesito ayuda con el pago de la masterclass del Alquimista (S/ 29).", True),
+        ("no puedo pagar con mi tarjeta", True),
+        ("no me deja yapear", True),
+        ("me sale error al pagar", True),
+        ("Quiero pagar", False),
+        ("¿me ayudas con mi inscripción?", False),
+        ("no puedo ir el sábado", False),
+        (None, False),
+    ],
+)
+def test_pide_ayuda_para_pagar(texto, pide):
+    assert pide_ayuda_para_pagar(texto) is pide

@@ -4,6 +4,7 @@ import pytest
 from recorridos_util import CODIGO_A, Mundo, gratuita, pagada
 
 from renaser_conversacion.agentes.coordinador import Coordinador
+from renaser_conversacion.dominio.menu import PERSONA
 from renaser_conversacion.dominio.modelos import Entrada, ahora
 from renaser_conversacion.dominio.pago_avisado import CONFIRMANDO, CONFIRMANDO_SIN_CAPTURA
 from renaser_conversacion.dominio.pase_motivos import clasificar
@@ -86,6 +87,15 @@ async def test_quien_paga_en_la_landing_y_escribe_directo_tambien(chat):
     assert await chat.decir("Hola, ya yapeé los S/ 29. Aquí va mi captura.") == CONFIRMANDO_SIN_CAPTURA
 
 
+async def test_el_boton_de_ayuda_con_el_pago_pasa_a_una_persona(chat):
+    chat.mundo.campana(definicion=pagada(), acceso="PAGO", precio="29.00", enlace_pago=ENLACE)
+    texto = (
+        "Hola, necesito ayuda con el pago de la masterclass del Alquimista del 19 y 20 de diciembre (S/ 29)."
+    )
+    assert await chat.decir(texto) == PERSONA
+    assert chat.atencion() == "PENDIENTE_HUMANO"
+
+
 async def test_una_imagen_sin_relacion_con_un_pago_sigue_como_siempre(chat):
     chat.mundo.campana(definicion=pagada(), acceso="PAGO", precio="29.00", enlace_pago=ENLACE)
     assert await chat.adjuntar() == ADJUNTO_DERIVADO
@@ -107,6 +117,6 @@ async def test_un_video_no_es_una_captura(chat):
     assert await chat.adjuntar("video", "video/mp4") == ADJUNTO_DERIVADO
 
 
-@pytest.mark.parametrize("motivo", ["pago_captura_externa", "pago_avisado"])
+@pytest.mark.parametrize("motivo", ["pago_captura_externa", "pago_avisado", "pago_ayuda"])
 def test_el_equipo_ve_que_es_un_pago(motivo):
     assert clasificar(motivo) == "pago"

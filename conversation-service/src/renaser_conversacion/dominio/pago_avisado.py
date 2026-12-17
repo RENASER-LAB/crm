@@ -12,6 +12,7 @@ captura»).
 import asyncio
 import re
 
+from renaser_conversacion.dominio import menu
 from renaser_conversacion.dominio.captura_pago import texto_editable
 from renaser_conversacion.dominio.dia_nombrado import sin_tildes
 from renaser_conversacion.dominio.modelos import Propuesta
@@ -46,6 +47,17 @@ _TODAVIA_NO = re.compile(
     rf"|\b(?:cuando|una\s+vez\s+que|apenas|si)\s+(?:ya\s+)?{_PAGUE}\b"
     rf"|\b(?:a\s+donde|donde|adonde|como|a\s+que|a\s+quien)\b.{{0,30}}\b(?:{_COMPROBANTE}|{_PAGO}|pago)\b"
 )
+
+_PIDE_AYUDA = re.compile(
+    r"\b(?:ayuda|ayudame|ayudeme|ayudenme|ayudarme|problemas?|error|no\s+(?:me\s+deja|puedo|pude|logro))\b"
+    r".{0,40}\b(?:pago|pagos|pagar|yape|yapear|tarjeta)\b"
+)
+
+
+def pide_ayuda_para_pagar(texto: str | None) -> bool:
+    """True si no puede pagar o pide ayuda con el pago (el botón «Ayuda con el pago» de la landing)."""
+    plano = " ".join(sin_tildes((texto or "").lower()).split())
+    return len(plano) <= _MAXIMO and bool(_PIDE_AYUDA.search(plano))
 
 
 def dice_que_pago(texto: str | None) -> bool:
@@ -89,18 +101,24 @@ class PagoAvisado:
         return Propuesta(respuesta=texto, derivar=True, motivo="pago_captura_externa")
 
     async def texto(self, turno: dict) -> Propuesta | None:
-        """«Ya pagué» por escrito. Va después de `MetodosDePago.atender`: quien debe una orden del CRM recibe
-        ahí el estado real de su pago."""
+        """«Ya pagué» o «necesito ayuda con el pago» por escrito. Va después de `MetodosDePago.atender`:
+        quien debe una orden del CRM recibe ahí el estado real de su pago."""
         if not turno["entradas"]:
             return None
         ultima = turno["entradas"][-1]
-        if ultima.get("tipo") != "text" or not dice_que_pago(ultima.get("texto")):
+        if ultima.get("tipo") != "text":
+            return None
+        if dice_que_pago(ultima.get("texto")):
+            respuesta, motivo = CONFIRMANDO_SIN_CAPTURA, "pago_avisado"
+        elif pide_ayuda_para_pagar(ultima.get("texto")):
+            respuesta, motivo = menu.PERSONA, "pago_ayuda"
+        else:
             return None
         if not vende_con_enlace(turno.get("publicaciones")) and not await asyncio.to_thread(
             self._recibio_enlace, turno
         ):
             return None
-        return Propuesta(respuesta=CONFIRMANDO_SIN_CAPTURA, derivar=True, motivo="pago_avisado")
+        return Propuesta(respuesta=respuesta, derivar=True, motivo=motivo)
 
     @staticmethod
     def _acaba_de_decirlo(turno: dict) -> bool:
