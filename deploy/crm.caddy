@@ -32,9 +32,36 @@
 		max_size 2MB
 	}
 
-	@interno path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin* /api/bandeja*
+	@interno {
+		path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin* /api/bandeja*
+		not path_regexp ^/api/bandeja/conversaciones/[^/]+/mensajes/[^/]+/medio$
+	}
 	basic_auth @interno {
 		puerta {$PANEL_HASH}
+	}
+
+	# Las fotos, videos, stickers, audios y documentos de un chat (specs 048 y 052) los pide el navegador con <img> y
+	# <video>, que no pueden mandar la cabecera: sin esto el navegador abría su ventana de usuario y contraseña. La
+	# consola deja la clave en la cookie rn_generador al entrar (core/generador, SameSite=Strict) y aquí pasa a
+	# Authorization, solo en esta ruta de lectura. `route` porque basic_auth va antes que request_header.
+	@medio path_regexp ^/api/bandeja/conversaciones/[^/]+/mensajes/[^/]+/medio$
+	@medioConCookie {
+		path_regexp ^/api/bandeja/conversaciones/[^/]+/mensajes/[^/]+/medio$
+		not header Authorization *
+		header Cookie *rn_generador=*
+	}
+	@medioSinClave {
+		not header Authorization *
+		not header Cookie *rn_generador=*
+	}
+	route @medio {
+		# Sin la cookie no se pregunta nada: el chat dice que el archivo no está disponible.
+		respond @medioSinClave 404
+		request_header @medioConCookie Authorization "Basic {http.request.cookie.rn_generador}"
+		basic_auth {
+			puerta {$PANEL_HASH}
+		}
+		reverse_proxy app:8080
 	}
 
 	reverse_proxy app:8080
