@@ -39,8 +39,11 @@ def test_la_baja_recibe_una_sola_confirmacion_dentro_de_la_ventana(almacen, cuen
 
 
 def test_escribir_baja_otra_vez_o_repetir_el_webhook_no_manda_otra(almacen, cuenta):
-    almacen.ingresar([entrada("m1", "BAJA")])
-    almacen.ingresar([entrada("m1", "BAJA")])  # el mismo webhook, repetido
+    baja = entrada("m1", "BAJA")
+    almacen.ingresar([baja])
+    # El mismo webhook, repetido: el mismo objeto. Armarlo otra vez toma la hora de ese momento y, si cambia
+    # el segundo, ya no es el mismo mensaje (falló así en el despliegue del 16/12).
+    almacen.ingresar([baja])
     almacen.ingresar([entrada("m2", "baja por favor")])
     almacen.ingresar([entrada("m3", "stop")])
     assert len(envios(almacen)) == 1
