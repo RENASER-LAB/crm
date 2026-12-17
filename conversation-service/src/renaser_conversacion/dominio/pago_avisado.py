@@ -52,12 +52,18 @@ _PIDE_AYUDA = re.compile(
     r"\b(?:ayuda|ayudame|ayudeme|ayudenme|ayudarme|problemas?|error|no\s+(?:me\s+deja|puedo|pude|logro))\b"
     r".{0,40}\b(?:pago|pagos|pagar|yape|yapear|tarjeta)\b"
 )
+# El botón «Ayuda con mi entrada» de la landing de Experience: «ayuda con mi entrada para …». Solo con
+# «con mi/la entrada» a continuación: «ayuda con el horario» o «mi entrada no llegó» siguen su camino.
+_AYUDA_CON_ENTRADA = re.compile(
+    r"\b(?:ayuda|ayudame|ayudeme|ayudenme|ayudarme)\b.{0,15}"
+    r"\bcon\s+(?:mi|mis|la|las)\s+(?:entrada|entradas|ticket|tickets)\b"
+)
 
 
 def pide_ayuda_para_pagar(texto: str | None) -> bool:
     """True si no puede pagar o pide ayuda con el pago (el botón «Ayuda con el pago» de la landing)."""
     plano = " ".join(sin_tildes((texto or "").lower()).split())
-    return len(plano) <= _MAXIMO and bool(_PIDE_AYUDA.search(plano))
+    return len(plano) <= _MAXIMO and bool(_PIDE_AYUDA.search(plano) or _AYUDA_CON_ENTRADA.search(plano))
 
 
 def dice_que_pago(texto: str | None) -> bool:
