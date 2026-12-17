@@ -938,8 +938,8 @@ class ResumenConversacion(Contrato):
 
 
 class NoLeidasDeCuenta(Contrato):
-    """Cuántas conversaciones sin archivar tiene una cuenta sin leer (el globo de cada número) y cuántas esperan
-    a una persona. Las cuentas con cero en las dos no vienen."""
+    """Cuántas conversaciones sin archivar tiene una cuenta sin leer (el globo de cada número) y cuántas
+    esperan a una persona. Las cuentas con cero en las dos no vienen."""
 
     account_id: IdNuevo
     no_leidas: Annotated[int, Field(ge=0)]
