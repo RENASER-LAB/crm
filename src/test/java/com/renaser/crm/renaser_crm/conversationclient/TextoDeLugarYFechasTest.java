@@ -25,7 +25,7 @@ class TextoDeLugarYFechasTest {
     @Test
     @DisplayName("virtual, 2 días con el mismo horario: se juntan y no hay fechas ISO ni «Online»")
     void virtualDosDias() {
-        String t = TextoDeLugarYFechas.armar(true, ONLINE, List.of(dia(10, 12, 19, 21), dia(11, 12, 19, 21)), LIMA);
+        String t = TextoDeLugarYFechas.armar(true, true, ONLINE, List.of(dia(10, 12, 19, 21), dia(11, 12, 19, 21)), LIMA);
 
         assertThat(t).isEqualTo("💻 Es virtual: el enlace se comparte en el grupo de WhatsApp. "
                 + "📅 Jueves 10 y viernes 11 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).");
@@ -35,28 +35,37 @@ class TextoDeLugarYFechasTest {
     @Test
     @DisplayName("virtual, 1 día")
     void virtualUnDia() {
-        assertThat(TextoDeLugarYFechas.armar(true, ONLINE, List.of(dia(10, 12, 19, 21)), LIMA))
+        assertThat(TextoDeLugarYFechas.armar(true, true, ONLINE, List.of(dia(10, 12, 19, 21)), LIMA))
                 .isEqualTo("💻 Es virtual: el enlace se comparte en el grupo de WhatsApp. 📅 Jueves 10 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).");
+    }
+
+    @Test
+    @DisplayName("virtual sin grupo de WhatsApp: no promete un grupo, el acceso se da por el chat")
+    void virtualSinGrupo() {
+        assertThat(TextoDeLugarYFechas.armar(true, false, ONLINE, List.of(dia(19, 12, 19, 21), dia(20, 12, 19, 21)), LIMA))
+                .isEqualTo("💻 Es virtual: te damos el acceso por este WhatsApp. "
+                        + "📅 Sábado 19 y domingo 20 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).")
+                .doesNotContain("grupo");
     }
 
     @Test
     @DisplayName("presencial, 1 día: la sede y la dirección, y la fecha en palabras")
     void presencialUnDia() {
-        assertThat(TextoDeLugarYFechas.armar(false, AUDITORIO, List.of(dia(10, 12, 19, 21)), LIMA))
+        assertThat(TextoDeLugarYFechas.armar(false, true, AUDITORIO, List.of(dia(10, 12, 19, 21)), LIMA))
                 .isEqualTo("📍 Auditorio Umacollo, Av. Víctor Andrés Belaúnde 117. 📅 Jueves 10 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).");
     }
 
     @Test
     @DisplayName("presencial, 2 días")
     void presencialDosDias() {
-        assertThat(TextoDeLugarYFechas.armar(false, AUDITORIO, List.of(dia(10, 12, 19, 21), dia(11, 12, 19, 21)), LIMA))
+        assertThat(TextoDeLugarYFechas.armar(false, true, AUDITORIO, List.of(dia(10, 12, 19, 21), dia(11, 12, 19, 21)), LIMA))
                 .isEqualTo("📍 Auditorio Umacollo, Av. Víctor Andrés Belaúnde 117. 📅 Jueves 10 y viernes 11 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).");
     }
 
     @Test
     @DisplayName("horarios distintos no se juntan; la mañana va en a. m.; los meses distintos se dicen")
     void horariosYMesesDistintos() {
-        String t = TextoDeLugarYFechas.armar(true, ONLINE, List.of(
+        String t = TextoDeLugarYFechas.armar(true, true, ONLINE, List.of(
                 new Tramo(LocalDate.of(2026, 12, 31), LocalTime.of(9, 30), LocalTime.of(13, 0), null),
                 new Tramo(LocalDate.of(2027, 1, 1), LocalTime.of(10, 0), LocalTime.of(12, 0), null)), LIMA);
 
@@ -67,7 +76,7 @@ class TextoDeLugarYFechasTest {
     @Test
     @DisplayName("tres días seguidos con el mismo horario, y presencial sin sede conocida no pone el pin")
     void tresDiasYSinSede() {
-        String t = TextoDeLugarYFechas.armar(false, Lugar.VACIO,
+        String t = TextoDeLugarYFechas.armar(false, true, Lugar.VACIO,
                 List.of(dia(10, 12, 19, 21), dia(11, 12, 19, 21), dia(12, 12, 19, 21)), LIMA);
 
         assertThat(t).isEqualTo("📅 Jueves 10, viernes 11 y sábado 12 de diciembre, de 7:00 a 9:00 p. m. (hora Perú).");
@@ -76,7 +85,7 @@ class TextoDeLugarYFechasTest {
     @Test
     @DisplayName("sin días no hay texto de fechas")
     void sinDias() {
-        assertThat(TextoDeLugarYFechas.armar(true, ONLINE, List.of(), LIMA))
+        assertThat(TextoDeLugarYFechas.armar(true, true, ONLINE, List.of(), LIMA))
                 .isEqualTo("💻 Es virtual: el enlace se comparte en el grupo de WhatsApp.");
     }
 }
