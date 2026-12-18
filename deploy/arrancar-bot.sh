@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SSM antepone estas funciones a los dos scripts remotos. Ambos definen env_get y esperar_sano.
 
-inicio_agente() {
-  # Este trabajador no tiene HTTP. En un bucle de reinicios conserva el id pero cambia StartedAt.
+inicio_trabajador() {
+  # Los trabajadores no tienen HTTP. Al reiniciarse un contenedor conserva su id y cambia StartedAt.
   local id
-  id=$(docker compose ps -q conversation-agente) || return 1
+  id=$(docker compose ps -q "$1") || return 1
   [ -n "$id" ] || return 1
   docker inspect --format '{{if and .State.Running (not .State.Restarting)}}{{.State.StartedAt}}{{end}}' "$id"
 }
@@ -13,21 +13,29 @@ arrancar_bot() {
   # También al pasar a apagado se reconcilia el contenedor anterior. En ese modo Compose lo deja salir con 0.
   docker compose up -d conversation-api conversation-worker conversation-agente "$@" || return 1
   esperar_sano conversation-api || { echo "!! conversation-api no quedó sana"; return 1; }
+  # La IA prepara la respuesta y el trabajador general la envía. Se comprueban en la misma ventana.
+  local servicio
+  local -a trabajadores=(conversation-worker)
+  local -A inicio=()
   case "$(env_get CONVERSATION_AGENTE_MODO)" in
-    ""|apagado) return 0 ;;
+    ""|apagado) ;;
+    *) trabajadores+=(conversation-agente) ;;
   esac
-
-  local inicio
-  inicio=$(inicio_agente) || inicio=""
-  if [ -n "$inicio" ]; then
-    sleep 10
-    if [ "$(inicio_agente)" = "$inicio" ]; then
-      echo "-- conversation-agente en marcha sin reinicios"
-      return 0
+  for servicio in "${trabajadores[@]}"; do
+    inicio[$servicio]=$(inicio_trabajador "$servicio") || inicio[$servicio]=""
+    if [ -z "${inicio[$servicio]}" ]; then
+      echo "!! $servicio no arrancó"
+      return 1
     fi
-  fi
-  echo "!! conversation-agente no arrancó o se reinició durante la comprobación"
-  return 1
+  done
+  sleep 10
+  for servicio in "${trabajadores[@]}"; do
+    if [ "$(inicio_trabajador "$servicio")" != "${inicio[$servicio]}" ]; then
+      echo "!! $servicio se detuvo o se reinició durante la comprobación"
+      return 1
+    fi
+    echo "-- $servicio en marcha sin reinicios"
+  done
 }
 
 actualizar_bot() {

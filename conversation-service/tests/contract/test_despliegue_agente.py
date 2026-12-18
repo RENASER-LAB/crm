@@ -21,11 +21,14 @@ case "$*" in
     if [[ $FALLO == up && $(cat imagen) != anterior ]]; then exit 1; fi ;;
   "compose ps "*conversation-api)
     if [[ $FALLO == api && $(cat imagen) != anterior ]]; then echo unhealthy; else echo healthy; fi ;;
+  "compose ps "*conversation-worker)
+    if [[ $FALLO == worker && $(cat imagen) != anterior ]]; then exit 0; fi
+    echo general ;;
   "compose ps "*conversation-agente)
     if [[ $FALLO == caido && $(cat imagen) != anterior ]]; then exit 0; fi
-    echo contenedor ;;
-  "inspect "*contenedor)
-    if [[ $FALLO == reinicios && $(cat imagen) != anterior ]]; then echo "$$"; else echo inicio; fi ;;
+    echo agente ;;
+  "inspect "*)
+    if [[ $FALLO == "reinicio-${!#}" && $(cat imagen) != anterior ]]; then echo "$$"; else echo inicio; fi ;;
 esac
 """
 
@@ -69,7 +72,7 @@ def ejecutar(tmp_path, accion="bot", *, modo="real", fallo="", perfil="chatbot")
         },
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=30,
     )
     return resultado, (tmp_path / "ordenes").read_text().splitlines()
 
@@ -83,7 +86,7 @@ def test_arranca_y_verifica_el_agente_en_cada_actualizacion(tmp_path, accion):
 
 
 @pytest.mark.parametrize("accion", ["bot", "actualizar"])
-@pytest.mark.parametrize("fallo", ["caido", "reinicios", "up", "api"])
+@pytest.mark.parametrize("fallo", ["caido", "reinicio-agente", "reinicio-general", "up", "api", "worker"])
 def test_un_fallo_restaura_y_comprueba_el_bot_completo(tmp_path, accion, fallo):
     resultado, ordenes = ejecutar(tmp_path, accion, fallo=fallo)
     assert resultado.returncode != 0 and "BOT OK" not in resultado.stdout

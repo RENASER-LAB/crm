@@ -32,7 +32,7 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 
 Con el perfil `chatbot`, cada despliegue del bot arranca `conversation-api`, `conversation-worker`
 y `conversation-agente` con la misma imagen. Con `CONVERSATION_AGENTE_MODO=real`, el despliegue espera
-que la API esté sana y comprueba que el proceso del agente siga en marcha diez segundos después,
+que la API esté sana y comprueba que los dos trabajadores sigan en marcha diez segundos después,
 sin reinicios. Esto comprueba el arranque del trabajador, sin enviar mensajes ni llamar al modelo.
 Si falla, la actualización automática y la acción `actualizar` intentan restaurar la imagen anterior,
 vuelven a comprobarla y marcan el despliegue como fallido. Las alertas avisan si el agente se cae después.

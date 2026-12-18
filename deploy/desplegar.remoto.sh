@@ -173,7 +173,8 @@ archivos() {
      && cmp -s "$tmp/Caddyfile" Caddyfile && cmp -s "$tmp/compose.yaml" compose.yaml; then
     # Las alertas pueden cambiar sin que cambie compose. No hace falta reiniciar Caddy.
     if [ -s "$tmp/alertas.sh" ] && ! cmp -s "$tmp/alertas.sh" alertas.sh; then
-      install -m 755 "$tmp/alertas.sh" alertas.sh.nuevo && mv alertas.sh.nuevo alertas.sh
+      install -m 755 "$tmp/alertas.sh" alertas.sh.nuevo
+      mv alertas.sh.nuevo alertas.sh
     fi
     echo "-- compose y Caddy ya son los de main"
     # Aun así se comprueba: si la instancia lleva un Caddy con el archivo viejo montado, aquí se ve.
