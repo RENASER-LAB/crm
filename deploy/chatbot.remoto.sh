@@ -17,6 +17,8 @@
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
 # atrás a mano: deploy/chatbot-una-base.md.
 set -euo pipefail
+# En la instancia ya viene incluido por SSM. En un ensayo local se carga desde el mismo directorio.
+declare -F arrancar_bot >/dev/null || source "$(dirname "$0")/arrancar-bot.sh"
 : "${ACCION:?ACCION=sombra|nuevo|retorno|actualizar|liberar|grupo|estado}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
@@ -115,8 +117,7 @@ sombra() {
   credencial_crm "$cuenta"
 
   echo "-- base: rol y esquema del bot, migraciones, API y worker"
-  docker compose up -d conversation-api conversation-worker
-  esperar_sano conversation-api
+  arrancar_bot
 
   echo "-- cuenta del número y credencial del CRM hacia el bot"
   local pnid; pnid=$(env_get WHATSAPP_PHONE_NUMBER_ID)
@@ -153,7 +154,7 @@ PY
   echo "-- CRM, bot y Caddy con la configuración nueva (el CRM reinicia: ~1 minuto)"
   # El bot vuelve a leer la credencial del CRM (CONVERSATION_CONSOLA_TOKEN): con ella su worker deja lista
   # la Consola del equipo solo (operador «consola», permisos y vigencia; specs/011).
-  docker compose up -d conversation-api conversation-worker app caddy
+  arrancar_bot app caddy
   recargar_caddy
   if ! bandeja_protegida; then
     echo "!! la consola queda apagada hasta que Caddy pida la clave en /api/bandeja"
@@ -233,10 +234,11 @@ actualizar() {
   echo "-- imagen $IMAGEN_REMOTA"
   aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
   docker pull -q "$IMAGEN_REMOTA"
+  local anterior
+  anterior=$(docker image inspect --format '{{.Id}}' renaser-conversation:local 2>/dev/null || true)
   docker tag "$IMAGEN_REMOTA" renaser-conversation:local
   echo "-- bot con la imagen nueva (migraciones del bot si las hay; el CRM sigue igual)"
-  docker compose up -d conversation-api conversation-worker
-  esperar_sano conversation-api
+  actualizar_bot "$anterior"
   salud
 }
 
@@ -262,8 +264,7 @@ grupo() {
     || { echo "!! GRUPO=https://chat.whatsapp.com/<código> (el enlace de invitación del grupo)"; exit 1; }
   respaldar
   env_set RENASER_BOT_GRUPO_WHATSAPP "$enlace"
-  docker compose up -d conversation-api conversation-worker
-  esperar_sano conversation-api
+  arrancar_bot
   echo "-- grupo de WhatsApp configurado; la captación ya manda el enlace"
 }
 

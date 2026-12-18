@@ -28,6 +28,18 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 2. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
    `META_APP_SECRET`, `WEBHOOK_VERIFY_TOKEN` y `DEEPSEEK_API_KEY`: el bot usa los mismos.
 
+## Arranque del agente de WhatsApp
+
+Con el perfil `chatbot`, cada despliegue del bot arranca `conversation-api`, `conversation-worker`
+y `conversation-agente` con la misma imagen. Con `CONVERSATION_AGENTE_MODO=real`, el despliegue espera
+que la API esté sana y comprueba que el proceso del agente siga en marcha diez segundos después,
+sin reinicios. Esto comprueba el arranque del trabajador, sin enviar mensajes ni llamar al modelo.
+Si falla, la actualización automática y la acción `actualizar` intentan restaurar la imagen anterior,
+vuelven a comprobarla y marcan el despliegue como fallido. Las alertas avisan si el agente se cae después.
+
+Si el modo queda vacío o es `apagado`, el contenedor termina con código 0 y no se exige que siga activo.
+El despliegue conserva la configuración de cada número.
+
 ## Encender (desde tu máquina)
 
 ```bash
