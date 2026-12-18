@@ -288,7 +288,7 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
       await numeros.getByRole('button', { name: 'Renaser' }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(0);
-      await numeros.getByRole('button', { name: 'Todos' }).click();
+      await numeros.getByRole('button', { name: 'Todas' }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(1);
     });

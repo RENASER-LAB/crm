@@ -11,6 +11,8 @@ import { PaseApi, PaseHumano } from '../../core/conversaciones/pase-api';
 import { BandejaConversaciones, CLAVE_NUMERO, ESPERA_BUSQUEDA_MS, mezclar } from './bandeja';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { EnvioConversacion } from './envio';
+import { lineasDe } from './linea-chat';
+import { terminacionDeContacto } from './identidad';
 
 export const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const minutosAtras = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
@@ -586,14 +588,14 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       { id: 'k1', nombre: 'Kelin Merma', numeroVisible: '51969485100', principal: false, estado: 'ACTIVO' },
     ];
     const numeros = (r: HttpRequest<unknown>) => r.url === '/api/admin/numeros-whatsapp';
-    const riel = () => el().querySelector<HTMLElement>('app-numeros-chat.riel');
+    const selector = () => el().querySelector<HTMLElement>('app-numeros-chat nav');
 
     it('con un solo número no hay filtro ni etiqueta en los chats', async () => {
       await montar();
       (await pedido(numeros)).flush([NUMEROS[0]]);
       (await pedido(lista)).flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })], next_cursor: null });
       await paso();
-      expect(riel()).toBeNull();
+      expect(selector()).toBeNull();
       expect(el().querySelector('.franja')).toBeNull();
       expect(el().querySelector('.cv-fila')?.textContent).not.toContain('Renaser');
       expect(el().querySelector('.cv-fila')?.textContent).not.toContain('900 000 001');
@@ -611,18 +613,22 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
         no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }, { cuentaId: 'r1', no_leidas: 0, esperan: 1 }],
       });
       await paso();
-      const textos = [...riel()!.querySelectorAll('button')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-      expect(textos[0]).toBe('Todos');
+      const textos = [...selector()!.querySelectorAll('button')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+      expect(textos[0]).toBe('Todas');
+      expect(textos[1]).toContain('001');
+      expect(textos[2]).toContain('100');
       expect(textos[1]).toContain('Renaser');
       expect(textos[2]).toContain('Kelin Merma');
       expect(textos[2]).toContain('3');
       expect(boton('No leídos').textContent).toContain('3');
-      expect([...el().querySelectorAll('.cv-fila .franja')].map((x) => x.getAttribute('data-color'))).toEqual(['2', '1']);
+      expect([...el().querySelectorAll('.cv-fila app-linea-chat')].map((x) => x.getAttribute('data-color'))).toEqual(['2', '1']);
       const filas = [...el().querySelectorAll('.cv-fila')];
+      expect(filas[0].querySelector('.terminacion')?.textContent).toContain('· 777');
+      expect(filas[0].querySelector('app-linea-chat')?.textContent).toContain('· 100');
       expect(filas[0].textContent).toContain('Kelin Merma');
       expect(filas[1].textContent).toContain('Renaser');
 
-      pulsar(riel()!.querySelectorAll('button')[2]);
+      pulsar(selector()!.querySelectorAll('button')[2]);
       const soloKelin = await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1');
       expect(soloKelin.request.params.has('red')).toBe(false);
       soloKelin.flush({ items: [conversacion({ cuentaId: 'k1', numeroVisible: '51969485100' })], next_cursor: null, no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }] });
@@ -630,8 +636,90 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       expect(boton('Te esperan').textContent).toContain('1');
       expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
-      expect(el().querySelector('h1 .amplio')?.textContent).toBe('Kelin Merma');
-      expect(el().querySelector('.titulo p')?.textContent).toBe('+51 969 485 100');
+      expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
+      expect(selector()!.querySelector('button[aria-pressed=true]')?.getAttribute('title')).toBe('Kelin Merma · +51 969 485 100');
+    });
+
+    it('alarga los finales repetidos y evita añadir dígitos a un teléfono o una cuenta de red', () => {
+      const lineas = lineasDe([NUMEROS[0], { ...NUMEROS[1], numeroVisible: '51900001001' }]);
+      expect(lineas.map((n) => n.terminacion)).toEqual(['0001', '1001']);
+      expect(terminacionDeContacto(conversacion({ contacto: null }))).toBeNull();
+      expect(terminacionDeContacto(conversacion({ contacto: null, nombre: '+51 999 888 777' }))).toBeNull();
+      expect(terminacionDeContacto(conversacion({ canal: 'instagram' }))).toBeNull();
+    });
+
+    it('permite buscar la línea por su número completo y conserva la vista de no leídos', async () => {
+      await montar({ vista: 'no-leidos' });
+      (await pedido(numeros)).flush([{ ...NUMEROS[0], numeroVisible: null }, NUMEROS[1]]);
+      (await pedido(lista)).flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })] });
+      await paso();
+      pulsar(boton('Ver líneas'));
+      const campo = el().querySelector<HTMLInputElement>('[aria-label="Buscar línea"]')!;
+      campo.value = '900 000 001';
+      campo.dispatchEvent(new Event('input'));
+      f.detectChanges();
+      const opciones = el().querySelectorAll<HTMLButtonElement>('app-dialogo .opciones button');
+      expect(opciones.length).toBe(1);
+      expect(opciones[0].textContent).toContain('+51 900 000 001');
+      pulsar(opciones[0]);
+      const soloR = await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1');
+      expect(soloR.request.params.get('noLeidas')).toBe('true');
+      soloR.flush({ items: [] });
+      await paso();
+      expect(el().querySelector('app-dialogo')).toBeNull();
+    });
+
+    it('recupera el teléfono principal al entrar filtrando otra línea sin reemplazar sus chats', async () => {
+      await montar({ numero: 'k1' });
+      (await pedido(numeros)).flush([{ ...NUMEROS[0], numeroVisible: null }, NUMEROS[1]]);
+      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [conversacion({ cuentaId: 'k1' })] });
+      await paso();
+      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1' && r.params.get('limit') === '1'))
+        .flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })] });
+      await paso();
+      expect(selector()!.querySelectorAll('button')[1].textContent).toContain('001');
+      expect(selector()!.querySelector('button[aria-pressed=true]')?.textContent).toContain('Kelin Merma');
+      expect(el().querySelector('.cv-fila app-linea-chat')?.textContent).toContain('· 100');
+    });
+
+    it('cambia al otro chat del mismo teléfono sin mezclar mensajes ni borradores, aun filtrando por línea', async () => {
+      const primero = conversacion({ cuentaId: 'r1' });
+      const segundo = conversacion({ conversation_id: ID(2), cuentaId: 'k1' });
+      await montar({ numero: 'r1' });
+      (await pedido(numeros)).flush(NUMEROS);
+      (await pedido(lista)).flush({ items: [primero] });
+      await paso();
+      await abrirPrimera();
+      const busqueda = await pedido((r) => lista(r) && r.params.get('search') === primero.interlocutor);
+      expect(busqueda.request.params.has('cuenta')).toBe(false);
+      busqueda.flush({ items: [
+        primero, { ...segundo, conversation_id: ID(3), interlocutor: '51900000777' },
+        { ...segundo, conversation_id: ID(4), canal: 'instagram' }, segundo,
+      ] });
+      await paso();
+      const abierta = f.debugElement.injector.get(ConversacionAbierta);
+      abierta.escribir('Solo para Renaser');
+      expect(el().querySelector('.origen-respuesta')?.textContent).toContain('Renaser · +51 900 000 001');
+      expect(el().querySelectorAll('.otras-lineas button').length).toBe(1);
+      pulsar(el().querySelector<HTMLButtonElement>('.otras-lineas button')!);
+      expect(abierta.borrador()).toBe('');
+      expect(abierta.mensajes()).toEqual([]);
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(20)] });
+      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [segundo] });
+      await paso();
+      expect(el().querySelector('.origen-respuesta')?.textContent).toContain('Kelin Merma · +51 969 485 100');
+      expect(el().querySelector('.cv-mensajes')?.textContent).toContain('mensaje 20');
+      expect(abierta.borradores()[ID(1)]).toBe('Solo para Renaser');
+      abierta.envioEnCurso.set(true);
+      pulsar(selector()!.querySelectorAll('button')[1]);
+      expect(abierta.conversacion()?.conversation_id).toBe(ID(2));
+      expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
+      abierta.envioEnCurso.set(false);
+      pulsar(selector()!.querySelectorAll('button')[1]);
+      expect(abierta.conversacion()).toBeNull();
+      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1')).flush({ items: [primero] });
+      await paso();
+      expect(el().querySelector('.cv-fila')?.textContent).toContain('Solo para Renaser');
     });
 
     it('elegir Instagram suelta el filtro de número (la cuenta de una red es otra cosa)', async () => {
@@ -639,7 +727,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       (await pedido(numeros)).flush(NUMEROS);
       (await pedido(lista)).flush({ items: [], next_cursor: null });
       await paso();
-      pulsar(riel()!.querySelectorAll('button')[2]);
+      pulsar(selector()!.querySelectorAll('button')[2]);
       (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [], next_cursor: null });
       await paso();
       abrirMas();
@@ -652,7 +740,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       expect(ig.request.params.has('cuenta')).toBe(false);
       ig.flush({ items: [], next_cursor: null });
       await paso();
-      expect(riel()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+      expect(selector()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
     });
 
     it('el eco del celular se marca «desde el celular» y la conversación sale «Desde el celular» con el aviso de hasta cuándo', async () => {
@@ -669,6 +757,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
         mensaje(6, { direction: 'SALIENTE', source: 'VIVO', content: { type: 'text', text: { body: 'Hola, soy Kelin' }, eco: true } }),
         mensaje(7, { direction: 'SALIENTE', source: 'BOT', content: { type: 'text', body: 'Respuesta del bot' } }),
       ]);
+      (await pedido((r) => lista(r) && r.params.has('search'))).flush({ items: [] });
       const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
       expect(burbujas[1].textContent).toContain('desde el celular');
       expect(burbujas[1].textContent).toContain('Equipo del número');
@@ -685,7 +774,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       (await pedido(numeros)).flush(NUMEROS);
       (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [], next_cursor: null });
       await paso();
-      expect(riel()!.querySelectorAll('button')[2].getAttribute('aria-pressed')).toBe('true');
+      expect(selector()!.querySelectorAll('button')[2].getAttribute('aria-pressed')).toBe('true');
       f.destroy();
 
       // La campana lleva a todos los que esperan, sean del número que sean.
@@ -717,7 +806,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       (await pedido(numeros)).flush(NUMEROS);
       (await pedido((r) => lista(r) && !r.params.has('cuenta'))).flush({ items: [conversacion()], next_cursor: null });
       await paso();
-      expect(riel()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+      expect(selector()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
     });
 
@@ -726,7 +815,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       (await pedido(numeros)).flush({}, { status: 503, statusText: 'x' });
       (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
       await paso();
-      expect(riel()).toBeNull();
+      expect(selector()).toBeNull();
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
     });
   });

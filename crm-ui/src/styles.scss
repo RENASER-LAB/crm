@@ -984,6 +984,15 @@ app-historial-conversaciones {
 [data-color='5'] { --color-numero: #6d28d9; --marca-numero: #6d28d9; }
 [data-color='6'] { --color-numero: #475569; --marca-numero: #475569; }
 
+app-bandeja-conversaciones [data-color] {
+  --tinta-linea: color-mix(in srgb, var(--marca-numero) 88%, var(--texto));
+  --fondo-linea: color-mix(in srgb, var(--marca-numero) 10%, var(--superficie));
+}
+:root[data-tema='oscuro'] app-bandeja-conversaciones [data-color] {
+  --marca-numero: color-mix(in srgb, var(--color-numero) 46%, white);
+  --fondo-linea: color-mix(in srgb, var(--marca-numero) 14%, var(--superficie));
+}
+
 /* Los menús del chat. Se abren en una capa aparte, fuera del componente que los pide. */
 .menu-chat {
   display: grid;

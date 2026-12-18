@@ -104,7 +104,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
     await paso();
 
-    expect(el().querySelector('h1 .amplio')?.textContent).toBe('Chats');
+    expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
     expect(hayChats()).toBe(true);
     expect(hayHistorial()).toBe(false);
     expect(el().querySelector('a[target="_blank"]')).toBeNull();
