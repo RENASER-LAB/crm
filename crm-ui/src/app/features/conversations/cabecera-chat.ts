@@ -10,6 +10,7 @@ import { AtencionConversacion } from './atencion';
 import { CabezaMenu } from './cabeza-menu';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { estadoDeChat, nombreDeChat, signoDeChat, telefonoDeChat } from './identidad';
+import { Linea, LineaChat } from './linea-chat';
 import { AVISO_VENTANA_MIN, duracionCorta, minutosDeVentana } from './presentacion';
 
 /** La cabecera del chat abierto (spec 052): quién es, a qué número escribió, cuánto queda para escribirle y quién lo lleva. */
@@ -17,7 +18,7 @@ import { AVISO_VENTANA_MIN, duracionCorta, minutosDeVentana } from './presentaci
   selector: 'app-cabecera-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.con-ficha]': 'fichaAbierta()' },
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Avatar, Etiqueta, CabezaMenu, AtencionConversacion],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Avatar, Etiqueta, CabezaMenu, AtencionConversacion, LineaChat],
   template: `
     @let c = chat();
     <button type="button" class="redondo volver" (click)="volver.emit()" aria-label="Volver a los chats"><app-icono nombre="volver" /></button>
@@ -27,11 +28,11 @@ import { AVISO_VENTANA_MIN, duracionCorta, minutosDeVentana } from './presentaci
         <span class="cv-hilo-titulo" role="heading" aria-level="2">{{ nombre() }}</span>
         <span class="donde">
           @if (red(); as r) { <app-etiqueta [texto]="r.texto" tono="acento" [icono]="icono(r.canal)" /> }
-          @if (numero(); as n) { <span class="punto" [attr.data-color]="color()" aria-hidden="true"></span><span class="numero-chat">{{ n }}</span> }
           @if (telefono() !== nombre()) { <span class="telefono">{{ telefono() }}</span> }
         </span>
       </span>
     </button>
+    @if (linea(); as n) { <app-linea-chat [linea]="n" /> }
     <div class="mando">
       @if (c.state === 'CERRADA' || c.importada) { <app-etiqueta [texto]="estado().texto" [tono]="estado().tono" /> }
       @if (quedan(); as q) {
@@ -76,31 +77,37 @@ import { AVISO_VENTANA_MIN, duracionCorta, minutosDeVentana } from './presentaci
     .textos { display: grid; min-width: 0; }
     .cv-hilo-titulo { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .donde { display: flex; align-items: center; gap: 0.4rem; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--fs-xs); color: var(--texto-sec); }
-    .punto { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--marca-numero, var(--borde-fuerte)); }
-    .numero-chat + .telefono::before { content: '·'; margin-right: 0.4rem; }
+    app-linea-chat { max-width: 32%; padding: 0.4rem 0.625rem; }
     .telefono { font-variant-numeric: tabular-nums; }
-    /* Con la ficha al lado hay poco sitio, y el teléfono ya está en ella. */
-    :host(.con-ficha) .numero-chat + .telefono { display: none; }
     :host(.con-ficha) .mando { --atencion-lado: 0.65rem; gap: 2px; }
     .mando { display: flex; align-items: center; gap: var(--e-3); flex: none; }
     .quedan { display: inline-flex; align-items: center; gap: 0.3rem; padding: 2px 0.55rem; border-radius: 0.625rem; font-size: var(--fs-xs); font-weight: 500; color: var(--texto-sec); white-space: nowrap; }
     .quedan.pocas { background: var(--aviso-fondo); color: var(--aviso-texto); }
     .quedan app-icono { width: 1rem; height: 1rem; }
-    @container chats (max-width: 1080px) {
+    @container chat-abierto (max-width: 830px) {
       :host { flex-wrap: wrap; }
-      .mando { order: 1; flex-basis: 100%; flex-direction: row-reverse; justify-content: flex-end; }
+      .mando { order: 1; flex-basis: 100%; flex-wrap: wrap; flex-direction: row-reverse; justify-content: flex-end; }
     }
-    /* Con la ficha al lado, una portátil deja al chat el ancho de un celular. */
-    @container chats (max-width: 1350px) {
-      :host(.con-ficha) { flex-wrap: wrap; }
-      :host(.con-ficha) .mando { order: 1; flex-basis: 100%; flex-direction: row-reverse; justify-content: flex-end; }
+    @container chat-abierto (max-width: 460px) {
+      :host { gap: 0.25rem; }
+      .mando { --atencion-lado: 0.625rem; }
+      .quien:has(+ app-linea-chat) app-avatar { display: none; }
+      .cv-hilo-titulo { font-size: 1rem; }
+      .telefono { font-size: 0.8rem; }
+      .quedan { padding-inline: 0; }
+      .quedan.pocas { padding-inline: 0.25rem; }
+    }
+    @container chat-abierto (max-width: 350px) {
+      .mando { --atencion-lado: 0.45rem; }
+      .quedan { font-size: 0.75rem; }
+      .quedan app-icono { display: none; }
     }
     @container chats (max-width: 700px) {
       :host { padding: 0; gap: 0 2px; min-height: 0; }
       .volver { display: grid; margin-left: 4px; }
       .redondo:last-of-type { margin-right: 4px; }
       .quien { margin-block: 0.4rem; }
-      .numero-chat + .telefono { display: none; }
+      app-linea-chat { max-width: clamp(6.5rem, 100% - 13.5rem, 11rem); padding-inline: 0.375rem; }
       .mando { justify-content: space-between; gap: var(--e-2); padding: 0.375rem 0.75rem; border-top: 1px solid var(--borde); }
     }
   `,
@@ -110,8 +117,7 @@ export class CabeceraChat {
 
   readonly chat = input.required<ConversacionBandejaApi>();
   readonly ahora = input.required<number>();
-  readonly numero = input<string | null>(null);
-  readonly color = input<number | null>(null);
+  readonly linea = input<Linea | null>(null);
   readonly fichaAbierta = input(false);
 
   readonly volver = output<void>();

@@ -339,12 +339,26 @@ export class BandejaApi {
     return this.ultima('lista', () => this.api.invoke(apiBandejaConversacionesGet, params) as Promise<PaginaDeChats>);
   }
 
-  /** Una conversación por su id, buscándola por teléfono en el bot (no hay lectura de una sola). */
-  async buscar(id: string, telefono: string): Promise<ConversacionBandejaApi | null> {
+  /** El principal antiguo puede tener el teléfono solo en la configuración del CRM, que enriquece los chats. */
+  async numeroDeCuenta(cuenta: string): Promise<string | null> {
+    const pagina = await this.llamar(() =>
+      this.api.invoke(apiBandejaConversacionesGet, { cuenta, limit: 1, postulantes: 'todos' }),
+    );
+    const chat = (pagina as PaginaDeChats).items[0];
+    return chat?.cuentaId === cuenta ? chat.numeroVisible ?? null : null;
+  }
+
+  /** Consulta independiente del filtro de la bandeja. No cancela la carga de la lista. */
+  async porTelefono(telefono: string): Promise<ConversacionBandejaApi[]> {
     const pagina = await this.llamar(() =>
       this.api.invoke(apiBandejaConversacionesGet, { search: telefono, limit: TAMANO_PAGINA, postulantes: 'todos' }),
     );
-    return (pagina as PaginaDeChats).items.find((c) => c.conversation_id === id) ?? null;
+    return (pagina as PaginaDeChats).items;
+  }
+
+  /** Una conversación por su id, buscándola por teléfono en el bot (no hay lectura de una sola). */
+  async buscar(id: string, telefono: string): Promise<ConversacionBandejaApi | null> {
+    return (await this.porTelefono(telefono)).find((c) => c.conversation_id === id) ?? null;
   }
 
   /**

@@ -12,6 +12,13 @@ export function nombreDeChat(c: ConversacionBandejaApi): string {
   return usuario ? `@${usuario}` : `Persona de ${NOMBRE_CANAL[canalDe(c)] ?? 'una red'}`;
 }
 
+/** Evita repetir el teléfono cuando ya ocupa el lugar del nombre. */
+export function terminacionDeContacto(c: ConversacionBandejaApi): string | null {
+  if (esDeRed(c) || /^[+()\s.\d-]+$/.test(nombreDeChat(c))) return null;
+  const digitos = c.interlocutor.replace(/\D/g, '');
+  return digitos.length >= 3 ? digitos.slice(-3) : null;
+}
+
 /** «#» si de la persona solo se sabe el teléfono; nulo si hay un nombre del que sacar iniciales. */
 export function signoDeChat(c: ConversacionBandejaApi): string | null {
   return /^[+\d]/.test(nombreDeChat(c)) ? '#' : null;

@@ -1,7 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, resource, signal, untracked, viewChild } from '@angular/core';
 import { AparienciaStore } from '../../core/apariencia/apariencia';
 import type { CuentaDeRed } from '../../core/api/models/cuenta-de-red';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
@@ -23,7 +23,7 @@ import { PaseApi, textoDeMotivo } from '../../core/conversaciones/pase-api';
 import { Numero, NumerosApi, numeroLegible } from '../../core/numeros/numeros-api';
 import { Icono } from '../../shared/icono';
 import { Dialogo } from '../../shared/ui/dialogo';
-import { FILTRO_RED, NOMBRE_CANAL, canalDe, esDeRed, motivoVentanaDeRed } from '../redes/automatizaciones/conversacion-red';
+import { FILTRO_RED, NOMBRE_CANAL, esDeRed, motivoVentanaDeRed } from '../redes/automatizaciones/conversacion-red';
 import { BurbujaChat } from './burbuja-chat';
 import { CabeceraChat } from './cabecera-chat';
 import { CabezaMenu } from './cabeza-menu';
@@ -32,8 +32,9 @@ import { ConversacionAbierta } from './conversacion-abierta';
 import { EnvioConversacion } from './envio';
 import { FichaChat } from './ficha-chat';
 import { FilaChat } from './fila-chat';
+import { Linea, LineaChat, lineasDe } from './linea-chat';
 import { NumerosChat } from './numeros-chat';
-import { claveDeDia, colorDeNumero, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeFallo } from './presentacion';
+import { claveDeDia, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeFallo } from './presentacion';
 import { Responder } from './responder';
 
 /** Cada cuánto se refrescan la lista y el hilo: lo mismo que el contador (SC-005). */
@@ -75,37 +76,37 @@ interface Renglon {
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, NgTemplateOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, NumerosChat, FilaChat, CabeceraChat, BurbujaChat, Responder, FichaChat],
+  imports: [RouterLink, NgTemplateOutlet, CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, NumerosChat, LineaChat, FilaChat, CabeceraChat, BurbujaChat, Responder, FichaChat],
   providers: [ConversacionAbierta, EnvioConversacion],
   host: { '[class.con-chat]': '!!abierta.conversacion()' },
   template: `
-    <section class="marco" [class.con-chat]="!!abierta.conversacion()" [class.con-riel]="variosNumeros()" [class.con-ficha]="conFicha()">
-      @if (variosNumeros()) {
-        <app-numeros-chat class="riel-numeros" [riel]="true" [numeros]="numeros()" [elegido]="numeroFiltro()" [sinLeer]="sinLeer()" (elegir)="elegirNumero($event)" />
-      }
-
+    <section class="marco" [class.con-chat]="!!abierta.conversacion()" [class.con-ficha]="conFicha()">
       <!-- ------------------------------------------------ lista -->
       <div class="lista">
         <header>
           <div class="titulo">
             <div>
-              <!-- En el celular los números ya están justo debajo: ahí es «Chats», como en WhatsApp. -->
-              <h1><span class="amplio">{{ titulo().nombre }}</span><span class="angosto">Chats</span></h1>
+              <h1>{{ titulo().nombre }}</h1>
               @if (sinConexion()) { <p class="urgente" role="status">Sin conexión con el bot: lo que ves puede no estar al día</p> }
-              @else if (titulo().detalle; as d) { <p class="amplio">{{ d }}</p> }
+              @else if (titulo().detalle; as d) { <p>{{ d }}</p> }
             </div>
+            @if (variosNumeros()) {
+              <button type="button" class="ver-lineas" aria-haspopup="dialog" (click)="verLineas.set(true)">
+                <app-icono nombre="whatsapp" />Ver líneas<app-icono nombre="desplegar" />
+              </button>
+            }
             <button type="button" class="redondo" (click)="cambiarTema()" [title]="oscuro() ? 'Usar modo claro' : 'Usar modo oscuro'" [attr.aria-label]="oscuro() ? 'Usar modo claro' : 'Usar modo oscuro'">
               <app-icono [nombre]="oscuro() ? 'sol' : 'luna'" />
             </button>
             <button type="button" class="redondo" [cdkMenuTriggerFor]="menu" aria-label="Más opciones"><app-icono nombre="opciones" /></button>
           </div>
           @if (variosNumeros()) {
-            <app-numeros-chat class="fila-numeros" [numeros]="numeros()" [elegido]="numeroFiltro()" [sinLeer]="sinLeer()" (elegir)="elegirNumero($event)" />
+            <app-numeros-chat [lineas]="lineas()" [(verLineas)]="verLineas" [elegido]="numeroFiltro()" [sinLeer]="sinLeer()" (elegir)="elegirNumero($event)" />
           }
           <div class="buscador">
             <app-icono nombre="buscar" />
             <input #buscador type="search" [value]="filtro().q" (input)="buscar(buscador.value)" enterkeyhint="search"
-                   placeholder="Buscar nombre, teléfono o mensaje" aria-label="Buscar nombre, teléfono o mensaje" />
+                   placeholder="Buscar nombre o número" aria-label="Buscar nombre, teléfono o mensaje" />
           </div>
           <div class="cv-chips" role="group" aria-label="Qué chats ver">
             @for (v of vistas; track v.id) {
@@ -154,7 +155,7 @@ interface Renglon {
           <ul class="cv-filas" aria-label="Chats">
             @for (c of chats(); track c.conversation_id) {
               <li>
-                <app-fila-chat [chat]="c" [ahora]="ahora()" [activa]="c.conversation_id === abiertaId()" [franja]="variosNumeros()" [numero]="numeroDe(c)" [color]="colorDe(c)"
+                <app-fila-chat [chat]="c" [ahora]="ahora()" [activa]="c.conversation_id === abiertaId()" [linea]="lineaDe(c)"
                                [borrador]="abierta.borradores()[c.conversation_id] ?? ''" [marcarArchivado]="buscando()"
                                (abrir)="abrir(c)" (marcar)="marcar(c, $event)" />
               </li>
@@ -170,9 +171,19 @@ interface Renglon {
       <!-- ------------------------------------------------ chat -->
       <article class="chat" aria-label="Chat abierto">
         @if (abierta.conversacion(); as c) {
-          @if (numeroDe(c)) { <span class="franja" [attr.data-color]="colorDe(c)" aria-hidden="true"></span> }
-          <app-cabecera-chat [chat]="c" [ahora]="ahora()" [numero]="numeroDe(c)" [color]="colorDe(c)" [fichaAbierta]="conFicha()"
+          @let linea = lineaDe(c);
+          <app-cabecera-chat [chat]="c" [ahora]="ahora()" [linea]="linea" [fichaAbierta]="conFicha()"
                              (volver)="volver()" (ficha)="conFicha() ? cerrarFicha() : abrirFicha()" (marcar)="marcar(c, $event)" (resolver)="resolviendo.set(true)" />
+          @if (otrasLineas().length) {
+            <div class="otras-lineas">
+              También escribió a
+              @for (otra of otrasLineas(); track otra.chat.conversation_id) {
+                <button type="button" (click)="irAOtraLinea(otra.chat)" [disabled]="abierta.ocupada()">
+                  <app-linea-chat [linea]="otra.linea" /><app-icono nombre="flecha" />
+                </button>
+              }
+            </div>
+          }
           @if (abierta.error(); as e) { <p class="tira mala" role="alert">{{ e }}</p> }
           @if (abierta.aviso(); as a) { <p class="aviso" role="status">{{ a }}</p> }
           <div class="hilo" #hilo (scroll)="alDesplazar()" (wheel)="soltar()" (touchmove)="soltar()" (pointerdown)="soltar()" (keydown)="soltar()" tabindex="0" role="region" aria-label="Mensajes">
@@ -216,6 +227,11 @@ interface Renglon {
           @if (nuevos() > 0) {
             <button type="button" class="nuevos" (click)="verNuevos()">{{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }} · Ver</button>
           }
+          @if (linea) {
+            <div class="origen-respuesta" [attr.data-color]="linea.color">
+              <app-icono nombre="candado" />Responder desde <strong>{{ linea.completa }}</strong>
+            </div>
+          }
           <app-responder [ahora]="ahora()" [motivo]="ventanaDeRed()" [persona]="c.contacto?.nombre ?? c.nombre ?? null" />
         } @else {
           <p class="vacio">Elige un chat para ver sus mensajes.</p>
@@ -224,7 +240,7 @@ interface Renglon {
 
       @if (conFicha() && abierta.conversacion(); as c) {
         <div class="tras-ficha" (click)="cerrarFicha()" aria-hidden="true"></div>
-        <app-ficha-chat class="ficha" [chat]="c" [ahora]="ahora()" [numero]="numeroDe(c)" (cerrar)="cerrarFicha()" />
+        <app-ficha-chat class="ficha" [chat]="c" [ahora]="ahora()" [numero]="lineaDe(c)?.completa ?? null" (cerrar)="cerrarFicha()" />
       }
     </section>
 
@@ -291,7 +307,9 @@ export class BandejaConversaciones implements OnInit {
   /** Las cuentas de Instagram y Facebook conectadas. Se piden una vez, la primera vez que se elige una red. */
   private readonly cuentasDeRedes = signal<CuentaDeRed[]>([]);
   private cuentasPedidas = false;
-  protected readonly numeros = signal<Numero[]>([]);
+  private readonly numeros = signal<Numero[]>([]);
+  protected readonly lineas = computed(() => lineasDe(this.numeros()));
+  protected readonly verLineas = signal(false);
 
   protected readonly chats = signal<ConversacionBandejaApi[]>([]);
   protected readonly siguiente = signal<string | null>(null);
@@ -311,7 +329,7 @@ export class BandejaConversaciones implements OnInit {
   protected readonly nuevos = signal(0);
   protected readonly ahora = signal(Date.now());
 
-  /** Con un solo número no hay nada que distinguir: ni riel, ni color, ni etiqueta. */
+  /** El selector aparece cuando hay más de una línea. */
   protected readonly variosNumeros = computed(() => this.numeros().length > 1);
   protected readonly buscando = computed(() => this.filtro().q.trim().length > 0);
   protected readonly cuentasDeLaRed = computed(() => {
@@ -319,17 +337,14 @@ export class BandejaConversaciones implements OnInit {
     return red ? this.cuentasDeRedes().filter((k) => k.red === red) : [];
   });
   protected readonly nombreRed = computed(() => NOMBRE_CANAL[this.redFiltro()] ?? 'la red');
-  /** De qué número son los chats que se ven, y debajo su teléfono o cuántos números hay. */
   protected readonly titulo = computed(() => {
-    const numeros = this.numeros();
-    const numero = numeros.length === 1 && !this.redFiltro() ? numeros[0] : numeros.find((n) => n.id === this.numeroFiltro());
-    if (numero) {
-      const telefono = numeroLegible(numero.numeroVisible);
-      return { nombre: numero.nombre || telefono, detalle: numero.nombre ? telefono : null };
-    }
     if (this.redFiltro()) return { nombre: this.nombreRed(), detalle: null };
-    const conectados = numeros.filter((n) => n.estado !== 'DESCONECTADO').length;
-    return numeros.length ? { nombre: 'Todos los números', detalle: conectados === 1 ? '1 número conectado' : `${conectados} números conectados` } : { nombre: 'Chats', detalle: null };
+    const unica = this.numeros().length === 1 ? this.numeros()[0] : null;
+    if (unica) {
+      const telefono = numeroLegible(unica.numeroVisible);
+      return { nombre: unica.nombre || telefono, detalle: unica.nombre ? telefono : null };
+    }
+    return { nombre: 'Conversaciones', detalle: null };
   });
   protected readonly sinConexion = this.pendientes.sinConexion;
   private readonly apariencia = inject(AparienciaStore);
@@ -341,12 +356,40 @@ export class BandejaConversaciones implements OnInit {
     return vista && red ? `${vista} · ${red}` : (vista ?? red);
   });
   protected readonly vacio = computed(() => {
-    if (this.buscando() && this.numeroFiltro()) return `Ningún chat de ${this.titulo().nombre} coincide con lo que buscas.`;
+    const linea = this.lineas().find((n) => n.id === this.numeroFiltro());
+    if (this.buscando() && linea) return `Ningún chat de ${linea.nombre} coincide con lo que buscas.`;
     const usuario = this.cuentasDeLaRed().find((k) => k.id === this.cuentaFiltro())?.usuario ?? null;
     return textoVacioDeAlcance(this.filtro(), { red: this.redFiltro(), usuario }) ?? textoVacioBandeja(this.filtro());
   });
 
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
+  /** La búsqueda también encuentra chats que el filtro o la paginación dejan fuera. */
+  private readonly relacionados = resource({
+    params: () => {
+      const c = this.abierta.conversacion();
+      if (!this.variosNumeros() || !c?.cuentaId || esDeRed(c)) return undefined;
+      return c.interlocutor.replace(/\D/g, '') || undefined;
+    },
+    loader: ({ params }) => this.bandeja.porTelefono(params),
+  });
+
+  protected readonly otrasLineas = computed(() => {
+    const c = this.abierta.conversacion();
+    if (!this.variosNumeros() || !c?.cuentaId || esDeRed(c)) return [];
+    const telefono = c.interlocutor.replace(/\D/g, '');
+    if (!telefono) return [];
+    const otras = new Map<string, { chat: ConversacionBandejaApi; linea: Linea }>();
+    const resultados = this.relacionados.hasValue() ? this.relacionados.value() : [];
+    // La búsqueda acepta coincidencias parciales. Solo un teléfono completo idéntico vincula dos chats.
+    for (const chat of [...this.chats(), ...resultados]) {
+      if (!chat.cuentaId || chat.cuentaId === c.cuentaId || otras.has(chat.cuentaId) || esDeRed(chat)) continue;
+      if (chat.interlocutor.replace(/\D/g, '') !== telefono || chat.conversation_id === c.conversation_id) continue;
+      const linea = this.lineaDe(chat);
+      if (linea) otras.set(chat.cuentaId, { chat, linea });
+    }
+    return [...otras.values()];
+  });
+
   protected readonly ventanaDeRed = computed(() => {
     const c = this.abierta.conversacion();
     return c ? motivoVentanaDeRed(c, this.ahora()) : null;
@@ -436,6 +479,26 @@ export class BandejaConversaciones implements OnInit {
     const destruir = inject(DestroyRef);
     this.capas.encender();
     destruir.onDestroy(() => this.capas.apagar());
+    // Conserva los números que la bandeja completa aunque luego se elija otra línea.
+    let consultadoPrincipal = false;
+    effect(() => {
+      const numeros = this.numeros();
+      if (!numeros.some((n) => !n.numeroVisible)) return;
+      const actual = this.abierta.conversacion();
+      const chats = actual ? [actual, ...this.chats()] : this.chats();
+      for (const n of numeros) {
+        if (n.numeroVisible) continue;
+        const visible = chats.find((c) => !esDeRed(c) && c.cuentaId === n.id && c.numeroVisible)?.numeroVisible;
+        if (visible) this.completarNumero(n.id, visible);
+        else if (n.principal && numeros.length > 1 && !consultadoPrincipal && !this.cargando() && !this.errorLista()) {
+          // Al recargar con otra línea filtrada la primera página no trae chats del principal.
+          consultadoPrincipal = true;
+          void this.bandeja.numeroDeCuenta(n.id).then((tel) => {
+            if (tel) this.completarNumero(n.id, tel);
+          }).catch(() => { /* Sin teléfono se conserva el nombre. */ });
+        }
+      }
+    });
     // Al entrar y al cambiar de vista o de búsqueda: la lista desde la primera página.
     effect(() => {
       this.filtro();
@@ -521,11 +584,26 @@ export class BandejaConversaciones implements OnInit {
   }
 
   protected elegirNumero(id: string): void {
+    const actual = this.abierta.conversacion();
+    if (id && actual && id !== actual.cuentaId) {
+      if (this.abierta.ocupada()) {
+        this.abierta.aviso.set(this.abierta.incierta() ? 'Pulsa «Verificar» antes de cambiar de línea.' : 'Espera a que termine el envío para cambiar de línea.');
+        return;
+      }
+      this.cerrar();
+    }
     guardarNumero(id);
     this.filtrarNumero(id);
   }
 
+  protected irAOtraLinea(c: ConversacionBandejaApi): void {
+    if (this.abierta.ocupada() || !c.cuentaId) return;
+    this.abrir(c);
+    if (this.numeroFiltro()) this.elegirNumero(c.cuentaId);
+  }
+
   protected filtrarNumero(id: string): void {
+    if (id !== this.numeroFiltro() || this.redFiltro()) this.chats.set([]);
     this.numeroFiltro.set(id);
     this.redFiltro.set('');
     this.cuentaFiltro.set('');
@@ -918,14 +996,13 @@ export class BandejaConversaciones implements OnInit {
 
   // ---------------------------------------------------------------- para la vista
 
-  /** A qué número llegó el chat: solo se dice si hay más de uno. */
-  protected numeroDe(c: ConversacionBandejaApi): string | null {
-    if (!this.variosNumeros() || esDeRed(c)) return null;
-    const propio = this.numeros().find((n) => n.id === c.cuentaId)?.nombre?.trim();
-    return propio || (c.numeroVisible ? numeroLegible(c.numeroVisible) : null);
+  private completarNumero(id: string, numeroVisible: string): void {
+    this.numeros.update((lista) => lista.map((n) => n.id === id && !n.numeroVisible ? { ...n, numeroVisible } : n));
   }
-  protected colorDe(c: ConversacionBandejaApi): number | null {
-    return canalDe(c) === 'whatsapp' ? colorDeNumero(this.numeros(), c.cuentaId) : null;
+
+  protected lineaDe(c: ConversacionBandejaApi): Linea | null {
+    if (!this.variosNumeros() || esDeRed(c)) return null;
+    return this.lineas().find((n) => n.id === c.cuentaId) ?? null;
   }
 
   /** La URL refleja lo que se ve, sin navegar. En el celular, abrir un chat suma una página: «atrás» vuelve a la lista. */
