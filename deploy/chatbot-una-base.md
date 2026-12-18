@@ -27,6 +27,21 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
    y el CI lo despliega. `chatbot.remoto.sh` lo comprueba y se detiene si no.
 2. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
    `META_APP_SECRET`, `WEBHOOK_VERIFY_TOKEN` y `DEEPSEEK_API_KEY`: el bot usa los mismos.
+3. Para el alta manual con `sombra`, la instancia debe haber recibido los archivos del despliegue
+   automático. Ese paso crea `PORTERO_SERVICIO_TOKEN` si falta y distribuye el script de alertas. Con la URL
+   predeterminada del portero, el trabajador de envíos necesita esa credencial para arrancar.
+
+## Arranque del agente de WhatsApp
+
+Con el perfil `chatbot`, cada despliegue del bot arranca `conversation-api`, `conversation-worker`
+y `conversation-agente` con la misma imagen. Con `CONVERSATION_AGENTE_MODO=real`, el despliegue espera
+que la API esté sana y comprueba que los dos trabajadores sigan en marcha diez segundos después,
+sin reinicios. Esto comprueba el arranque del trabajador, sin enviar mensajes ni llamar al modelo.
+Si falla, la actualización automática y la acción `actualizar` intentan restaurar la imagen anterior,
+vuelven a comprobarla y marcan el despliegue como fallido. Las alertas avisan si el agente se cae después.
+
+Si el modo queda vacío o es `apagado`, el contenedor termina con código 0 y no se exige que siga activo.
+El despliegue conserva la configuración de cada número.
 
 ## Encender (desde tu máquina)
 

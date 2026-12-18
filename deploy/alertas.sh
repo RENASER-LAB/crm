@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Alertas mínimas de la instancia (specs/014, fase 0). Cron cada 5 min (lo programa instalar-tareas.sh).
 # Solo LEE: no reinicia nada ni cambia estados. Avisa de:
-#   - servicio caído o no sano (CRM, base, Caddy, bot, worker, portero)
+#   - servicio caído o no sano (CRM, base, Caddy, bot, worker, agente de IA, portero)
 #   - cola del portero creciendo (por cuenta) o envíos atascados; eventos recibidos sin procesar
 #   - cuenta de red sin token válido (REQUIERE_RECONEXION) o con el token por vencer
 #   - el respaldo del bot lleva demasiado sin subirse; disco casi lleno
@@ -49,6 +49,7 @@ MALAS=()
 esperados="app db caddy"
 perfiles=$(env_get COMPOSE_PROFILES)
 case ",$perfiles," in *,chatbot,*) esperados="$esperados conversation-api conversation-worker"
+  [ "$(cfg CONVERSATION_AGENTE_MODO apagado)" = apagado ] || esperados="$esperados conversation-agente"
   docker compose config --services 2>/dev/null | grep -qx portero && esperados="$esperados portero" ;; esac
 estado=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}}' 2>/dev/null)
 for s in $esperados; do

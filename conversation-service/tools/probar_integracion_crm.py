@@ -6035,8 +6035,18 @@ async def probar_difusion(salida):
                     )
                 # Las plantillas que ve la consola: aprobadas, y una en revisión que no debe poder elegirse.
                 for nombre_p, categoria, estado, cuerpo in (
-                    ("recordatorio_unirse_al_grupo", "UTILIDAD", "APROBADA", "Hola {{1}}, recuerda unirte al grupo."),
-                    ("invitacion_evento", "MARKETING", "APROBADA", "Hola {{1}}, te esperamos en {{2}} ({{3}})."),
+                    (
+                        "recordatorio_unirse_al_grupo",
+                        "UTILIDAD",
+                        "APROBADA",
+                        "Hola {{1}}, recuerda unirte al grupo.",
+                    ),
+                    (
+                        "invitacion_evento",
+                        "MARKETING",
+                        "APROBADA",
+                        "Hola {{1}}, te esperamos en {{2}} ({{3}}).",
+                    ),
                     ("plantilla_solo_en_crm", "UTILIDAD", "APROBADA", "Hola {{1}}, un aviso del equipo."),
                     ("plantilla_en_revision", "UTILIDAD", "EN_REVISION", "Hola {{1}}, un aviso en revisión."),
                 ):
@@ -6202,17 +6212,29 @@ async def probar_difusion(salida):
                     assert simulada.status_code == 200, simulada.text
                     inf = simulada.json()
                     assert inf["simulacion"] is True and inf["listaId"] is None, inf
-                    assert (inf["filas"], inf["aceptaron"], inf["noAceptaron"], inf["invalidos"]) == (5, 3, 1, 1), inf
+                    assert (inf["filas"], inf["aceptaron"], inf["noAceptaron"], inf["invalidos"]) == (
+                        5,
+                        3,
+                        1,
+                        1,
+                    ), inf
                     assert not any(tel[n] in simulada.text for n in range(4)), "el informe trae teléfonos"
-                    guardadas = httpx.get(base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER})
+                    guardadas = httpx.get(
+                        base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER}
+                    )
                     assert guardadas.json() == [], "simular guardó una lista"
                     lista_a = guardar_lista(filas_a, "Lista A", "lista-a.xlsx")
-                    guardadas = httpx.get(base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER}).json()
+                    guardadas = httpx.get(
+                        base + "/api/admin/difusiones/listas", params={"marcaId": MARCA_RENASER}
+                    ).json()
                     assert [(g["id"], g["aceptaron"]) for g in guardadas] == [(lista_a, 3)], guardadas
                     aprobado(
                         "D1 un .xlsx de 5 filas (3 sí, 1 no, 1 inválido): simular informa 3/1/1 sin guardar ni "
                         "mostrar teléfonos; guardar deja la lista con aceptaron=3",
-                        informe={k: inf[k] for k in ("filas", "aceptaron", "noAceptaron", "duplicados", "invalidos")},
+                        informe={
+                            k: inf[k]
+                            for k in ("filas", "aceptaron", "noAceptaron", "duplicados", "invalidos")
+                        },
                     )
                 except AssertionError as error:
                     fallido("D1", error)
@@ -6230,9 +6252,10 @@ async def probar_difusion(salida):
                     p = r.json()
                     assert p["publico"] == 2 and p["fuera"]["baja"] == 1 and p["fuera"]["noAcepto"] == 1, p
                     en_revision = previa(pedido("plantilla_en_revision", [lista_a]))
-                    assert en_revision.status_code == 422 and en_revision.json()["code"] == "plantilla_no_aprobada", (
-                        en_revision.text
-                    )
+                    assert (
+                        en_revision.status_code == 422
+                        and en_revision.json()["code"] == "plantilla_no_aprobada"
+                    ), en_revision.text
                     aprobado(
                         "D2 vista previa con la lista y una persona con baja: público 2, fuera.baja=1 y noAcepto=1; "
                         "una plantilla en revisión no se puede elegir (422)",
@@ -6254,18 +6277,29 @@ async def probar_difusion(salida):
                     otra = confirmar(cuerpo, clave)
                     assert otra.status_code == 201 and otra.json() == uno.json(), (uno.text, otra.text)
                     assert await hasta(
-                        lambda: plantillas_a(tel[0], "recordatorio_unirse_al_grupo")
-                        and plantillas_a(tel[2], "recordatorio_unirse_al_grupo")
+                        lambda: (
+                            plantillas_a(tel[0], "recordatorio_unirse_al_grupo")
+                            and plantillas_a(tel[2], "recordatorio_unirse_al_grupo")
+                        )
                     ), vista(difusion_3)
                     await quieto()
                     ana = plantillas_a(tel[0], "recordatorio_unirse_al_grupo")
                     sin_nombre = plantillas_a(tel[2], "recordatorio_unirse_al_grupo")
                     assert len(ana) == 1 and len(sin_nombre) == 1, (len(ana), len(sin_nombre))
                     assert ana[0]["contenido"]["variables"] == {"1": "Ana"}, ana[0]["contenido"]
-                    assert sin_nombre[0]["contenido"]["variables"] == {"1": "de nuevo"}, sin_nombre[0]["contenido"]
-                    assert not respuestas(tel[1]) and not respuestas(tel[3]), "salió a quien tiene baja o no aceptó"
+                    assert sin_nombre[0]["contenido"]["variables"] == {"1": "de nuevo"}, sin_nombre[0][
+                        "contenido"
+                    ]
+                    assert not respuestas(tel[1]) and not respuestas(tel[3]), (
+                        "salió a quien tiene baja o no aceptó"
+                    )
                     v = vista(difusion_3)
-                    assert (v["publico"], v["enviados"], v["enEspera"], v["respondieron"]) == (2, 2, 0, None), v
+                    assert (v["publico"], v["enviados"], v["enEspera"], v["respondieron"]) == (
+                        2,
+                        2,
+                        0,
+                        None,
+                    ), v
                     aprobado(
                         "D3 recordatorio_unirse_al_grupo sin evento: sale a cada persona con su nombre y «de nuevo» a "
                         "la que no lo tiene; reconfirmar con la misma Idempotency-Key devuelve la misma difusión y no "
@@ -6279,8 +6313,10 @@ async def probar_difusion(salida):
                 # --- D4: invitacion_evento con eventoId, gratis y de pago.
                 for k in ("gratis", "pago"):
                     try:
-                        a, b, c = tel[10 if k == "gratis" else 20], tel[11 if k == "gratis" else 21], (
-                            tel[12 if k == "gratis" else 22]
+                        a, b, c = (
+                            tel[10 if k == "gratis" else 20],
+                            tel[11 if k == "gratis" else 21],
+                            (tel[12 if k == "gratis" else 22]),
                         )
                         archivo = f"lista-{k}.xlsx"
                         filas_k = [
@@ -6304,7 +6340,9 @@ async def probar_difusion(salida):
                         assert creada.status_code == 201, creada.text
                         difusion_k = creada.json()["id"]
                         assert await hasta(
-                            lambda a=a, b=b: plantillas_a(a, "invitacion_evento") and plantillas_a(b, "invitacion_evento")
+                            lambda a=a, b=b: (
+                                plantillas_a(a, "invitacion_evento") and plantillas_a(b, "invitacion_evento")
+                            )
                         ), vista(difusion_k)
                         await quieto()
                         assert len(plantillas_a(a, "invitacion_evento")) == 1, respuestas(a)
@@ -6317,7 +6355,9 @@ async def probar_difusion(salida):
                         assert len(auts) == 1, auts
                         evidencia = auts[0]["evidencia"]
                         assert evidencia["origen"] == "IMPORTADO_ACEPTO", evidencia
-                        assert evidencia["evidencia"]["archivo"] == archivo and evidencia["evidencia"]["fila"], evidencia
+                        assert (
+                            evidencia["evidencia"]["archivo"] == archivo and evidencia["evidencia"]["fila"]
+                        ), evidencia
                         assert not autorizaciones(c), "el inscrito tiene una autorización"
                         aprobado(
                             f"D4 [{k}] invitacion_evento con eventoId: el bot recibe /v1/interes con evidencia "
@@ -6342,7 +6382,9 @@ async def probar_difusion(salida):
                             ).fetchall()
                         assert [x["codigo"] for x in atribucion] == [cod[k]], atribucion
                         if k == "gratis":
-                            registro = await inscribir_y_confirmar(crm, renaser, ev[k], dia[k], a, "Ana", True)
+                            registro = await inscribir_y_confirmar(
+                                crm, renaser, ev[k], dia[k], a, "Ana", True
+                            )
                             await salir_del_crm(correr, registro)
                             detalle = "inscrita y confirmada (evento gratuito)"
                         else:
@@ -6353,7 +6395,8 @@ async def probar_difusion(salida):
                             # La orden de pago de la campaña: la instrucción viene en la inscripción o, si el turno
                             # del «Sí» ya la abrió, ya está en el CRM.
                             ordenes = en_crm(
-                                "SELECT codigo FROM crm.orden_pago WHERE evento_id=%s AND estado='PENDIENTE'", ev[k]
+                                "SELECT codigo FROM crm.orden_pago WHERE evento_id=%s AND estado='PENDIENTE'",
+                                ev[k],
                             )
                             codigo = (
                                 inscripcion.instruccion_pago.codigo
@@ -6371,7 +6414,9 @@ async def probar_difusion(salida):
                             "+" + a,
                         )
                         assert inscrita, "Ana no quedó inscrita en el evento"
-                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 1), vista(difusion_k)
+                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 1), vista(
+                            difusion_k
+                        )
                         aprobado(
                             f"D4 [{k}] «Sí» saluda «¡Genial, Ana! 🎉», atribuye la campaña, sigue la inscripción "
                             f"({detalle}) y el detalle de la difusión da respondieron=1",
@@ -6384,8 +6429,12 @@ async def probar_difusion(salida):
                         tocar_plantilla(b, no, "Ahora no")
                         await correr()
                         respuesta_no = texto_de(respuestas(b, desde=antes)[-1]["contenido"])
-                        assert respuesta_no == "¡Entendido, Beto! 🙌 Si cambias de idea, aquí estamos.", respuesta_no
-                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 2), vista(difusion_k)
+                        assert respuesta_no == "¡Entendido, Beto! 🙌 Si cambias de idea, aquí estamos.", (
+                            respuesta_no
+                        )
+                        assert await hasta(lambda d=difusion_k: vista(d)["respondieron"] == 2), vista(
+                            difusion_k
+                        )
                         aprobado(
                             f"D4 [{k}] «Ahora no» responde «¡Entendido, Beto! 🙌 Si cambias de idea, aquí estamos.» "
                             "y el detalle suma respondieron=2",
@@ -6478,7 +6527,10 @@ async def probar_difusion(salida):
                     assert await hasta(lambda: vista(difusion_6)["enEspera"] == 0), vista(difusion_6)
                     await quieto(2)
                     v = vista(difusion_6)
-                    assert not respuestas(tel[31]) and len(plantillas_a(tel[32], "recordatorio_unirse_al_grupo")) == 1
+                    assert (
+                        not respuestas(tel[31])
+                        and len(plantillas_a(tel[32], "recordatorio_unirse_al_grupo")) == 1
+                    )
                     assert (v["enviados"], v["noEnviados"]) == (1, 1), v
                     assert (v.get("motivos") or {}).get("postulante") == 1, v
                     aprobado(
@@ -12896,7 +12948,10 @@ PNIDS_043 = {"N0": "88431"}
 VISIBLES_043 = {"N0": "51928443001"}
 PERSONAS_AB_043 = 30  # por campaña: con un reparto 50/50 por hash, cada variante queda lejos de 0 y de 30
 FLUJO_AB_043 = "ab_gracias_043"
-VARIANTES_AB_043 = ["{nombre}, gracias por escribirnos. ¿Te reservo un lugar?", "Hola {nombre}, ¿te cuento cómo es la sesión?"]
+VARIANTES_AB_043 = [
+    "{nombre}, gracias por escribirnos. ¿Te reservo un lugar?",
+    "Hola {nombre}, ¿te cuento cómo es la sesión?",
+]
 INSTRUCCIONES_043 = "Eres la asesora de ventas de la marca. Responde con calidez y en pocas líneas."
 
 
@@ -13031,7 +13086,9 @@ async def probar_coach(salida):
             def admin(metodo, ruta, **kw):
                 cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
                 cab.update(kw.pop("headers", {}))
-                return httpx.request(metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw)
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=60, **kw
+                )
 
             def en_crm(sentencia, *params):
                 with psycopg.connect(DB) as con:
@@ -13046,13 +13103,21 @@ async def probar_coach(salida):
                     return con.execute(sentencia, params).fetchall()
 
             # ------------------------------------------------------------------ Montaje: una marca, dos eventos (gratuito y de pago)
-            creada = admin("post", "marcas", json={"nombre": f"Marca 043 {sufijo}", "voz": "Cercana y clara."})
+            creada = admin(
+                "post", "marcas", json={"nombre": f"Marca 043 {sufijo}", "voz": "Cercana y clara."}
+            )
             assert creada.status_code == 201, creada.text
             marca = creada.json()["id"]
             marcas.append(marca)
-            r = httpx.put(base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca})
+            r = httpx.put(
+                base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca}
+            )
             assert r.status_code == 204, (r.status_code, r.text)
-            admin("put", f"marcas/{marca}/escalamiento", json={"activo": False, "minutosSiguiente": 5, "minutosJefe": 15, "responsables": []})
+            admin(
+                "put",
+                f"marcas/{marca}/escalamiento",
+                json={"activo": False, "minutosSiguiente": 5, "minutosJefe": 15, "responsables": []},
+            )
 
             fecha = (datetime.now() + timedelta(days=4)).date().isoformat()
             catalogo = {p["tipo"]: p for p in admin("get", "playbooks").json()}
@@ -13077,7 +13142,9 @@ async def probar_coach(salida):
                 assert r.status_code == 201, r.text
                 campanas.append(r.json()["campanaId"])
                 ev[k], camp[k] = r.json()["eventoId"], r.json()["campanaId"]
-                en_crm_escribe("UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s", ev[k])
+                en_crm_escribe(
+                    "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s", ev[k]
+                )
                 cod[k] = admin("get", f"campanas/{camp[k]}").json()["codigo"]
                 # El flujo con dos variantes: se arma en el borrador y se publica con la conversación.
                 v = admin("get", f"campanas/{camp[k]}/recorrido/flujo").json()
@@ -13089,7 +13156,9 @@ async def probar_coach(salida):
                 )  # fmt: skip
                 assert r.status_code == 200, r.text
                 assert admin("get", f"campanas/{camp[k]}/recorrido/validacion").json()["lista"]
-                r = admin("post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 043"})
+                r = admin(
+                    "post", f"campanas/{camp[k]}/recorrido/publicaciones", json={"motivo": "ensayo 043"}
+                )
                 assert r.status_code == 201, r.text
 
             canal = CanalQueAnota()
@@ -13113,7 +13182,9 @@ async def probar_coach(salida):
             modelo = CoachFalso({c: 2 for c in CoachFalso.CRITERIOS})
             coach = Coach(store, modelo, reloj=lambda: ahora() + timedelta(hours=3))
 
-            async with ClienteCRM(base, SecretStr(TOKEN_043), frozenset(ids.values()), permitir_http_local=True) as crm:
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_043), frozenset(ids.values()), permitir_http_local=True
+            ) as crm:
                 herramientas = HerramientasNegocio(store, crm)
                 turnos = Turnos(store, Coordinador(settings), herramientas)
                 atribuciones = Atribuciones(store, crm)
@@ -13144,7 +13215,9 @@ async def probar_coach(salida):
 
                 def publicada():
                     with store.conexion() as con:
-                        cuenta = con.execute("SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)).fetchone()
+                        cuenta = con.execute(
+                            "SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)
+                        ).fetchone()
                         return ResponsablesPublicados.marca_de(con, cuenta) or {}
 
                 def puntaje(conv):
@@ -13176,7 +13249,11 @@ async def probar_coach(salida):
 
                 # ---------------------------------------------------------------- R24: conversación cerrada → puntaje en el panel
                 # Las instrucciones van antes de encender el coach: el primer informe ya las trae (con ellas son 3 cambios).
-                r = admin("put", f"marcas/{marca}/agente", json={"versionBase": None, "instrucciones": INSTRUCCIONES_043, "textos": {}})
+                r = admin(
+                    "put",
+                    f"marcas/{marca}/agente",
+                    json={"versionBase": None, "instrucciones": INSTRUCCIONES_043, "textos": {}},
+                )
                 assert r.status_code == 200, r.text
                 version_inicial = r.json()["version"]
                 r = admin("put", f"marcas/{marca}/coach", json={"califica": True, "informe": True})
@@ -13210,7 +13287,9 @@ async def probar_coach(salida):
                     params={"marca_id": marca, "desde": (datetime.now(UTC) - timedelta(days=6)).date().isoformat(), "hasta": hoy},
                     headers=consola,
                 )  # fmt: skip
-                calificadas = bot_sql("SELECT count(*) AS n FROM scorecard WHERE puntaje_total IS NOT NULL")[0]["n"]
+                calificadas = bot_sql("SELECT count(*) AS n FROM scorecard WHERE puntaje_total IS NOT NULL")[
+                    0
+                ]["n"]
                 verificar(
                     "R24 resumen de la semana (lo que usa el informe): cuenta las mismas calificaciones que hay en el bot",
                     semana.status_code == 200 and semana.json()["calificadas"] == calificadas >= 2,
@@ -13225,7 +13304,9 @@ async def probar_coach(salida):
                         break
                 await correr()
                 for _ in range(30):  # que el bot termine de avisar cada envío al CRM
-                    if not bot_sql("SELECT 1 FROM experimento_envio WHERE entregado_en IS NULL AND rechazo IS NULL LIMIT 1"):
+                    if not bot_sql(
+                        "SELECT 1 FROM experimento_envio WHERE entregado_en IS NULL AND rechazo IS NULL LIMIT 1"
+                    ):
                         break
                     await correr()
                     await asyncio.sleep(0.3)
@@ -13234,10 +13315,16 @@ async def probar_coach(salida):
                     lista = admin("get", "experimentos", params={"marcaId": marca}).json()["items"]
                     expe[k] = next((e for e in lista if e["campanaId"] == camp[k]), None)
                 for k, etiqueta in (("g", "gratuito"), ("p", "de pago")):
-                    e = expe[k] or {"variantes": [{"envios": -1}, {"envios": -1}], "paso": None, "nombre": None}
+                    e = expe[k] or {
+                        "variantes": [{"envios": -1}, {"envios": -1}],
+                        "paso": None,
+                        "nombre": None,
+                    }
                     a, b = e["variantes"][0]["envios"], e["variantes"][1]["envios"]
                     textos = [x["texto"] for x in e["variantes"]]
-                    enviados = bot_sql("SELECT count(*) AS n FROM envio WHERE origen='FLUJO' AND estado='ACEPTADO'")[0]["n"]
+                    enviados = bot_sql(
+                        "SELECT count(*) AS n FROM envio WHERE origen='FLUJO' AND estado='ACEPTADO'"
+                    )[0]["n"]
                     verificar(
                         f"R25 evento {etiqueta}: el flujo con dos variantes reparte {PERSONAS_AB_043 + 1} personas en 50/50 (cada variante entre 8 y 23), "
                         "el CRM guarda cada envío con el paso de primer nivel (1, la espera cuenta) y el texto de cada variante",
@@ -13256,7 +13343,8 @@ async def probar_coach(salida):
                 clientes = {"g": set(), "p": set()}
                 for k in ("g", "p"):
                     en_crm_escribe(
-                        "UPDATE crm.experimento_envio SET enviado_en=now()-interval '49 hours' WHERE experimento_id=%s", expe[k]["id"]
+                        "UPDATE crm.experimento_envio SET enviado_en=now()-interval '49 hours' WHERE experimento_id=%s",
+                        expe[k]["id"],
                     )
                     filas = en_crm(
                         "SELECT telefono_normalizado, variante FROM crm.experimento_envio WHERE experimento_id=%s ORDER BY telefono_normalizado",
@@ -13272,7 +13360,10 @@ async def probar_coach(salida):
                         )  # fmt: skip
                 medidos = esperar(
                     lambda: all(
-                        all(v["medidos"] == v["envios"] for v in admin("get", f"experimentos/{expe[k]['id']}").json()["variantes"])
+                        all(
+                            v["medidos"] == v["envios"]
+                            for v in admin("get", f"experimentos/{expe[k]['id']}").json()["variantes"]
+                        )
                         for k in ("g", "p")
                     ),
                     limite=150,
@@ -13296,7 +13387,10 @@ async def probar_coach(salida):
 
                 informe = esperar(informe_listo, limite=150, paso=3)
                 cambios = (informe or {}).get("cambios") or []
-                contexto = en_crm("SELECT contexto FROM crm.coach_informe WHERE marca_id=%s ORDER BY creado_en DESC LIMIT 1", marca)
+                contexto = en_crm(
+                    "SELECT contexto FROM crm.coach_informe WHERE marca_id=%s ORDER BY creado_en DESC LIMIT 1",
+                    marca,
+                )
                 verificar(
                     "R26 el informe sale con exactamente 3 cambios (instrucciones y dos documentos), cada uno con su antes y después y su cifra; "
                     "el contexto trae el resumen del bot y ningún teléfono",
@@ -13310,8 +13404,14 @@ async def probar_coach(salida):
                     and antes_bot == INSTRUCCIONES_043,
                     tipos=[c["tipo"] for c in cambios], estados=[c["estado"] for c in cambios],
                 )  # fmt: skip
-                instrucciones_cambio = next((c for c in cambios if c["tipo"] == "INSTRUCCIONES_DEL_AGENTE"), {"id": ""})
-                aprobado = admin("post", f"coach/cambios/{instrucciones_cambio['id']}/aprobar", headers={"X-Usuario": "Ana Paredes"})
+                instrucciones_cambio = next(
+                    (c for c in cambios if c["tipo"] == "INSTRUCCIONES_DEL_AGENTE"), {"id": ""}
+                )
+                aprobado = admin(
+                    "post",
+                    f"coach/cambios/{instrucciones_cambio['id']}/aprobar",
+                    headers={"X-Usuario": "Ana Paredes"},
+                )
                 despues = admin("get", f"marcas/{marca}/agente").json()
                 await sincronizar()
                 en_bot = (publicada().get("agente") or {}).get("instrucciones")
@@ -13327,7 +13427,11 @@ async def probar_coach(salida):
                 )  # fmt: skip
 
                 # ---------------------------------------------------------------- R27: revertir → el agente vuelve a responder como antes
-                revertido = admin("post", f"coach/cambios/{instrucciones_cambio['id']}/revertir", headers={"X-Usuario": "Ana Paredes"})
+                revertido = admin(
+                    "post",
+                    f"coach/cambios/{instrucciones_cambio['id']}/revertir",
+                    headers={"X-Usuario": "Ana Paredes"},
+                )
                 vigente = admin("get", f"marcas/{marca}/agente").json()
                 await sincronizar()
                 vuelta = (publicada().get("agente") or {}).get("instrucciones")
@@ -13414,7 +13518,6 @@ async def probar_coach(salida):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
-
 def atencion_de(bot_sql, telefono_):
     filas = bot_sql(
         """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
@@ -13486,7 +13589,13 @@ def _pagina_ogg_044(payload, granulo, secuencia, tipo=0, serial=7):
 
 def ogg_opus_044(segundos=8, pre_skip=312, relleno=200):
     """Una nota de voz Ogg/Opus mínima y válida (la lección de audio y el audio del resumen)."""
-    cabecera = b"OpusHead" + bytes([1, 1]) + pre_skip.to_bytes(2, "little") + (48000).to_bytes(4, "little") + b"\0\0\0"
+    cabecera = (
+        b"OpusHead"
+        + bytes([1, 1])
+        + pre_skip.to_bytes(2, "little")
+        + (48000).to_bytes(4, "little")
+        + b"\0\0\0"
+    )
     etiquetas = b"OpusTags" + (4).to_bytes(4, "little") + b"test" + (0).to_bytes(4, "little")
     return (
         _pagina_ogg_044(cabecera, 0, 0, 2) + _pagina_ogg_044(etiquetas, 0, 1)
@@ -13647,13 +13756,19 @@ async def probar_grupos_clases(salida):
             def admin(metodo, ruta, **kw):
                 cab = {"Idempotency-Key": str(nuevo_id())} if metodo != "get" else {}
                 cab.update(kw.pop("headers", {}))
-                return httpx.request(metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=120, **kw)
+                return httpx.request(
+                    metodo.upper(), base + "/api/admin/" + ruta, headers=cab, timeout=120, **kw
+                )
 
             def integracion(metodo, ruta, **kw):
                 cab = {"Authorization": f"Bearer {TOKEN_044}", "Idempotency-Key": str(nuevo_id())}
                 cab.update(kw.pop("headers", {}))
                 return httpx.request(
-                    metodo.upper(), base + "/api/integraciones/conversacion/v1/" + ruta, headers=cab, timeout=120, **kw
+                    metodo.upper(),
+                    base + "/api/integraciones/conversacion/v1/" + ruta,
+                    headers=cab,
+                    timeout=120,
+                    **kw,
                 )
 
             def en_crm(sentencia, *params):
@@ -13674,19 +13789,27 @@ async def probar_grupos_clases(salida):
 
             activar = httpx.post(
                 base + "/api/admin/cobros/cuentas",
-                json={"proveedor": "SIMULADOR", "alias": "Cuenta de ensayo", "referenciaCredenciales": SECRETO_SIMULADOR},
+                json={
+                    "proveedor": "SIMULADOR",
+                    "alias": "Cuenta de ensayo",
+                    "referenciaCredenciales": SECRETO_SIMULADOR,
+                },
             )
             assert activar.status_code in (201, 409), activar.text
 
             # ------------------------------------------------------------------ Montaje: una marca, otra marca, dos eventos
-            creada = admin("post", "marcas", json={"nombre": f"Marca 044 {sufijo}", "voz": "Cercana y clara."})
+            creada = admin(
+                "post", "marcas", json={"nombre": f"Marca 044 {sufijo}", "voz": "Cercana y clara."}
+            )
             assert creada.status_code == 201, creada.text
             marca = creada.json()["id"]
             marcas.append(marca)
             otra = admin("post", "marcas", json={"nombre": f"Otra marca 044 {sufijo}", "voz": "Formal."})
             assert otra.status_code == 201, otra.text
             marcas.append(otra.json()["id"])
-            r = httpx.put(base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca})
+            r = httpx.put(
+                base + f"/api/admin/cuentas-meta/whatsapp/{ids['N0']}/marca", json={"marcaId": marca}
+            )
             assert r.status_code == 204, (r.status_code, r.text)
             jefe = {"nombre": "Kelin Merma", "telefono": KELIN_044, "rol": "JEFE", "activo": True}
             r = admin(
@@ -13722,7 +13845,9 @@ async def probar_grupos_clases(salida):
             modelo = ModeloFalso(guion_del_modelo)
             transcriptor_falso = TranscriptorFake(por_defecto=(RESUMEN_044, 0.95))
 
-            async with ClienteCRM(base, SecretStr(TOKEN_044), frozenset(ids.values()), permitir_http_local=True) as crm:
+            async with ClienteCRM(
+                base, SecretStr(TOKEN_044), frozenset(ids.values()), permitir_http_local=True
+            ) as crm:
                 herramientas = HerramientasNegocio(store, crm)
                 dialogo = DialogoDeTestimonio(store, modelo, canal_medios, CrmTestimonios(crm))
                 turnos = Turnos(store, Coordinador(settings), herramientas, testimonios=dialogo)
@@ -13751,7 +13876,9 @@ async def probar_grupos_clases(salida):
                     fin = time.monotonic() + limite
                     while time.monotonic() < fin:
                         # Lo que el CRM delegó al bot espera a que se le pregunte cómo salió: se adelanta ese reintento.
-                        en_crm_escribe("UPDATE crm.envio_programado SET send_at=now() WHERE estado='PENDIENTE' AND motivo LIKE 'delegado_%%'")
+                        en_crm_escribe(
+                            "UPDATE crm.envio_programado SET send_at=now() WHERE estado='PENDIENTE' AND motivo LIKE 'delegado_%%'"
+                        )
                         await correr()
                         if condicion():
                             return True
@@ -13790,7 +13917,9 @@ async def probar_grupos_clases(salida):
                     """La administradora o el jefe escribe al número (abre la ventana) y su conversación es del equipo."""
                     decir(tel, "hola")
                     with store.conexion() as con:
-                        cuenta = con.execute("SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)).fetchone()
+                        cuenta = con.execute(
+                            "SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)
+                        ).fetchone()
                         CuartoDelEquipo().de(con, cuenta, tel)
 
                 def cerrar_ventana(tel):
@@ -13861,16 +13990,31 @@ async def probar_grupos_clases(salida):
 
                 def publicada():
                     with store.conexion() as con:
-                        cuenta = con.execute("SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)).fetchone()
+                        cuenta = con.execute(
+                            "SELECT * FROM cuenta_canal WHERE id=%s", (ids["N0"],)
+                        ).fetchone()
                         return ResponsablesPublicados.marca_de(con, cuenta) or {}
 
                 async def poner_testimonios(encendidos):
-                    r_ = admin("put", f"marcas/{marca}", json={"nombre": f"Marca 044 {sufijo}", "voz": "Cercana y clara.", "pedirTestimonios": encendidos})
+                    r_ = admin(
+                        "put",
+                        f"marcas/{marca}",
+                        json={
+                            "nombre": f"Marca 044 {sufijo}",
+                            "voz": "Cercana y clara.",
+                            "pedirTestimonios": encendidos,
+                        },
+                    )
                     assert r_.status_code == 200, r_.text
                     await sincronizar()
 
                 def subir_material(tipo, nombre, nombre_archivo, mime, contenido):
-                    r_ = admin("post", f"marcas/{marca}/material", data={"nombre": nombre, "tipo": tipo, "palabras": ["ensayo"]}, files={"archivo": (nombre_archivo, contenido, mime)})
+                    r_ = admin(
+                        "post",
+                        f"marcas/{marca}/material",
+                        data={"nombre": nombre, "tipo": tipo, "palabras": ["ensayo"]},
+                        files={"archivo": (nombre_archivo, contenido, mime)},
+                    )
                     assert r_.status_code == 201, r_.text
                     return r_.json()["id"]
 
@@ -13892,7 +14036,10 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                 # ---------------------------------------------------------------- G3: ningún número por herramientas no oficiales
-                abierto_consola = {"Authorization": f"Bearer {TOKEN_CONSOLA_044}", "Idempotency-Key": str(nuevo_id())}
+                abierto_consola = {
+                    "Authorization": f"Bearer {TOKEN_CONSOLA_044}",
+                    "Idempotency-Key": str(nuevo_id()),
+                }
                 intento = api.post(
                     "/v1/numeros/conectar",
                     json={"code": "codigo-de-ensayo-123", "waba_id": "1234567890", "via": "baileys"},
@@ -13907,8 +14054,12 @@ async def probar_grupos_clases(salida):
                 )  # fmt: skip
 
                 material = {
-                    "imagen": subir_material("IMAGEN", "Flyer del grupo", "flyer.png", "image/png", png_040()),
-                    "audio": subir_material("AUDIO", "Clase en audio", "clase.ogg", "audio/ogg", ogg_opus_044()),
+                    "imagen": subir_material(
+                        "IMAGEN", "Flyer del grupo", "flyer.png", "image/png", png_040()
+                    ),
+                    "audio": subir_material(
+                        "AUDIO", "Clase en audio", "clase.ogg", "audio/ogg", ogg_opus_044()
+                    ),
                 }
                 await sincronizar()
 
@@ -13919,16 +14070,40 @@ async def probar_grupos_clases(salida):
 
                     # ------------------------------------------------------------ el grupo y el calendario del playbook (G1)
                     enlace_grupo = "https://chat.whatsapp.com/E2E" + secrets.token_hex(8)
-                    grupo = admin("post", "grupos-whatsapp", json={"nombre": f"Grupo 044 {k} {sufijo}", "enlace": enlace_grupo, "ciudades": [], "fueraDelPeru": False})
+                    grupo = admin(
+                        "post",
+                        "grupos-whatsapp",
+                        json={
+                            "nombre": f"Grupo 044 {k} {sufijo}",
+                            "enlace": enlace_grupo,
+                            "ciudades": [],
+                            "fueraDelPeru": False,
+                        },
+                    )
                     assert grupo.status_code == 201, grupo.text
                     grupo = grupo.json()["id"]
-                    grupo_mario = admin("post", "grupos-whatsapp", json={"nombre": f"Grupo audio 044 {k} {sufijo}", "enlace": "https://chat.whatsapp.com/E2E" + secrets.token_hex(8), "ciudades": [], "fueraDelPeru": False})
+                    grupo_mario = admin(
+                        "post",
+                        "grupos-whatsapp",
+                        json={
+                            "nombre": f"Grupo audio 044 {k} {sufijo}",
+                            "enlace": "https://chat.whatsapp.com/E2E" + secrets.token_hex(8),
+                            "ciudades": [],
+                            "fueraDelPeru": False,
+                        },
+                    )
                     assert grupo_mario.status_code == 201, grupo_mario.text
                     grupo_mario = grupo_mario.json()["id"]
 
                     modelo_id = catalogo["EVENTO_PAGADO" if pago else "EVENTO_GRATUITO"]["modeloId"]
-                    calendario_playbook = [(-2, "09:00", "TEXTO"), (0, "07:30", "TEXTO"), (1, "10:00", "TEXTO")]
-                    en_crm_escribe("DELETE FROM crm.plantilla_publicacion_grupo WHERE campana_modelo_id=%s", modelo_id)
+                    calendario_playbook = [
+                        (-2, "09:00", "TEXTO"),
+                        (0, "07:30", "TEXTO"),
+                        (1, "10:00", "TEXTO"),
+                    ]
+                    en_crm_escribe(
+                        "DELETE FROM crm.plantilla_publicacion_grupo WHERE campana_modelo_id=%s", modelo_id
+                    )
                     for dias, hora, tipo in calendario_playbook:
                         en_crm_escribe(
                             """INSERT INTO crm.plantilla_publicacion_grupo(id,campana_modelo_id,grupo_id,dias_desde_evento,hora,tipo,redacciones)
@@ -13952,15 +14127,20 @@ async def probar_grupos_clases(salida):
                     assert r.status_code == 201, r.text
                     evento, camp = r.json()["eventoId"], r.json()["campanaId"]
                     campanas.append(camp)
-                    en_crm_escribe("UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s", evento)
+                    en_crm_escribe(
+                        "UPDATE crm.evento SET publicado=true, inscripcion_whatsapp=true WHERE id=%s", evento
+                    )
                     codigo = admin("get", f"campanas/{camp}").json()["codigo"]
-                    dia = en_crm("SELECT id FROM crm.dia_evento WHERE evento_id=%s ORDER BY fecha LIMIT 1", evento)[0][0]
+                    dia = en_crm(
+                        "SELECT id FROM crm.dia_evento WHERE evento_id=%s ORDER BY fecha LIMIT 1", evento
+                    )[0][0]
                     await sincronizar()
 
                     lima = ZoneInfo("America/Lima")
                     copiadas = admin("get", f"campanas/{camp}/publicaciones-grupo").json()
                     esperadas = [
-                        (fecha_evento + timedelta(days=d)).isoformat() + "T" + h for d, h, _ in calendario_playbook
+                        (fecha_evento + timedelta(days=d)).isoformat() + "T" + h
+                        for d, h, _ in calendario_playbook
                     ]
                     verificar(
                         f"G1 {sufi} crear la campaña desde el playbook copia su calendario con fechas reales (hora de Lima), "
@@ -13979,7 +14159,11 @@ async def probar_grupos_clases(salida):
                         json={"administradora": {"nombre": "Rosa", "telefono": "+" + rosa}, "segundoAdministrador": {"nombre": "Luis", "telefono": "+" + luis}},
                     )  # fmt: skip
                     assert r.status_code == 200, r.text
-                    r2 = admin("put", f"grupos-whatsapp/{grupo_mario}/administradores", json={"administradora": {"nombre": "Mario", "telefono": "+" + mario}})
+                    r2 = admin(
+                        "put",
+                        f"grupos-whatsapp/{grupo_mario}/administradores",
+                        json={"administradora": {"nombre": "Mario", "telefono": "+" + mario}},
+                    )
                     assert r2.status_code == 200, r2.text
                     enmascarado = r.json()["administradora"]["telefonoEnmascarado"]
                     tras_admin = admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]
@@ -13996,22 +14180,60 @@ async def probar_grupos_clases(salida):
                     hora_local = lambda v: local(v.astimezone(lima))  # noqa: E731
 
                     def nueva_publicacion(grupo_id, v, tipo="TEXTO", material_id=None, texto=None):
-                        cuerpo = {"grupoId": grupo_id, "fechaHora": hora_local(v), "tipo": tipo, "redacciones": texto or ["Hoy a las 7 p. m. clase en vivo. Te esperamos.", "Esta noche a las 7 clase en vivo: ¡no te la pierdas!", "Clase en vivo hoy 7 p. m. Entra desde el enlace."], "materialId": material_id}
+                        cuerpo = {
+                            "grupoId": grupo_id,
+                            "fechaHora": hora_local(v),
+                            "tipo": tipo,
+                            "redacciones": texto
+                            or [
+                                "Hoy a las 7 p. m. clase en vivo. Te esperamos.",
+                                "Esta noche a las 7 clase en vivo: ¡no te la pierdas!",
+                                "Clase en vivo hoy 7 p. m. Entra desde el enlace.",
+                            ],
+                            "materialId": material_id,
+                        }
                         r_ = admin("post", f"campanas/{camp}/publicaciones-grupo", json=cuerpo)
                         assert r_.status_code == 201, r_.text
                         return r_.json()
 
                     p1 = nueva_publicacion(grupo, vence)  # texto: Rosa la publica
-                    p2 = nueva_publicacion(grupo, vence + timedelta(seconds=1), "IMAGEN", material["imagen"], ["Mira el flyer de la clase de hoy y compártelo en el grupo."])
-                    p3 = nueva_publicacion(grupo_mario, vence + timedelta(seconds=2), "AUDIO", material["audio"], ["Audio de la clase de hoy"])
+                    p2 = nueva_publicacion(
+                        grupo,
+                        vence + timedelta(seconds=1),
+                        "IMAGEN",
+                        material["imagen"],
+                        ["Mira el flyer de la clase de hoy y compártelo en el grupo."],
+                    )
+                    p3 = nueva_publicacion(
+                        grupo_mario,
+                        vence + timedelta(seconds=2),
+                        "AUDIO",
+                        material["audio"],
+                        ["Audio de la clase de hoy"],
+                    )
                     lejos = [
-                        nueva_publicacion(grupo, vence + timedelta(days=30 + i), texto=[f"Publicación lejana {i}"])
+                        nueva_publicacion(
+                            grupo, vence + timedelta(days=30 + i), texto=[f"Publicación lejana {i}"]
+                        )
                         for i in range(3)
                     ]
-                    listado = admin("get", f"campanas/{camp}/publicaciones-grupo", params={"grupoId": grupo}).json()["publicaciones"]
+                    listado = admin(
+                        "get", f"campanas/{camp}/publicaciones-grupo", params={"grupoId": grupo}
+                    ).json()["publicaciones"]
                     propias = [p["id"] for p in listado if p["id"] in {x["id"] for x in lejos}]
                     orden_ok = [p["fechaHora"] for p in listado] == sorted(p["fechaHora"] for p in listado)
-                    movida = admin("put", f"publicaciones-grupo/{lejos[1]['id']}", json={"grupoId": grupo, "fechaHora": hora_local(vence + timedelta(days=45)), "tipo": "TEXTO", "redacciones": ["Publicación lejana movida"], "materialId": None, "expectedRevision": lejos[1]["revision"]})
+                    movida = admin(
+                        "put",
+                        f"publicaciones-grupo/{lejos[1]['id']}",
+                        json={
+                            "grupoId": grupo,
+                            "fechaHora": hora_local(vence + timedelta(days=45)),
+                            "tipo": "TEXTO",
+                            "redacciones": ["Publicación lejana movida"],
+                            "materialId": None,
+                            "expectedRevision": lejos[1]["revision"],
+                        },
+                    )
                     cancelada = admin("delete", f"publicaciones-grupo/{lejos[2]['id']}")
                     verificar(
                         f"G1 {sufi} las tres publicaciones nuevas se listan en orden y PROGRAMADA; mover una cambia su hora; cancelar otra la deja CANCELADA",
@@ -14020,7 +14242,16 @@ async def probar_grupos_clases(salida):
                         and cancelada.status_code == 200 and cancelada.json()["estado"] == "CANCELADA",
                         propias=len(propias), movida=movida.status_code, cancelada=cancelada.text[:120],
                     )  # fmt: skip
-                    sin_clave = httpx.post(base + f"/api/admin/campanas/{camp}/publicaciones-grupo", json={"grupoId": grupo, "fechaHora": local(t_base), "tipo": "TEXTO", "redacciones": ["x"]}, timeout=30)
+                    sin_clave = httpx.post(
+                        base + f"/api/admin/campanas/{camp}/publicaciones-grupo",
+                        json={
+                            "grupoId": grupo,
+                            "fechaHora": local(t_base),
+                            "tipo": "TEXTO",
+                            "redacciones": ["x"],
+                        },
+                        timeout=30,
+                    )
                     verificar(
                         f"G1 {sufi} crear sin Idempotency-Key se rechaza y una redacción vacía devuelve el error por campo",
                         sin_clave.status_code >= 400
@@ -14031,7 +14262,11 @@ async def probar_grupos_clases(salida):
                     # ------------------------------------------------------------ GC0: con el publicador apagado no sale nada
                     reloj_base = vence
                     # Una publicación ya vencida que la administradora cancela antes de que el publicador la vea: nunca sale.
-                    p_cancelada = nueva_publicacion(grupo, vence + timedelta(seconds=3), texto=["Esta publicación se canceló y no debe salir"])
+                    p_cancelada = nueva_publicacion(
+                        grupo,
+                        vence + timedelta(seconds=3),
+                        texto=["Esta publicación se canceló y no debe salir"],
+                    )
                     cancelada_vencida = admin("delete", f"publicaciones-grupo/{p_cancelada['id']}")
                     abrir_cuarto(rosa)
                     abrir_cuarto(luis)
@@ -14051,7 +14286,7 @@ async def probar_grupos_clases(salida):
                     r = admin("put", f"campanas/{camp}/publicador", json={"activo": True})
                     assert r.status_code == 200 and r.json()["activo"] is True, r.text
                     cerrar_ventana(mario)  # Mario nunca escribió: su ventana está cerrada
-                    por = lambda minutos: (lambda: reloj_base + timedelta(minutes=minutos, seconds=3))  # noqa: E731
+                    por = lambda minutos: lambda: reloj_base + timedelta(minutes=minutos, seconds=3)  # noqa: E731
 
                     async def vuelta(minutos, veces=2):
                         for _ in range(veces):
@@ -14060,7 +14295,11 @@ async def probar_grupos_clases(salida):
                                 pass
 
                     def del_aviso(tel, publicacion):
-                        return [c for p_, ref, c in envios_con_proposito(tel, "PUBLICACION_GRUPO") if ref == publicacion]
+                        return [
+                            c
+                            for p_, ref, c in envios_con_proposito(tel, "PUBLICACION_GRUPO")
+                            if ref == publicacion
+                        ]
 
                     await vuelta(0)
                     rosa_p1 = del_aviso(rosa, p1["id"])
@@ -14072,7 +14311,10 @@ async def probar_grupos_clases(salida):
                         recibido=rosa_p1,
                         envios=[dict(f) for f in bot_sql("SELECT estado, motivo, origen, contenido->>'type' AS tipo FROM envio WHERE proposito='PUBLICACION_GRUPO' ORDER BY created_at")],
                     )  # fmt: skip
-                    crm_p1 = {p["id"]: p for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]}
+                    crm_p1 = {
+                        p["id"]: p
+                        for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]
+                    }
                     verificar(
                         f"G2 {sufi} el estado ENTREGADA llega al CRM (una sola vez aunque corra dos veces el publicador)",
                         crm_p1[p1["id"]]["estado"] == "ENTREGADA" and len(rosa_p1) == 2,
@@ -14124,7 +14366,10 @@ async def probar_grupos_clases(salida):
                     await vuelta(31)
                     await vuelta(61)
                     gracias = [t_ for t_ in textos_a(rosa) if t_ == agradecimiento("Rosa", rosa)]
-                    crm_tras = {p["id"]: p for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]}
+                    crm_tras = {
+                        p["id"]: p
+                        for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]
+                    }
                     rosa_todo_p1 = del_aviso(rosa, p1["id"])
                     verificar(
                         f"G2 {sufi} tocar «Publicado» marca PUBLICADA en el CRM, agradece una sola vez y corta el recordatorio y el aviso al jefe",
@@ -14148,12 +14393,19 @@ async def probar_grupos_clases(salida):
                     tocar(mario, f"gpub:ok:{p3['id']}", "Publicado")
                     await correr()
                     await vuelta(5, 1)
-                    crm_tras = {p["id"]: p for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]}
+                    crm_tras = {
+                        p["id"]: p
+                        for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]
+                    }
                     verificar(
                         f"G2 {sufi} la publicación con audio también queda PUBLICADA tras el botón",
                         crm_tras[p3["id"]]["estado"] == "PUBLICADA", estado_actual=crm_tras[p3["id"]]["estado"],
                     )  # fmt: skip
-                    estado_bot = api.get("/v1/publicador/estado", params={"account_id": str(ids["N0"])}, headers={"Authorization": f"Bearer {TOKEN_CONSOLA_044}"})
+                    estado_bot = api.get(
+                        "/v1/publicador/estado",
+                        params={"account_id": str(ids["N0"])},
+                        headers={"Authorization": f"Bearer {TOKEN_CONSOLA_044}"},
+                    )
                     cuenta_estado = estado_bot.json() if estado_bot.status_code == 200 else {}
                     verificar(
                         f"G2 {sufi} el estado del publicador del bot cuenta lo entregado, lo marcado y lo que sigue sin marcar, sin teléfonos",
@@ -14162,8 +14414,16 @@ async def probar_grupos_clases(salida):
                         http=estado_bot.status_code, cuenta=cuenta_estado,
                     )  # fmt: skip
 
-                    cancelada_en_crm = {p["id"]: p for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]}[p_cancelada["id"]]
-                    a_quien_llego = [t_ for t_ in (rosa, luis, mario, KELIN_044) if del_aviso(t_, p_cancelada["id"]) or any(p_cancelada["id"] in str(c) for c in salidas_a(t_))]
+                    cancelada_en_crm = {
+                        p["id"]: p
+                        for p in admin("get", f"campanas/{camp}/publicaciones-grupo").json()["publicaciones"]
+                    }[p_cancelada["id"]]
+                    a_quien_llego = [
+                        t_
+                        for t_ in (rosa, luis, mario, KELIN_044)
+                        if del_aviso(t_, p_cancelada["id"])
+                        or any(p_cancelada["id"] in str(c) for c in salidas_a(t_))
+                    ]
                     verificar(
                         f"G2 {sufi} una publicación vencida y CANCELADA antes de la vuelta del publicador no sale a nadie (ni mensaje, ni recordatorio, ni aviso al jefe)",
                         cancelada_vencida.status_code == 200 and cancelada_en_crm["estado"] == "CANCELADA" and not a_quien_llego
@@ -14172,30 +14432,113 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                     # ------------------------------------------------------------ G5, G6, G7, G8, G9: lecciones y testimonios
-                    textos_leccion = ["Hola, esta es tu clase uno: ordena tus ventas.", "Clase uno: hoy ordenamos tus ventas paso a paso.", "Tu primera clase: ventas en orden y sin estrés."]
-                    textos_segunda = ["Clase dos: cuánto ganas de verdad.", "Segunda clase: descubre tu ganancia real.", "Hoy toca la clase dos: tu ganancia."]
-                    pregunta1, pregunta2 = "¿Qué vas a ordenar primero en tu negocio?", "¿Cuánto crees que ganas hoy?"
-                    sin_pregunta = admin("post", f"campanas/{camp}/lecciones", json={"orden": 1, "dia": 0, "hora": "00:00", "tipo": "LECCION", "titulo": "Sin pregunta", "redacciones": ["Hola"], "pregunta": ""})
-                    leccion1 = admin("post", f"campanas/{camp}/lecciones", json={"orden": 1, "dia": 0, "hora": "00:00", "tipo": "LECCION", "titulo": "Clase 1 con audio", "redacciones": textos_leccion, "pregunta": pregunta1, "materialId": material["audio"], "plantillaRespaldo": "leccion_aviso_e2e"})
-                    leccion2 = admin("post", f"campanas/{camp}/lecciones", json={"orden": 2, "dia": 1, "hora": "09:00", "tipo": "LECCION", "titulo": "Clase 2", "redacciones": textos_segunda, "pregunta": pregunta2, "plantillaRespaldo": "leccion_respaldo_e2e"})
-                    leccion3 = admin("post", f"campanas/{camp}/lecciones", json={"orden": 3, "dia": 0, "hora": "09:00", "tipo": "PEDIDO_RESUMEN", "titulo": "Pedido de resumen", "redacciones": ["Gracias por participar. ¿Qué fue lo que más te movió?", "¿Qué te llevas de la clase de hoy?", "Cuéntanos qué fue lo que más te sirvió."], "pregunta": "¿Me lo cuentas por escrito o en un audio?", "plantillaRespaldo": "leccion_respaldo_e2e"})
+                    textos_leccion = [
+                        "Hola, esta es tu clase uno: ordena tus ventas.",
+                        "Clase uno: hoy ordenamos tus ventas paso a paso.",
+                        "Tu primera clase: ventas en orden y sin estrés.",
+                    ]
+                    textos_segunda = [
+                        "Clase dos: cuánto ganas de verdad.",
+                        "Segunda clase: descubre tu ganancia real.",
+                        "Hoy toca la clase dos: tu ganancia.",
+                    ]
+                    pregunta1, pregunta2 = (
+                        "¿Qué vas a ordenar primero en tu negocio?",
+                        "¿Cuánto crees que ganas hoy?",
+                    )
+                    sin_pregunta = admin(
+                        "post",
+                        f"campanas/{camp}/lecciones",
+                        json={
+                            "orden": 1,
+                            "dia": 0,
+                            "hora": "00:00",
+                            "tipo": "LECCION",
+                            "titulo": "Sin pregunta",
+                            "redacciones": ["Hola"],
+                            "pregunta": "",
+                        },
+                    )
+                    leccion1 = admin(
+                        "post",
+                        f"campanas/{camp}/lecciones",
+                        json={
+                            "orden": 1,
+                            "dia": 0,
+                            "hora": "00:00",
+                            "tipo": "LECCION",
+                            "titulo": "Clase 1 con audio",
+                            "redacciones": textos_leccion,
+                            "pregunta": pregunta1,
+                            "materialId": material["audio"],
+                            "plantillaRespaldo": "leccion_aviso_e2e",
+                        },
+                    )
+                    leccion2 = admin(
+                        "post",
+                        f"campanas/{camp}/lecciones",
+                        json={
+                            "orden": 2,
+                            "dia": 1,
+                            "hora": "09:00",
+                            "tipo": "LECCION",
+                            "titulo": "Clase 2",
+                            "redacciones": textos_segunda,
+                            "pregunta": pregunta2,
+                            "plantillaRespaldo": "leccion_respaldo_e2e",
+                        },
+                    )
+                    leccion3 = admin(
+                        "post",
+                        f"campanas/{camp}/lecciones",
+                        json={
+                            "orden": 3,
+                            "dia": 0,
+                            "hora": "09:00",
+                            "tipo": "PEDIDO_RESUMEN",
+                            "titulo": "Pedido de resumen",
+                            "redacciones": [
+                                "Gracias por participar. ¿Qué fue lo que más te movió?",
+                                "¿Qué te llevas de la clase de hoy?",
+                                "Cuéntanos qué fue lo que más te sirvió.",
+                            ],
+                            "pregunta": "¿Me lo cuentas por escrito o en un audio?",
+                            "plantillaRespaldo": "leccion_respaldo_e2e",
+                        },
+                    )
                     verificar(
                         f"G5 {sufi} una lección sin pregunta no se guarda (error por campo) y las lecciones válidas sí, incluido el pedido de resumen",
                         sin_pregunta.status_code == 422 and "pregunta" in sin_pregunta.text
                         and (leccion1.status_code, leccion2.status_code, leccion3.status_code) == (201, 201, 201),
                         sin_pregunta=sin_pregunta.status_code, validas=(leccion1.status_code, leccion2.status_code, leccion3.status_code),
                     )  # fmt: skip
-                    en_crm_escribe("UPDATE crm.leccion SET plantilla_respaldo='leccion_respaldo_e2e' WHERE campana_id=%s AND orden=3", camp)
+                    en_crm_escribe(
+                        "UPDATE crm.leccion SET plantilla_respaldo='leccion_respaldo_e2e' WHERE campana_id=%s AND orden=3",
+                        camp,
+                    )
 
                     # La bienvenida con tres redacciones (G9): cada persona recibe siempre la misma.
                     r = httpx.put(
                         base + f"/api/admin/bienvenidas/campana/{camp}",
-                        json={"orden": "ANTES_DE_LA_ENTRADA", "pasos": [{"posicion": 1, "tipo": "TEXTO", "texto": BIENVENIDA_044[0], "redacciones": BIENVENIDA_044, "archivo": None, "plantillaRespaldo": None}]},
+                        json={
+                            "orden": "ANTES_DE_LA_ENTRADA",
+                            "pasos": [
+                                {
+                                    "posicion": 1,
+                                    "tipo": "TEXTO",
+                                    "texto": BIENVENIDA_044[0],
+                                    "redacciones": BIENVENIDA_044,
+                                    "archivo": None,
+                                    "plantillaRespaldo": None,
+                                }
+                            ],
+                        },
                     )
                     assert r.status_code == 200, r.text
 
                     # GC0: lecciones apagadas (nace apagado): la persona se inscribe y no se programa nada.
                     await poner_testimonios(False)
+
                     async def inscribirse(tel, nombre, baja=False):
                         decir(tel, f"Hola, quiero info (c:{codigo})")
                         await correr()
@@ -14204,16 +14547,27 @@ async def probar_grupos_clases(salida):
                             await correr()
                         if not pago:
                             return await inscribir_y_confirmar(crm, ids["N0"], evento, dia, tel, nombre, True)
-                        _, registro_, ins_ = await inscribir_completo(crm, ids["N0"], evento, dia, tel, nombre)
+                        _, registro_, ins_ = await inscribir_completo(
+                            crm, ids["N0"], evento, dia, tel, nombre
+                        )
                         assert ins_.reason == "pago_pendiente" and ins_.instruccion_pago, ins_
-                        pagado = httpx.post(base + f"/api/admin/simulador-pagos/{ins_.instruccion_pago.codigo}/pagar", json={"medio": "YAPE"})
+                        pagado = httpx.post(
+                            base + f"/api/admin/simulador-pagos/{ins_.instruccion_pago.codigo}/pagar",
+                            json={"medio": "YAPE"},
+                        )
                         assert pagado.text == "PROCESADO", pagado.text
                         return registro_
 
                     tel_z = telefono()
                     registro_z = await inscribirse(tel_z, "Zoila Sin Lecciones")
-                    await hasta(lambda: bool(textos_a(tel_z)) and any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_z)), 40)
-                    filas_z = en_crm("SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s AND plantilla LIKE 'leccion:%%'", registro_z)[0][0]
+                    await hasta(
+                        lambda: bool(textos_a(tel_z)) and any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_z)),
+                        40,
+                    )
+                    filas_z = en_crm(
+                        "SELECT count(*) FROM crm.envio_programado WHERE asistente_id=%s AND plantilla LIKE 'leccion:%%'",
+                        registro_z,
+                    )[0][0]
                     verificar(
                         f"GC0 {sufi} con las lecciones apagadas en la campaña no se programa ninguna lección (la bienvenida sí sale)",
                         filas_z == 0 and any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_z)), filas=filas_z,
@@ -14226,12 +14580,17 @@ async def probar_grupos_clases(salida):
                     registro_d = await inscribirse(tel_d, "Dora Sin Testimonios")
                     await hasta(lambda: len(envios_con_proposito(tel_d, "LECCION")) >= 1, 60)
                     adelantar_fila(registro_d, 3, tel_d)
-                    ok_pedido = await hasta(lambda: len(envios_con_proposito(tel_d, "PEDIDO_RESUMEN")) == 1, 60)
+                    ok_pedido = await hasta(
+                        lambda: len(envios_con_proposito(tel_d, "PEDIDO_RESUMEN")) == 1, 60
+                    )
                     decir(tel_d, RESUMEN_044)
                     await correr()
                     await sincronizar()
                     pedidos_d = len(pedidos_de(tel_d))
-                    testimonios_crm_d = en_crm("SELECT count(*) FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_d)))[0][0]
+                    testimonios_crm_d = en_crm(
+                        "SELECT count(*) FROM crm.testimonio WHERE conversacion_ref=%s",
+                        str(conversacion_de(tel_d)),
+                    )[0][0]
                     verificar(
                         f"GC0 {sufi} con la marca sin pedir testimonios (nace apagada) y {{facts.testimonios}} ausente, contestar el pedido de resumen no abre ningún pedido ni testimonio",
                         ok_pedido and pedidos_d == 0 and testimonios_crm_d == 0 and "testimonios" not in publicada(),
@@ -14246,11 +14605,21 @@ async def probar_grupos_clases(salida):
                     # ---- Persona A: responde la lección 1; la lección 2 sale YA como mensaje libre (A-03).
                     tel_a = telefono()
                     registro_a = await inscribirse(tel_a, "Ana Alumna")
-                    leccion_a = lambda tel, ref: [c for p_, r_, c in envios_con_proposito(tel, "LECCION") if r_ == ref]  # noqa: E731
-                    ok1 = await hasta(lambda: len(leccion_a(tel_a, "leccion:1")) == 2 and any(c.get("kind") == "audio" for c in leccion_a(tel_a, "leccion:1")), 60)
+                    leccion_a = lambda tel, ref: [  # noqa: E731
+                        c for p_, r_, c in envios_con_proposito(tel, "LECCION") if r_ == ref
+                    ]
+                    ok1 = await hasta(
+                        lambda: (
+                            len(leccion_a(tel_a, "leccion:1")) == 2
+                            and any(c.get("kind") == "audio" for c in leccion_a(tel_a, "leccion:1"))
+                        ),
+                        60,
+                    )
                     await hasta(lambda: len([t_ for t_ in textos_a(tel_a) if t_ in BIENVENIDA_044]) >= 1, 30)
                     l1_a = leccion_a(tel_a, "leccion:1")
-                    esperado_a = textos_leccion[indice_de_variante(3, f"{registro_a}:leccion:1")] + "\n\n" + pregunta1
+                    esperado_a = (
+                        textos_leccion[indice_de_variante(3, f"{registro_a}:leccion:1")] + "\n\n" + pregunta1
+                    )
                     verificar(
                         f"G5 {sufi} la lección 1 sale a su hora con la pregunta (y el audio detrás) y la lección 2 NO sale mientras A no responde",
                         ok1 and l1_a[0].get("body") == esperado_a and not leccion_a(tel_a, "leccion:2"),
@@ -14262,12 +14631,16 @@ async def probar_grupos_clases(salida):
                         esperado_bienvenida in textos_a(tel_a) and l1_a[0].get("body") == esperado_a,
                         bienvenida_esperada=esperado_bienvenida, recibidos=textos_a(tel_a)[:3],
                     )  # fmt: skip
-                    pasar_un_dia(tel_a)  # la persona responde al día siguiente: el tope diario ya no cuenta lo de ayer
+                    pasar_un_dia(
+                        tel_a
+                    )  # la persona responde al día siguiente: el tope diario ya no cuenta lo de ayer
                     # Una cortesía: el bot la contesta sin pasar a una persona (ver el límite de «atencion_humana» en el docstring).
                     decir(tel_a, "Gracias.")
                     ok2 = await hasta(lambda: len(leccion_a(tel_a, "leccion:2")) == 1, 60)
                     l2_a = leccion_a(tel_a, "leccion:2")
-                    esperado_l2 = textos_segunda[indice_de_variante(3, f"{registro_a}:leccion:2")] + "\n\n" + pregunta2
+                    esperado_l2 = (
+                        textos_segunda[indice_de_variante(3, f"{registro_a}:leccion:2")] + "\n\n" + pregunta2
+                    )
                     verificar(
                         f"G5 {sufi} (A-03) cuando la persona RESPONDE, la CRM libera la lección 2 ya, como mensaje normal (no plantilla)",
                         ok2 and l2_a[0]["type"] == "text" and l2_a[0]["body"] == esperado_l2
@@ -14293,9 +14666,14 @@ async def probar_grupos_clases(salida):
                         f"G5 {sufi} la persona que no responde recibe la lección 1 y nada más (la lección 2 espera)",
                         not leccion_a(tel_b, "leccion:2"), lecciones=[r_ for _, r_, _ in envios_con_proposito(tel_b, "LECCION")],
                     )  # fmt: skip
-                    en_crm_escribe("UPDATE crm.leccion_avance SET enviada_en=now()-interval '25 hours' WHERE asistente_id=%s AND orden=1", registro_b)
+                    en_crm_escribe(
+                        "UPDATE crm.leccion_avance SET enviada_en=now()-interval '25 hours' WHERE asistente_id=%s AND orden=1",
+                        registro_b,
+                    )
                     adelantar_fila(registro_b, 2, tel_b)
-                    ok_rec = await hasta(lambda: len(leccion_a(tel_b, "leccion:1")) == 3, 60)  # el recordatorio es otro mensaje de la lección 1
+                    ok_rec = await hasta(
+                        lambda: len(leccion_a(tel_b, "leccion:1")) == 3, 60
+                    )  # el recordatorio es otro mensaje de la lección 1
                     rec_b = leccion_a(tel_b, "leccion:1")[2:]
                     await hasta(lambda: False, 3)
                     verificar(
@@ -14306,7 +14684,10 @@ async def probar_grupos_clases(salida):
                         recordatorio=rec_b,
                     )  # fmt: skip
                     cerrar_ventana(tel_b)
-                    en_crm_escribe("UPDATE crm.leccion_avance SET recordada_en=now()-interval '25 hours' WHERE asistente_id=%s AND orden=1", registro_b)
+                    en_crm_escribe(
+                        "UPDATE crm.leccion_avance SET recordada_en=now()-interval '25 hours' WHERE asistente_id=%s AND orden=1",
+                        registro_b,
+                    )
                     adelantar_fila(registro_b, 2, tel_b)
                     ok_sig = await hasta(lambda: len(leccion_a(tel_b, "leccion:2")) == 1, 60)
                     l2_b = leccion_a(tel_b, "leccion:2")
@@ -14323,11 +14704,21 @@ async def probar_grupos_clases(salida):
                     cerrar_ventana(tel_c)
                     registro_c = None
                     if not pago:
-                        registro_c = await inscribir_y_confirmar(crm, ids["N0"], evento, dia, tel_c, "Carla Cerrada", True)
+                        registro_c = await inscribir_y_confirmar(
+                            crm, ids["N0"], evento, dia, tel_c, "Carla Cerrada", True
+                        )
                     else:
-                        _, registro_c, ins_c = await inscribir_completo(crm, ids["N0"], evento, dia, tel_c, "Carla Cerrada")
+                        _, registro_c, ins_c = await inscribir_completo(
+                            crm, ids["N0"], evento, dia, tel_c, "Carla Cerrada"
+                        )
                         assert ins_c.instruccion_pago, ins_c
-                        assert httpx.post(base + f"/api/admin/simulador-pagos/{ins_c.instruccion_pago.codigo}/pagar", json={"medio": "YAPE"}).text == "PROCESADO"
+                        assert (
+                            httpx.post(
+                                base + f"/api/admin/simulador-pagos/{ins_c.instruccion_pago.codigo}/pagar",
+                                json={"medio": "YAPE"},
+                            ).text
+                            == "PROCESADO"
+                        )
                     ok_aviso = await hasta(lambda: len(leccion_a(tel_c, "leccion:1")) >= 1, 60)
                     await hasta(lambda: False, 3)
                     l1_c = leccion_a(tel_c, "leccion:1")
@@ -14338,7 +14729,9 @@ async def probar_grupos_clases(salida):
                         recibido=l1_c,
                     )  # fmt: skip
                     tocar(tel_c, "leccion:ver", "Recibir clase", plantilla=True)
-                    ok_audio = await hasta(lambda: any(c.get("kind") == "audio" for c in leccion_a(tel_c, "leccion:1")), 60)
+                    ok_audio = await hasta(
+                        lambda: any(c.get("kind") == "audio" for c in leccion_a(tel_c, "leccion:1")), 60
+                    )
                     decir(tel_c, "Gracias.")  # otro mensaje no repite el audio
                     await hasta(lambda: False, 8)
                     verificar(
@@ -14350,12 +14743,18 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                     # ---- G6: el pedido de resumen. A responde por texto; B por audio con el transcriptor falso; C por audio sin transcripción.
-                    await hasta(lambda: len(leccion_a(tel_c, "leccion:2")) >= 1, 40)  # la lección 2 de C sale antes que su pedido
+                    await hasta(
+                        lambda: len(leccion_a(tel_c, "leccion:2")) >= 1, 40
+                    )  # la lección 2 de C sale antes que su pedido
                     for tel_x, registro_x in ((tel_a, registro_a), (tel_b, registro_b), (tel_c, registro_c)):
                         adelantar_fila(registro_x, 3, tel_x)
                         await hasta(lambda t=tel_x: len(envios_con_proposito(t, "PEDIDO_RESUMEN")) == 1, 60)
                     pedido_a = envios_con_proposito(tel_a, "PEDIDO_RESUMEN")
-                    esperado_pedido = ["Gracias por participar. ¿Qué fue lo que más te movió?", "¿Qué te llevas de la clase de hoy?", "Cuéntanos qué fue lo que más te sirvió."][indice_de_variante(3, f"{registro_a}:leccion:3")]
+                    esperado_pedido = [
+                        "Gracias por participar. ¿Qué fue lo que más te movió?",
+                        "¿Qué te llevas de la clase de hoy?",
+                        "Cuéntanos qué fue lo que más te sirvió.",
+                    ][indice_de_variante(3, f"{registro_a}:leccion:3")]
                     verificar(
                         f"G6 {sufi} el pedido de resumen sale por la agenda con propósito PEDIDO_RESUMEN y la redacción de la persona; no esperaba la respuesta de la lección anterior",
                         len(pedido_a) == 1 and pedido_a[0][2]["body"].startswith(esperado_pedido) and pedido_a[0][1] == "leccion:3",
@@ -14371,13 +14770,29 @@ async def probar_grupos_clases(salida):
 
                     # A: texto → resumen guardado, respuesta con cita verificada, permiso con 3 botones.
                     decir(tel_a, RESUMEN_044)
-                    con_botones_de_permiso = lambda tel: any(c.get("type") == "interactive" and c["buttons"][0]["id"] == "permiso:con_nombre" for c in salidas_a(tel))  # noqa: E731
+                    con_botones_de_permiso = lambda tel: any(  # noqa: E731
+                        c.get("type") == "interactive" and c["buttons"][0]["id"] == "permiso:con_nombre"
+                        for c in salidas_a(tel)
+                    )
                     await hasta(lambda: con_botones_de_permiso(tel_a), 60)
                     tras_a = [c for c in salidas_a(tel_a)]
                     cita_esperada = " ".join(RESUMEN_044.split()[:7])
-                    pregunta_permiso = next((c for c in reversed(tras_a) if c.get("type") == "interactive"), {})
-                    await hasta(lambda: bool(en_crm("SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_a)))), 40)
-                    fila_a = en_crm("SELECT estado, resumen, permiso FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_a)))
+                    pregunta_permiso = next(
+                        (c for c in reversed(tras_a) if c.get("type") == "interactive"), {}
+                    )
+                    await hasta(
+                        lambda: bool(
+                            en_crm(
+                                "SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s",
+                                str(conversacion_de(tel_a)),
+                            )
+                        ),
+                        40,
+                    )
+                    fila_a = en_crm(
+                        "SELECT estado, resumen, permiso FROM crm.testimonio WHERE conversacion_ref=%s",
+                        str(conversacion_de(tel_a)),
+                    )
                     verificar(
                         f"G6 {sufi} la respuesta por texto se guarda como testimonio RESUMEN en el CRM y el agente falso contesta con una cita que es subcadena del resumen",
                         fila_a and fila_a[0][0] == "RESUMEN" and fila_a[0][1] == RESUMEN_044
@@ -14391,10 +14806,27 @@ async def probar_grupos_clases(salida):
                         botones=pregunta_permiso.get("buttons"), textos=textos_a(tel_a)[-3:], estado_pedido=estado_de(tel_a),
                     )  # fmt: skip
                     tocar(tel_a, "permiso:con_nombre", "Sí, con mi nombre")
-                    await hasta(lambda: estado_de(tel_a) == "VIDEO_PEDIDO" and any("¿Cómo estabas antes de empezar?" in t_ for t_ in textos_a(tel_a)), 60)
-                    await hasta(lambda: bool(en_crm("SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s AND permiso='CON_NOMBRE'", str(conversacion_de(tel_a)))), 40)
+                    await hasta(
+                        lambda: (
+                            estado_de(tel_a) == "VIDEO_PEDIDO"
+                            and any("¿Cómo estabas antes de empezar?" in t_ for t_ in textos_a(tel_a))
+                        ),
+                        60,
+                    )
+                    await hasta(
+                        lambda: bool(
+                            en_crm(
+                                "SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s AND permiso='CON_NOMBRE'",
+                                str(conversacion_de(tel_a)),
+                            )
+                        ),
+                        40,
+                    )
                     evidencia_bot = pedidos_de(tel_a)[0]["permiso_evidencia"] or {}
-                    fila_a = en_crm("SELECT id, estado, permiso, nombre_publico, permiso_evidencia FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_a)))
+                    fila_a = en_crm(
+                        "SELECT id, estado, permiso, nombre_publico, permiso_evidencia FROM crm.testimonio WHERE conversacion_ref=%s",
+                        str(conversacion_de(tel_a)),
+                    )
                     testimonio_a = fila_a[0][0] if fila_a else None
                     verificar(
                         f"G7 {sufi} el permiso «con mi nombre» queda con su evidencia y la versión de la pregunta, y llegan las tres preguntas del video",
@@ -14407,14 +14839,25 @@ async def probar_grupos_clases(salida):
                     # El video de 16 MB (justo el tope) se sube al CRM y queda privado.
                     video = b"\x00\x00\x00\x18ftypmp42" + bytes(16 * 1024 * 1024 - 12)
                     enviar_medio(tel_a, "video", "5001", "video/mp4", video)
-                    await hasta(lambda: estado_de(tel_a) == "VIDEO_RECIBIDO" and textos_a(tel_a)[-1] in set(testimonio_dominio.TEXTOS["VIDEO_RECIBIDO"]), 120)
-                    fila_v = en_crm("SELECT estado, archivo_bytes, archivo_mime, archivo_clave FROM crm.testimonio WHERE id=%s", testimonio_a)[0]
+                    await hasta(
+                        lambda: (
+                            estado_de(tel_a) == "VIDEO_RECIBIDO"
+                            and textos_a(tel_a)[-1] in set(testimonio_dominio.TEXTOS["VIDEO_RECIBIDO"])
+                        ),
+                        120,
+                    )
+                    fila_v = en_crm(
+                        "SELECT estado, archivo_bytes, archivo_mime, archivo_clave FROM crm.testimonio WHERE id=%s",
+                        testimonio_a,
+                    )[0]
                     banco_enlace = admin("get", f"testimonios/{testimonio_a}/archivo")
                     descargado = None
                     if banco_enlace.status_code == 200:
                         url_local = banco_enlace.json()["url"].replace("https://", "http://", 1)
                         descargado = httpx.get(url_local, timeout=120)
-                        manipulado = httpx.get(url_local[:-1] + ("0" if url_local[-1] != "0" else "1"), timeout=30)
+                        manipulado = httpx.get(
+                            url_local[:-1] + ("0" if url_local[-1] != "0" else "1"), timeout=30
+                        )
                     verificar(
                         f"G8 {sufi} el video de 16 MB se sube al CRM (estado con archivo), queda privado con enlace firmado que descarga y alterado da 404",
                         len(video) == 16 * 1024 * 1024 and fila_v[1] == 16 * 1024 * 1024 and fila_v[2] == "video/mp4" and descargado is not None
@@ -14434,7 +14877,9 @@ async def probar_grupos_clases(salida):
                         estado_pedido=estado_de(tel_b) if pedidos_de(tel_b) else None, textos=textos_a(tel_b)[-3:],
                     )  # fmt: skip
                     decir(tel_b, "sí")
-                    await hasta(lambda: textos_a(tel_b)[-1] in set(testimonio_dominio.TEXTOS["REPREGUNTAR"]), 40)
+                    await hasta(
+                        lambda: textos_a(tel_b)[-1] in set(testimonio_dominio.TEXTOS["REPREGUNTAR"]), 40
+                    )
                     repregunta = salidas_a(tel_b)[-1]
                     estado_tras_si = estado_de(tel_b)
                     verificar(
@@ -14443,9 +14888,26 @@ async def probar_grupos_clases(salida):
                         estado_actual=estado_tras_si,
                     )  # fmt: skip
                     tocar(tel_b, "permiso:no", "No, gracias")
-                    await hasta(lambda: estado_de(tel_b) == "SIN_PERMISO" and textos_a(tel_b)[-1] in set(testimonio_dominio.TEXTOS["AGRADECER_SIN_PERMISO"]), 60)
-                    await hasta(lambda: bool(en_crm("SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s AND permiso='SIN_PERMISO'", str(conversacion_de(tel_b)))), 40)
-                    fila_b = en_crm("SELECT id, estado, permiso, nombre_publico FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_b)))
+                    await hasta(
+                        lambda: (
+                            estado_de(tel_b) == "SIN_PERMISO"
+                            and textos_a(tel_b)[-1] in set(testimonio_dominio.TEXTOS["AGRADECER_SIN_PERMISO"])
+                        ),
+                        60,
+                    )
+                    await hasta(
+                        lambda: bool(
+                            en_crm(
+                                "SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s AND permiso='SIN_PERMISO'",
+                                str(conversacion_de(tel_b)),
+                            )
+                        ),
+                        40,
+                    )
+                    fila_b = en_crm(
+                        "SELECT id, estado, permiso, nombre_publico FROM crm.testimonio WHERE conversacion_ref=%s",
+                        str(conversacion_de(tel_b)),
+                    )
                     testimonio_b = fila_b[0][0] if fila_b else None
                     verificar(
                         f"G7 {sufi} «no, gracias» deja SIN_PERMISO con su evidencia, sin nombre público, y el bot no pide nada más",
@@ -14455,9 +14917,14 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                     # Nunca dado: aunque B mande un video después, no se guarda ni se pide nada más.
-                    enviar_medio(tel_b, "video", "5004", "video/mp4", b"\x00\x00\x00\x18ftypmp42" + bytes(2048))
+                    enviar_medio(
+                        tel_b, "video", "5004", "video/mp4", b"\x00\x00\x00\x18ftypmp42" + bytes(2048)
+                    )
                     await hasta(lambda: False, 6)
-                    fila_b_video = en_crm("SELECT estado, permiso, archivo_bytes, archivo_clave FROM crm.testimonio WHERE id=%s", testimonio_b)[0]
+                    fila_b_video = en_crm(
+                        "SELECT estado, permiso, archivo_bytes, archivo_clave FROM crm.testimonio WHERE id=%s",
+                        testimonio_b,
+                    )[0]
                     verificar(
                         f"G8 {sufi} quien nunca dio permiso («no, gracias») y manda un video igual: el video NO se guarda (ni en el CRM ni en el bot) y el estado sigue SIN_PERMISO",
                         fila_b_video[1] == "SIN_PERMISO" and fila_b_video[2] is None and fila_b_video[3] is None and estado_de(tel_b) == "SIN_PERMISO"
@@ -14472,7 +14939,8 @@ async def probar_grupos_clases(salida):
                     await hasta(lambda: any("escrito" in t_.lower() for t_ in textos_a(tel_c)), 60)
                     pedido_c = pedidos_de(tel_c)
                     pase_c = bot_sql(
-                        """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""", tel_c
+                        """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+                        tel_c,
                     )[0]["atencion"]
                     verificar(
                         f"G6 {sufi} con un audio y la transcripción apagada el bot pide el resumen por escrito, no deriva a una persona y el pedido sigue abierto",
@@ -14485,8 +14953,22 @@ async def probar_grupos_clases(salida):
                     decir(tel_c, RESUMEN_044)
                     await hasta(lambda: pedidos_de(tel_c) and estado_de(tel_c) == "RESUMEN_RECIBIDO", 40)
                     guion["modo"] = "bueno"
-                    await hasta(lambda: bool(en_crm("SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_c)))) and textos_a(tel_c)[-1] in set(testimonio_dominio.TEXTOS["GRACIAS_RESUMEN"]), 60)
-                    fila_c = en_crm("SELECT id, estado, permiso FROM crm.testimonio WHERE conversacion_ref=%s", str(conversacion_de(tel_c)))
+                    await hasta(
+                        lambda: (
+                            bool(
+                                en_crm(
+                                    "SELECT 1 FROM crm.testimonio WHERE conversacion_ref=%s",
+                                    str(conversacion_de(tel_c)),
+                                )
+                            )
+                            and textos_a(tel_c)[-1] in set(testimonio_dominio.TEXTOS["GRACIAS_RESUMEN"])
+                        ),
+                        60,
+                    )
+                    fila_c = en_crm(
+                        "SELECT id, estado, permiso FROM crm.testimonio WHERE conversacion_ref=%s",
+                        str(conversacion_de(tel_c)),
+                    )
                     verificar(
                         f"G6 {sufi} si el agente inventa una cita, el código la rechaza: sale la respuesta fija, el resumen igual se guarda y no se pide el permiso",
                         estado_de(tel_c) == "RESUMEN_RECIBIDO"
@@ -14498,13 +14980,48 @@ async def probar_grupos_clases(salida):
                     # ---- G8: el banco sin teléfonos, solo con permiso y filtrado por marca; otra marca no se mezcla.
                     ref_otra = "e2e-otra-marca-" + secrets.token_hex(4)
                     ref_anonimo = "e2e-anonimo-" + secrets.token_hex(4)
-                    evidencia = {"texto": "Sí, anónimo", "hora": datetime.now(UTC).isoformat(), "version_pregunta": "permiso-v1", "forma": "boton"}
+                    evidencia = {
+                        "texto": "Sí, anónimo",
+                        "hora": datetime.now(UTC).isoformat(),
+                        "version_pregunta": "permiso-v1",
+                        "forma": "boton",
+                    }
                     base_t = {"account_id": str(ids["N0"]), "referencia": "evento:e2e"}
                     otros = {}
-                    for nombre_t, ref, marca_t, permiso in (("otra", ref_otra, otra.json()["id"], "CON_NOMBRE"), ("anonimo", ref_anonimo, marca, "ANONIMO")):
-                        r1 = integracion("post", "testimonios", json=base_t | {"tipo": "RESUMEN", "conversacion_ref": ref, "marca_id": marca_t, "resumen": "Una experiencia distinta.", "telefono": "51999000999"})
-                        r2 = integracion("post", "testimonios", json=base_t | {"tipo": "PERMISO", "conversacion_ref": ref, "marca_id": marca_t, "permiso": permiso, "evidencia": evidencia, **({"nombre_publico": "Persona Otra"} if permiso == "CON_NOMBRE" else {})})
-                        otros[nombre_t] = (r1.status_code, r2.status_code, r1.json().get("id") if r1.status_code < 300 else r1.text)
+                    for nombre_t, ref, marca_t, permiso in (
+                        ("otra", ref_otra, otra.json()["id"], "CON_NOMBRE"),
+                        ("anonimo", ref_anonimo, marca, "ANONIMO"),
+                    ):
+                        r1 = integracion(
+                            "post",
+                            "testimonios",
+                            json=base_t
+                            | {
+                                "tipo": "RESUMEN",
+                                "conversacion_ref": ref,
+                                "marca_id": marca_t,
+                                "resumen": "Una experiencia distinta.",
+                                "telefono": "51999000999",
+                            },
+                        )
+                        r2 = integracion(
+                            "post",
+                            "testimonios",
+                            json=base_t
+                            | {
+                                "tipo": "PERMISO",
+                                "conversacion_ref": ref,
+                                "marca_id": marca_t,
+                                "permiso": permiso,
+                                "evidencia": evidencia,
+                                **({"nombre_publico": "Persona Otra"} if permiso == "CON_NOMBRE" else {}),
+                            },
+                        )
+                        otros[nombre_t] = (
+                            r1.status_code,
+                            r2.status_code,
+                            r1.json().get("id") if r1.status_code < 300 else r1.text,
+                        )
                     banco = admin("get", "testimonios", params={"marcaId": marca})
                     items = banco.json()["items"] if banco.status_code == 200 else []
                     todos_telefonos = [tel_a, tel_b, tel_c, tel_d, tel_z, "51999000999", rosa, luis, mario]
@@ -14519,13 +15036,22 @@ async def probar_grupos_clases(salida):
                         and next(i for i in items if str(i["id"]) == str(otros["anonimo"][2])).get("nombrePublico") is None,
                         entregas_directas=otros, items=len(items), permisos=sorted({i["permiso"] for i in items}),
                     )  # fmt: skip
-                    sin_permiso_vista = admin("get", "testimonios", params={"marcaId": marca, "permiso": "TODOS"})
+                    sin_permiso_vista = admin(
+                        "get", "testimonios", params={"marcaId": marca, "permiso": "TODOS"}
+                    )
                     verificar(
                         f"G8 {sufi} ver los testimonios sin permiso exige poder administrar la marca: sin eso, 403",
                         sin_permiso_vista.status_code == 403, http=sin_permiso_vista.status_code,
                     )  # fmt: skip
-                    sin_credencial = httpx.post(base + "/api/integraciones/conversacion/v1/testimonios", json={}, headers={"Idempotency-Key": str(nuevo_id())}, timeout=30)
-                    sin_permiso_lectura = httpx.get(base + "/api/integraciones/conversacion/v1/grupos/publicaciones/vencidas", timeout=30)
+                    sin_credencial = httpx.post(
+                        base + "/api/integraciones/conversacion/v1/testimonios",
+                        json={},
+                        headers={"Idempotency-Key": str(nuevo_id())},
+                        timeout=30,
+                    )
+                    sin_permiso_lectura = httpx.get(
+                        base + "/api/integraciones/conversacion/v1/grupos/publicaciones/vencidas", timeout=30
+                    )
                     verificar(
                         f"G8 {sufi} sin credencial de servicio la integración de testimonios y de publicaciones responde 401",
                         sin_credencial.status_code == 401 and sin_permiso_lectura.status_code == 401,
@@ -14534,11 +15060,26 @@ async def probar_grupos_clases(salida):
 
                     # Revocar: por la consola (B no tiene permiso: lo hace A con video) y por un «no» posterior al permiso con video.
                     entrega_no = integracion(
-                        "post", "testimonios",
-                        json=base_t | {"tipo": "PERMISO", "conversacion_ref": str(conversacion_de(tel_a)), "referencia": pedidos_de(tel_a)[0]["referencia"], "permiso": "SIN_PERMISO", "evidencia": evidencia | {"texto": "No, gracias"}},
+                        "post",
+                        "testimonios",
+                        json=base_t
+                        | {
+                            "tipo": "PERMISO",
+                            "conversacion_ref": str(conversacion_de(tel_a)),
+                            "referencia": pedidos_de(tel_a)[0]["referencia"],
+                            "permiso": "SIN_PERMISO",
+                            "evidencia": evidencia | {"texto": "No, gracias"},
+                        },
                     )
-                    fila_rev = en_crm("SELECT estado, nombre_publico, revoca_en, borrar_archivo_antes_de FROM crm.testimonio WHERE id=%s", testimonio_a)[0]
-                    dias_borrado = (fila_rev[3] - fila_rev[2]).total_seconds() / 86400 if fila_rev[2] and fila_rev[3] else None
+                    fila_rev = en_crm(
+                        "SELECT estado, nombre_publico, revoca_en, borrar_archivo_antes_de FROM crm.testimonio WHERE id=%s",
+                        testimonio_a,
+                    )[0]
+                    dias_borrado = (
+                        (fila_rev[3] - fila_rev[2]).total_seconds() / 86400
+                        if fila_rev[2] and fila_rev[3]
+                        else None
+                    )
                     banco_rev = admin("get", "testimonios", params={"marcaId": marca})
                     verificar(
                         f"G8 {sufi} quien dio permiso, subió su video y dice «no» pasa a REVOCADO, sin nombre, sale del banco y su video se borra a los 7 días",
@@ -14558,7 +15099,9 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                     # ---- G9: el inventario de mensajes automáticos lista los emisores de la bienvenida, la lección y la publicación.
-                    inventario = json.loads((ROOT / "contracts/mensajes-automaticos.json").read_text(encoding="utf-8"))
+                    inventario = json.loads(
+                        (ROOT / "contracts/mensajes-automaticos.json").read_text(encoding="utf-8")
+                    )
                     ids_inv = {m["id"]: m for m in inventario["mensajes"]}
                     verificar(
                         f"G9 {sufi} contracts/mensajes-automaticos.json lista la bienvenida, la lección y la publicación con 3 variantes cada una",
@@ -14578,14 +15121,31 @@ async def probar_grupos_clases(salida):
                     )  # fmt: skip
 
                     texto_sin_pregunta = "Cuéntanos en un mensaje qué te llevas de la clase de hoy."
-                    leccion4 = admin("post", f"campanas/{camp}/lecciones", json={"orden": 4, "dia": 0, "hora": "09:00", "tipo": "PEDIDO_RESUMEN", "titulo": "Pedido sin pregunta", "redacciones": [texto_sin_pregunta], "pregunta": ""})
+                    leccion4 = admin(
+                        "post",
+                        f"campanas/{camp}/lecciones",
+                        json={
+                            "orden": 4,
+                            "dia": 0,
+                            "hora": "09:00",
+                            "tipo": "PEDIDO_RESUMEN",
+                            "titulo": "Pedido sin pregunta",
+                            "redacciones": [texto_sin_pregunta],
+                            "pregunta": "",
+                        },
+                    )
                     assert leccion4.status_code == 201, leccion4.text
-                    en_crm_escribe("UPDATE crm.leccion SET plantilla_respaldo='leccion_respaldo_e2e' WHERE campana_id=%s AND orden=4", camp)
+                    en_crm_escribe(
+                        "UPDATE crm.leccion SET plantilla_respaldo='leccion_respaldo_e2e' WHERE campana_id=%s AND orden=4",
+                        camp,
+                    )
                     tel_e = telefono()
                     registro_e = await inscribirse(tel_e, "Eva Sin Pregunta")
                     await hasta(lambda: len(leccion_a(tel_e, "leccion:1")) >= 1, 60)
                     adelantar_fila(registro_e, 4, tel_e)
-                    pedido_de_e = lambda: [c for _, r_, c in envios_con_proposito(tel_e, "PEDIDO_RESUMEN") if r_ == "leccion:4"]  # noqa: E731
+                    pedido_de_e = lambda: [  # noqa: E731
+                        c for _, r_, c in envios_con_proposito(tel_e, "PEDIDO_RESUMEN") if r_ == "leccion:4"
+                    ]
                     ok_sin = await hasta(lambda: len(pedido_de_e()) == 1, 60)
                     pedido_sin = pedido_de_e()
                     verificar(
@@ -14602,7 +15162,9 @@ async def probar_grupos_clases(salida):
                     for orden_f in (1, 2, 3, 4):
                         adelantar_fila(registro_f, orden_f, tel_f)
                     await hasta(lambda: False, 10)
-                    lecciones_f = [(r_, c.get("kind") or c["type"]) for _, r_, c in envios_con_proposito(tel_f)]
+                    lecciones_f = [
+                        (r_, c.get("kind") or c["type"]) for _, r_, c in envios_con_proposito(tel_f)
+                    ]
                     verificar(
                         f"G5 {sufi} quien pidió la BAJA no recibe ni la bienvenida ni ninguna lección ni el pedido de resumen, aunque su hora llegue",
                         not lecciones_f and not any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_f))
@@ -14614,21 +15176,37 @@ async def probar_grupos_clases(salida):
                     # Fuera de horario: el calendario de contacto retiene la lección (queda reprogramada con su motivo, reintenta cada
                     # 30 min y no sale); al abrir el horario sale una sola vez. El reloj del bot es el real: no se puede saltar al día siguiente.
                     ahora_lima = datetime.now(lima).replace(second=0, microsecond=0)
-                    h_ini = ahora_lima.hour - 3 if ahora_lima.hour >= 3 else (ahora_lima.hour + 6) % 24  # la ventana ya pasó hoy (abre mañana) o falta rato
+                    h_ini = (
+                        ahora_lima.hour - 3 if ahora_lima.hour >= 3 else (ahora_lima.hour + 6) % 24
+                    )  # la ventana ya pasó hoy (abre mañana) o falta rato
                     h_fin = f"{h_ini + 1:02d}:00" if h_ini < 23 else "23:59"
                     apertura = ahora_lima.replace(hour=h_ini, minute=0)
                     apertura = apertura if apertura > ahora_lima else apertura + timedelta(days=1)
-                    bot_escribe("UPDATE calendario_contacto SET hora_inicio=%s,hora_fin=%s,revision=revision+1 WHERE cuenta_id=%s", f"{h_ini:02d}:00", h_fin, ids["N0"])
+                    bot_escribe(
+                        "UPDATE calendario_contacto SET hora_inicio=%s,hora_fin=%s,revision=revision+1 WHERE cuenta_id=%s",
+                        f"{h_ini:02d}:00",
+                        h_fin,
+                        ids["N0"],
+                    )
                     tel_h = telefono()
                     registro_h = await inscribirse(tel_h, "Hilda De Noche")
                     fila_leccion_1 = lambda: en_crm(  # noqa: E731
-                        "SELECT estado, motivo, send_at FROM crm.envio_programado WHERE asistente_id=%s AND plantilla='leccion:1'", registro_h
+                        "SELECT estado, motivo, send_at FROM crm.envio_programado WHERE asistente_id=%s AND plantilla='leccion:1'",
+                        registro_h,
                     )
                     adelantar_fila(registro_h, 1, tel_h)
-                    await hasta(lambda: bool(fila_leccion_1()) and "calendario_fuera_de_horario" in (fila_leccion_1()[0][1] or ""), 40)
+                    await hasta(
+                        lambda: (
+                            bool(fila_leccion_1())
+                            and "calendario_fuera_de_horario" in (fila_leccion_1()[0][1] or "")
+                        ),
+                        40,
+                    )
                     await hasta(lambda: False, 5)
                     retenida = fila_leccion_1()[0]
-                    sin_salir_h = not envios_con_proposito(tel_h, "LECCION") and not any(t_ in BIENVENIDA_044 for t_ in textos_a(tel_h))
+                    sin_salir_h = not envios_con_proposito(tel_h, "LECCION") and not any(
+                        t_ in BIENVENIDA_044 for t_ in textos_a(tel_h)
+                    )
                     bot_escribe(CALENDARIO_ABIERTO, ids["N0"])  # llega la apertura del horario
                     adelantar_fila(registro_h, 1, tel_h)
                     ok_h = await hasta(lambda: len(leccion_a(tel_h, "leccion:1")) >= 1, 60)
@@ -14802,14 +15380,36 @@ def main():
         # Solo grupos, clases y testimonios: calendario, publicador, lecciones (A-03), resumen, permiso, video y variantes (spec 044, G1 a G9).
         casos = asyncio.run(probar_grupos_clases(salida))
         fallidos = [c for c in casos if c["estado"] != "APROBADO"]
-        (salida / "grupos-clases.json").write_text(json.dumps({"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos}, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-        print(json.dumps({"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos}, ensure_ascii=False, indent=2, default=str))
+        (salida / "grupos-clases.json").write_text(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            ),
+            encoding="utf-8",
+        )
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
         sys.exit(1 if fallidos else 0)
     if sys.argv[1:] == ["coach"]:
         # Solo el coach: puntaje, A/B, informe, revertir y tablero (spec 043, R24 a R28).
         casos = asyncio.run(probar_coach(salida))
         fallidos = [c for c in casos if c["estado"] != "APROBADO"]
-        print(json.dumps({"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos}, ensure_ascii=False, indent=2, default=str))
+        print(
+            json.dumps(
+                {"resultado": "FALLIDO" if fallidos else "APROBADO", "casos": casos},
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
         sys.exit(1 if fallidos else 0)
     if sys.argv[1:] == ["cierre"]:
         # Solo el cierre del sprint 3: pase a humano, alertas, VIP, capturas de pago y agenda de Kelin (spec 042, R19 a R23).
