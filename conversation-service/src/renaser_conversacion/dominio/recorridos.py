@@ -871,9 +871,19 @@ class Recorridos:
         if not selector:
             return None
         try:
-            return await self._ejecutar(turno, s, selector)
+            propuesta = await self._ejecutar(turno, s, selector)
         except TurnoPerdido:
             return None
+        if texto == turno["entradas"][-1]["texto"] or not isinstance(propuesta, PropuestaInteractiva):
+            return propuesta
+        # Si añadió «más información», conserva los mismos botones y añade datos publicados.
+        datos = datos_de_campana(s.publicaciones, selector.campana_id) or {}
+        detalle = " · ".join(datos[k] for k in ("evento", "fecha", "hora") if datos.get(k))
+        cuerpo = f"{detalle}\n\n{propuesta.respuesta}"
+        if not detalle or len(cuerpo) > 1024:
+            return propuesta
+        contenido = propuesta.contenido.model_copy(update={"body": cuerpo})
+        return propuesta.model_copy(update={"respuesta": cuerpo, "contenido": contenido})
 
     def _selector_de_pago(self, s: Situacion, cid: UUID) -> Decision | None:
         decision = Decision("PRESENTAR", cid, motivo="consulta_metodos")

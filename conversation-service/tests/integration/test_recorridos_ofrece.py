@@ -362,7 +362,9 @@ async def test_metodos_de_la_landing_y_seguimiento(con_metodos):
     cuerpo = await t.decir(AYUDA)
     assert "29" in cuerpo and t.titulos() == ["💳 Tarjeta", "📱 Yape", "Tengo una duda"]
     assert t.atencion() == "AUTOMATICA"
-    assert cuerpo == await t.decir("Hola más información por favor")
+    detalle = await t.decir("Hola más información por favor")
+    assert "Masterclass del Alquimista" in detalle and "19:00" in detalle and cuerpo in detalle
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
     assert "Instrucciones aprobadas para Yape" in await t.tocar(t.ultimo()[1][1]["id"])
 
 
@@ -441,3 +443,12 @@ async def test_metodos_no_ocultan_un_problema_del_mismo_turno(con_metodos, prime
 async def test_sin_metodos_publicados_en_ninguna_campana_la_ayuda_pasa_al_equipo(tienda):
     await tienda.decir("Necesito ayuda con el pago")
     assert tienda.atencion() == "PENDIENTE_HUMANO"
+
+
+async def test_metodos_y_detalles_en_un_turno_con_bienvenida_abierta(con_metodos):
+    t = con_metodos
+    await t.decir("Me interesa la Masterclass del Alquimista")
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": AYUDA}}, AYUDA)])
+    detalle = await t.decir("Hola más información por favor")
+    assert "Masterclass del Alquimista" in detalle and "19:00" in detalle
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
