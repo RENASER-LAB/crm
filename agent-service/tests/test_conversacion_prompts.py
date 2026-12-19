@@ -90,3 +90,9 @@ def test_el_resumen_de_pasar_a_humano_pide_tres_lineas_sin_telefonos_ni_ids():
     assert "3 líneas: quién y qué, qué pidió, por qué pasa" in s
     assert "pasar_a_humano" in s and "sin teléfonos ni ids" in s
     assert CANARIO in s  # el canario sigue en el sistema
+
+
+def test_el_encargo_conserva_la_eleccion_y_deja_la_validacion_al_equipo():
+    s = sistema(req(), CANARIO)
+    assert "medio de pago elegido" in s and "menú de bienvenida" in s
+    assert "validación manual" in s and "un solo paso" in s
