@@ -14,7 +14,9 @@ if urlsplit(url).hostname != "127.0.0.1" or urlsplit(url).port != 15434 or not e
     raise SystemExit("Solo para la pila local de ensayo")
 with psycopg.connect(url, autocommit=True) as conn:
     conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(esquema)))
-    for _ in range(75):
+    # El catálogo se refresca cada 60 s. Debe caber una vuelta completa y un reintento.
+    limite = time.monotonic() + 90
+    while time.monotonic() < limite:
         if conn.execute(
             "SELECT 1 FROM recorrido_version WHERE campana_id=%s AND vigente", (UUID(sys.argv[1]),)
         ).fetchone():

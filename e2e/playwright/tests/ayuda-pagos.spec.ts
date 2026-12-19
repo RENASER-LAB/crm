@@ -4,7 +4,7 @@ import { test, expect, request } from '@playwright/test';
 import { buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRETO_META } from './consola';
 
 test('la consulta de la landing conserva el evento y ofrece los métodos en la bandeja', async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(240_000);
   const api = process.env.E2E_API_URL;
   if (!api || new URL(api).hostname !== '127.0.0.1') throw new Error('Solo para el bot local de ensayo');
   const urlCRM = process.env.E2E_CRM_URL;
@@ -85,6 +85,15 @@ test('la consulta de la landing conserva el evento y ofrece los métodos en la b
     await expect(respuestas.nth(1)).toContainText('19:00');
     await expect(respuestas.nth(1).locator('.botones li')).toHaveText(['💳 Tarjeta', '📱 Yape', 'Tengo una duda']);
     await page.screenshot({ path: (process.env.E2E_CAPTURAS ?? 'capturas') + '/ayuda-pagos.png' });
+    await escribir('Con Yape, pero ¿a qué hora empieza?');
+    await expect(respuestas.nth(2)).toContainText('19:00', { timeout: 30000 });
+    await expect(respuestas.nth(2)).toContainText('Instrucciones de ensayo de Yape.');
+    await expect(respuestas.nth(2)).not.toContainText('Próximos eventos');
+    await escribir('Ya pagué');
+    await expect(respuestas.nth(3)).toContainText('Estamos confirmando tu pago', { timeout: 30000 });
+    await expect(respuestas.nth(3)).toContainText('Una persona del equipo');
+    await expect(respuestas.nth(3).locator('.botones li')).toHaveCount(0);
+    await page.screenshot({ path: (process.env.E2E_CAPTURAS ?? 'capturas') + '/pago-manual.png' });
   } finally {
     await bot.dispose();
     await crm.dispose();
