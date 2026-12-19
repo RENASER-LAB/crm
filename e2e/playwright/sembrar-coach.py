@@ -28,6 +28,14 @@ def crm(sentencia: str, *params) -> int:
 def main() -> None:
     orden, args = sys.argv[1], sys.argv[2:]
     if orden == "envejecer-conversacion":
+        # El canal falso de la pila no manda el acuse de lectura de WhatsApp.
+        bot(
+            """UPDATE envio SET delivery='delivered', revision=revision+1
+            WHERE estado='ACEPTADO' AND origen='RESPUESTA' AND provider_id LIKE 'fake-%%'
+            AND conversacion_id IN (
+            SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s)""",
+            args[0],
+        )
         n = bot(
             """UPDATE mensaje SET occurred_at=occurred_at-interval '3 hours',revision=revision+1 WHERE conversacion_id IN (
             SELECT c.id FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor=%s)""",

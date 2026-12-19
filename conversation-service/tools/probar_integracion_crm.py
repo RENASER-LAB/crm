@@ -13233,6 +13233,12 @@ async def probar_coach(salida):
                 for k in ("g", "p"):
                     t = await entrar(k)
                     apagadas[k] = conversacion_de(t)
+                # Solo el canal falso del ensayo. Simula la entrega antes de evaluar el intercambio.
+                bot_sql(
+                    """UPDATE envio SET delivery='delivered',revision=revision+1
+                    WHERE origen='RESPUESTA' AND estado='ACEPTADO' AND provider_id LIKE 'fake-%%'
+                    RETURNING id"""
+                )
                 coach.una_vez()
                 por_crm, _directo = puntaje(apagadas["g"])
                 verificar(

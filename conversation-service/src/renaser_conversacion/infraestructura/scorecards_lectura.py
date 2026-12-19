@@ -171,7 +171,8 @@ class ScorecardsLectura:
         ).fetchall()
         unicas: dict[str, tuple[dict, BorradorGanadora]] = {}  # la misma conversación no se repite
         for f in filas:
-            mensajes = ScorecardsPostgres.mensajes(conn, f["conversacion_id"], f["hasta_secuencia"])
+            tramo = ScorecardsPostgres.mensajes(conn, f["conversacion_id"], f["hasta_secuencia"])
+            mensajes = [(m["direccion"], m["texto"]) for m in tramo]
             puntaje = Puntaje(f["puntaje_total"], f["evaluados"], tuple(f["vetos"]), True)
             if (b := borrador_de(mensajes, puntaje)) and b.huella not in unicas:
                 unicas[b.huella] = (f, b)

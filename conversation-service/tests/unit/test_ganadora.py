@@ -40,3 +40,8 @@ def test_repetir_no_duplica():
     a, b = borrador_de(MENSAJES, puntaje()), borrador_de(MENSAJES, puntaje())
     assert a.huella == b.huella and a == b
     assert len({a, b, a}) == 1
+
+
+def test_sin_respuesta_util_despues_de_limpiar_un_enlace_no_hay_ejemplo():
+    mensajes = [("persona", "Quiero pagar"), ("bot", "https://pago.invalid/?id=privado")]
+    assert borrador_de(mensajes, puntaje()) is None

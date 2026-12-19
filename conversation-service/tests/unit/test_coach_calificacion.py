@@ -33,7 +33,7 @@ def test_los_facts_salen_de_lo_publicado():
 
 
 def test_un_turno_por_mensaje_de_la_persona_con_sus_respuestas():
-    turnos = turnos_de(CHARLA, {"inscrito": False})
+    turnos = turnos_de(filas(CHARLA), [])
     assert [t.mensaje for t in turnos] == ["Hola", "Sí"]
     assert turnos[0].respuestas == ["Cuesta S/ 30.00", "¿Te inscribo?"]
 
@@ -43,8 +43,16 @@ def test_los_hechos_salen_del_estado_canonico():
     assert hechos_de(["PAGO_CONFIRMADO"]) == {"inscrito": True, "pago_confirmado": True, "checkin": False}
 
 
+def filas(mensajes, estado="INTERES"):
+    return [dict(direccion=d, texto=t, occurred_at=2, campana_id="A", estado=estado) for d, t in mensajes]
+
+
 def evidencia(mensajes, estados=("INTERES",)):
-    return evidencia_de(mensajes, PUBLICACIONES, estados, "51999999001")
+    campana = {
+        "published_at": 1,
+        "contenido": {"type": "CAMPANA", "facts": {"campana_id": "A", "precio": "30.00", "acceso": "PAGO"}},
+    }
+    return evidencia_de(filas(mensajes, estados[0]), [campana], "51999999001")
 
 
 def test_sin_modelo_solo_hay_reglas_y_total_vacio():
@@ -79,3 +87,35 @@ def test_inscripcion_afirmada_sin_hecho_es_veto_pero_con_el_hecho_no():
     dice = [("ENTRANTE", "Hola"), ("SALIENTE", "¡Ya estás inscrito!")]
     assert calificar_ciclo(evidencia(dice), None).puntaje.vetos == ("inscripcion_pago_falsa",)
     assert calificar_ciclo(evidencia(dice, ("INSCRIPCION",)), None).puntaje.vetos == ()
+
+
+def test_si_el_bot_reinicia_la_venta_el_informe_recibe_una_sola_mejora_aunque_el_juez_no_lo_note():
+    from renaser_conversacion.dominio.menu import BIENVENIDA
+
+    chat = [
+        ("ENTRANTE", "Quiero datos del evento"),
+        ("SALIENTE", "¿Tarjeta o Yape?"),
+        ("ENTRANTE", "Yape por favor"),
+        ("SALIENTE", BIENVENIDA),
+    ]
+    respuesta = RespuestaCoach(criterios={c: 2 for c in CRITERIOS_JUEZ}, mejoras=("a", "b", "c"))
+    r = calificar_ciclo(evidencia(chat), respuesta)
+    assert r.criterios["memoria"] == 0 and not r.puntaje.ganadora
+    assert len(r.mejoras) == 3 and "menú" in r.mejoras[0]
+    sin_modelo = calificar_ciclo(evidencia(chat))
+    assert sin_modelo.mejoras == (r.mejoras[0],)
+    for texto in ["Menú", "Quiero volver al inicio"]:
+        con_pedido = chat[:2] + [("ENTRANTE", texto), ("SALIENTE", BIENVENIDA)]
+        assert calificar_ciclo(evidencia(con_pedido), respuesta).puntaje.ganadora
+
+
+def test_pedir_un_enlace_fuera_de_una_venta_no_es_elegir_tarjeta():
+    from renaser_conversacion.dominio.menu import BIENVENIDA
+
+    chat = [
+        ("ENTRANTE", "Hola"),
+        ("SALIENTE", "¿Qué deseas consultar?"),
+        ("ENTRANTE", "Busco el enlace de la clase gratis"),
+        ("SALIENTE", BIENVENIDA),
+    ]
+    assert calificar_ciclo(evidencia(chat)).mejoras == ()
