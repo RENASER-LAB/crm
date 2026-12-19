@@ -239,3 +239,13 @@ def test_el_contrato_ya_describe_la_ruta_y_es_espejo_de_los_esquemas():
         m, y = modelo.model_json_schema(), esquemas[nombre]
         assert set(m["properties"]) == set(y["properties"]) and set(m.get("required", [])) == set(y.get("required", []))
     assert esquemas["CoachInformeResult"]["properties"]["cambios"]["maxItems"] == 3
+
+
+async def test_el_informe_distingue_ventas_del_tablero_de_respuestas_y_promesas():
+    proveedor = Guion(buena())
+    cifras = dict(PETICION["cifras"], tablero_ventas=2, tablero_respuesta=9, scorecard_criterio_memoria=0.5)
+    await correr(proveedor, {**PETICION, "cifras": cifras})
+    sistema, usuario = proveedor.llamadas[0]
+    assert "tablero_ventas" in sistema and "scorecard_criterio_memoria" in sistema
+    assert "no demuestra un pago" in sistema
+    assert "cifra tablero_ventas = 2" in usuario and "cifra tablero_respuesta = 9" in usuario
