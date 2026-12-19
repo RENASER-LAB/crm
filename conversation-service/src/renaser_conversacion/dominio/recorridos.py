@@ -887,6 +887,9 @@ class Recorridos:
 
     def _selector_de_pago(self, s: Situacion, cid: UUID) -> Decision | None:
         decision = Decision("PRESENTAR", cid, motivo="consulta_metodos")
+        campana = campana_publicada(s.publicaciones, cid)
+        if not campana or campana.get("cobra_el_crm"):
+            return None
         previo = s.recorridos.get(cid)
         if previo and (not previo["abierto"] or previo["estado_canonico"] not in ("INTERES", "CONDICIONES")):
             return None
