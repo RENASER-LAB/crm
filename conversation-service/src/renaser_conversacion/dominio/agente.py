@@ -113,9 +113,20 @@ class Agente:
 
     # ---- respaldo (R17) ----
     def respaldo(self, motivo: str, turno: dict, config: dict, medicion: dict) -> PropuestaAgente:
-        """Como si el agente estuviera apagado (menú de botones) y pase a una persona: el lead siempre recibe
-        respuesta. El texto `respaldo` del número, si lo hay, va delante de los botones."""
+        """En una venta en curso se pasa al equipo sin volver a ofrecer el menú inicial."""
         textos = _textos(config, turno.get("marca"))
+        medicion = medicion | {"resultado": "RESPALDO", "motivo": motivo}
+        if turno.get("cuenta_proposito") == "EVENTOS" and any(
+            m["direccion"] == "SALIENTE" for m in turno.get("historial", [])
+        ):
+            texto = textos["pase_humano"]
+            return PropuestaAgente(
+                respuesta=texto,
+                burbujas=[texto],
+                derivar=True,
+                motivo=f"agente_respaldo:{motivo}",
+                medicion=medicion,
+            )
         base = menu.no_lo_se(f"agente_respaldo:{motivo}")
         contenido = base.contenido
         if textos["respaldo"]:
@@ -127,12 +138,12 @@ class Agente:
             contenido_final=contenido,
             derivar=True,
             motivo=f"agente_respaldo:{motivo}",
-            medicion=medicion | {"resultado": "RESPALDO", "motivo": motivo},
+            medicion=medicion,
         )
 
     def por_ausencia(self, turno: dict) -> PropuestaAgente | None:
         """El worker general tomó un turno del agente que su trabajador no atendió a tiempo (FR-51): menú
-        de botones con pase, nunca silencio. `None` si el agente no aplicaba a este turno."""
+        o pase directo si la venta ya empezó. `None` si el agente no aplicaba a este turno."""
         if not self.aplica(turno) or self._con_medio_sin_texto(turno):
             return None
         config = dict(turno["marca"]["agente"])

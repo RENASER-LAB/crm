@@ -11,6 +11,7 @@ captura»).
 
 import asyncio
 import re
+from datetime import timedelta
 
 from renaser_conversacion.dominio import menu
 from renaser_conversacion.dominio.captura_pago import texto_editable
@@ -58,6 +59,66 @@ _AYUDA_CON_ENTRADA = re.compile(
     r"\b(?:ayuda|ayudame|ayudeme|ayudenme|ayudarme)\b.{0,15}"
     r"\bcon\s+(?:mi|mis|la|las)\s+(?:entrada|entradas|ticket|tickets)\b"
 )
+
+
+_CONSULTA = re.compile(
+    r"\b(?:(?:tipos?|formas?|medios?|metodos?|opciones?) (?:de|para) pag(?:os?|ar)"
+    r"|(?:como|donde) (?:puedo )?pag(?:o|ar)|(?:quiero|deseo|quisiera) pagar"
+    r"|(?:ayuda|ayudame|ayudarme|ayudas) (?:con (?:el |mi )?pago|(?:a |para )?pagar))\b"
+)
+_DIFICULTAD = re.compile(
+    r"\b(?:error|problemas?|rechaz\w*|fall\w*|no (?:quiero|deseo|puedo|pude|logro|me deja|funciona|pasa)"
+    r"|asesor\w*|persona|humano|alguien|equipo|agente|comprobante|captura|voucher|reembolso)\b"
+)
+_SEGUIMIENTO = re.compile(r"(?:hola )?(?:mas )?(?:info|informacion|detalles)(?: por favor| porfa)?")
+
+
+def texto_previo_reciente(turno: dict) -> str:
+    """El historial incluye la entrada actual. Solo se conserva el último texto de esta persona."""
+    ultima = turno["entradas"][-1]
+    anterior = next(
+        (
+            m
+            for m in reversed(turno.get("historial", []))
+            if m["direccion"] == "ENTRANTE" and m.get("secuencia", 0) < ultima.get("secuencia", 0)
+        ),
+        None,
+    )
+    if not anterior or anterior.get("tipo") != "text":
+        return ""
+    lapso = ultima["occurred_at"] - anterior["occurred_at"]
+    if not timedelta(0) <= lapso <= timedelta(minutes=15):
+        return ""
+    return anterior.get("texto") or ""
+
+
+def consulta_de_metodos(turno: dict) -> str | None:
+    """Conserva la pregunta inmediatamente anterior si solo añadió «más información».
+
+    El historial vivo incluye las entradas del turno. No se reutiliza otra conversación, un tema
+    intermedio ni un pedido antiguo. El envío de un comprobante y los problemas reales tienen prioridad.
+    """
+    ultima = turno["entradas"][-1]
+    if ultima.get("tipo") != "text":
+        return None
+    texto = ultima.get("texto") or ""
+    if _SEGUIMIENTO.fullmatch(" ".join(re.findall(r"[a-z0-9]+", sin_tildes(texto.lower())))):
+        texto = texto_previo_reciente(turno)
+    plano = " ".join(sin_tildes(texto.lower()).split())
+    if len(plano) > _MAXIMO or not _CONSULTA.search(plano):
+        return None
+    if _DIFICULTAD.search(plano) or dice_que_pago(texto):
+        return None
+    # Si llegan juntos «ya pagué» o «no puedo pagar» y una pregunta, prevalece la incidencia.
+    for entrada in turno["entradas"][:-1]:
+        if entrada.get("tipo") != "text":
+            continue
+        previo = entrada.get("texto") or ""
+        if dice_que_pago(previo) or (
+            pide_ayuda_para_pagar(previo) and _DIFICULTAD.search(sin_tildes(previo.lower()))
+        ):
+            return None
+    return texto
 
 
 def pide_ayuda_para_pagar(texto: str | None) -> bool:
@@ -114,9 +175,10 @@ class PagoAvisado:
         ultima = turno["entradas"][-1]
         if ultima.get("tipo") != "text":
             return None
-        if dice_que_pago(ultima.get("texto")):
+        textos = [e.get("texto") for e in turno["entradas"] if e.get("tipo") == "text"]
+        if any(map(dice_que_pago, textos)):
             respuesta, motivo = CONFIRMANDO_SIN_CAPTURA, "pago_avisado"
-        elif pide_ayuda_para_pagar(ultima.get("texto")):
+        elif any(map(pide_ayuda_para_pagar, textos)):
             respuesta, motivo = menu.PERSONA, "pago_ayuda"
         else:
             return None

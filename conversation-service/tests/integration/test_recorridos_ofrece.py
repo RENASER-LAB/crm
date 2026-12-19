@@ -7,10 +7,12 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from recorridos_util import Mundo, campana_ficticia, gratuita, pagada, publicar, sembrar_version
+from recorridos_util import Mundo, campana_ficticia, gratuita, opcion, pagada, paso, publicar, sembrar_version
 from test_pago_avisado import Chat
 
 from renaser_conversacion.dominio.modelos import ahora, nuevo_id
+from renaser_conversacion.workers.cola import Cola
+from renaser_conversacion.workers.envios import Despachador
 
 
 class Tienda(Chat):
@@ -20,7 +22,7 @@ class Tienda(Chat):
         super().__init__(almacen, cuenta)
         self.ambito = cuenta["ambito"]
 
-    def evento(self, nombre, campanas, *, gratuito=False, dias=5):
+    def evento(self, nombre, campanas, *, gratuito=False, dias=5, definicion=None):
         evento_id = uuid4()
         fecha = (ahora() + timedelta(days=dias)).date().isoformat()
         dia = {
@@ -52,7 +54,11 @@ class Tienda(Chat):
                 facts.update(precio=precio, enlace_pago=f"https://pago.invalid/{codigo}")
             publicar(self.almacen, self.ambito, "crm:campana", f"campana:{campana_id}", "CAMPANA", facts)
             sembrar_version(
-                self.almacen, self.ambito, campana_id, codigo, gratuita() if gratuito else pagada()
+                self.almacen,
+                self.ambito,
+                campana_id,
+                codigo,
+                definicion or (gratuita() if gratuito else pagada()),
             )
             ids[campana] = campana_id
         return ids
@@ -270,7 +276,6 @@ async def test_quiero_inscribirme_sin_decir_a_que_lista_los_eventos_de_pago(tien
 
 async def test_dos_hola_casi_juntos_reciben_una_sola_respuesta(tienda):
     """El segundo «Hola» entra mientras el bot contesta el primero: la cola los junta en un solo turno."""
-    from renaser_conversacion.workers.envios import Despachador
 
     tomar = tienda.turnos.cola.tomar
 
@@ -311,3 +316,139 @@ async def test_tocar_reenviar_el_enlace_si_lo_vuelve_a_mandar(tienda):
     antes = len(tienda.canal.enviados)
     assert await tienda.tocar(f"paso:{online}:1:checkout:o1") is not None
     assert len(tienda.canal.enviados) == antes + 1 and "pago.invalid" in primero
+
+
+AYUDA = "Hola, necesito ayuda con el pago de la masterclass del Alquimista del 19 y 20 de diciembre (S/ 29)."
+
+
+@pytest.fixture
+def con_metodos(almacen, cuenta):
+    """Las opciones aprobadas del recorrido externo. Solo la campaña de la masterclass ofrece Yape."""
+    t = Tienda(almacen, cuenta)
+    definicion = seleccion_de_pago()
+    t.master = t.evento("Masterclass del Alquimista", MASTER, definicion=definicion)
+    t.exp = t.evento("Riqueza con Propósito", EXPERIENCE)
+    return t
+
+
+def seleccion_de_pago():
+    definicion = pagada()
+    definicion["pasos"][0]["opciones"] = [opcion("o1", "Quiero pagar", "IR_A_PASO", paso="formas")]
+    definicion["pasos"].append(
+        paso(
+            "formas",
+            "CONDICIONES",
+            "¿Cómo prefieres pagar los {{precio}}?",
+            [
+                opcion("o1", "💳 Tarjeta", "ENLACE_PAGO"),
+                opcion("o2", "📱 Yape", "IR_A_PASO", paso="instrucciones"),
+                opcion("o3", "Tengo una duda", "DERIVAR"),
+            ],
+        )
+    )
+    definicion["pasos"].append(
+        paso(
+            "instrucciones",
+            "CHECKOUT",
+            "Instrucciones aprobadas para Yape.",
+            [opcion("ok", "Ya pagué", "DERIVAR")],
+        )
+    )
+    return definicion
+
+
+async def test_metodos_de_la_landing_y_seguimiento(con_metodos):
+    t = con_metodos
+    cuerpo = await t.decir(AYUDA)
+    assert "29" in cuerpo and t.titulos() == ["💳 Tarjeta", "📱 Yape", "Tengo una duda"]
+    assert t.atencion() == "AUTOMATICA"
+    detalle = await t.decir("Hola más información por favor")
+    assert "Masterclass del Alquimista" in detalle and "19:00" in detalle and cuerpo in detalle
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
+    assert "Instrucciones aprobadas para Yape" in await t.tocar(t.ultimo()[1][1]["id"])
+
+
+async def test_metodos_tras_mencionar_el_evento(con_metodos):
+    t = con_metodos
+    await t.decir("Me interesa la masterclass del Alquimista")
+    await t.decir("¿Qué tipos de pago tienen?")
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
+    assert "pago.invalid/mast2345" in await t.tocar(t.ultimo()[1][0]["id"])
+
+
+async def test_metodos_en_un_mismo_turno(con_metodos):
+    t = con_metodos
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": AYUDA}}, AYUDA)])
+    await t.decir("Hola más información por favor")
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["No puedo pagar con tarjeta", "Me sale un error al pagar", "Ayuda con el pago, quiero un asesor"],
+)
+async def test_fallo_real_conserva_el_pase_humano(con_metodos, texto):
+    await con_metodos.decir(texto + " de la Masterclass del Alquimista")
+    assert con_metodos.atencion() == "PENDIENTE_HUMANO"
+
+
+async def test_metodos_al_volver_del_pase_antiguo(con_metodos, monkeypatch):
+
+    t = con_metodos
+    # El primer mensaje lo atendió la versión anterior del worker, sin selector directo.
+    with monkeypatch.context() as m:
+        m.setattr("renaser_conversacion.dominio.recorridos.consulta_de_metodos", lambda _: None)
+        await t.decir(AYUDA)
+    assert t.atencion() == "PENDIENTE_HUMANO"
+    texto = "Hola más información por favor"
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": texto}}, texto)])
+    assert Cola(t.almacen).devolver_sin_atender(0) == 1
+    assert await t.turnos.una_vez()
+    assert Despachador(t.almacen, t.canal).una_vez()
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
+
+
+async def test_metodos_usan_el_evento_del_mismo_turno(con_metodos):
+    t = con_metodos
+    texto = "Me interesa la Masterclass del Alquimista"
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": texto}}, texto)])
+    await t.decir("¿Cuáles son los métodos de pago?")
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]
+
+
+async def test_metodos_no_sustituyen_el_aviso_de_pago(con_metodos):
+    t = con_metodos
+    await t.decir(AYUDA)
+    await t.decir("Ya pagué")
+    assert t.atencion() == "PENDIENTE_HUMANO"
+    assert "confirmando" in t.ultimo()[0]
+
+
+async def test_metodos_no_adivinan_el_evento(con_metodos):
+    t = con_metodos
+    await t.decir("¿Aceptan otros métodos de pago?")
+    assert "💳 Tarjeta" not in t.titulos()
+    assert len(t.titulos()) == 2
+
+
+@pytest.mark.parametrize("primero", ["Ya pagué", "No me deja pagar con tarjeta"])
+async def test_metodos_no_ocultan_un_problema_del_mismo_turno(con_metodos, primero):
+    t = con_metodos
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": primero}}, primero)])
+    await t.decir("¿Qué formas de pago hay para la Masterclass del Alquimista?")
+    assert t.atencion() == "PENDIENTE_HUMANO"
+    assert "💳 Tarjeta" not in t.titulos()
+
+
+async def test_sin_metodos_publicados_en_ninguna_campana_la_ayuda_pasa_al_equipo(tienda):
+    await tienda.decir("Necesito ayuda con el pago")
+    assert tienda.atencion() == "PENDIENTE_HUMANO"
+
+
+async def test_metodos_y_detalles_en_un_turno_con_bienvenida_abierta(con_metodos):
+    t = con_metodos
+    await t.decir("Me interesa la Masterclass del Alquimista")
+    t.almacen.ingresar([t.entrada("text", {"text": {"body": AYUDA}}, AYUDA)])
+    detalle = await t.decir("Hola más información por favor")
+    assert "Masterclass del Alquimista" in detalle and "19:00" in detalle
+    assert t.titulos()[:2] == ["💳 Tarjeta", "📱 Yape"]

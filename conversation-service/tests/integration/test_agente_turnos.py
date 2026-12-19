@@ -148,3 +148,21 @@ async def test_con_el_modo_global_apagado_el_trabajador_del_agente_no_toma_nada(
     turnos, _ = preparar(almacen, cuenta, modo=modo)
     almacen.ingresar([entrada("m1", "hola")])
     assert await turnos.una_vez(modo="agente") is False
+
+
+def test_si_el_modelo_falla_en_plena_venta_pasa_al_equipo_sin_volver_al_menu(almacen, cuenta):
+    turnos, _ = preparar(almacen, cuenta)
+    config = {"textos": {"pase_humano": "El equipo te ayudará con el evento."}}
+    turno = {
+        "cuenta_proposito": "EVENTOS",
+        "historial": [
+            {"direccion": "ENTRANTE", "texto": "Necesito información"},
+            {"direccion": "SALIENTE", "texto": "¿Prefieres tarjeta o Yape?"},
+            {"direccion": "ENTRANTE", "texto": "Yape"},
+        ],
+    }
+    p = turnos.agente.respaldo("timeout", turno, config, {})
+    assert p.derivar and p.contenido_final is None
+    assert p.burbujas == [config["textos"]["pase_humano"]]
+    assert p.medicion["resultado"] == "RESPALDO" and p.medicion["motivo"] == "timeout"
+    assert turnos.agente.respaldo("timeout", {}, config, {}).contenido_final is not None

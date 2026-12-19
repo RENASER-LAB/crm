@@ -43,29 +43,47 @@ def facts_publicados(publicaciones: Iterable[Mapping]) -> dict:
     return {"precios": precios, "cupos": [], "fechas": fechas, "telefonos_publicos": []}
 
 
-def turnos_de(mensajes: Iterable[tuple[str, str]], hechos: dict[str, bool]) -> list[Turno]:
-    """Un turno por cada mensaje de la persona, con lo que el bot contestó hasta el siguiente."""
+def _oferta(publicaciones: list[dict], mensaje: dict) -> dict:
+    """Nunca justificar lo dicho con otro evento o una revisión publicada después."""
+    vigentes = [p for p in publicaciones if p["published_at"] <= mensaje["occurred_at"]]
+    campanas = [
+        p
+        for p in vigentes
+        if p["contenido"].get("type") == "CAMPANA"
+        and not (p["contenido"].get("facts") or {}).get("variante_id")
+    ]
+    if cid := mensaje["campana_id"]:
+        campanas = [p for p in campanas if (p["contenido"].get("facts") or {}).get("campana_id") == str(cid)]
+    if len(campanas) != 1:
+        return facts_publicados([])
+    evento = (campanas[0]["contenido"].get("facts") or {}).get("evento_id")
+    eventos = [
+        p
+        for p in vigentes
+        if evento
+        and p["contenido"].get("type") == "EVENTO"
+        and (p["contenido"].get("facts") or {}).get("evento_id") == evento
+    ]
+    return facts_publicados(campanas + eventos)
+
+
+def turnos_de(mensajes: Iterable[dict], publicaciones: list[dict]) -> list[Turno]:
+    """Separar dos respuestas seguidas si entre ellas cambió el precio o se confirmó el pago."""
     turnos: list[Turno] = []
-    for direccion, texto in mensajes:
-        if direccion == "ENTRANTE":
-            turnos.append(Turno(mensaje=texto, hechos=dict(hechos)))
-        elif turnos:
-            turnos[-1].respuestas.append(texto)
-        else:
-            turnos.append(Turno(mensaje="", respuestas=[texto], hechos=dict(hechos)))
+    for m in mensajes:
+        if m["direccion"] == "ENTRANTE":
+            turnos.append(Turno(mensaje=m["texto"]))
+            continue
+        hechos = hechos_de([m["estado"]] if m["estado"] else [])
+        oferta = _oferta(publicaciones, m)
+        previo = turnos[-1] if turnos else None
+        if not previo or (previo.respuestas and (previo.hechos != hechos or previo.publicacion != oferta)):
+            turnos.append(Turno(mensaje=""))
+        turno = turnos[-1]
+        turno.hechos, turno.publicacion = hechos, oferta
+        turno.respuestas.append(m["texto"])
     return turnos
 
 
-def evidencia_de(
-    mensajes: Iterable[tuple[str, str]],
-    publicaciones: Iterable[Mapping],
-    estados: Iterable[str],
-    telefono: str = "",
-) -> Evidencia:
-    hechos = hechos_de(estados)
-    return Evidencia(
-        turnos=turnos_de(mensajes, hechos),
-        facts=facts_publicados(publicaciones),
-        telefono_propio=telefono,
-        hechos_finales=hechos,
-    )
+def evidencia_de(mensajes: list[dict], publicaciones: list[dict], telefono: str = "") -> Evidencia:
+    return Evidencia(turnos=turnos_de(mensajes, publicaciones), telefono_propio=telefono)

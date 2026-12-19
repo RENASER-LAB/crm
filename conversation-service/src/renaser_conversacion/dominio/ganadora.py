@@ -23,7 +23,7 @@ def borrador_de(mensajes: Iterable[tuple[str, str | None]], puntaje: Puntaje) ->
     if not puntaje.ganadora:
         return None
     limpia = limpiar_conversacion(mensajes)
-    if limpia.delicado or not limpia.turnos:
+    if limpia.delicado or not limpia.hay_dialogo:
         return None
     contenido = "\n".join(f"{t.rol}:{t.texto}" for t in limpia.turnos)
     return BorradorGanadora(hashlib.sha256(contenido.encode()).hexdigest()[:16], limpia.turnos)

@@ -52,6 +52,8 @@ from renaser_conversacion.dominio.contratos import (
 from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
 from renaser_conversacion.dominio.modelos import Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida, texto_sin_aforo_de
+from renaser_conversacion.dominio.pago_avisado import consulta_de_metodos, texto_previo_reciente
+from renaser_conversacion.dominio.pagos_metodos import metodo_escrito
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 
@@ -131,7 +133,8 @@ PREGUNTAS_DE_DATO = (
             r"|cuanto (?:es|vale|sale|cuesta|cobran|cobras|pago|debo pagar|tengo que pagar))\b"
         ),
     ),
-    ("fecha", re.compile(r"\b(?:cuando|fecha|que dia|a que hora|hora)\b")),
+    ("hora", re.compile(r"\b(?:hora|horario)\b")),
+    ("fecha", re.compile(r"\b(?:cuando|fecha|que dia)\b")),
     ("lugar", re.compile(r"\b(?:donde|lugar|direccion|ubicacion|sede)\b")),
 )
 MAX_PREGUNTA = 90  # una pregunta corta por un dato; un texto largo no se trata como tal
@@ -822,6 +825,99 @@ class Recorridos:
             texto, opciones, ambito=turno["ambito"], referencia=referencia
         )
 
+    @staticmethod
+    def _muestra_metodos(paso: PasoRecorrido) -> bool:
+        """Los botones publicados deciden qué medios ofrece esta campaña."""
+        medios = set()
+        for opcion in paso.opciones:
+            if opcion.accion.tipo in ("IR_A_PASO", "ENLACE_PAGO") and (m := metodo_escrito(opcion.texto)):
+                medios.update(m.metodos)
+        return len(medios) >= 2
+
+    async def ofrecer_metodos(self, turno: dict) -> Propuesta | None:
+        """Una consulta de pago puede abrir el selector aprobado antes del pase a una persona.
+
+        Nunca se salta una condición obligatoria: solo se admite un paso visible o una transición
+        directa de pago. Sin métodos publicados, sigue el flujo de ayuda normal.
+        """
+        if not self._atiende_ofrecimiento(turno) or not turno["entradas"]:
+            return None
+        texto = consulta_de_metodos(turno)
+        if not texto:
+            return None
+        s = await asyncio.to_thread(self._situacion, turno)
+        opciones = self._pagables(s)
+        nombrados = eventos_nombrados(s.publicaciones, texto)
+        if not nombrados and not s.abierto and not s.codigo:
+            anterior = texto_previo_reciente(turno)
+            if anterior and len(anterior) <= 400:
+                nombrados = eventos_nombrados(s.publicaciones, anterior)
+        if nombrados:
+            opciones = [c for c in opciones if c["evento_id"] in nombrados]
+        if s.codigo:
+            version = self._version_por_codigo(s)
+            if not version:
+                return None
+            opciones = [c for c in opciones if c["id"] == str(version["campana_id"])]
+        elif s.abierto and not nombrados:
+            opciones = [c for c in opciones if c["id"] == str(s.abierto["campana_id"])]
+        if not opciones:
+            return None
+        decision = self._decidir_ofrecido(opciones, texto)
+        if decision.tipo == "ELEGIR":
+            if any(self._selector_de_pago(s, UUID(c["id"])) for c in decision.candidatas):
+                return self._lista_para_elegir(decision, turno)
+            return None
+        selector = self._selector_de_pago(s, decision.campana_id)
+        if not selector:
+            return None
+        try:
+            propuesta = await self._ejecutar(turno, s, selector)
+        except TurnoPerdido:
+            return None
+        if texto == turno["entradas"][-1]["texto"] or not isinstance(propuesta, PropuestaInteractiva):
+            return propuesta
+        # Si añadió «más información», conserva los mismos botones y añade datos publicados.
+        datos = datos_de_campana(s.publicaciones, selector.campana_id) or {}
+        detalle = " · ".join(datos[k] for k in ("evento", "fecha", "hora") if datos.get(k))
+        cuerpo = f"{detalle}\n\n{propuesta.respuesta}"
+        if not detalle or len(cuerpo) > 1024:
+            return propuesta
+        contenido = propuesta.contenido.model_copy(update={"body": cuerpo})
+        return propuesta.model_copy(update={"respuesta": cuerpo, "contenido": contenido})
+
+    def _selector_de_pago(self, s: Situacion, cid: UUID) -> Decision | None:
+        decision = Decision("PRESENTAR", cid, motivo="consulta_metodos")
+        campana = campana_publicada(s.publicaciones, cid)
+        if not campana or campana.get("cobra_el_crm"):
+            return None
+        previo = s.recorridos.get(cid)
+        if previo and (not previo["abierto"] or previo["estado_canonico"] not in ("INTERES", "CONDICIONES")):
+            return None
+        definicion = _definicion(previo or s.versiones[cid])
+        paso = definicion.paso(previo["paso"] if previo else definicion.inicio)
+        if not paso or definicion.tipo != "PAGADO":
+            return None
+        if not self._muestra_metodos(paso):
+            destinos = [
+                o
+                for o in paso.opciones
+                if o.accion.tipo == "IR_A_PASO"
+                and "pagar" in _sin_tildes(o.texto).split()
+                and (destino := definicion.paso(o.accion.paso))
+                and destino.estado == "CONDICIONES"
+                and not destino.alcanza_por_hecho
+                and self._muestra_metodos(destino)
+            ]
+            if len(destinos) != 1:
+                return None
+            opcion = destinos[0]
+            if previo:
+                decision = Decision("OPCION", cid, paso.id, opcion.id)
+            else:
+                decision.paso = opcion.accion.paso
+        return decision
+
     # ---- punto de entrada ----
     async def atender(self, turno: dict) -> Propuesta | None:
         """La respuesta del recorrido para este turno, o None para que siga la cadena de siempre."""
@@ -873,6 +969,8 @@ class Recorridos:
         paso = _definicion(rec).paso(rec["paso"])
         if paso is None:
             return None
+        if paso.estado == "CHECKOUT" and not campana.get("cobra_el_crm") and campo == "hora":
+            return Propuesta(respuesta=dato, motivo=f"recorrido_dato:{rec['campana_id']}:{paso.id}")
         retomado = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
         cuerpo = f"{dato}\n\n{retomado.respuesta}" if retomado else dato
         return (
@@ -950,14 +1048,20 @@ class Recorridos:
                 (version is not None and version["codigo"] == s.codigo)
                 or str(s.campana_del_codigo) == str(d.campana_id)
             )
-            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version, desde_frase)
+            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version, desde_frase, d.paso)
             definicion = _definicion(rec)
             paso = definicion.paso(rec["paso"]) or definicion.paso(definicion.inicio)
             propuesta = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
             return propuesta or derivar("recorrido_dato_faltante")
 
     def _abrir_o_retomar(
-        self, conn, turno: dict, campana_id, version: dict, desde_frase: bool = False
+        self,
+        conn,
+        turno: dict,
+        campana_id,
+        version: dict,
+        desde_frase: bool = False,
+        paso_inicial: str | None = None,
     ) -> dict:
         previo = conn.execute(
             """SELECT r.*,v.definicion,v.tipo FROM recorrido r
@@ -988,7 +1092,7 @@ class Recorridos:
                 (previo["id"],),
             ).fetchone()
         definicion = DefinicionRecorrido.model_validate(version["definicion"])
-        inicio = definicion.paso(definicion.inicio)
+        inicio = definicion.paso(paso_inicial or definicion.inicio)
         rid = nuevo_id()
         conn.execute(
             """INSERT INTO recorrido(id,ambito,conversacion_id,campana_id,version,paso,estado_canonico,
@@ -1124,6 +1228,22 @@ class Recorridos:
             propuesta = mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos)
             if propuesta is None:
                 return derivar("recorrido_dato_faltante")
+            # Al elegir por escrito puede preguntar la hora en la misma frase. Se mantienen
+            # el paso de pago externo, sus instrucciones publicadas y sus botones.
+            entrada = turno["entradas"][-1]
+            if (
+                destino.estado == "CHECKOUT"
+                and not datos.get("cobra_el_crm")
+                and entrada["tipo"] == "text"
+                and dato_preguntado(entrada.get("texto") or "") == "hora"
+                and self._muestra_metodos(paso)
+            ):
+                if not datos.get("hora"):
+                    return derivar("recorrido_dato_faltante")
+                cuerpo = f"{ETIQUETAS['hora']}: {datos['hora']}\n\n{propuesta.respuesta}"
+                propuesta = mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos, cuerpo)
+                if propuesta is None:
+                    return derivar("recorrido_dato_faltante")
             nuevo_paso = destino
         elif tipo == "DATO_EVENTO":
             if not datos.get(accion.campo):

@@ -86,7 +86,7 @@ async def test_quien_paga_en_la_landing_y_escribe_directo_tambien(chat):
     assert await chat.decir("Hola, ya yapeé los S/ 29. Aquí va mi captura.") == CONFIRMANDO_SIN_CAPTURA
 
 
-async def test_el_boton_de_ayuda_con_el_pago_pasa_a_una_persona(chat):
+async def test_sin_metodos_publicados_la_ayuda_con_el_pago_pasa_a_una_persona(chat):
     chat.mundo.campana(definicion=pagada(), acceso="PAGO", precio="29.00", enlace_pago=ENLACE)
     texto = (
         "Hola, necesito ayuda con el pago de la masterclass del Alquimista del 19 y 20 de diciembre (S/ 29)."

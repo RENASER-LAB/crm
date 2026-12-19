@@ -17,12 +17,14 @@ MAX_CARACTERES_TURNO = 500
 
 ROLES = {"ENTRANTE": "persona", "SALIENTE": "bot"}  # los mensajes guardados dicen su dirección
 _CIFRAS = re.compile(r"\+?\d[\d\s().-]{4,}\d")  # teléfono, DNI, tarjeta
+_ENLACE = re.compile(r"(?i)\b(?:https?://|www\.)\S+")
 _CORREO = re.compile(r"\S+@\S+")
 
 
 def limpiar_texto(texto: str | None) -> str:
     """Una sola línea, sin teléfono, documento, tarjeta ni correo."""
-    return " ".join(_CORREO.sub(" ", _CIFRAS.sub(" ", texto or "")).split())
+    sin_enlaces = _ENLACE.sub(" ", texto or "")
+    return " ".join(_CORREO.sub(" ", _CIFRAS.sub(" ", sin_enlaces)).split())
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,17 @@ class TurnoLimpio:
 class ConversacionLimpia:
     turnos: tuple[TurnoLimpio, ...]
     delicado: bool
+
+    @property
+    def hay_dialogo(self) -> bool:
+        """Al ocultar un enlace o un identificador puede desaparecer una intervención completa."""
+        pregunta = False
+        for turno in self.turnos:
+            if turno.rol == "persona":
+                pregunta = True
+            elif pregunta and turno.rol == "bot":
+                return True
+        return False
 
 
 def limpiar_conversacion(mensajes: Iterable[tuple[str, str | None]]) -> ConversacionLimpia:

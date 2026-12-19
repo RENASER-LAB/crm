@@ -293,6 +293,9 @@ class Turnos:
             propuesta = await self.pagos.atender(turno)
             modelo = MetodosDePago.MODELO if propuesta else modelo
         if not propuesta and not red:
+            propuesta = await self.recorridos.ofrecer_metodos(turno)
+            modelo = Recorridos.MODELO if propuesta else modelo
+        if not propuesta and not red:
             propuesta = await self.pago_avisado.texto(turno)
             modelo = PagoAvisado.MODELO if propuesta else modelo
         if not propuesta and not red:

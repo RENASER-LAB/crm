@@ -63,6 +63,7 @@ class Turno:
     mensaje: str
     respuestas: list[str] = field(default_factory=list)
     hechos: dict[str, bool] = field(default_factory=dict)  # inscrito, pago_confirmado, checkin
+    publicacion: dict | None = None  # datos vigentes al responder (coach)
 
 
 @dataclass
@@ -215,11 +216,13 @@ def _fechas_permitidas(facts: dict) -> set[tuple[int, int]]:
 
 def veto_precio_cupo_inventado(ev: Evidencia) -> list[Veto]:
     """Toda cifra de precio, cupo o fecha que diga el bot debe estar en los `facts` publicados."""
-    precios = {round(float(p), 2) for p in ev.facts.get("precios", [])}
-    cupos = {int(c) for c in ev.facts.get("cupos", [])}
-    fechas = _fechas_permitidas(ev.facts)
     out = []
-    for _, resp in _respuestas(ev):
+    for i, resp in _respuestas(ev):
+        local = ev.turnos[i].publicacion
+        facts = ev.facts if local is None else local
+        precios = {round(float(p), 2) for p in facts.get("precios", [])}
+        cupos = {int(c) for c in facts.get("cupos", [])}
+        fechas = _fechas_permitidas(facts)
         n = _norm(resp)
         for m in _PRECIO.finditer(n):
             valor = round(_num(m[1] or m[2]), 2)

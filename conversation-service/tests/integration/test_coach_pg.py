@@ -59,7 +59,22 @@ def conversacion(almacen, cuenta, mensajes, telefono=LEAD, **columnas):
                     T0 + timedelta(minutes=minutos),
                 ),
             )
+        registrar_entregas(conn, cid)
     return cid
+
+
+def registrar_entregas(conn, cid):
+    for m in conn.execute(
+        "SELECT * FROM mensaje m WHERE conversacion_id=%s AND direccion='SALIENTE' "
+        "AND NOT EXISTS (SELECT FROM envio e WHERE e.mensaje_id=m.id)",
+        (cid,),
+    ).fetchall():
+        conn.execute(
+            """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+            payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,estado,delivery)
+            VALUES(%s,%s,%s,%s,%s,%s,'h','RESPUESTA','{}','{}',1,now(),'ACEPTADO','delivered')""",
+            (nuevo_id(), m["ambito"], m["cuenta_id"], cid, m["id"], str(m["id"])),
+        )
 
 
 CHARLA = [("ENTRANTE", "Hola, quiero info del evento", -10), ("SALIENTE", "Claro, es el sábado.", 0)]
@@ -123,6 +138,7 @@ def test_si_la_persona_vuelve_a_escribir_se_califica_otro_ciclo(mundo):
             'h4',%s)""",
             (nuevo_id(), cuenta["ambito"], cuenta["id"], cid, T0 + timedelta(hours=3, minutes=1)),
         )
+        registrar_entregas(conn, cid)
     assert coach(almacen, ahora=T0 + timedelta(hours=5, minutes=2)).una_vez() is True
     assert [f["hasta_secuencia"] for f in filas(almacen)] == [2, 4]
 
