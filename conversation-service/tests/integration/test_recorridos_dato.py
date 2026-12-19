@@ -54,5 +54,5 @@ async def test_dondepago_no_es_una_pregunta_por_el_lugar(mundo):
 def test_reconoce_las_variantes():
     f = recorridos.dato_preguntado
     assert f("¿Cuánto cuesta?") == "precio" and f("Cuánto vale") == "precio" and f("el costo?") == "precio"
-    assert f("a qué hora empieza") == "fecha" and f("¿Cuál es la dirección?") == "lugar"
+    assert f("a qué hora empieza") == "hora" and f("¿Cuál es la dirección?") == "lugar"
     assert f("quiero inscribirme") is None and f("x" * 200 + " precio") is None

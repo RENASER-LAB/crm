@@ -133,7 +133,8 @@ PREGUNTAS_DE_DATO = (
             r"|cuanto (?:es|vale|sale|cuesta|cobran|cobras|pago|debo pagar|tengo que pagar))\b"
         ),
     ),
-    ("fecha", re.compile(r"\b(?:cuando|fecha|que dia|a que hora|hora)\b")),
+    ("hora", re.compile(r"\b(?:hora|horario)\b")),
+    ("fecha", re.compile(r"\b(?:cuando|fecha|que dia)\b")),
     ("lugar", re.compile(r"\b(?:donde|lugar|direccion|ubicacion|sede)\b")),
 )
 MAX_PREGUNTA = 90  # una pregunta corta por un dato; un texto largo no se trata como tal
@@ -968,6 +969,8 @@ class Recorridos:
         paso = _definicion(rec).paso(rec["paso"])
         if paso is None:
             return None
+        if paso.estado == "CHECKOUT" and not campana.get("cobra_el_crm") and campo == "hora":
+            return Propuesta(respuesta=dato, motivo=f"recorrido_dato:{rec['campana_id']}:{paso.id}")
         retomado = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
         cuerpo = f"{dato}\n\n{retomado.respuesta}" if retomado else dato
         return (
@@ -1225,6 +1228,22 @@ class Recorridos:
             propuesta = mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos)
             if propuesta is None:
                 return derivar("recorrido_dato_faltante")
+            # Al elegir por escrito puede preguntar la hora en la misma frase. Se mantienen
+            # el paso de pago externo, sus instrucciones publicadas y sus botones.
+            entrada = turno["entradas"][-1]
+            if (
+                destino.estado == "CHECKOUT"
+                and not datos.get("cobra_el_crm")
+                and entrada["tipo"] == "text"
+                and dato_preguntado(entrada.get("texto") or "") == "hora"
+                and self._muestra_metodos(paso)
+            ):
+                if not datos.get("hora"):
+                    return derivar("recorrido_dato_faltante")
+                cuerpo = f"{ETIQUETAS['hora']}: {datos['hora']}\n\n{propuesta.respuesta}"
+                propuesta = mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos, cuerpo)
+                if propuesta is None:
+                    return derivar("recorrido_dato_faltante")
             nuevo_paso = destino
         elif tipo == "DATO_EVENTO":
             if not datos.get(accion.campo):

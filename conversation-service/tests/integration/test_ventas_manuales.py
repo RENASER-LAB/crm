@@ -95,3 +95,20 @@ async def test_el_comprobante_no_confirma_ni_inicia_otro_cobro(venta):
         assert not conn.execute("SELECT 1 FROM pago_eleccion").fetchone()
         assert not conn.execute("SELECT 1 FROM pago_yape_espera").fetchone()
         assert not conn.execute("SELECT 1 FROM recorrido WHERE estado_canonico='PAGO_CONFIRMADO'").fetchone()
+
+
+async def test_con_yape_y_una_pregunta_de_hora_en_un_solo_mensaje(venta):
+    await venta.decir("Necesito ayuda con el pago de la Masterclass del Alquimista")
+    cuerpo = await venta.decir("Con Yape, pero ¿a qué hora empieza?")
+    assert "19:00" in cuerpo and "Guía de Yape." in cuerpo
+    assert "💳 Tarjeta" not in venta.titulos()
+
+
+async def test_la_duda_de_hora_tras_elegir_no_cambia_el_medio(venta):
+    await venta.decir("Necesito ayuda con el pago de la Masterclass del Alquimista")
+    await venta.decir("Con Yape porfa")
+    cuerpo = await venta.decir("¿Y a qué hora empieza?")
+    assert "19:00" in cuerpo and "💳 Tarjeta" not in venta.titulos()
+    assert "Guía de Yape" not in cuerpo
+    with venta.almacen.conexion() as conn:
+        assert conn.execute("SELECT paso FROM recorrido WHERE abierto").fetchone()["paso"] == "yape"
