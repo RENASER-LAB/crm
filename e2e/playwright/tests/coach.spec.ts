@@ -103,6 +103,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
   }
 
   // ---- Dos personas (una por evento) escriben con el enlace de su campaña; el bot las atiende.
+  sembrar('sincronizar');
   const personas = { g: telefonoNuevo(), p: telefonoNuevo() };
   for (const k of ['g', 'p'] as const) {
     await decir(bot, personas[k], `Hola, quiero info (c:${eventos[k].codigo})`);
@@ -134,6 +135,7 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
     await page.screenshot({ path: `${CAPTURAS}/coach-marca-interruptores.png`, fullPage: true });
 
     // Las conversaciones llevan 3 h sin mensajes (no se puede esperar de verdad) y el coach de la pila las califica en su vuelta de 60 s.
+    sembrar('sincronizar');
     for (const k of ['g', 'p'] as const) sembrar('envejecer-conversacion', personas[k]);
     await expect(async () => {
       const lista = await buscarEnLaBandeja(page, personas.g.slice(-8));
