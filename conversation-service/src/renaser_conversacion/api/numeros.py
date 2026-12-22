@@ -48,6 +48,8 @@ class Numero(BaseModel):
     agente_espera_s: int = 8
     agente_tope_dia: int = 20
     agente_instrucciones: str | None = None
+    primera_espera_s: int = 0
+    cierre: str | None = None
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -89,6 +91,12 @@ class CambioNumero(BaseModel):
     agente_espera_s: int | None = Field(default=None, ge=3, le=15)
     agente_tope_dia: int | None = Field(default=None, ge=1, le=100)
     agente_instrucciones: str | None = Field(default=None, max_length=3000)
+    primera_espera_s: int | None = Field(
+        default=None, ge=0, le=600, description="Segundos que espera el bot antes de contestar un chat nuevo."
+    )
+    cierre: str | None = Field(
+        default=None, min_length=1, max_length=300, description="Mensaje que sigue a la primera respuesta."
+    )
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."
     )
@@ -164,6 +172,7 @@ async def editar_numero(
             "agente_ia",
             "agente_espera_s",
             "agente_tope_dia",
+            "primera_espera_s",
         )
         if c in cambios
     ):

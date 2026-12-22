@@ -495,3 +495,31 @@ def test_el_agente_con_ia_nace_apagado_y_se_enciende_y_ajusta_por_numero(almacen
             "SELECT count(*) AS n FROM auditoria WHERE accion='numero:editar'"
         ).fetchone()
     assert auditoria["n"] >= 2
+
+
+def test_la_espera_de_la_primera_respuesta_y_el_cierre_se_ajustan_por_numero(cliente, token):
+    """Incidente I-008: espera de 0 a 600 s y cierre de hasta 300 caracteres; nacen apagados."""
+    numero = conectar(cliente, token).json()
+    assert (numero["primera_espera_s"], numero["cierre"]) == (0, None)
+    url = f"/v1/numeros/{numero['id']}"
+    r = cliente.patch(
+        url,
+        json={"primera_espera_s": 180, "cierre": " Estamos aquí para ayudarte 🤗 "},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["primera_espera_s"], e["cierre"]) == (180, "Estamos aquí para ayudarte 🤗")
+    for malo in (
+        {"primera_espera_s": -1},
+        {"primera_espera_s": 601},
+        {"primera_espera_s": None},
+        {"cierre": "x" * 301},
+    ):
+        assert cliente.patch(url, json=malo, headers=cab(token, revision=e["revision"])).status_code == 422, (
+            malo
+        )
+    r = cliente.patch(
+        url, json={"cierre": None, "primera_espera_s": 0}, headers=cab(token, revision=e["revision"])
+    )
+    assert (r.json()["primera_espera_s"], r.json()["cierre"]) == (0, None)

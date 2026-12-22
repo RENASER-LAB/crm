@@ -54,6 +54,9 @@ class Cola:
                 a.agente_ia AS cuenta_agente_ia, a.agente_espera_s AS cuenta_agente_espera_s,
                 a.agente_tope_dia AS cuenta_agente_tope_dia,
                 a.agente_instrucciones AS cuenta_agente_instrucciones,
+                a.primera_espera_s AS cuenta_primera_espera_s, a.cierre AS cuenta_cierre,
+                NOT EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
+                           AND NOT coalesce((s.contenido->>'eco')::boolean, false)) AS primera_respuesta,
                 (SELECT count(*) FROM cuenta_canal x
                  WHERE x.ambito=c.ambito AND x.proveedor='whatsapp') AS cuentas_whatsapp,
                 (SELECT jsonb_build_object('numero',p.numero_visible,'nombre',p.nombre)
@@ -85,6 +88,14 @@ class Cola:
                          <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')))
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
+                -- Incidente I-008: un chat al que el bot todavía no contestó (lo del celular no cuenta)
+                -- espera `primera_espera_s` desde el primer mensaje de la persona.
+                AND (a.primera_espera_s=0
+                     OR EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
+                               AND NOT coalesce((s.contenido->>'eco')::boolean, false))
+                     OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                         AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                        <=now()-(a.primera_espera_s * interval '1 second'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
                 {
                     "burst": self.almacen.settings.burst_seconds,
@@ -222,9 +233,23 @@ class Cola:
                 (turno["ambito"], turno["interlocutor"], eleccion["campana_id"], eleccion["grupo_ref"]),
             )
 
-    def _salidas(self, propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
+    PAUSA_CIERRE_S = 4
+
+    def _salidas(
+        self, propuesta: Propuesta, en_red: bool, cierre: str | None = None
+    ) -> list[tuple[dict, datetime | None]]:
         """`[(contenido, no_antes_de)]`: un mensaje para una respuesta normal; las burbujas del agente con IA
-        (más la pregunta o el enlace que armó el código) con su hora de salida."""
+        (más la pregunta o el enlace que armó el código) con su hora de salida. Con `cierre` (la primera
+        respuesta de un chat, incidente I-008), un último mensaje sale `PAUSA_CIERRE_S` después."""
+        salidas = self._salidas_de(propuesta, en_red)
+        if cierre:
+            ultima = max((h for _, h in salidas if h is not None), default=ahora())
+            salidas.append(
+                ({"type": "text", "body": cierre}, ultima + timedelta(seconds=self.PAUSA_CIERRE_S))
+            )
+        return salidas
+
+    def _salidas_de(self, propuesta: Propuesta, en_red: bool) -> list[tuple[dict, datetime | None]]:
         burbujas = getattr(propuesta, "burbujas", None)
         final = getattr(propuesta, "contenido_final", None)
         if burbujas is None:
@@ -440,7 +465,14 @@ class Cola:
             # Una respuesta normal es un mensaje; la del agente con IA (spec 041) son varias burbujas con su
             # hora de salida: todas en ESTA transacción y con la misma `revision` esperada, así que si la
             # persona escribe en medio, las que faltan salen `revision_obsoleta` (no se le habla encima).
-            for i, (content, hora) in enumerate(self._salidas(propuesta, en_red)):
+            # Incidente I-008: la primera respuesta de un chat, en un número con cierre, lleva ese mensaje
+            # (no cuando pasa a una persona: ahí ya se le dijo que alguien le escribe).
+            cierre = (
+                turno.get("cuenta_cierre")
+                if turno.get("primera_respuesta") and not propuesta.derivar and not en_red
+                else None
+            )
+            for i, (content, hora) in enumerate(self._salidas(propuesta, en_red, cierre)):
                 secuencia += 1
                 self._escribir_salida(
                     conn,
