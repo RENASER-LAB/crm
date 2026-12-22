@@ -140,6 +140,25 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(1);
     }
 
+    @Test
+    @DisplayName("solo eventos: las palabras de activación pasan al bot limpias; vacía o null es responder todo; más de 50 o muy cortas dan 422")
+    void palabrasActivacion() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(",\"palabras_activacion\":[\"riqueza con proposito\",\"vip\"]"));
+        JsonNode n = json.readTree(cambiar("{\"palabrasActivacion\":[\" riqueza con proposito \",\"vip\"]}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode alBot = json.readTree(BOT.de("PATCH", "/v1/numeros/" + NUMERO).getFirst().cuerpo());
+        assertThat(alBot.get("palabras_activacion").get(0).asText()).isEqualTo("riqueza con proposito");
+        assertThat(n.get("palabrasActivacion")).hasSize(2);
+        cambiar("{\"palabrasActivacion\":null}").andExpect(status().isOk());
+        assertThat(json.readTree(BOT.de("PATCH", "/v1/numeros/" + NUMERO).get(1).cuerpo()).get("palabras_activacion")).isEmpty();
+        String muchas = "[" + String.join(",", java.util.Collections.nCopies(51, "\"evento\"")) + "]";
+        for (String c : new String[] {"{\"palabrasActivacion\":" + muchas + "}", "{\"palabrasActivacion\":[\"x\"]}",
+                "{\"palabrasActivacion\":\"vip\"}"}) {
+            cambiar(c).andExpect(status().isUnprocessableContent());
+        }
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(2);
+    }
+
     // ------------------------------------------------------------------ C-08
 
     private UUID rosa() {

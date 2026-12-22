@@ -50,6 +50,7 @@ class Numero(BaseModel):
     agente_instrucciones: str | None = None
     primera_espera_s: int = 0
     cierre: str | None = None
+    palabras_activacion: list[str] = Field(default_factory=list, max_length=50)
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -96,6 +97,11 @@ class CambioNumero(BaseModel):
     )
     cierre: str | None = Field(
         default=None, min_length=1, max_length=300, description="Mensaje que sigue a la primera respuesta."
+    )
+    palabras_activacion: list[Annotated[str, Field(min_length=2, max_length=60)]] | None = Field(
+        default=None,
+        max_length=50,
+        description="Si tiene palabras, el bot solo responde mensajes del evento; vacía, responde todo.",
     )
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."
@@ -162,6 +168,8 @@ async def editar_numero(
     cambios = body.model_dump(exclude_unset=True)
     if "asistente_notas_voz" in cambios and cambios["asistente_notas_voz"] is None:
         cambios["asistente_notas_voz"] = []
+    if "palabras_activacion" in cambios and cambios["palabras_activacion"] is None:
+        cambios["palabras_activacion"] = []
     if any(
         cambios[c] is None
         for c in (
@@ -173,6 +181,7 @@ async def editar_numero(
             "agente_espera_s",
             "agente_tope_dia",
             "primera_espera_s",
+            "palabras_activacion",
         )
         if c in cambios
     ):

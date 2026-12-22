@@ -61,13 +61,15 @@ public class NumerosWhatsAppController {
     /** Lo único que se puede editar de un número; lo demás lo fija el sistema. */
     private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado",
             "asistenteNombre", "asistenteTono", "agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones",
-            "primeraEsperaS", "cierre");
+            "primeraEsperaS", "cierre", "palabrasActivacion");
     /** Los ajustes del agente (spec 041): cambiarlos pide el permiso {@code agente:encender}, salvo apagarlo. */
     private static final List<String> DEL_AGENTE = List.of("agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
     private static final int AGENTE_COMPLEMENTO_MAXIMO = 3000;
     /** Incidente I-008: espera antes de la primera respuesta de un chat (segundos) y largo del mensaje de cierre. */
     private static final int PRIMERA_ESPERA_MAXIMA_S = 600;
     private static final int CIERRE_MAXIMO = 300;
+    /** Un número que solo habla de eventos: hasta 50 palabras de activación, de 2 a 60 caracteres cada una. */
+    private static final int PALABRAS_MAXIMAS = 50;
     /** Los propósitos de un número (spec 038). {@code MARCA} es el nombre viejo de {@code VENTAS}. */
     private static final List<String> PROPOSITOS = List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE");
     private static final int ASISTENTE_NOMBRE_MAXIMO = 40;
@@ -244,6 +246,25 @@ public class NumerosWhatsAppController {
             }
             if (texto.isEmpty()) cambio.putNull("cierre"); else cambio.put("cierre", texto);
         }
+        if (cambio.has("palabras_activacion")) {
+            JsonNode v = cambio.get("palabras_activacion");
+            if (v.isNull()) {
+                cambio.putArray("palabras_activacion");
+            } else {
+                if (!v.isArray() || v.size() > PALABRAS_MAXIMAS) {
+                    return rechazo(422, "palabras_invalidas", "Las palabras de activación son una lista de hasta " + PALABRAS_MAXIMAS + ".");
+                }
+                ArrayNode limpias = json.createArrayNode();
+                for (JsonNode p : v) {
+                    String texto = p.isString() ? p.asString().strip() : null;
+                    if (texto == null || texto.codePointCount(0, texto.length()) < 2 || texto.codePointCount(0, texto.length()) > 60) {
+                        return rechazo(422, "palabras_invalidas", "Cada palabra de activación tiene de 2 a 60 caracteres.");
+                    }
+                    limpias.add(texto);
+                }
+                cambio.set("palabras_activacion", limpias);
+            }
+        }
         return null;
     }
 
@@ -291,6 +312,7 @@ public class NumerosWhatsAppController {
             case "agenteTopeDia" -> "agente_tope_dia";
             case "agenteInstrucciones" -> "agente_instrucciones";
             case "primeraEsperaS" -> "primera_espera_s";
+            case "palabrasActivacion" -> "palabras_activacion";
             default -> campo;
         };
     }
@@ -432,6 +454,10 @@ public class NumerosWhatsAppController {
         if (b.path("primera_espera_s").isIntegralNumber()) n.put("primeraEsperaS", b.path("primera_espera_s").asInt());
         if (b.has("cierre")) {
             if (b.path("cierre").isString()) n.put("cierre", b.path("cierre").asString()); else n.putNull("cierre");
+        }
+        if (b.path("palabras_activacion").isArray()) {
+            ArrayNode palabras = n.putArray("palabrasActivacion");
+            b.path("palabras_activacion").forEach(p -> { if (p.isString()) palabras.add(p.asString()); });
         }
         if (b.has("agente_instrucciones")) {
             if (b.path("agente_instrucciones").isString()) n.put("agenteInstrucciones", b.path("agente_instrucciones").asString());

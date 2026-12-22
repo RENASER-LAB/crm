@@ -523,3 +523,22 @@ def test_la_espera_de_la_primera_respuesta_y_el_cierre_se_ajustan_por_numero(cli
         url, json={"cierre": None, "primera_espera_s": 0}, headers=cab(token, revision=e["revision"])
     )
     assert (r.json()["primera_espera_s"], r.json()["cierre"]) == (0, None)
+
+
+def test_las_palabras_de_activacion_se_guardan_limpias_y_vacias_responden_todo(cliente, token):
+    numero = conectar(cliente, token).json()
+    assert numero["palabras_activacion"] == []
+    url = f"/v1/numeros/{numero['id']}"
+    r = cliente.patch(
+        url,
+        json={"palabras_activacion": [" vip ", "vip", "riqueza con proposito"]},
+        headers=cab(token, revision=numero["revision"]),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["palabras_activacion"] == ["vip", "riqueza con proposito"]
+    malo = {"palabras_activacion": ["x"]}
+    assert cliente.patch(url, json=malo, headers=cab(token, revision=r.json()["revision"])).status_code == 422
+    r = cliente.patch(
+        url, json={"palabras_activacion": None}, headers=cab(token, revision=r.json()["revision"])
+    )
+    assert r.json()["palabras_activacion"] == []
