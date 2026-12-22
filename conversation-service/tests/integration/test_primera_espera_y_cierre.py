@@ -5,9 +5,8 @@ mensaje amable. Con los valores por defecto (0 y sin cierre) nada cambia.
 """
 
 from conftest import entrada
-from psycopg.types.json import Jsonb
 
-from renaser_conversacion.dominio.modelos import Propuesta, nuevo_id
+from renaser_conversacion.dominio.modelos import Eco, Propuesta, ahora
 from renaser_conversacion.workers.cola import Cola
 
 CIERRE = "Estamos aquí para ayudarte 🤗 Cualquier duda, escríbenos por aquí 💛"
@@ -65,27 +64,63 @@ def test_lo_que_escribe_mientras_espera_se_contesta_junto(almacen, cuenta):
     assert [e["texto"] for e in turno["entradas"]] == ["Buenos días", "¡Hola! Completé el formulario"]
 
 
-def test_el_saludo_automatico_del_celular_no_cuenta_como_respuesta_del_bot(almacen, cuenta):
+def eco(texto="✨ ¿Y si tus mayores adversidades escondieran las claves de tu mayor riqueza?", mid="eco-1"):
+    return Eco(
+        cuenta_externa="111",
+        provider_message_id=mid,
+        destinatario="51999999001",
+        tipo="text",
+        texto=texto,
+        timestamp=ahora().replace(microsecond=0),
+        contenido={"from": "111", "to": "51999999001", "id": mid, "type": "text", "text": {"body": texto}},
+    )
+
+
+def llego_hace(almacen, segundos):
+    """La persona escribió hace `segundos` (según WhatsApp y según el bot)."""
+    with almacen.conexion() as conn:
+        conn.execute("ALTER TABLE mensaje DISABLE TRIGGER revision_creciente")
+        conn.execute(
+            """UPDATE mensaje SET created_at=now()-(%s * interval '1 second'),
+            occurred_at=now()-(%s * interval '1 second') WHERE direccion='ENTRANTE'""",
+            (segundos, segundos),
+        )
+        conn.execute("ALTER TABLE mensaje ENABLE TRIGGER revision_creciente")
+
+
+def celular_hasta(almacen):
+    with almacen.conexion() as conn:
+        return conn.execute("SELECT celular_hasta FROM conversacion").fetchone()["celular_hasta"]
+
+
+def test_el_saludo_automatico_del_celular_no_calla_al_bot_ni_cuenta_como_respuesta(almacen, cuenta):
+    """Lo que pasó el 22 dic: el «✨» sale al segundo y el bot quedaba callado 12 horas en ese chat."""
+    ajustar(almacen, cuenta)
+    cola = Cola(almacen)
+    almacen.ingresar([entrada("m1", "Buenos días")])
+    almacen.ingresar([], ecos=[eco()])
+    assert celular_hasta(almacen) is None
+    assert cola.tomar() is None  # sigue esperando: el bot todavía no contestó
+    envejecer(almacen, 181)
+    turno = cola.tomar()
+    assert turno is not None and turno["primera_respuesta"] is True
+    assert [e["texto"] for e in turno["entradas"]] == ["Buenos días"]
+
+
+def test_lo_que_el_dueno_escribe_desde_el_celular_sigue_callando_al_bot(almacen, cuenta):
     ajustar(almacen, cuenta)
     almacen.ingresar([entrada("m1", "Buenos días")])
-    with almacen.conexion() as conn:
-        conv = conn.execute("SELECT id,ambito,cuenta_id,secuencia FROM conversacion").fetchone()
-        contenido = {"type": "text", "body": "✨ ¿Y si tus mayores adversidades…?", "eco": True}
-        conn.execute(
-            """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
-            contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE','text',%s,%s,'eco',now())""",
-            (
-                nuevo_id(),
-                conv["ambito"],
-                conv["cuenta_id"],
-                conv["id"],
-                conv["secuencia"] + 1,
-                contenido["body"],
-                Jsonb(contenido),
-            ),
-        )
-        conn.execute("UPDATE conversacion SET secuencia=secuencia+1,revision=revision+1 WHERE id=%s", (conv["id"],))
-    assert Cola(almacen).tomar() is None  # sigue esperando: el bot todavía no contestó
+    llego_hace(almacen, 40)
+    almacen.ingresar([], ecos=[eco("Hola, soy Kelin, te cuento por aquí")])
+    assert celular_hasta(almacen) is not None
+    envejecer(almacen, 181)
+    assert Cola(almacen).tomar() is None
+
+
+def test_sin_espera_configurada_todo_eco_es_del_dueno_como_siempre(almacen, cuenta):
+    almacen.ingresar([entrada("m1", "Buenos días")])
+    almacen.ingresar([], ecos=[eco()])
+    assert celular_hasta(almacen) is not None
 
 
 def test_la_primera_respuesta_lleva_el_cierre_unos_segundos_despues(almacen, cuenta):
@@ -110,6 +145,16 @@ def test_despues_de_la_primera_respuesta_no_espera_ni_repite_el_cierre(almacen, 
     assert turno is not None and turno["primera_respuesta"] is False
     contestar(cola, turno, "La VIP incluye el almuerzo.")
     assert [s["texto"] for s in salientes(almacen)].count(CIERRE) == 1
+
+
+def test_si_la_primera_respuesta_pregunta_algo_no_lleva_cierre(almacen, cuenta):
+    """Captación, grupos e inscripción leen la última pregunta del bot: el cierre no puede taparla."""
+    ajustar(almacen, cuenta)
+    cola = Cola(almacen)
+    almacen.ingresar([entrada("m1", "Hola")])
+    envejecer(almacen, 181)
+    contestar(cola, cola.tomar(), "¡Hola! ¿Cómo te llamas?")
+    assert [s["texto"] for s in salientes(almacen)] == ["¡Hola! ¿Cómo te llamas?"]
 
 
 def test_si_pasa_a_una_persona_no_lleva_cierre(almacen, cuenta):

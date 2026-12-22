@@ -85,7 +85,15 @@ class Cola:
                 AND (NOT %(con_agente)s OR (%(modo)s='agente') = a.agente_ia
                      OR (%(modo)s='general' AND (SELECT max(m.created_at) FROM mensaje m
                          WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
-                         <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')))
+                         <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')
+                         -- Con espera de primera respuesta, el respaldo tampoco se adelanta al agente.
+                         AND (a.primera_espera_s=0
+                              OR EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id
+                                        AND s.direccion='SALIENTE'
+                                        AND NOT coalesce((s.contenido->>'eco')::boolean, false))
+                              OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                                  AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                                 <=now()-((a.primera_espera_s + %(margen)s) * interval '1 second'))))
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
                 -- Incidente I-008: un chat al que el bot todavía no contestó (lo del celular no cuenta)
@@ -234,6 +242,18 @@ class Cola:
             )
 
     PAUSA_CIERRE_S = 4
+
+    @staticmethod
+    def _pregunta_algo(propuesta: Propuesta) -> bool:
+        """Una respuesta que pregunta (texto con «?», botones o lista) espera algo de la persona: el cierre
+        no va detrás, porque captación, grupos e inscripción leen el último mensaje del bot para saber qué
+        preguntó."""
+        if (
+            getattr(propuesta, "burbujas", None) is not None
+            or getattr(propuesta, "contenido", None) is not None
+        ):
+            return True
+        return "?" in propuesta.respuesta
 
     def _salidas(
         self, propuesta: Propuesta, en_red: bool, cierre: str | None = None
@@ -469,7 +489,10 @@ class Cola:
             # (no cuando pasa a una persona: ahí ya se le dijo que alguien le escribe).
             cierre = (
                 turno.get("cuenta_cierre")
-                if turno.get("primera_respuesta") and not propuesta.derivar and not en_red
+                if turno.get("primera_respuesta")
+                and not propuesta.derivar
+                and not en_red
+                and not self._pregunta_algo(propuesta)
                 else None
             )
             for i, (content, hora) in enumerate(self._salidas(propuesta, en_red, cierre)):

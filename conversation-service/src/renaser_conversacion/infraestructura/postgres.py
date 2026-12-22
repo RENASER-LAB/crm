@@ -445,6 +445,15 @@ class Almacen:
             VALUES(%s,%s,%s,%s,%s,%s)""",
             (nuevo_id(), cuenta["ambito"], cuenta["id"], eco.provider_message_id, huella, mid),
         )
+        if self._es_automatico_del_celular(conn, cuenta, convo["id"], eco):
+            # Incidente I-008: el saludo o la ausencia automáticos de WhatsApp Business no son el dueño
+            # contestando. Quedan en el chat, pero el bot no se calla ni da por atendido lo que llegó.
+            conn.execute(
+                "UPDATE conversacion SET secuencia=%s,revision=revision+1 WHERE id=%s",
+                (secuencia, convo["id"]),
+            )
+            resultado["aceptados"] += 1
+            return
         # Lo que la persona había escrito y esperaba respuesta ya lo atendió el dueño: el bot no lo contesta
         # cuando venza la pausa. La revisión sube, así que un turno en vuelo se descarta al completarse.
         conn.execute(
@@ -454,6 +463,24 @@ class Almacen:
             (secuencia, self.settings.celular_pausa_min, convo["id"]),
         )
         resultado["aceptados"] += 1
+
+    ECO_AUTOMATICO_S = 10
+
+    @classmethod
+    def _es_automatico_del_celular(cls, conn, cuenta: dict, conversacion_id, eco: Eco) -> bool:
+        """En un número con espera de primera respuesta, un eco que sale a los `ECO_AUTOMATICO_S` segundos de
+        un mensaje de la persona es el saludo o la ausencia automáticos del celular: nadie lee y contesta tan
+        rápido. Sin espera configurada, todo eco es del dueño, como siempre."""
+        if not cuenta.get("primera_espera_s"):
+            return False
+        ultima = conn.execute(
+            """SELECT max(occurred_at) AS t FROM mensaje WHERE conversacion_id=%s
+            AND direccion='ENTRANTE' AND procedencia='VIVO'""",
+            (conversacion_id,),
+        ).fetchone()["t"]
+        if ultima is None:
+            return False
+        return abs((min(eco.timestamp, ahora()) - ultima).total_seconds()) <= cls.ECO_AUTOMATICO_S
 
     @staticmethod
     def _ciclo_de_cuenta(conn, ciclo: CicloCuenta) -> None:

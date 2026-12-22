@@ -2782,8 +2782,8 @@ paths:
   /v1/plantillas:
     get:
       summary: Plantillas Disponibles
-      description: Plantillas aprobadas, vigentes y de finalidad SERVICIO de la cuenta
-        (scope `chat:read`).
+      description: Plantillas aprobadas y vigentes, de servicio o de utilidad (TRAMITE),
+        de la cuenta (`chat:read`).
       operationId: plantillas_disponibles_v1_plantillas_get
       parameters:
       - name: account_id
@@ -5881,6 +5881,22 @@ components:
             maxLength: 3000
           - type: 'null'
           title: Agente Instrucciones
+        primera_espera_s:
+          anyOf:
+          - type: integer
+            maximum: 600.0
+            minimum: 0.0
+          - type: 'null'
+          title: Primera Espera S
+          description: Segundos que espera el bot antes de contestar un chat nuevo.
+        cierre:
+          anyOf:
+          - type: string
+            maxLength: 300
+            minLength: 1
+          - type: 'null'
+          title: Cierre
+          description: Mensaje que sigue a la primera respuesta.
         estado:
           anyOf:
           - type: string
@@ -7719,6 +7735,15 @@ components:
           - type: string
           - type: 'null'
           title: Agente Instrucciones
+        primera_espera_s:
+          type: integer
+          title: Primera Espera S
+          default: 0
+        cierre:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cierre
         estado:
           type: string
           enum:
