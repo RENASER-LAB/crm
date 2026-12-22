@@ -134,7 +134,8 @@ class TestimoniosIT extends BaseConversacionUS4 {
                 assertThat(t.hasNonNull("nombrePublico")).isFalse();
             }
         }
-        assertThat(deRenaser.toString()).doesNotContain("telefono").doesNotContain("+51").doesNotContain("c-1");
+        // La referencia de la conversación no sale. Se busca entre comillas: suelta, «c-1» aparece al azar dentro de un UUID (I-009).
+        assertThat(deRenaser.toString()).doesNotContain("telefono").doesNotContain("+51").doesNotContain("\"c-1\"");
         mvc.perform(get("/api/admin/testimonios?permiso=SIN_PERMISO")).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/testimonios?permiso=TODOS")).andExpect(status().isForbidden());
     }
