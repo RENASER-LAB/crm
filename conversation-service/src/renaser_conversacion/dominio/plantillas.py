@@ -23,7 +23,7 @@ class Plantillas:
             Autenticacion.vigente(conn, principal, "chat:read", account_id, cuenta["ambito"])
             rows = conn.execute(
                 """SELECT nombre,idioma,variables FROM plantilla_autorizada
-                WHERE ambito=%s AND cuenta_id=%s AND estado='APROBADA' AND finalidad='SERVICIO'
+                WHERE ambito=%s AND cuenta_id=%s AND estado='APROBADA' AND finalidad IN ('SERVICIO','TRAMITE')
                 AND valid_until>now() ORDER BY nombre,idioma""",
                 (cuenta["ambito"], account_id),
             ).fetchall()

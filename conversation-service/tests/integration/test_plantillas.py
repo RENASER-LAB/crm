@@ -1,5 +1,5 @@
 """Spec 011 (R3): GET /v1/plantillas lista solo las plantillas con que la consola puede responder fuera de la
-ventana: aprobadas, vigentes, de finalidad SERVICIO y de la cuenta pedida."""
+ventana: aprobadas, vigentes, de servicio o de utilidad (TRAMITE) y de la cuenta pedida."""
 
 from datetime import timedelta
 
@@ -40,7 +40,7 @@ def bearer(almacen, cuenta, scopes=("chat:read",), cuentas=None):
     return {"Authorization": "Bearer " + token}
 
 
-def test_solo_aprobadas_vigentes_de_servicio_y_de_la_cuenta(almacen, cuenta, api):
+def test_solo_aprobadas_vigentes_de_servicio_o_utilidad_y_de_la_cuenta(almacen, cuenta, api):
     plantilla(almacen, cuenta, "retomar_atencion", variables=("1", "2"))
     plantilla(almacen, cuenta, "aviso_corto", variables=())
     plantilla(almacen, cuenta, "en_revision", estado="EN_REVISION")
@@ -55,6 +55,7 @@ def test_solo_aprobadas_vigentes_de_servicio_y_de_la_cuenta(almacen, cuenta, api
     assert r.json() == {
         "items": [
             {"name": "aviso_corto", "language": "es", "variables": []},
+            {"name": "recordatorio", "language": "es", "variables": ["1"]},
             {"name": "retomar_atencion", "language": "es", "variables": ["1", "2"]},
         ]
     }
