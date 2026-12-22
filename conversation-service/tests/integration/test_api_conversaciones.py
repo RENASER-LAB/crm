@@ -485,6 +485,18 @@ def test_tomar_fuera_de_ventana_por_iniciativa_del_equipo_autoriza_solo_plantill
     assert mandar(content=servicio).json()["code"] == "baja"
 
 
+def test_fuera_de_ventana_el_chat_acepta_una_plantilla_de_utilidad(almacen, cuenta, cliente):
+    """Una plantilla de utilidad (TRAMITE, como las de recordatorio) también sirve para retomar el chat."""
+    c = fuera_de_ventana(almacen, cargar(almacen), "AUTOMATICA")
+    t = tomar(cliente, c)
+    url = f"/v1/conversaciones/{c['id']}/mensajes"
+    utilidad = solicitud(c, t) | {
+        "content": plantilla_servicio(almacen, cuenta, "retomar_conversacion", "TRAMITE")
+    }
+    r = cliente.post(url, json=utilidad, headers={"Idempotency-Key": str(nuevo_id())})
+    assert r.status_code == 202, r.text
+
+
 def test_refrescar_la_toma_fuera_de_ventana_no_alarga_la_autorizacion(almacen, cuenta, cliente):
     c = fuera_de_ventana(almacen, cargar(almacen))
     primera = autorizacion(almacen, tomar(cliente, c))

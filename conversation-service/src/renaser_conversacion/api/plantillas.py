@@ -15,6 +15,6 @@ class PaginaPlantillas(BaseModel):
 
 @router.get("/plantillas", response_model=PaginaPlantillas)
 async def plantillas_disponibles(request: Request, account_id: IdNuevo):
-    """Plantillas aprobadas, vigentes y de finalidad SERVICIO de la cuenta (scope `chat:read`)."""
+    """Plantillas aprobadas y vigentes, de servicio o de utilidad (TRAMITE), de la cuenta (`chat:read`)."""
     actor = await principal(request)
     return await run_in_threadpool(Plantillas(request.app.state.almacen).disponibles, actor, account_id)

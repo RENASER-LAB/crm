@@ -175,7 +175,14 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         plantilla = contexto.get("plantilla_local")
         if not plantilla or plantilla["estado"] != "APROBADA" or plantilla["valid_until"] <= ahora:
             return "plantilla_no_aprobada"
-        if plantilla["finalidad"] != aut["finalidad"]:
+        # Desde el chat (MANUAL, autorización de servicio) vale también una plantilla de utilidad (TRAMITE):
+        # es lo que WhatsApp permite para retomar una conversación. Una de campaña (marketing), nunca.
+        de_utilidad_en_el_chat = (
+            contexto["origen"] == "MANUAL"
+            and aut["finalidad"] == "SERVICIO"
+            and plantilla["finalidad"] == "TRAMITE"
+        )
+        if plantilla["finalidad"] != aut["finalidad"] and not de_utilidad_en_el_chat:
             return "finalidad_plantilla_invalida"
         if set(contenido.get("variables", {})) != set(plantilla["variables"]):
             return "variables_plantilla_invalidas"
