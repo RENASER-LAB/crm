@@ -220,7 +220,7 @@ class InvitacionesIT extends PruebaDeIntegracion {
         assertThat(o.campanaCodigo()).startsWith("c");
         assertThat(o.etapa()).isEqualTo("DATOS");
         assertThat(o.precio()).isEqualTo("S/ 30.00");
-        assertThat(o.dia()).matches("[a-zé]{3} \\d{2}/\\d{2} 18:00");
+        assertThat(o.dia()).matches("[a-záé]{3} \\d{2}/\\d{2} 18:00");
         assertThat(s.plantilla().nombre()).isEqualTo("invitacion_evento");
         assertThat(s.plantilla().idioma()).isEqualTo("es");
         assertThat(s.plantilla().variables()).containsEntry("1", "Ana").containsEntry("2", "Evento taller-pago")
