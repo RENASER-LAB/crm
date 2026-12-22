@@ -5897,6 +5897,18 @@ components:
           - type: 'null'
           title: Cierre
           description: Mensaje que sigue a la primera respuesta.
+        palabras_activacion:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 60
+              minLength: 2
+            type: array
+            maxItems: 50
+          - type: 'null'
+          title: Palabras Activacion
+          description: Si tiene palabras, el bot solo responde mensajes del evento;
+            vacía, responde todo.
         estado:
           anyOf:
           - type: string
@@ -7744,6 +7756,12 @@ components:
           - type: string
           - type: 'null'
           title: Cierre
+        palabras_activacion:
+          items:
+            type: string
+          type: array
+          maxItems: 50
+          title: Palabras Activacion
         estado:
           type: string
           enum:

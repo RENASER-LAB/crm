@@ -45,6 +45,8 @@ CAMPOS_EDITABLES = (
     # Incidente I-008: espera antes de la primera respuesta de un chat y el mensaje de cierre que la sigue.
     "primera_espera_s",
     "cierre",
+    # Solo habla si el mensaje es del evento (lista vacía: responde todo).
+    "palabras_activacion",
 )
 # Estos propósitos responden por su guía y el cerebro de su marca: sin guía no hay qué responder (spec 038).
 PROPOSITOS_CON_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
@@ -72,6 +74,7 @@ def vista(c: dict) -> dict:
         "agente_instrucciones": c.get("agente_instrucciones"),
         "primera_espera_s": c.get("primera_espera_s", 0),
         "cierre": c.get("cierre"),
+        "palabras_activacion": c.get("palabras_activacion") or [],
         "estado": c["estado"],
         "principal": c["principal"],
         "coexistencia": c["coexistencia"],
@@ -311,6 +314,10 @@ class Numeros:
             ):
                 if isinstance(nuevos.get(campo), str):
                     nuevos[campo] = nuevos[campo].strip() or None
+            if isinstance(nuevos.get("palabras_activacion"), list):
+                # Sin espacios de más ni repetidas; el orden se conserva para mostrarlo igual en la consola.
+                limpias = [p.strip() for p in nuevos["palabras_activacion"] if p and p.strip()]
+                nuevos["palabras_activacion"] = list(dict.fromkeys(limpias))
             estado = cambios.get("estado")
             if estado and estado != cuenta["estado"]:
                 if cuenta["estado"] not in ("ACTIVO", "PAUSADO"):

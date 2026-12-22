@@ -4,6 +4,7 @@ import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
+from renaser_conversacion.dominio.activacion import activado
 from renaser_conversacion.dominio.agente import Agente
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.citas import Citas
@@ -31,6 +32,8 @@ from renaser_conversacion.infraestructura.crm_material import CrmMaterial
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.portero.dominio import vinculo
 from renaser_conversacion.workers.cola import Cola
+
+MODELO_ACTIVACION = "activacion-v1"
 
 CONTINUA_POR_WHATSAPP = (
     "Para inscribirte necesito tu número de WhatsApp. Escríbenos desde este enlace y seguimos allá, "
@@ -248,6 +251,15 @@ class Turnos:
                     "asistente_tono": turno.get("cuenta_asistente_tono"),
                 }
             )
+        if not red and not activado(turno):
+            # Número que solo habla de eventos (el 969, con coexistencia): lo demás es de su dueña.
+            await asyncio.to_thread(
+                self.cola.completar,
+                turno,
+                PropuestaSilenciosa(respuesta="-", motivo="sin_palabra_de_activacion"),
+                MODELO_ACTIVACION,
+            )
+            return True
         if not red:
             # Quien ya dio su nombre (aquí o en otro chat con este número) no vuelve a dárselo a nadie.
             turno["nombre_conocido"] = await asyncio.to_thread(self._nombre_conocido, turno)

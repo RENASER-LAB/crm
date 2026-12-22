@@ -173,3 +173,24 @@ def test_sin_ajustes_el_numero_responde_como_siempre(almacen, cuenta):
     assert turno is not None
     contestar(cola, turno)
     assert len(salientes(almacen)) == 1
+
+
+def test_un_numero_solo_de_eventos_no_le_contesta_a_los_clientes_de_su_duena(almacen, cuenta):
+    """22 dic: el 969 tiene coexistencia; «Hola Kelin» queda para ella, el formulario lo atiende el bot."""
+    from renaser_conversacion.dominio.activacion import activado
+
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET palabras_activacion=%s,revision=revision+1 WHERE id=%s",
+            (["riqueza con proposito", "formulario"], cuenta["id"]),
+        )
+    cola = Cola(almacen)
+    almacen.ingresar([entrada("m1", "Hola Kelin, se trata de trabajo")])
+    primero = cola.tomar()
+    assert not activado(primero)
+    almacen.ingresar([entrada("m2", "¡Hola! Completé el formulario", remitente="51999999002")])
+    otro = cola.tomar()
+    assert otro["cuenta_palabras_activacion"] == ["riqueza con proposito", "formulario"]
+    evento = {"contenido": {"type": "EVENTO", "facts": {"nombre": "Riqueza con Propósito"}}}
+    assert not activado(otro)  # sin evento publicado para el número, ni el formulario lo activa
+    assert activado(otro | {"publicaciones": [evento]})

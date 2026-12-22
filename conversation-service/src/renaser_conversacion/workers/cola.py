@@ -55,6 +55,7 @@ class Cola:
                 a.agente_tope_dia AS cuenta_agente_tope_dia,
                 a.agente_instrucciones AS cuenta_agente_instrucciones,
                 a.primera_espera_s AS cuenta_primera_espera_s, a.cierre AS cuenta_cierre,
+                a.palabras_activacion AS cuenta_palabras_activacion,
                 NOT EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
                            AND NOT coalesce((s.contenido->>'eco')::boolean, false)) AS primera_respuesta,
                 (SELECT count(*) FROM cuenta_canal x
