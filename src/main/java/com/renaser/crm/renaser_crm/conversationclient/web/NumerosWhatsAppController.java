@@ -60,10 +60,14 @@ public class NumerosWhatsAppController {
     private static final String ACTOR = "consola";
     /** Lo único que se puede editar de un número; lo demás lo fija el sistema. */
     private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado",
-            "asistenteNombre", "asistenteTono", "agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
+            "asistenteNombre", "asistenteTono", "agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones",
+            "primeraEsperaS", "cierre");
     /** Los ajustes del agente (spec 041): cambiarlos pide el permiso {@code agente:encender}, salvo apagarlo. */
     private static final List<String> DEL_AGENTE = List.of("agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
     private static final int AGENTE_COMPLEMENTO_MAXIMO = 3000;
+    /** Incidente I-008: espera antes de la primera respuesta de un chat (segundos) y largo del mensaje de cierre. */
+    private static final int PRIMERA_ESPERA_MAXIMA_S = 600;
+    private static final int CIERRE_MAXIMO = 300;
     /** Los propósitos de un número (spec 038). {@code MARCA} es el nombre viejo de {@code VENTAS}. */
     private static final List<String> PROPOSITOS = List.of("VENTAS", "EVENTOS", "SEGUIMIENTO", "SOPORTE");
     private static final int ASISTENTE_NOMBRE_MAXIMO = 40;
@@ -220,7 +224,27 @@ public class NumerosWhatsAppController {
                 cambio.put(campo, texto);
             }
         }
-        return agente(cambio);
+        ResponseEntity<JsonNode> primera = primeraRespuesta(cambio);
+        return primera != null ? primera : agente(cambio);
+    }
+
+    /** Incidente I-008: la espera de la primera respuesta va de 0 a 600 s; el cierre, hasta 300 caracteres (en blanco lo quita). */
+    private ResponseEntity<JsonNode> primeraRespuesta(ObjectNode cambio) {
+        if (cambio.has("primera_espera_s")) {
+            JsonNode v = cambio.get("primera_espera_s");
+            if (!v.isIntegralNumber() || v.asInt() < 0 || v.asInt() > PRIMERA_ESPERA_MAXIMA_S) {
+                return rechazo(422, "primera_respuesta_invalida", "La espera de la primera respuesta va de 0 a " + PRIMERA_ESPERA_MAXIMA_S + " segundos.");
+            }
+        }
+        if (cambio.has("cierre") && !cambio.get("cierre").isNull()) {
+            JsonNode v = cambio.get("cierre");
+            String texto = v.isString() ? v.asString().strip() : null;
+            if (texto == null || texto.codePointCount(0, texto.length()) > CIERRE_MAXIMO) {
+                return rechazo(422, "primera_respuesta_invalida", "El mensaje de cierre tiene hasta " + CIERRE_MAXIMO + " caracteres.");
+            }
+            if (texto.isEmpty()) cambio.putNull("cierre"); else cambio.put("cierre", texto);
+        }
+        return null;
     }
 
     /** Los ajustes del agente (spec 041): encendido sí o no, espera de 3 a 15 s, tope de 1 a 100 y complemento de hasta 3000 caracteres. */
@@ -266,6 +290,7 @@ public class NumerosWhatsAppController {
             case "agenteEsperaS" -> "agente_espera_s";
             case "agenteTopeDia" -> "agente_tope_dia";
             case "agenteInstrucciones" -> "agente_instrucciones";
+            case "primeraEsperaS" -> "primera_espera_s";
             default -> campo;
         };
     }
@@ -404,6 +429,10 @@ public class NumerosWhatsAppController {
         if (b.path("agente_ia").isBoolean()) n.put("agenteIa", b.path("agente_ia").asBoolean());
         if (b.path("agente_espera_s").isIntegralNumber()) n.put("agenteEsperaS", b.path("agente_espera_s").asInt());
         if (b.path("agente_tope_dia").isIntegralNumber()) n.put("agenteTopeDia", b.path("agente_tope_dia").asInt());
+        if (b.path("primera_espera_s").isIntegralNumber()) n.put("primeraEsperaS", b.path("primera_espera_s").asInt());
+        if (b.has("cierre")) {
+            if (b.path("cierre").isString()) n.put("cierre", b.path("cierre").asString()); else n.putNull("cierre");
+        }
         if (b.has("agente_instrucciones")) {
             if (b.path("agente_instrucciones").isString()) n.put("agenteInstrucciones", b.path("agente_instrucciones").asString());
             else n.putNull("agenteInstrucciones");

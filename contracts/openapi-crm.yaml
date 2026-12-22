@@ -1990,6 +1990,8 @@ paths:
                 agenteEsperaS: { type: integer, minimum: 3, maximum: 15, description: 'Segundos sin mensajes nuevos antes de responder' }
                 agenteTopeDia: { type: integer, minimum: 1, maximum: 100, description: 'Respuestas del agente por persona y por día' }
                 agenteInstrucciones: { type: string, nullable: true, maxLength: 3000, description: 'Complemento a las instrucciones de la marca, solo para este número' }
+                primeraEsperaS: { type: integer, minimum: 0, maximum: 600, description: 'Incidente I-008: segundos que espera el bot desde el primer mensaje de un chat al que todavía no contestó. 0 = al toque' }
+                cierre: { type: string, nullable: true, maxLength: 300, description: 'Incidente I-008: mensaje que sale unos segundos después de la primera respuesta, si esa respuesta no pregunta nada. En blanco lo quita' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
         '400': { description: if_match_invalido }
@@ -4927,6 +4929,8 @@ components:
         principal: { type: boolean }
         coexistencia: { type: boolean }
         ultimoAviso: { type: string, format: date-time, nullable: true }
+        primeraEsperaS: { type: integer, minimum: 0, maximum: 600, description: 'Incidente I-008: espera antes de la primera respuesta de un chat' }
+        cierre: { type: string, nullable: true, maxLength: 300, description: 'Incidente I-008: mensaje que sigue a la primera respuesta' }
         revision: { type: integer }
     ArchivoDelAsistente:
       type: object

@@ -122,6 +122,24 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         cambiar("{\"agenteEsperaS\":15,\"agenteTopeDia\":1,\"agenteInstrucciones\":\"" + "x".repeat(3000) + "\"}").andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("incidente I-008: la espera de la primera respuesta (0 a 600 s) y el cierre (hasta 300) pasan al bot sin el permiso del agente")
+    void primeraRespuesta() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(",\"primera_espera_s\":180,\"cierre\":\"Estamos aquí para ayudarte 🤗\""));
+        JsonNode n = json.readTree(cambiar("{\"primeraEsperaS\":180,\"cierre\":\" Estamos aquí para ayudarte 🤗 \"}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode alBot = json.readTree(BOT.de("PATCH", "/v1/numeros/" + NUMERO).getFirst().cuerpo());
+        assertThat(alBot.get("primera_espera_s").asInt()).isEqualTo(180);
+        assertThat(alBot.get("cierre").asText()).isEqualTo("Estamos aquí para ayudarte 🤗");
+        assertThat(n.get("primeraEsperaS").asInt()).isEqualTo(180);
+        assertThat(n.get("cierre").asText()).isEqualTo("Estamos aquí para ayudarte 🤗");
+        for (String c : new String[] {"{\"primeraEsperaS\":-1}", "{\"primeraEsperaS\":601}", "{\"primeraEsperaS\":\"180\"}",
+                "{\"cierre\":\"" + "x".repeat(301) + "\"}"}) {
+            cambiar(c).andExpect(status().isUnprocessableContent());
+        }
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(1);
+    }
+
     // ------------------------------------------------------------------ C-08
 
     private UUID rosa() {

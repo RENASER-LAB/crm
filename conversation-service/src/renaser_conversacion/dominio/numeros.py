@@ -42,6 +42,9 @@ CAMPOS_EDITABLES = (
     "agente_espera_s",
     "agente_tope_dia",
     "agente_instrucciones",
+    # Incidente I-008: espera antes de la primera respuesta de un chat y el mensaje de cierre que la sigue.
+    "primera_espera_s",
+    "cierre",
 )
 # Estos propósitos responden por su guía y el cerebro de su marca: sin guía no hay qué responder (spec 038).
 PROPOSITOS_CON_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
@@ -67,6 +70,8 @@ def vista(c: dict) -> dict:
         "agente_espera_s": c.get("agente_espera_s", 8),
         "agente_tope_dia": c.get("agente_tope_dia", 20),
         "agente_instrucciones": c.get("agente_instrucciones"),
+        "primera_espera_s": c.get("primera_espera_s", 0),
+        "cierre": c.get("cierre"),
         "estado": c["estado"],
         "principal": c["principal"],
         "coexistencia": c["coexistencia"],
@@ -302,6 +307,7 @@ class Numeros:
                 "asistente_nombre",
                 "asistente_tono",
                 "agente_instrucciones",
+                "cierre",
             ):
                 if isinstance(nuevos.get(campo), str):
                     nuevos[campo] = nuevos[campo].strip() or None
