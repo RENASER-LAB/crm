@@ -12,8 +12,8 @@ import { HistorialConversaciones } from './historial';
 type Lector = { get(nombre: string): string | null };
 
 /**
- * «Conversaciones» (`/conversaciones`): los chats del bot nuevo, a pantalla completa (specs 011 y 052), y, desde su menú, el
- * historial del bot anterior, de solo lectura.
+ * «Conversaciones» (`/conversaciones`): los WhatsApp de la empresa y sus chats, a pantalla completa, y, desde su menú, el historial
+ * del bot anterior, de solo lectura.
  *
  * Qué se abre lo decide `pestanaDesdeQuery`. Un enlace con solo `?id=` (Interesados, la ficha de contacto) puede ser de una
  * conversación del bot anterior: se pregunta primero al CRM y, si la conoce, se abre en el historial.
@@ -23,7 +23,7 @@ type Lector = { get(nombre: string): string | null };
   imports: [CapaDeDialogo, BandejaConversaciones, HistorialConversaciones, ExportarContactos, Dialogo, Icono],
   template: `
     @if (resolviendo()) {
-      <p class="abriendo" aria-live="polite">Abriendo la conversación…</p>
+      <p class="abriendo" aria-live="polite">Abriendo el chat…</p>
     } @else if (pestana() === 'historial') {
       <div class="historial">
         <button type="button" class="volver" (click)="ir('bandeja')"><app-icono nombre="volver" />Chats</button>

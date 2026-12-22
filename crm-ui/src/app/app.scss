@@ -15,6 +15,17 @@
 
 .area { min-width: 0; }
 
+/* En Conversaciones el menú se guarda a la izquierda y sale encima, con el nombre de cada sección. */
+.consola.inmersiva:not(.sin-carcasa) {
+  @media (min-width: 900px) {
+    display: block;
+    .lateral { position: fixed; left: 0; z-index: var(--z-modal); width: var(--lateral-ancho); visibility: hidden; transform: translateX(-100%); transition: transform 200ms var(--curva), visibility 0s 200ms; }
+    .lateral.abierto { visibility: visible; transform: none; box-shadow: 0 0 40px rgb(11 20 26 / 0.35); transition: transform 300ms var(--curva), visibility 0s; }
+    .velo { position: fixed; inset: 0; z-index: var(--z-modal); background: rgb(11 20 26 / 0.45); opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease-out); }
+    .velo.abierto { opacity: 1; pointer-events: auto; }
+  }
+}
+
 /* ======================  Barra lateral  ======================
    Marino en los dos temas, como en las capturas de referencia (specs/004). El ítem activo es
    una píldora azul rellena; el azul es fijo aquí aunque el acento de Ajustes sea otro, porque

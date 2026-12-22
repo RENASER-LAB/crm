@@ -12,6 +12,7 @@ import type { ConversacionBandejaApi } from './core/conversaciones/bandeja-api';
 import { CLAVE_APARIENCIA } from './core/apariencia/apariencia';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
+import { MenuCrm } from './features/conversations/menu-crm';
 import { InformesNuevos } from './core/coach/informes-nuevos';
 import { AnalisisHabilitado } from './core/analisis-contenido/analisis-habilitado';
 import { CapturasPendientes } from './core/pagos/capturas-pendientes';
@@ -213,18 +214,52 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     backend.expectNone('/api/bandeja/estado');
   });
 
-  it('en Conversaciones queda solo el menú en iconos, con «Salir», sin las barras ni cambiar lo guardado', async () => {
+  it('en Conversaciones el menú se guarda, con «Salir» dentro, sin las barras ni cambiar lo guardado', async () => {
     await montar('/conversaciones');
     await responderCanales();
-    expect(raiz().querySelector('.consola')?.classList).toContain('colapsada');
+    const consola = () => raiz().querySelector('.consola')!.classList;
+    expect(consola()).toContain('inmersiva');
+    expect(consola()).not.toContain('colapsada'); // abierto enseña el nombre de cada sección, no solo iconos
     expect(raiz().querySelector('.barra')).toBeNull();
     expect(raiz().querySelector('app-menu-movil')).toBeNull();
+    expect(lateral()!.hasAttribute('inert')).toBe(true);
     expect(lateral()!.querySelector('button.colapsar')).toBeNull();
-    expect(lateral()!.querySelector('button.salir')?.getAttribute('aria-label')).toBe('Salir');
+    expect(lateral()!.querySelector('button.salir')?.textContent?.trim()).toBe('Salir');
     await TestBed.inject(Router).navigateByUrl('/asistentes');
     await listo();
-    expect(raiz().querySelector('.consola')?.classList).not.toContain('colapsada');
+    expect(consola()).not.toContain('inmersiva');
+    expect(lateral()!.hasAttribute('inert')).toBe(false);
     expect(raiz().querySelector('.barra')).not.toBeNull();
+    expect(raiz().querySelector('.velo')).toBeNull();
+  });
+
+  it('desde Conversaciones, «Menú del CRM» abre el menú encima; Escape, el velo o elegir una sección lo cierran', async () => {
+    await montar('/conversaciones');
+    await responderCanales();
+    const menu = TestBed.inject(MenuCrm);
+    const area = () => raiz().querySelector('.area')!;
+    menu.abrir();
+    await listo();
+    expect(lateral()!.hasAttribute('inert')).toBe(false);
+    expect(area().hasAttribute('inert')).toBe(true); // lo de atrás no se toca ni recibe el foco
+    lateral()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await listo();
+    expect(menu.abierto()).toBe(false);
+    expect(lateral()!.hasAttribute('inert')).toBe(true);
+    expect(area().hasAttribute('inert')).toBe(false);
+
+    menu.abrir();
+    await listo();
+    (raiz().querySelector('.velo') as HTMLElement).click();
+    await listo();
+    expect(menu.abierto()).toBe(false);
+
+    menu.abrir();
+    await listo();
+    [...lateral()!.querySelectorAll('a')].find((a) => a.textContent?.includes('Contactos'))!.click();
+    await listo();
+    expect(menu.abierto()).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/contactos');
   });
 
   it('se pliega a iconos y lo recuerda en el navegador', async () => {

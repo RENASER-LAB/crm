@@ -50,23 +50,24 @@ export interface VistaBandeja {
 }
 
 /**
- * Las vistas de la lista (spec 052). Las cuatro primeras son chips; «Equipo», «Resueltas» y «Postulantes» están en «Más filtros»,
- * del menú, y los archivados se abren desde su fila. Ninguna, salvo esa, muestra archivados.
+ * Las vistas de la lista. Se llaman con las mismas palabras que el chat dice quién responde: «Por responder», «Responde el bot»,
+ * «Respondes tú» y «Resueltos». Las tres primeras son chips y las demás están en «Más»; los archivados, además, se abren desde
+ * su fila, como en WhatsApp. Ninguna, salvo esa, muestra archivados.
  */
 export const VISTAS_BANDEJA: readonly VistaBandeja[] = [
   { id: 'todas', etiqueta: 'Todos', consulta: { archivadas: false }, vacio: 'Todavía no hay chats.' },
   { id: 'no-leidos', etiqueta: 'No leídos', consulta: { noLeidas: true, archivadas: false }, vacio: 'No hay chats sin leer.' },
-  { id: 'esperan', etiqueta: 'Te esperan', consulta: { pending: true, archivadas: false }, vacio: 'Nadie espera a una persona ahora mismo.' },
-  { id: 'bot', etiqueta: 'Bot', consulta: { state: 'AUTOMATICA', archivadas: false }, vacio: 'El bot no está atendiendo ningún chat.' },
-  { id: 'tomadas', etiqueta: 'Equipo', consulta: { state: 'TOMADA', archivadas: false }, vacio: 'El equipo no está atendiendo ningún chat.' },
-  { id: 'resueltas', etiqueta: 'Resueltas', consulta: { state: 'CERRADA', archivadas: false }, vacio: 'Todavía no hay conversaciones resueltas.' },
-  { id: 'postulantes', etiqueta: 'Postulantes', consulta: { postulantes: 'solo', archivadas: false }, vacio: 'No hay conversaciones de postulantes.' },
+  { id: 'esperan', etiqueta: 'Por responder', consulta: { pending: true, archivadas: false }, vacio: 'Nadie espera tu respuesta ahora.' },
+  { id: 'bot', etiqueta: 'Responde el bot', consulta: { state: 'AUTOMATICA', archivadas: false }, vacio: 'El bot no está respondiendo ningún chat.' },
+  { id: 'tomadas', etiqueta: 'Respondes tú', consulta: { state: 'TOMADA', archivadas: false }, vacio: 'No estás respondiendo ningún chat.' },
+  { id: 'resueltas', etiqueta: 'Resueltos', consulta: { state: 'CERRADA', archivadas: false }, vacio: 'Todavía no hay chats resueltos.' },
+  { id: 'postulantes', etiqueta: 'Postulantes', consulta: { postulantes: 'solo', archivadas: false }, vacio: 'No hay chats de postulantes.' },
   { id: 'archivadas', etiqueta: 'Archivados', consulta: { archivadas: true }, vacio: 'No hay chats archivados.' },
 ];
 
-/** Las que van como chip, a la vista; el resto, en «Más filtros». */
-export const VISTAS_A_LA_VISTA: readonly IdVistaBandeja[] = ['todas', 'no-leidos', 'esperan', 'bot'];
-export const VISTAS_EN_MAS: readonly IdVistaBandeja[] = ['tomadas', 'resueltas', 'postulantes'];
+/** Las que van como chip, a la vista; el resto, en «Más». */
+export const VISTAS_A_LA_VISTA: readonly IdVistaBandeja[] = ['todas', 'no-leidos', 'esperan'];
+export const VISTAS_EN_MAS: readonly IdVistaBandeja[] = ['bot', 'tomadas', 'resueltas', 'postulantes', 'archivadas'];
 
 export const VISTA_BANDEJA_INICIAL: IdVistaBandeja = 'todas';
 
@@ -80,7 +81,7 @@ export const FILTRO_BANDEJA_VACIO: FiltroBandeja = { vista: VISTA_BANDEJA_INICIA
 
 /**
  * La URL → el filtro de la Bandeja. Lo que no se entiende se ignora. `?vista=pendientes` y `?pendientes=true`, los
- * enlaces de antes a «Por atender» (Inicio todavía usa el primero), abren «Te esperan».
+ * enlaces de antes a «Por atender» (Inicio todavía usa el primero), abren «Por responder».
  */
 export function filtroBandejaDesdeQuery(params: Lector): FiltroBandeja {
   const pedida = params.get('vista');
@@ -142,8 +143,8 @@ export function textoVacioDeAlcance(f: FiltroBandeja, a: AlcanceRed): string | n
   const nombre = nombreDelAlcance(a);
   if (!nombre) return null;
   if (f.q.trim()) return `No encontramos ningún chat de ${nombre} con «${f.q.trim()}».`;
-  if (f.vista === 'todas') return `Todavía no hay conversaciones de ${nombre}.`;
-  return `No hay conversaciones de ${nombre} en esta vista. Prueba con «Todos».`;
+  if (f.vista === 'todas') return `Todavía no hay chats de ${nombre}.`;
+  return `No hay chats de ${nombre} en esta vista. Prueba con «Todos».`;
 }
 
 // ================================================================== Historial (chat del bot antiguo)

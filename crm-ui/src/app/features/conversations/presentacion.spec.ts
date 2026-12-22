@@ -7,7 +7,6 @@ import {
   urlDeMedio,
   esImportado,
   cuerpoMensaje,
-  estadoConversacion,
   etiquetaPostulante,
   estadoEntrega,
   opcionesMensaje,
@@ -16,14 +15,12 @@ import {
   textoDeFallo,
   tomaVigente,
   ventanaAbierta,
-  colorDeNumero,
   diaDeMensaje,
   duracionCorta,
   horaDeLista,
   horaDeMensaje,
   minutosDeVentana,
   partesDeTexto,
-  siglasDeNumero,
   vistaPrevia,
 } from './presentacion';
 import { guardarBorrador, leerBorradores } from './borradores';
@@ -46,16 +43,6 @@ const toma: EstadoAtencion = {
   },
   authorization_ref: { id: 'g', revision: 1 },
 };
-
-describe('estado «Importada»', () => {
-  it('una conversación traída de Meta y sin tráfico en vivo no es «Bot»', () => {
-    expect(estadoConversacion('AUTOMATICA', true)).toEqual({ texto: 'Importada', tono: 'neutro' });
-    expect(estadoConversacion('AUTOMATICA', false).texto).toBe('Bot');
-    expect(estadoConversacion('AUTOMATICA').texto).toBe('Bot');
-    // Si una persona la tomó, manda su estado real.
-    expect(estadoConversacion('TOMADA', true).texto).toBe('Equipo');
-  });
-});
 
 describe('etiqueta de postulante (spec 045)', () => {
   it('la que empezó el bot se distingue de un postulante que escribió primero y de un lead', () => {
@@ -145,10 +132,7 @@ describe('presentación de la bandeja · estado de entrega', () => {
 });
 
 describe('presentación de la bandeja · conversación y responder', () => {
-  it('estado y teléfono en llano', () => {
-    expect(estadoConversacion('PENDIENTE_HUMANO')).toEqual({ texto: 'Espera', tono: 'aviso' });
-    expect(estadoConversacion('AUTOMATICA').texto).toBe('Bot');
-    expect(estadoConversacion('CERRADA').texto).toBe('Resuelta');
+  it('el teléfono en llano', () => {
     expect(telefonoLegible('51999888777')).toBe('+51 999 888 777');
     expect(telefonoLegible('15551234567')).toBe('+15551234567');
   });
@@ -209,16 +193,6 @@ describe('como en WhatsApp (spec 052)', () => {
     igual('2*3*4 y mi_archivo_final');
     igual('* no es negrita *');
     expect(partesDeTexto('')).toEqual([]);
-  });
-
-  it('cada número tiene su color y sus siglas', () => {
-    const numeros = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}` }));
-    expect(colorDeNumero(numeros, 'n0')).toBe(1);
-    expect(colorDeNumero(numeros, 'n6')).toBe(1);
-    expect(colorDeNumero(numeros, 'otro')).toBeNull();
-    expect(siglasDeNumero('Kelin Merma')).toBe('KM');
-    expect(siglasDeNumero('Ventas')).toBe('VE');
-    expect(siglasDeNumero(null)).toBe('#');
   });
 
   it('los borradores se guardan por chat en la pestaña y vacíos se borran', () => {

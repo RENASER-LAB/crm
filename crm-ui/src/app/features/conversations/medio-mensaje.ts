@@ -14,6 +14,7 @@ import { medioDeMensaje, urlDeMedio } from './presentacion';
  */
 @Component({
   selector: 'app-medio-mensaje',
+  host: { '[class.a-la-vista]': "!fallo() && (medio()?.tipo === 'imagen' || medio()?.tipo === 'video')" },
   imports: [Dialogo, CapaDeDialogo, Icono, NotaDeVoz],
   template: `
     @if (medio(); as md) {
@@ -53,9 +54,9 @@ import { medioDeMensaje, urlDeMedio } from './presentacion';
   `,
   styles: `
     :host { display: block; }
-    .ampliar { display: block; min-width: 2.75rem; min-height: 2.75rem; margin: -2px -6px 4px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--r-md); }
+    .ampliar { display: block; min-width: 2.75rem; min-height: 2.75rem; margin: -3px -6px 4px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 0.375rem; }
     .ampliar:focus-visible, .documento:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 2px; }
-    .miniatura { display: block; width: 15rem; max-width: 100%; height: auto; border-radius: 0.625rem; }
+    .miniatura { display: block; width: 15rem; max-width: 100%; height: auto; border-radius: 0.375rem; }
     .sticker { display: block; width: 7.5rem; height: auto; }
     .video { display: block; max-width: min(20rem, 100%); border-radius: var(--r-md); }
     .documento { display: flex; align-items: center; gap: 0.75rem; min-width: 13.8rem; padding: 0.375rem 0.25rem; color: var(--texto); text-decoration: none; }

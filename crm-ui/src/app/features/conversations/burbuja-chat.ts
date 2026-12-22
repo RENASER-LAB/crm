@@ -1,13 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { CdkMenuTrigger } from '@angular/cdk/menu';
+import { ChangeDetectionStrategy, Component, TemplateRef, computed, input } from '@angular/core';
 import type { MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import { Icono, NombreIcono } from '../../shared/icono';
-import { Etiqueta } from '../../shared/ui/etiqueta';
 import { MedioMensaje } from './medio-mensaje';
 import {
   EstadoEntrega,
   autorMensaje,
   cuerpoMensaje,
-  esEco,
   esImportado,
   estadoEntrega,
   horaDeMensaje,
@@ -33,76 +32,101 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
 }
 
 /**
- * Un mensaje del chat. Lo que manda el equipo no lleva autor, como lo propio en WhatsApp; lo del bot, una campaña o el celular
- * del dueño sí, para no confundirlo. Para quien usa lector de pantalla se dice siempre quién habla.
+ * Un mensaje del chat, como en WhatsApp: la cola va solo en el primero de los seguidos y la hora, dentro, al final del texto.
+ *
+ * Lo que manda el equipo no lleva autor; lo del bot, una campaña o el celular del dueño sí, para no confundirlo. Se dice una vez por
+ * grupo, y a quien usa lector de pantalla, siempre.
  */
 @Component({
   selector: 'app-burbuja-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icono, Etiqueta, MedioMensaje],
-  host: { class: 'cv-burbuja', '[class.saliente]': "mensaje().direction === 'SALIENTE'", '[class.problema]': 'entrega()?.problema' },
+  imports: [CdkMenuTrigger, Icono, MedioMensaje],
+  host: { class: 'cv-burbuja', '[class.saliente]': "mensaje().direction === 'SALIENTE'", '[class.primera]': 'primera()', '[class.problema]': 'entrega()?.problema' },
   template: `
     @let m = mensaje();
-    @if (rotulado()) {
-      <span class="autor">@if (bot()) { <app-icono nombre="bot" /> }{{ autor() }}@if (eco()) { <app-etiqueta class="eco" texto="desde el celular" tono="info" /> }</span>
+    @if (rotulado() && primera()) {
+      <span class="autor">@if (bot()) { <app-icono nombre="bot" /> }{{ autor() }}</span>
     } @else {
       <span class="sr-only">{{ autor() }}:</span>
     }
-    <app-medio-mensaje [conversacionId]="conversacionId()" [mensaje]="m" [leyenda]="leyenda()" />
-    @if (rotulo(); as r) { <app-etiqueta class="plantilla" [texto]="r" tono="info" /> }
+    <!-- En una foto o un audio, el clic derecho es el del navegador: ahí está «Guardar». -->
+    <app-medio-mensaje [conversacionId]="conversacionId()" [mensaje]="m" [leyenda]="leyenda()" (contextmenu)="$event.stopPropagation()" />
+    @if (rotulo(); as r) { <span class="plantilla"><app-icono nombre="plantillas" />{{ r }}</span> }
     @if (conArchivo()) { <span class="sr-only">{{ cuerpo() }}</span> }
     <div class="final">
-    @if (partes().length) {
-      <p class="cv-texto">@for (p of partes(); track $index) {@switch (p.tipo) {@case ('enlace') {<a [href]="p.texto" target="_blank" rel="noopener noreferrer">{{ p.texto }}</a>}@case ('negrita') {<b>{{ p.texto }}</b>}@case ('cursiva') {<i>{{ p.texto }}</i>}@default {{{ p.texto }}}}}</p>
-    }
-    <span class="hora">
-      @if (importado()) { <span class="importado" title="Es historia traída de Meta: no es un mensaje nuevo y el bot no lo atiende.">importado</span> }
-      {{ hora() }}
-      @if (entrega(); as e) {
-        <span class="entrega" [attr.data-entrega]="e.clave" [title]="e.ayuda">
-          <app-icono [nombre]="icono(e)" /><span [class.sr-only]="!e.problema">{{ e.texto }}</span>
-        </span>
+      @if (partes().length) {
+        <span class="cv-texto">@for (p of partes(); track $index) {@switch (p.tipo) {@case ('enlace') {<a [href]="p.texto" target="_blank" rel="noopener noreferrer" (contextmenu)="$event.stopPropagation()">{{ p.texto }}</a>}@case ('negrita') {<b>{{ p.texto }}</b>}@case ('cursiva') {<i>{{ p.texto }}</i>}@default {{{ p.texto }}}}}</span>
       }
-    </span>
+      <span class="hora">
+        @if (importado()) { <span class="importado" title="Es historia traída de Meta: no es un mensaje nuevo y el bot no lo atiende.">importado</span> }
+        {{ hora() }}
+        @if (entrega(); as e) {
+          <span class="entrega" [attr.data-entrega]="e.clave" [title]="e.ayuda">
+            <app-icono [nombre]="icono(e)" /><span [class.sr-only]="!e.problema">{{ e.texto }}</span>
+          </span>
+        }
+      </span>
     </div>
     @if (opciones().length) {
       <ul class="botones" aria-label="Botones del mensaje">@for (o of opciones(); track $index) { <li>{{ o }}</li> }</ul>
     }
+    @if (copiable(); as texto) {
+      <button type="button" class="opciones" [cdkMenuTriggerFor]="menu()" cdkMenuTriggerTransformOriginOn=".menu-chat" [cdkMenuTriggerData]="{ texto }" aria-label="Opciones del mensaje"><app-icono nombre="desplegar" /></button>
+    }
   `,
   styles: `
-    :host {
-      display: block; max-width: 31.25rem; min-width: 5.75rem; padding: 0.5rem 0.75rem 0.4rem; border-radius: 0.875rem 0.875rem 0.875rem 0.25rem;
-      background: var(--chat-entrante); box-shadow: 0 1px 1px rgb(15 27 61 / 0.12); font-size: var(--fs-base); line-height: 1.4;
-    }
-    :host(.saliente) { border-radius: 0.875rem 0.875rem 0.25rem 0.875rem; background: var(--chat-saliente); }
-    :host(.problema) { outline: 1px solid var(--mal-texto); }
-    .autor { display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.15rem; font-size: var(--fs-xs); font-weight: 600; color: var(--acento-texto); }
-    .autor app-icono { width: 1rem; height: 1rem; }
-    /* La hora va al lado si el mensaje cabe en una línea; si no, debajo. */
-    .final { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; column-gap: 0.75rem; }
-    .cv-texto { flex: 1 1 auto; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .cv-texto a { color: var(--acento-texto); text-decoration: underline; }
-    .plantilla { display: flex; width: fit-content; margin: 0.15rem 0; }
-    .botones { display: grid; gap: 1px; margin: 0.35rem 0 0; padding: 0; list-style: none; text-align: center; font-size: var(--fs-sm); font-weight: 550; color: var(--acento-texto); }
-    .botones li { padding: 0.35rem 0.5rem; border-top: 1px solid color-mix(in srgb, var(--texto) 12%, transparent); }
-    .hora { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-xs); color: var(--texto-sec); font-variant-numeric: tabular-nums; }
+    :host { position: relative; display: block; min-width: 5.5rem; max-width: min(65%, 38rem); padding: 0.375rem 0.5625rem 0.4375rem; border-radius: 0.5rem; background: var(--chat-entrante); box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); font-size: var(--fs-base); line-height: 1.4; }
+    :host(.saliente) { --texto-sec: var(--chat-sec); background: var(--chat-saliente); }
+    /* La cola. */
+    :host(.primera) { border-start-start-radius: 0; }
+    :host(.primera.saliente) { border-start-start-radius: 0.5rem; border-start-end-radius: 0; }
+    :host(.primera)::before { content: ''; position: absolute; top: 0; right: 100%; width: 8px; height: 12px; background: inherit; clip-path: path('M8 0H1.8C.4 0-.4 1.6.6 2.7L8 12Z'); }
+    :host(.primera.saliente)::before { right: auto; left: 100%; clip-path: path('M0 0H6.2C7.6 0 8.4 1.6 7.4 2.7L0 12Z'); }
+    /* Lo que no salió va con borde, y sin cola, que no lo tiene. */
+    :host(.problema.saliente) { outline: 1px solid var(--chat-mal); border-start-end-radius: 0.5rem; }
+    :host(.problema)::before { display: none; }
+
+    .autor { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.1rem; color: var(--acento-texto); font-size: var(--fs-xs); font-weight: 650; line-height: 1.4; }
+    .autor app-icono, .plantilla app-icono { width: 1rem; height: 1rem; }
+    .plantilla { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.15rem; color: var(--texto-sec); font-size: 0.8125rem; }
+    /* La hora flota al final: se queda en el último renglón si cabe y, si no, baja a uno propio. */
+    .final { display: flow-root; }
+    /* Lo escrito al pie de una foto ocupa el ancho de la foto, no la ensancha. */
+    app-medio-mensaje.a-la-vista ~ .final { width: 0; min-width: 100%; }
+    .cv-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .cv-texto a { color: var(--chat-enlace); text-decoration: underline; text-underline-offset: 2px; }
+    .hora { float: right; display: inline-flex; align-items: center; gap: 0.25rem; height: 1rem; margin: 0.4rem 0 -0.25rem 0.75rem; color: var(--texto-sec); font-size: 0.75rem; font-variant-numeric: tabular-nums; line-height: 1rem; }
     .importado { font-style: italic; }
     .entrega { display: inline-flex; align-items: center; gap: 0.25rem; }
-    .entrega app-icono { width: 1.1rem; height: 1.1rem; }
+    .entrega app-icono { width: 1.0625rem; height: 1.0625rem; }
     .entrega[data-entrega='leido'] { color: var(--chat-leido); }
-    .entrega[data-entrega='no-salio'] { color: var(--mal-texto); font-weight: 650; }
+    .entrega[data-entrega='no-salio'] { color: var(--chat-mal); font-weight: 650; }
     .entrega[data-entrega='sin-confirmar'] { color: var(--aviso-texto); font-weight: 650; }
-    @container chats (max-width: 700px) { :host { max-width: 17rem; } }
+    .botones { display: grid; margin: 0.45rem -0.5625rem -0.4375rem; padding: 0; list-style: none; color: var(--chat-enlace); font-size: var(--fs-sm); font-weight: 500; text-align: center; }
+    .botones li { padding: 0.45rem 0.75rem; border-top: 1px solid color-mix(in srgb, var(--texto) 10%, transparent); overflow-wrap: anywhere; }
+
+    /* La flecha sale dentro de la burbuja al pasar el ratón; en el celular se mantiene pulsado el mensaje. */
+    .opciones { position: absolute; top: 0; right: 0; display: grid; place-items: center end; width: 3.25rem; min-height: 1.75rem; padding: 0 0.375rem 0 0; border: 0; border-radius: inherit; background: linear-gradient(to right, transparent, var(--chat-entrante) 45%); color: var(--texto-sec); opacity: 0; pointer-events: none; }
+    :host(.saliente) .opciones { background: linear-gradient(to right, transparent, var(--chat-saliente) 45%); }
+    .opciones app-icono { width: 1.125rem; height: 1.125rem; transform: rotate(90deg); }
+    .opciones:focus-visible, .opciones[aria-expanded='true'] { opacity: 1; pointer-events: auto; }
+    @media (hover: hover) and (pointer: fine) { :host(:hover) .opciones { opacity: 1; pointer-events: auto; } }
+    @media (pointer: coarse) { :host { -webkit-touch-callout: none; user-select: none; } }
+    @container chats (max-width: 700px) { :host { max-width: 82%; } }
   `,
 })
 export class BurbujaChat {
   readonly mensaje = input.required<MensajeBandeja>();
   readonly conversacionId = input.required<string>();
+  /** La primera de varias seguidas de quien habla: lleva la cola y, si no es del equipo, de quién es. */
+  readonly primera = input(true);
+  /** El texto que se copia; nulo si no tiene. */
+  readonly copiable = input<string | null>(null);
+  readonly menu = input<TemplateRef<unknown> | null>(null);
 
   protected readonly autor = computed(() => autorMensaje(this.mensaje()));
   protected readonly rotulado = computed(() => this.mensaje().direction === 'SALIENTE' && this.mensaje().source !== 'MANUAL');
   protected readonly bot = computed(() => this.autor() === 'Bot');
-  protected readonly eco = computed(() => esEco(this.mensaje()));
   protected readonly importado = computed(() => esImportado(this.mensaje()));
   protected readonly conArchivo = computed(() => medioDeMensaje(this.mensaje()) !== null);
   protected readonly leyenda = computed(() => leyendaDeMedio(this.mensaje()));

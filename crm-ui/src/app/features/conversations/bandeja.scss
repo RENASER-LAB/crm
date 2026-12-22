@@ -1,170 +1,139 @@
-/* «Conversaciones» como WhatsApp (spec 052). Computadora: números, lista y chat a la vez. Cuando el espacio no alcanza se ve la
-   lista o el chat. El tamaño manda por el ancho del marco, no de la ventana: el menú lateral puede estar abierto o plegado. */
+/* Conversaciones: los WhatsApp de la empresa, los chats del que se abrió y el chat. Donde no caben los tres se ven dos, y en el
+   celular, uno. Manda el ancho del marco, no el de la ventana. */
 :host { display: block; height: 100dvh; }
 
 .marco {
   position: relative; display: grid; grid-template-columns: 26rem minmax(0, 1fr); height: 100%; min-height: 0;
   background: var(--superficie); overflow: hidden;
+  &.con-cuentas { grid-template-columns: var(--col-cuentas, 15rem) var(--col-lista, 25.5rem) minmax(0, 1fr); }
+  &.con-cuentas > .cuentas { grid-column: 1; }
+  &.con-cuentas > .lista { grid-column: 2; }
+  &.con-cuentas > .chat { grid-column: 3; }
+  > * { grid-row: 1; }
 }
-.redondo { display: grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); app-icono { width: 1.375rem; height: 1.375rem; } }
-.primary, .primary:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
-
-/* ---------------- lista */
-.lista { container: lista / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--borde); }
-.lista > header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; padding: 0.5rem 0 0.75rem; border-bottom: 1px solid var(--borde); }
-.titulo {
-  display: flex; align-items: center; padding: 0 0.375rem 0 0.875rem;
-  > div { flex: 1; min-width: 0; }
-  h1 { margin: 0; font-size: 1.25rem; letter-spacing: -0.035em; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-  p { margin: 0; font-size: var(--fs-xs); line-height: 1.35; color: var(--texto-sec); }
-  p.urgente { color: var(--mal-texto); font-weight: 600; }
-}
-.ver-lineas {
-  display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; padding: 0 0.375rem; border: 0;
-  background: none; color: var(--texto-sec); font-size: var(--fs-xs);
-  app-icono:first-child { color: var(--ok-texto); width: 1.15rem; height: 1.15rem; }
-  app-icono:last-child { width: 0.9rem; height: 0.9rem; transform: rotate(90deg); }
-}
-.buscador {
-  position: relative; margin: 0 0.875rem;
-  app-icono { position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: var(--texto-sec); pointer-events: none; }
-  input { width: 100%; min-height: 2.75rem; padding: 0 0.9rem 0 2.75rem; border-color: transparent; border-radius: 0.75rem; background: var(--chat-campo); font-size: var(--fs-base); }
-  input::placeholder { color: var(--texto-sec); opacity: 1; }
-  input:focus { outline: none; border-color: var(--acento); }
-}
-.cv-chips { display: flex; gap: 0.375rem; padding: 0 0.875rem; overflow-x: auto; scrollbar-width: none; }
-.filtro {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; flex: auto; min-height: 2.25rem; padding: 0 0.45rem; white-space: nowrap;
-  border: 1px solid var(--borde); border-radius: var(--r-full); background: none; font-size: var(--fs-xs); font-weight: 500;
-  .num { color: var(--texto); font-weight: 700; }
-  &.activo, &.activo:hover { border-color: var(--acento); background: var(--acento-suave); color: var(--acento-texto); font-weight: 500; }
-}
-.mas-filtros {
-  display: grid; gap: var(--e-2);
-  .cv-chips { flex-wrap: wrap; }
-  select { margin: 0 0.875rem; }
-  p { display: flex; align-items: center; justify-content: space-between; margin: 0; padding: 0 0.25rem 0 0.875rem; font-size: var(--fs-sm); }
-  p button { min-height: 2.25rem; border: 0; background: none; color: var(--acento-texto); }
-}
-
-.desplaza { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.cv-filas { margin: 0; padding: 0; list-style: none; }
-.archivados, .cargar-mas {
-  display: flex; align-items: center; gap: 0.875rem; width: 100%; min-height: 2.875rem; padding: 0 1.125rem;
-  border: 0; border-bottom: 1px solid var(--borde); border-radius: 0; background: none; font-size: var(--fs-base); font-weight: 500; color: var(--texto-sec);
-  .num { margin-left: auto; }
+.redondo {
+  display: grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec);
   app-icono { width: 1.375rem; height: 1.375rem; }
 }
-.cargar-mas { justify-content: center; color: var(--acento-texto); }
-.en-todos { display: block; margin: 0 var(--e-4) var(--e-4); min-height: 2.75rem; border-radius: var(--r-full); }
-.nota { margin: 0; padding: var(--e-4); font-size: var(--fs-sm); color: var(--texto-sec); &.mala { color: var(--mal-texto); font-weight: 600; } }
-.bloqueo { margin: 0; padding: var(--e-3) var(--e-4); background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 600; }
+.primary, .primary:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
 
-/* ---------------- chat */
+/* ---------------- los chats de un WhatsApp */
+.lista { container: lista / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--borde); }
+/* El encabezado es del color de ese WhatsApp: se sabe en cuál se está sin leer nada. */
+.barra {
+  display: flex; align-items: center; gap: 0.25rem; flex: none; min-height: 3.75rem; padding: 0.25rem 0.375rem 0.25rem 1rem;
+  background: var(--cuenta, transparent); color: var(--texto);
+  &:has(> .redondo:first-child) { padding-left: 0.25rem; }
+  .titulo { flex: 1; min-width: 0; }
+  h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+  p { margin: 0; overflow: hidden; font-size: var(--fs-xs); line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  &[data-cuenta] { &, .redondo { color: #fff; } :focus-visible { outline-color: #fff; } }
+}
+.urgente { flex: none; margin: 0; padding: 0.5rem 1rem; background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550; }
+/* Quién espera en otro WhatsApp, donde no se ve la columna. */
+.en-otras {
+  position: relative; display: flex; align-items: center; gap: 0.75rem; flex: none; min-height: 2.25rem; margin: 0 0.75rem 0.25rem; padding: 0.25rem 0.75rem; border: 0; border-radius: 0.75rem;
+  background: var(--aviso-fondo); color: var(--aviso-texto); font-size: var(--fs-sm); font-weight: 450; line-height: 1.35; text-align: left;
+  &::after { content: ''; position: absolute; inset: -0.25rem 0; }
+  span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  app-icono { width: 1.125rem; height: 1.125rem; }
+}
+
+.desplaza { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
+.cv-filas { margin: 0; padding: 0; list-style: none; }
+.archivados, .cargar-mas, .en-todos { display: flex; align-items: center; width: 100%; min-height: 2.875rem; border: 0; border-radius: 0; background: none; font-weight: 500; text-align: left; }
+.archivados { gap: 1.375rem; padding: 0 1.125rem 0 1.875rem; color: var(--texto); app-icono { width: 1.375rem; height: 1.375rem; color: var(--texto-sec); } }
+.cargar-mas, .en-todos { justify-content: center; padding: 0.5rem 1rem; color: var(--acento-texto); overflow-wrap: anywhere; }
+.nota { margin: 0; padding: var(--e-4); font-size: var(--fs-sm); color: var(--texto-sec); &.mala { color: var(--mal-texto); font-weight: 600; } }
+.bloqueo { flex: none; margin: 0; padding: var(--e-3) var(--e-4); background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 600; }
+
+/* ---------------- el chat */
 .chat { container: chat-abierto / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chat-fondo); }
-.otras-lineas, .origen-respuesta {
-  display: flex; align-items: center; gap: 0.5rem; margin: 0; background: var(--superficie); color: var(--texto-sec); font-size: var(--fs-xs);
-  app-icono { width: 1rem; height: 1rem; flex: none; }
-}
-.otras-lineas {
-  justify-content: center; flex-wrap: wrap; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--borde);
-  button { display: inline-flex; align-items: center; gap: 0.2rem; min-width: 0; max-width: 100%; min-height: 2.25rem; padding: 0 0.25rem; border: 0; background: none; }
-  button:hover app-linea-chat { text-decoration: underline; }
-}
-.origen-respuesta {
-  padding: 0.6rem 1rem 0; border-top: 1px solid var(--borde);
-  app-icono, strong { color: var(--tinta-linea); }
-  strong { min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
-  + app-responder { border-top: 0; }
+.tira { margin: 0; padding: 0.45rem var(--e-4); background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550; }
+/* Una textura propia (hojas, brotes, olas y soles), quieta detrás de los mensajes. */
+.ventana {
+  position: relative; display: flex; flex: 1; min-height: 0;
+  &::before { content: ''; position: absolute; inset: 0; background: var(--chat-trama); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 30c0-9 6-15 16-16 0 10-6 16-16 16zm0 0 8-8M84 36V22m0 5c-6 0-9-3-9-8 6 0 9 3 9 8zm0-3c0-5 3-8 8-8 0 5-3 8-8 8zM18 76c4-5 8-5 12 0s8 5 12 0m51-2a6 6 0 1 1-12 0 6 6 0 0 1 12 0zm-6-11v-2m0 26v-2m-11-11h-2m26 0h-2M55 52v7m-3.500-3.500h7M52 104a4 4 0 1 1-8 0 4 4 0 0 1 8 0'/%3E%3C/svg%3E") 0 0 / 120px; }
 }
 /* Lo que se acaba de hacer: encima del chat, sin mover los mensajes. */
 .aviso {
-  position: absolute; top: 4.9rem; left: 50%; z-index: 2; transform: translateX(-50%); width: max-content; max-width: 86%; margin: 0; padding: 0.65rem 1.125rem;
+  position: absolute; top: 0.75rem; left: 50%; z-index: 2; transform: translateX(-50%); width: max-content; max-width: 86%; margin: 0; padding: 0.6rem 1.125rem;
   border-radius: 1.375rem; background: var(--texto); color: var(--superficie); font-size: var(--fs-sm); font-weight: 500;
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translate(-50%, -0.5rem); }
 }
-.tira {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); margin: 0; padding: 0.45rem var(--e-4);
-  background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550;
+.hilo {
+  position: relative; flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain;
+  &:focus-visible { outline-offset: -2px; }
 }
-.hilo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; &:focus-visible { outline-offset: -2px; } }
 .contenido { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
 .cv-mensajes {
-  display: grid; gap: 0.5rem; margin: 0; padding: 1.25rem 2.75rem; list-style: none;
-  > li { display: flex; align-items: center; min-width: 0; }
+  display: grid; margin: 0; padding: 0.5rem 3.5rem 1rem; list-style: none;
+  > li { display: flex; align-items: center; min-width: 0; margin-top: 2px; }
+  > li.primera { margin-top: 0.75rem; }
   > li.saliente { flex-direction: row-reverse; }
 }
-.del-mensaje {
-  display: grid; place-items: center; flex: none; width: 2.25rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-sec);
-  app-icono { width: 1.1rem; height: 1.1rem; transform: rotate(90deg); }
-}
-.reintentar { flex: none; margin: 0 0.25rem; min-height: 2.75rem; border-radius: var(--r-full); font-size: var(--fs-sm); }
-.nota-interna {
-  justify-content: center;
-  button { max-width: 90%; min-height: 0; padding: 0.5rem 0.875rem; border: 0; border-radius: 0.75rem; background: var(--chat-nota); color: var(--chat-nota-texto); font-size: var(--fs-sm); font-weight: 400; text-align: left; white-space: normal; }
-  button:hover:not(:disabled) { background: var(--chat-nota); text-decoration: underline; }
-}
-.separador {
-  justify-content: center; margin: 0.3rem 0;
-  span { padding: 0.25rem 0.75rem; border-radius: 0.625rem; background: var(--superficie); color: var(--texto-sec); font-size: var(--fs-xs); }
+.reintentar { flex: none; margin: 0 0.5rem; min-height: 2.5rem; border-radius: var(--r-full); background: var(--superficie); font-size: var(--fs-sm); }
+.cv-mensajes > .separador {
+  justify-content: center; margin: 0.75rem 0 0;
+  span { padding: 0.3rem 0.75rem; border-radius: 0.5rem; background: var(--superficie); color: var(--texto-sec); font-size: 0.8125rem; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); }
   &.sin-leer span { background: var(--acento-suave); color: var(--acento-texto); font-weight: 600; }
 }
 .anteriores { margin: var(--e-3) 0 0; text-align: center; button { border-radius: var(--r-full); font-size: var(--fs-sm); } }
-.vacio { margin: auto; padding: var(--e-5); color: var(--texto-sec); font-size: var(--fs-sm); text-align: center; }
+.cv-mensajes > .vacio { justify-content: center; padding: var(--e-5); color: var(--texto-sec); font-size: var(--fs-sm); text-align: center; }
 .pendiente {
-  display: grid; max-width: 31.25rem; padding: 0.5rem 0.75rem 0.4rem; border-radius: 0.875rem 0.875rem 0.25rem 0.875rem; background: var(--chat-saliente);
-  p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
-  span { display: inline-flex; align-items: center; justify-self: end; gap: 0.3rem; font-size: var(--fs-xs); color: var(--texto-sec); }
-  app-icono { width: 1rem; height: 1rem; }
+  max-width: min(65%, 38rem); padding: 0.375rem 0.5625rem 0.4375rem; border-radius: 0.5rem 0 0.5rem 0.5rem; background: var(--chat-saliente); box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); line-height: 1.4;
+  p { display: inline; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  span { float: right; display: inline-flex; align-items: center; gap: 0.3rem; margin: 0.5rem 0 -0.1875rem 0.75rem; font-size: 0.75rem; line-height: 1rem; color: var(--chat-sec); }
+  app-icono { width: 0.875rem; height: 0.875rem; }
 }
-.nuevos { position: relative; align-self: center; height: 0; min-height: 0; padding: 0; border: 0; overflow: visible; background: none; }
 .nuevos {
-  height: auto; min-height: 2.5rem; margin: -3.25rem 0 0.75rem; padding: 0 var(--e-4); border-radius: var(--r-full);
-  background: var(--acento); color: var(--sobre-acento); box-shadow: var(--sombra-2);
-  &:hover:not(:disabled) { background: var(--acento); }
+  position: absolute; bottom: 0.75rem; left: 50%; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.875rem 0 1rem; transform: translateX(-50%);
+  border: 0; border-radius: var(--r-full); background: var(--superficie); color: var(--acento-texto); font-weight: 600; box-shadow: var(--sombra-2);
+  app-icono { width: 1rem; height: 1rem; transform: rotate(90deg); }
+  &:active { transform: translateX(-50%) scale(0.97); }
 }
-.ficha { position: absolute; inset: 0 0 0 auto; z-index: 1; width: min(20rem, 100%); border-left: 1px solid var(--borde); box-shadow: var(--sombra-2); }
+
+/* ---------------- la ficha */
+.ficha {
+  position: absolute; inset: 0 0 0 auto; z-index: 2; width: min(21rem, 100%); border-left: 1px solid var(--borde); box-shadow: var(--sombra-2);
+  transition: transform 240ms var(--curva), opacity 240ms var(--curva);
+  @starting-style { opacity: 0; transform: translateX(1.5rem); }
+}
+/* Cuando no cabe al lado, tapa el chat: lo de atrás se apaga y un toque ahí la cierra. */
+.tras-ficha { position: absolute; inset: 0; z-index: 2; background: rgb(11 20 26 / 0.45); }
 .pregunta { margin: 0; }
 .botones { display: flex; justify-content: flex-end; gap: var(--e-2); margin: 0; }
 
-/* Cuando la ficha no cabe al lado, tapa el chat: lo de atrás se apaga y un toque ahí la cierra. */
-.tras-ficha { position: absolute; inset: 0; z-index: 1; background: rgb(8 14 24 / 0.45); }
+/* Quien llama desde otro WhatsApp: al pie de la lista, al lado de la columna; en el celular, arriba, como un aviso del teléfono. */
+app-aviso-cuenta { left: calc(var(--col-cuentas, 15rem) + 0.75rem); bottom: 0.75rem; width: calc(var(--col-lista, 25.5rem) - 1.5rem); }
 
 /* ---------------- según el ancho */
-@container chats (min-width: 1180px) {
-  .marco.con-ficha { grid-template-columns: 26rem minmax(0, 1fr) 20rem; }
+@container chats (min-width: 1360px) {
+  .marco.con-cuentas.con-ficha { grid-template-columns: 15rem 25.5rem minmax(0, 1fr) 21rem; }
   .ficha { position: static; width: auto; box-shadow: none; }
   .tras-ficha { display: none; }
 }
-@container chats (max-width: 960px) {
-  .marco { grid-template-columns: min(47%, 23rem) minmax(0, 1fr); }
+@container chats (min-width: 1180px) {
+  .marco.con-ficha:not(.con-cuentas) {
+    grid-template-columns: 26rem minmax(0, 1fr) 21rem;
+    > .ficha { position: static; width: auto; box-shadow: none; }
+    > .tras-ficha { display: none; }
+  }
+}
+@container chats (max-width: 1299px) { .marco { --col-cuentas: 13.5rem; --col-lista: 23rem; } .cv-mensajes { padding-inline: 1.75rem; } }
+@container chats (max-width: 1099px) { .marco { --col-cuentas: 12.5rem; --col-lista: 20rem; } }
+@container chats (max-width: 899px) {
+  .marco, .marco.con-cuentas { grid-template-columns: min(46%, 23rem) minmax(0, 1fr); > .lista { grid-column: 1; } > .chat { grid-column: 2; } }
+  app-aviso-cuenta { --desde: -0.75rem; inset: 4.25rem 0.5rem auto auto; width: min(24rem, 100% - 1rem); }
 }
 @container chats (max-width: 700px) {
-  .marco { grid-template-columns: minmax(0, 1fr); }
-  .marco.con-chat > .lista, .marco:not(.con-chat) > .chat { display: none; }
+  .marco, .marco.con-cuentas { grid-template-columns: minmax(0, 1fr); > .chat { grid-column: 1; } }
+  .marco.con-chat > :is(.lista, .cuentas), .marco:not(.con-chat) > .chat { display: none; }
   .lista { border-right: 0; }
-  .lista > header { gap: 0.625rem; padding-top: 0.375rem; }
-  .mas-filtros p button { min-height: 2.75rem; min-width: 2.75rem; }
-  .titulo { padding-left: 1rem; }
-  .buscador { margin-inline: 1rem; }
-  .cv-mensajes { padding: 0.875rem 0.75rem; }
-  .pendiente { max-width: 17rem; }
-  .aviso { top: 8.2rem; }
+  .cv-mensajes { padding: 0.25rem 0.875rem 0.75rem; }
+  .pendiente { max-width: 82%; }
   .ficha { width: 100%; border-left: 0; }
-}
-
-@container lista (max-width: 375px) {
-  .titulo h1 { font-size: 1.125rem; }
-  .ver-lineas { padding: 0 0.25rem; app-icono:last-child { display: none; } }
-  .cv-chips { padding-inline: 0.625rem; gap: 0.25rem; }
-  .filtro { font-size: 0.78rem; padding-inline: 0.3rem; }
-}
-@container lista (max-width: 340px) {
-  .ver-lineas app-icono:first-child { display: none; }
-  .titulo .redondo { width: 2.25rem; }
-}
-@container chat-abierto (max-width: 480px) {
-  .origen-respuesta { gap: 0.25rem; padding-inline: 0.625rem; flex-wrap: wrap; }
-  .origen-respuesta strong { font-size: 0.8rem; }
 }
 
 /* En el celular la pantalla es toda de los chats, como una app aparte. */

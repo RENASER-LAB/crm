@@ -1,7 +1,7 @@
 import { expect, request as contextos, test, type APIRequestContext } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { abrirFicha, abrirMasFiltros, entrarEnLaConsola } from './consola';
+import { abrirFicha, entrarEnLaConsola, quitarFiltro, verSolo } from './consola';
 
 // Recorrido local COMPLETO de redes (spec 014, cierre): consola -> CRM real -> portero real -> bot real, con Meta
 // falso (el CRM en `fake` y el portero con canales falsos). Lo levanta pila-redes.py; nada sale a internet.
@@ -175,7 +175,7 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
   expect((await interaccionesDe(request)).length).toBe(antes);
 
   // ---- 6. la Bandeja: la conversación de Instagram, con chip de red; filtro en el servidor
-  // Desde #30 la fila lleva el @ de la persona y el chip la red y NUESTRA cuenta («IG · @renaser_ig»).
+  // La fila lleva el @ de la persona y dice con qué cuenta NUESTRA habla (su nombre completo, en el título).
   const fila = page.locator('.cv-fila', { hasText: `@${USUARIO}` });
   await hasta('la Bandeja muestra la conversación de Instagram (la consola del CRM recibe la cuenta en ≤ 60 s)', async () => {
     await page.goto('/conversaciones?pestana=bandeja&vista=todas');
@@ -183,21 +183,17 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
     return (await fila.count()) > 0;
   }, 150);
   await expect(fila).toHaveCount(1);
-  await expect(fila).toContainText(`IG · @${CUENTA_IG}`);
+  const deInstagram = page.locator('.cv-fila', { has: page.locator('.de[title^="Instagram"]') });
+  await expect(fila.locator('.de')).toHaveAttribute('title', `Instagram @${CUENTA_IG}`);
   await page.screenshot({ path: `${CAPTURAS}/06-bandeja-con-chip.png` });
-  await abrirMasFiltros(page);
-  const red = page.getByLabel('Red', { exact: true });
-  await red.selectOption('instagram');
+  await verSolo(page, 'Instagram');
   await expect(fila).toBeVisible();
   // Solo conversaciones de Instagram (en la base pueden quedar las de corridas anteriores).
-  await expect(page.locator('.cv-fila').filter({ hasNotText: 'IG · ' })).toHaveCount(0);
-  await page.getByLabel('Cuenta', { exact: true }).selectOption({ label: `@${CUENTA_IG}` });
-  await expect(fila).toBeVisible();
-  await expect(page.locator('.cv-fila').filter({ hasNotText: `IG · @${CUENTA_IG}` })).toHaveCount(0);
-  await red.selectOption('whatsapp');
-  await expect(page.locator('.cv-fila', { hasText: 'IG · ' })).toHaveCount(0);
+  await expect(page.locator('.cv-fila', { hasNot: page.locator('.de[title^="Instagram"]') })).toHaveCount(0);
+  await verSolo(page, 'WhatsApp');
+  await expect(deInstagram).toHaveCount(0);
   await expect(fila).toHaveCount(0);
-  await red.selectOption('');
+  await quitarFiltro(page);
   await fila.click();
   await expect(page.locator('.cv-hilo-titulo')).toHaveText(`@${USUARIO}`);
   await page.screenshot({ path: `${CAPTURAS}/07-conversacion-de-instagram.png` });
