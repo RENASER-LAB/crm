@@ -7,7 +7,7 @@
 #                     RECREA Caddy y comprueba que la consola y la gestión de eventos sigan pidiendo clave.
 #                     Si algo falla, devuelve los archivos anteriores, recrea Caddy otra vez y sale con error.
 #   ACCION=revertir   vuelve a los archivos del último respaldo (lo pide el flujo si desde fuera la clave no está).
-#   ACCION=bot        imagen nueva del bot (API y worker; migra el esquema). Si no queda sano, vuelve a la anterior.
+#   ACCION=bot        imagen nueva del bot (API y trabajadores general y de IA; migra el esquema). Si no queda sano, vuelve a la anterior.
 #   ACCION=portero    arranca/actualiza el portero. Si no queda sano lo avisa y lo deja parado; no toca a WhatsApp.
 #   ACCION=limpiar    borra las imágenes de Docker sin uso de más de un día (siguen en ECR).
 #
@@ -16,6 +16,8 @@
 # Por qué se RECREA Caddy: crm.caddy va montado como archivo. `sed -i` cambia el inodo, el contenedor sigue viendo
 # el archivo viejo y `caddy reload` no lo lee (incidente del 15/10: producción sin /api/bandeja protegida).
 set -euo pipefail
+# En la instancia ya viene incluido por SSM. En un ensayo local se carga desde el mismo directorio.
+declare -F arrancar_bot >/dev/null || source "$(dirname "$0")/arrancar-bot.sh"
 : "${ACCION:?ACCION=archivos|bot|portero}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
@@ -169,6 +171,11 @@ archivos() {
 
   if cmp -s "$tmp/crm.caddy" crm.caddy && cmp -s "$tmp/Caddyfile.chatbot" Caddyfile.chatbot \
      && cmp -s "$tmp/Caddyfile" Caddyfile && cmp -s "$tmp/compose.yaml" compose.yaml; then
+    # Las alertas pueden cambiar sin que cambie compose. No hace falta reiniciar Caddy.
+    if [ -s "$tmp/alertas.sh" ] && ! cmp -s "$tmp/alertas.sh" alertas.sh; then
+      install -m 755 "$tmp/alertas.sh" alertas.sh.nuevo
+      mv alertas.sh.nuevo alertas.sh
+    fi
     echo "-- compose y Caddy ya son los de main"
     # Aun así se comprueba: si la instancia lleva un Caddy con el archivo viejo montado, aquí se ve.
     caddy_protegido || { recrear_caddy; sleep 3; caddy_protegido; }
@@ -239,16 +246,7 @@ bot() {
   # Secretos internos nuevos (portero ↔ bot ↔ CRM): se generan aquí, nunca viajan por el repo ni por el flujo.
   secretos_redes
   echo "-- bot con la imagen nueva (migra el esquema del bot si hace falta; el CRM no se reinicia)"
-  docker compose up -d conversation-api conversation-worker
-  if ! esperar_sano conversation-api; then
-    echo "!! conversation-api no quedó sana en 5 minutos"; docker compose logs --tail 40 conversation-api
-    if [ -n "${ANTERIOR_ID:-}" ]; then
-      echo "-- volviendo a la imagen anterior del bot"
-      docker tag "$ANTERIOR_ID" renaser-conversation:local
-      docker compose up -d conversation-api conversation-worker
-    fi
-    exit 1
-  fi
+  actualizar_bot "$ANTERIOR_ID"
   echo "BOT OK · $IMAGEN_REMOTA"
 }
 

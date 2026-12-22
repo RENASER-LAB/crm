@@ -18,7 +18,7 @@ if [ "$ACCION" = archivos ]; then
 fi
 REMOTO=$( { printf 'ACCION=%q\nREGION=%q\nIMAGEN_REMOTA=%q\nARCHIVOS_B64=%q\n' \
               "$ACCION" "$REGION" "${IMAGEN_REMOTA:-}" "$ARCHIVOS_B64"
-            cat "$RAIZ/deploy/desplegar.remoto.sh"; } | gzip -9 | base64 -w0)
+            cat "$RAIZ/deploy/arrancar-bot.sh" "$RAIZ/deploy/desplegar.remoto.sh"; } | gzip -9 | base64 -w0)
 CMD="echo $REMOTO | base64 -d | gunzip > /tmp/desplegar.remoto.sh && chmod 755 /tmp/desplegar.remoto.sh && sudo -u ec2-user bash /tmp/desplegar.remoto.sh"
 echo "comando SSM de la acción $ACCION: ${#CMD} caracteres (límite $LIMITE)"
 [ "${#CMD}" -lt "$LIMITE" ] || { echo "!! el comando no cabe en SSM: hay que pasar los archivos por la imagen"; exit 1; }

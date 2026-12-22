@@ -426,5 +426,5 @@ jobs:
       - name: Avisar si el bot no se actualizó
         if: always() && (steps.bot_pruebas.outcome == 'failure' || steps.bot_imagen.outcome == 'failure' || steps.bot_desplegar.outcome == 'failure')
         run: |
-          echo "::error::El bot NO se actualizó (pruebas=${{ steps.bot_pruebas.outcome }}, imagen=${{ steps.bot_imagen.outcome }}, instancia=${{ steps.bot_desplegar.outcome }}). Producción sigue con el bot anterior."
+          echo "::error::El bot NO se actualizó (pruebas=${{ steps.bot_pruebas.outcome }}, imagen=${{ steps.bot_imagen.outcome }}, instancia=${{ steps.bot_desplegar.outcome }}). Revisa en la salida del despliegue si se pudo restaurar la imagen anterior."
           exit 1

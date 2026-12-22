@@ -46,7 +46,7 @@ fi
 
 # El script remoto con la acción delante. Va comprimido y en base64 dentro del comando de SSM.
 REMOTO=$( { printf 'ACCION=%q\nIMAGEN_REMOTA=%q\nREGION=%q\nLIBERAR=%q\nGRUPO=%q\n' "$ACCION" "$IMAGEN_REMOTA" "$REGION" "${LIBERAR:-}" "${GRUPO:-}"
-            cat "$RAIZ/deploy/chatbot.remoto.sh"; } | gzip -9 | base64 -w0)
+            cat "$RAIZ/deploy/arrancar-bot.sh" "$RAIZ/deploy/chatbot.remoto.sh"; } | gzip -9 | base64 -w0)
 PARAMS=$(mktemp)
 python3 - "$REMOTO" > "$PARAMS" <<'PY'
 import json, sys
