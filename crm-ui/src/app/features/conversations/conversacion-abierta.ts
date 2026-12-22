@@ -14,9 +14,6 @@ import {
 import { guardarBorrador, leerBorradores } from './borradores';
 import { textoDeFallo } from './presentacion';
 
-/** Lo que se dice al terminar. Pasar al bot o al equipo ya se ve en el interruptor. */
-const HECHO: Partial<Record<AccionAtencion, string>> = { CERRAR: 'Quedó resuelta. Si vuelve a escribir, aparecerá otra vez.' };
-
 /**
  * El chat abierto: lo que comparten la lista, la cabecera (`cabecera-chat.ts`), el envío (`envio.ts`) y el cuadro para
  * escribir (`responder.ts`).
@@ -233,7 +230,7 @@ export class ConversacionAbierta {
       this.aviso.set(
         accion === 'TOMAR' && estado.state === 'PENDIENTE_HUMANO'
           ? 'Hay un mensaje del bot saliendo ahora mismo. Lo que escribas sale en cuanto termine.'
-          : (HECHO[accion] ?? null),
+          : null, // lo demás lo dice la franja (`turno-chat.ts`), que ya cambió
       );
       void this.pendientes.consultar();
       void this.cargarHilo({ silencioso: true });

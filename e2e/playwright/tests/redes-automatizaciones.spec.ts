@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { abrirFicha, abrirMasFiltros, entrarEnLaConsola } from './consola';
+import { abrirFicha, entrarEnLaConsola, quitarFiltro, verSolo } from './consola';
 
 // Redes ▸ Automatizaciones (spec 014, F4): el flujo principal de una persona del equipo, sin servidor.
 //
@@ -44,7 +44,7 @@ function crmDeMentira(page: Page) {
   ];
   const conversaciones: ConversacionMock[] = [
     { conversation_id: '0192a000-0000-7000-8000-000000000001', interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 3, pending: true, window_until: new Date(AHORA + 20 * 3_600_000).toISOString(), last_activity: iso(6), contacto: { id: 'k1', nombre: 'Rosa Quispe' } },
-    { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, canal: 'instagram', red: 'INSTAGRAM', usuario: 'rosa_ig', cuenta_usuario: 'renaser.pe', origen: { red: 'INSTAGRAM', usuario: 'renaser.pe', publicacionExterna: 'm1', reglaId: 'r1' } },
+    { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, cuentaId: 'c1', canal: 'instagram', red: 'INSTAGRAM', usuario: 'rosa_ig', cuenta_usuario: 'renaser.pe', origen: { red: 'INSTAGRAM', usuario: 'renaser.pe', publicacionExterna: 'm1', reglaId: 'r1' } },
   ];
 
   const json = (r: Route, cuerpo: unknown, status = 200) =>
@@ -80,7 +80,7 @@ function crmDeMentira(page: Page) {
             return json(r, { cuentaId: c.id, estado: c.estado, tokenValido: false, webhookSuscrito: true, ultimoEventoEn: iso(300), cola: 0, ultimoError: 'Instagram dice que cambiaron la contraseña.', ultimoErrorEn: iso(240), latidoPorteroEn: iso(1), fuente: 'PORTERO' });
           }
           return json(r, {
-            cuentaId: c.id, estado: c.estado, tokenValido: true, tokenVenceEn: '2026-12-01T00:00:00Z', webhookSuscrito: true, ultimoEventoEn: iso(3),
+            cuentaId: c.id, estado: c.estado, tokenValido: true, tokenVenceEn: iso(-60 * 24 * 60), webhookSuscrito: true, ultimoEventoEn: iso(3),
             cola: c.estado === 'LIMITADA' ? 41 : 2, cupo: { privada_h: 100, dm_h: 200, publica_h: 60 },
             cupoUsado: { privada_h: c.estado === 'LIMITADA' ? 100 : 12, dm_h: 7, publica_h: 3 }, latidoPorteroEn: iso(1), fuente: 'PORTERO',
           });
@@ -269,26 +269,25 @@ test('la Bandeja distingue las conversaciones de una red y no ofrece escribir co
   await entrarEnLaConsola(page);
   await page.goto('/conversaciones?pestana=bandeja&vista=todas');
 
-  // Desde #30 el chip dice la red abreviada y NUESTRA cuenta («IG · @renaser.pe») y la fila lleva el @ de la persona.
-  const filaIg = page.locator('.cv-fila', { hasText: 'IG · @renaser.pe' });
+  // La fila dice con qué cuenta NUESTRA se habla («@renaser.pe», porque hay dos de Instagram) y lleva el @ de la persona.
+  const filaIg = page.locator('.cv-fila', { hasText: '@renaser.pe' });
   await expect(filaIg).toBeVisible();
   await expect(filaIg.locator('.cv-fila-titulo')).toHaveText('@rosa_ig');
   await page.screenshot({ path: `${CAPTURAS}/10-bandeja-chip.png` });
 
-  await abrirMasFiltros(page);
-  await page.getByLabel('Red', { exact: true }).selectOption('instagram');
+  await expect(page.locator('.cv-fila')).toHaveCount(2);
+  await verSolo(page, 'Instagram');
   await expect(page.locator('.cv-fila')).toHaveCount(1);
-  // Con Instagram elegido aparece «Cuenta»: cada cuenta de la red ve solo sus conversaciones (filtro del servidor).
-  const cuenta = page.getByLabel('Cuenta', { exact: true });
-  await cuenta.selectOption({ label: '@escuela.renaser' });
+  // Con dos cuentas de Instagram, cada una ve solo sus chats (filtro del servidor).
+  await verSolo(page, 'Instagram @escuela.renaser');
   await expect(page.locator('.cv-fila')).toHaveCount(0);
-  await expect(page.getByText('Todavía no hay conversaciones de @escuela.renaser.')).toBeVisible();
-  await cuenta.selectOption({ label: '@renaser.pe' });
+  await expect(page.getByText('Todavía no hay chats de @escuela.renaser.')).toBeVisible();
+  await verSolo(page, 'Instagram @renaser.pe');
   await expect(filaIg).toBeVisible();
   await expect(page.locator('.cv-fila')).toHaveCount(1);
   expect(crm.pedidos.some((p) => p.url.startsWith('/api/bandeja/conversaciones?') && p.url.includes('red=INSTAGRAM') && p.url.includes('cuenta=c1'))).toBe(true);
-  await page.getByLabel('Red', { exact: true }).selectOption('');
-  await expect(cuenta).toHaveCount(0);
+  await quitarFiltro(page);
+  await expect(page.locator('.cv-fila')).toHaveCount(2);
 
   await filaIg.click();
   await abrirFicha(page);

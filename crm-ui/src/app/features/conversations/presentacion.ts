@@ -2,7 +2,6 @@ import type { TonoEtiqueta } from '../../shared/ui/etiqueta';
 import type {
   ConversacionBandejaApi,
   EstadoAtencion,
-  EstadoConversacion,
   FalloBandeja,
   MensajeBandeja,
 } from '../../core/conversaciones/bandeja-api';
@@ -18,26 +17,6 @@ import type {
 
 /** El máximo de WhatsApp para un mensaje de texto; el bot aplica el mismo. */
 export const MAX_TEXTO_BANDEJA = 4096;
-
-// ------------------------------------------------------------------ estado de la conversación
-
-export interface EstadoLegible {
-  texto: string;
-  tono: TonoEtiqueta;
-}
-
-const ESTADOS: Record<EstadoConversacion, EstadoLegible> = {
-  AUTOMATICA: { texto: 'Bot', tono: 'neutro' },
-  PENDIENTE_HUMANO: { texto: 'Espera', tono: 'aviso' },
-  TOMADA: { texto: 'Equipo', tono: 'info' },
-  CERRADA: { texto: 'Resuelta', tono: 'ok' },
-};
-
-export function estadoConversacion(state: EstadoConversacion, importada = false): EstadoLegible {
-  // Traída de Meta y sin mensajes en vivo: el bot no la atiende, aunque su estado diga AUTOMATICA.
-  if (importada && state === 'AUTOMATICA') return { texto: 'Importada', tono: 'neutro' };
-  return ESTADOS[state] ?? { texto: state, tono: 'neutro' };
-}
 
 /**
  * Spec 045: la conversación de un postulante que empezó el bot (EX lo vinculó por el portal sin que escribiera
@@ -149,7 +128,7 @@ export function esImportado(m: Partial<Pick<MensajeBandeja, 'content'>>): boolea
 /** Quién escribió: la persona, la cuenta (en lo importado), el bot o el equipo. */
 export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & Partial<Pick<MensajeBandeja, 'content' | 'eco'>>): string {
   if (m.direction === 'ENTRANTE') return 'La persona';
-  if (esEco(m)) return 'Equipo del número';
+  if (esEco(m)) return 'Desde el celular';
   if (esImportado(m)) return 'La cuenta';
   switch (m.source) {
     case 'MANUAL':
@@ -254,19 +233,6 @@ export function partesDeTexto(entero: string): ParteDeTexto[] {
   }
   if (desde < entero.length) partes.push({ tipo: 'texto', texto: entero.slice(desde) });
   return partes;
-}
-
-/** El color de un número (1 a 6): siempre el mismo mientras no cambie la lista de números. */
-export function colorDeNumero(numeros: readonly { id: string }[], cuentaId: string | null | undefined): number | null {
-  const i = numeros.findIndex((n) => n.id === cuentaId);
-  return i < 0 ? null : (i % 6) + 1;
-}
-
-/** Dos letras para el cuadro de un número: «Kelin Merma» → «KM», «Ventas» → «VE». */
-export function siglasDeNumero(nombre: string | null | undefined): string {
-  const palabras = (nombre ?? '').trim().split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p));
-  if (!palabras.length) return '#';
-  return (palabras.length === 1 ? palabras[0].slice(0, 2) : palabras[0][0] + palabras[1][0]).toLocaleUpperCase('es-PE');
 }
 
 // ------------------------------------------------------------------ estado de entrega

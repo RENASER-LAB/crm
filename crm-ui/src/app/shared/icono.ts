@@ -160,6 +160,10 @@ const TRAZOS = {
   copiar: ['M9 9h10v10.5H9z', 'M15 9V4.5H5V15h4'],
   filtros: ['M4 7h16M7 12h10M10 17h4'],
   persona: [c(12, 8, 3.5), 'M5 19.5c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5'],
+  /** El bot en pausa: dos barras en un círculo. */
+  silencio: [c(12, 12, 8.5), 'M10 9.2v5.6M14 9.2v5.6'],
+  /** Un WhatsApp de la empresa: el celular donde llegaría. */
+  celular: ['M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3z', 'M10.7 18h2.6'],
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

@@ -294,10 +294,23 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
     expect(abierta.borrador()).toBe('/zzz');
   });
 
-  it('avisa 2 horas antes de que se acabe la ventana de 24 h', async () => {
+  it('por debajo solo se escribe: cuánto queda y quién responde lo dice la franja de encima (turno-chat.ts)', async () => {
     const pronto = new Date(Date.now() + 52.5 * 60_000).toISOString();
-    await montar(conversacion({ window_until: pronto }), null);
-    expect(raiz().querySelector('.aviso')?.textContent).toContain('Quedan 52 min para escribir con normalidad.');
+    await montar(conversacion({ window_until: pronto, state: 'AUTOMATICA', responsable: null, celular_hasta: enHoras(2) }), null);
+    expect(raiz().textContent).not.toContain('52 min');
+    expect(raiz().textContent).not.toContain('celular');
+    expect(campo().disabled).toBe(false);
+  });
+
+  it('el botón de agregar lleva a las plantillas del número también con las 24 horas abiertas', async () => {
+    await montar(conversacion({ cuentaId: 'n1' }));
+    raiz().querySelector<HTMLButtonElement>('button.mas')!.click();
+    f.detectChanges();
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes('Plantilla'))!.click();
+    f.detectChanges();
+    const plantillas = await pedido((r) => r.url === '/api/bandeja/plantillas');
+    expect(plantillas.request.params.get('cuenta')).toBe('n1');
+    plantillas.flush({ items: [] });
   });
 
   it('con la ventana cerrada bloquea el cuadro, guarda lo escrito y ofrece las plantillas del número', async () => {

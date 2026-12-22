@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { AparienciaStore } from '../../core/apariencia/apariencia';
 import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -8,11 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import { PaseApi, PaseHumano } from '../../core/conversaciones/pase-api';
-import { BandejaConversaciones, CLAVE_NUMERO, ESPERA_BUSQUEDA_MS, mezclar } from './bandeja';
+import { BandejaConversaciones, ESPERA_BUSQUEDA_MS, mezclar } from './bandeja';
 import { ConversacionAbierta } from './conversacion-abierta';
+import { CLAVE_NUMERO, TODOS } from './cuentas';
 import { EnvioConversacion } from './envio';
-import { lineasDe } from './linea-chat';
-import { terminacionDeContacto } from './identidad';
 
 export const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const minutosAtras = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
@@ -39,8 +39,11 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
   let f: ComponentFixture<BandejaConversaciones>;
   let http: HttpTestingController;
   const consultar = vi.fn();
+  const total = signal(2);
+  const esperan = signal<ConversacionBandejaApi[]>([]);
 
   const el = () => f.nativeElement as HTMLElement;
+  const texto = (selector: string) => el().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
   const paso = async () => {
     TestBed.tick();
     await new Promise((r) => setTimeout(r, 0));
@@ -56,25 +59,33 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     }
     throw new Error('No salió el pedido esperado');
   }
-  const lista = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones';
+  /** La lista, sin contar los pedidos de un solo chat: esos preguntan cuánto hay pendiente en cada cuenta. */
+  const lista = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones' && r.params.get('limit') !== '1';
+  const conteo = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones' && r.params.get('limit') === '1' && !r.params.has('cuenta');
+  const deCuenta = (cuenta: string) => (r: HttpRequest<unknown>) => lista(r) && r.params.get('cuenta') === cuenta;
   const marcas = (id = ID(1)) => (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${id}/marcas`;
   const boton = (texto: string, dentro: ParentNode = el()) => [...dentro.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.replace(/\s+/g, ' ').trim().startsWith(texto))!;
   const pulsar = (b: HTMLElement) => {
     b.click();
     f.detectChanges();
   };
-  const delMenu = (menu: string, opcion: string) => {
+  /** Los menús se abren en una capa aparte, fuera del componente. */
+  const abrirMenu = (menu: string) => {
     pulsar(el().querySelector<HTMLButtonElement>(`[aria-label="${menu}"]`)!);
-    pulsar([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes(opcion))!);
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   };
-  /** «Red» y «Cuenta» están en «Más filtros», del menú de los chats. */
-  const abrirMas = () => delMenu('Más opciones', 'Más filtros');
+  const delMenu = (menu: string, opcion: string) => pulsar(abrirMenu(menu).find((b) => b.textContent?.includes(opcion))!);
   const hilo = (id = ID(1)) => (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${id}/mensajes` && r.method === 'GET';
 
-  async function montar(query: Record<string, string> = {}): Promise<void> {
+  /** `numeros`: los WhatsApp de la empresa. Sin ninguno (o con uno) se entra directo a sus chats. */
+  async function montar(query: Record<string, string> = {}, numeros: unknown[] | 'falla' = [], redes: unknown[] = []): Promise<void> {
     f = TestBed.createComponent(BandejaConversaciones);
     f.componentRef.setInput('consulta', convertToParamMap(query));
     f.detectChanges();
+    const deNumeros = await pedido((r) => r.url === '/api/admin/numeros-whatsapp');
+    if (numeros === 'falla') deNumeros.flush({}, { status: 503, statusText: 'x' });
+    else deNumeros.flush(numeros);
+    (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: redes });
     await paso();
   }
 
@@ -87,6 +98,8 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
 
   beforeEach(() => {
     consultar.mockClear();
+    total.set(2);
+    esperan.set([]);
     sessionStorage.clear();
     localStorage.removeItem(CLAVE_NUMERO);
     paseDePrueba = null;
@@ -96,7 +109,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: PaseApi, useValue: { leer: vi.fn(async () => paseDePrueba) } },
-        { provide: AtencionPendiente, useValue: { total: signal(2), items: signal([]), sinConexion: signal(false), consultar } },
+        { provide: AtencionPendiente, useValue: { total, items: esperan, sinConexion: signal(false), listo: signal(true), consultar } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -104,42 +117,33 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
 
   afterEach(() => {
     f?.destroy();
-    // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
-    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
-    // El puntaje del coach (spec 043) lo piden las filas; estos tests no lo usan.
+    vi.unstubAllGlobals();
+    // Cuánto hay pendiente en cada cuenta se pregunta aparte: solo lo miran los tests que hablan de eso.
+    http.match(conteo).forEach((r) => !r.cancelled && r.flush({ items: [] }));
+    // El puntaje del coach (spec 043) lo pide la ficha; estos tests no lo usan.
     http.match((r) => r.url.endsWith('/scorecard')).forEach((r) => r.flush({}, { status: 404, statusText: 'sin calificar' }));
     http.verify();
   });
 
-  it('las de redes llevan chip con icono y texto, se filtran por red, dicen de dónde vinieron y, con la ventana cerrada, no ofrecen escribir (spec 014)', async () => {
+  it('con un solo número, las de una red dicen de cuál son, se filtran por red, dicen de dónde vinieron y, con la ventana cerrada, no ofrecen escribir (spec 014)', async () => {
+    const deInstagram = {
+      ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
+      canal: 'instagram',
+      red: 'INSTAGRAM',
+      origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' },
+    } as ConversacionBandejaApi;
     await montar();
-    (await pedido(lista)).flush({
-      items: [
-        conversacion(),
-        {
-          ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
-          canal: 'instagram',
-          red: 'INSTAGRAM',
-          origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' },
-        } as ConversacionBandejaApi,
-      ],
-      next_cursor: null,
-    });
+    (await pedido(lista)).flush({ items: [conversacion(), deInstagram], next_cursor: null });
     await paso();
 
     const filas = [...el().querySelectorAll('.cv-fila')];
     expect(filas.length).toBe(2);
-    expect(filas[0].textContent).not.toContain('Instagram');
-    expect(filas[1].textContent).toContain('IG · @renaser');
-    expect(filas[1].querySelector('app-icono')).toBeTruthy();
+    expect(filas[0].querySelector('.de')).toBeNull();
+    expect(filas[1].querySelector('.de')?.textContent).toContain('Instagram');
+    expect(filas[1].querySelector('.de')?.getAttribute('title')).toBe('Instagram @renaser');
 
-    abrirMas();
-    // filtro «Red»: lo hace el servidor (el CRM lo pasa al bot), no solo lo ya cargado
-    const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
-    red.value = 'instagram';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
+    // Lo filtra el servidor (el CRM lo pasa al bot), no solo lo ya cargado.
+    delMenu('Más filtros', 'Instagram');
     const soloIg = await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM');
     soloIg.flush({
       items: [
@@ -154,33 +158,22 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       next_cursor: null,
     });
     await paso();
+    expect(texto('button.aparte')).toContain('Instagram');
     expect(el().querySelectorAll('.cv-fila').length).toBe(1);
-    // sin «Vino de» (no hay vínculo), el chip dice de qué cuenta nuestra es (no el @ de la persona)
-    expect(el().querySelector('.cv-fila')!.textContent).toContain('IG · @escuela_renaser');
-    // el título es la persona (@usuario en Instagram); el chip, la cuenta nuestra
+    // El título es la persona (@usuario en Instagram); la etiqueta, la cuenta nuestra.
     expect(el().querySelector('.cv-fila-titulo')!.textContent).toContain('@rosa_ig');
-    red.value = 'facebook';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
+    expect(el().querySelector('.cv-fila .de')?.getAttribute('title')).toBe('Instagram @escuela_renaser');
+
+    // La flecha vuelve a todos; con otra red vacía, dice de cuál no hay.
+    pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
+    (await pedido((r) => lista(r) && !r.params.has('red'))).flush({ items: [conversacion(), deInstagram], next_cursor: null });
+    await paso();
+    delMenu('Más filtros', 'Facebook');
     (await pedido((r) => lista(r) && r.params.get('red') === 'FACEBOOK')).flush({ items: [], next_cursor: null });
     await paso();
-    expect(el().textContent).toContain('Todavía no hay conversaciones de Facebook.');
-    red.value = '';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    const todas = await pedido((r) => lista(r) && !r.params.has('red'));
-    todas.flush({
-      items: [
-        conversacion(),
-        {
-          ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
-          canal: 'instagram',
-          red: 'INSTAGRAM',
-          origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' },
-        } as ConversacionBandejaApi,
-      ],
-      next_cursor: null,
-    });
+    expect(texto('.desplaza .nota')).toBe('Todavía no hay chats de Facebook.');
+    pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
+    (await pedido((r) => lista(r) && !r.params.has('red'))).flush({ items: [conversacion(), deInstagram], next_cursor: null });
     await paso();
 
     // abrir la de Instagram
@@ -202,64 +195,40 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(el().querySelector('app-responder textarea')).toBeNull();
   });
 
-  it('«Cuenta» aparece con Instagram o Facebook, filtra en el servidor y el vacío dice el porqué', async () => {
-    await montar();
+  it('con varias cuentas de una red se elige cuál, filtra en el servidor y el vacío dice el porqué', async () => {
+    await montar({}, [], [
+      { id: ID(51), red: 'FACEBOOK', usuario: 'escuela_renaser' },
+      { id: ID(52), red: 'INSTAGRAM', usuario: 'escuela_renaser' },
+      { id: ID(53), red: 'INSTAGRAM', usuario: 'kelin.merma' },
+    ]);
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
     await paso();
-    pulsar(boton('Te esperan'));
+    pulsar(boton('Por responder'));
     await paso();
     (await pedido((r) => lista(r) && r.params.get('pending') === 'true')).flush({ items: [conversacion()], next_cursor: null });
     await paso();
-    abrirMas();
-    expect(el().querySelector('select[aria-label="Cuenta"]')).toBeNull(); // con «Todas las redes» no hay selector de cuenta
+    const opciones = abrirMenu('Más filtros').map((o) => o.textContent!.trim());
+    // Con una sola cuenta de Facebook no hay que distinguirla.
+    expect(opciones).toEqual(expect.arrayContaining(['Instagram', 'Instagram @escuela_renaser', 'Instagram @kelin.merma', 'Facebook']));
+    expect(opciones).not.toContain('Facebook @escuela_renaser');
 
-    const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
-    red.value = 'instagram';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({
-      items: [
-        { id: ID(51), red: 'FACEBOOK', usuario: 'escuela_renaser' },
-        { id: ID(52), red: 'INSTAGRAM', usuario: 'escuela_renaser' },
-        { id: ID(53), red: 'INSTAGRAM', usuario: 'kelin.merma' },
-      ],
-    });
-    (await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM' && !r.params.has('cuenta'))).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 8 });
+    pulsar([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((o) => o.textContent!.trim() === 'Instagram')!);
+    (await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM' && r.params.get('pending') === 'true' && !r.params.has('cuenta'))).flush({ items: [], next_cursor: null });
     await paso();
-    const cuenta = el().querySelector<HTMLSelectElement>('select[aria-label="Cuenta"]')!;
-    const opciones = [...cuenta.options].map((o) => o.textContent!.trim());
-    expect(opciones).toEqual(['Todas las cuentas de Instagram', '@escuela_renaser', '@kelin.merma']);
-    expect(el().textContent).toContain('No hay conversaciones de Instagram en esta vista. Prueba con «Todos».');
+    // Los dos filtros a la vez se dicen: uno que no se ve escondería chats.
+    expect(texto('button.aparte')).toContain('Por responder · Instagram');
+    expect(texto('.desplaza .nota')).toBe('No hay chats de Instagram en esta vista. Prueba con «Todos».');
 
-    cuenta.value = ID(52);
-    cuenta.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    (await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM' && r.params.get('cuenta') === ID(52))).flush({
-      items: [],
-      next_cursor: null,
-      total: 0,
-      total_en_todas: 3,
-    });
+    pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
+    (await pedido((r) => lista(r) && !r.params.has('red') && !r.params.has('pending'))).flush({ items: [conversacion()], next_cursor: null });
     await paso();
-    expect(el().textContent).toContain('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todos».');
-
-    // Cambiar de red vuelve a «Todas las cuentas» y el selector se ajusta a las cuentas de Facebook.
-    red.value = 'facebook';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    (await pedido((r) => lista(r) && r.params.get('red') === 'FACEBOOK' && !r.params.has('cuenta'))).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 0 });
+    delMenu('Más filtros', '@kelin.merma');
+    (await pedido((r) => deCuenta(ID(53))(r) && r.params.get('red') === 'INSTAGRAM')).flush({ items: [], next_cursor: null });
     await paso();
-    expect([...el().querySelector<HTMLSelectElement>('select[aria-label="Cuenta"]')!.options].map((o) => o.textContent!.trim())).toEqual(['Todas las cuentas de Facebook', '@escuela_renaser']);
-    // WhatsApp no tiene cuentas: el selector se va.
-    red.value = 'whatsapp';
-    red.dispatchEvent(new Event('change'));
-    f.detectChanges();
-    (await pedido((r) => lista(r) && r.params.get('red') === 'WHATSAPP')).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 0 });
-    await paso();
-    expect(el().querySelector('select[aria-label="Cuenta"]')).toBeNull();
+    expect(texto('.desplaza .nota')).toBe('Todavía no hay chats de @kelin.merma.');
   });
 
-  it('en las de redes muestra el nombre público o el @usuario, y la importada sin tráfico en vivo se ve «Importada»', async () => {
+  it('en las de redes muestra el nombre público o el @usuario, y en la importada sin mensajes en vivo no dice que responda el bot', async () => {
     await montar();
     const deRed = (n: number, extra: Partial<ConversacionBandejaApi>) =>
       ({
@@ -277,18 +246,21 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       next_cursor: null,
     });
     await paso();
-    const filas = [...el().querySelectorAll('.cv-fila')].map((f) => f.textContent!.replace(/\s+/g, ' '));
-    expect(filas[0]).toContain('Rosa Quispe');
-    expect(filas[0]).toContain('Importada');
-    expect(filas[0]).not.toContain('Bot');
-    expect(filas[0]).not.toContain('Persona de Messenger');
-    expect(filas[1]).toContain('@kelin.merma');
-    expect(filas[2]).toContain('Persona de Instagram'); // sin nombre ni usuario: el genérico
-    expect(filas[3]).toContain('Bot'); // con tráfico en vivo sí la atiende el bot
-    expect(filas[3]).not.toContain('Importada');
+    const nombres = [...el().querySelectorAll('.cv-fila-titulo')].map((x) => x.textContent!.trim());
+    expect(nombres).toEqual(['Rosa Quispe', '@kelin.merma', 'Persona de Instagram', 'Luz Peña']); // sin nombre ni usuario: el genérico
+
+    const filas = el().querySelectorAll<HTMLButtonElement>('.cv-fila');
+    pulsar(filas[0]);
+    (await pedido(hilo(ID(11)))).flush({ items: [mensaje(1)], next_cursor: null });
+    await paso();
+    expect(texto('app-turno-chat')).toContain('Aquí no responde el bot');
+    pulsar(filas[3]);
+    (await pedido(hilo(ID(14)))).flush({ items: [mensaje(1)], next_cursor: null });
+    await paso();
+    expect(texto('app-turno-chat')).toContain('Responde el bot'); // con mensajes en vivo sí la atiende el bot
   });
 
-  it('abre en «Todos» y cada fila dice quién es, cuándo, lo último que se dijo y quién la lleva', async () => {
+  it('abre en «Todos» y cada fila dice en dos renglones quién es, cuándo, lo último que se dijo y si te toca', async () => {
     await montar();
     const req = await pedido(lista);
     expect(req.request.params.has('pending')).toBe(false);
@@ -303,7 +275,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
           ultimo_mensaje: mensaje(9, { direction: 'SALIENTE', source: 'RESPUESTA', content: { type: 'text', body: 'Empieza a las 9' } }),
         }),
         conversacion({
-          conversation_id: ID(4), state: 'TOMADA', responsable: 'CONSOLA', pending: false, window_until: new Date(Date.now() + 39.5 * 60_000).toISOString(),
+          conversation_id: ID(4), state: 'TOMADA', responsable: 'CONSOLA', pending: false,
           ultimo_mensaje: mensaje(9, { direction: 'SALIENTE', source: 'MANUAL', execution: 'ACEPTADO', delivery: 'read', content: { type: 'text', body: 'Va' } }),
         }),
       ],
@@ -311,22 +283,25 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     });
     await paso();
 
+    expect(texto('h1')).toBe('Chats');
     const filas = [...el().querySelectorAll('.cv-fila')];
-    const texto = filas.map((x) => x.textContent!.replace(/\s+/g, ' '));
+    const textos = filas.map((x) => x.textContent!.replace(/\s+/g, ' '));
     expect(filas.slice(0, 2).map((x) => x.querySelector('.cv-fila-titulo')?.textContent?.trim())).toEqual(['Rosa Quispe', '+51 999 888 776']);
-    expect(texto[0]).toContain('¿Me ayudan?');
-    expect(texto[0]).toContain('Espera 20 min');
-    expect(texto[0]).toContain('Fijado');
-    expect(filas[0].querySelector('app-contador')?.textContent).toContain('2');
-    expect(texto[1]).toContain('Otra persona');
-    expect(texto[2]).toContain('Bot: Empieza a las 9');
-    expect(texto[3]).toContain('Leído: Va');
-    expect(texto[3]).toContain('Quedan 39 min');
-    // «Te esperan» lleva el mismo contador que el menú.
-    expect(boton('Te esperan').textContent).toContain('2');
+    for (const x of filas) expect(x.querySelectorAll('.linea')).toHaveLength(2);
+    expect(textos[0]).toContain('¿Me ayudan?');
+    expect(textos[0]).toContain('Por responder');
+    expect(textos[0]).toContain('Fijado');
+    expect(filas[0].querySelector('.globo')?.textContent).toContain('2');
+    expect(textos[1]).toContain('Responde otra persona');
+    expect(textos[2]).toContain('Bot: Empieza a las 9');
+    expect(textos[3]).toContain('Leído: Va');
+    // Lo normal no lleva etiqueta: «Por responder» solo está donde le toca a ella.
+    expect(el().querySelectorAll('.cv-fila .por-responder')).toHaveLength(1);
+    // El filtro lleva el mismo contador que el menú.
+    expect(boton('Por responder').textContent).toContain('2');
   });
 
-  it('cada vista pide lo suyo y «Postulantes», en «Más filtros», viaja también en «Cargar más»', async () => {
+  it('cada vista pide lo suyo y «Postulantes», en «Más», viaja también en «Cargar más»', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [], next_cursor: null });
     await paso();
@@ -338,14 +313,13 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(sinLeer.request.params.get('noLeidas')).toBe('true');
     sinLeer.flush({ items: [], next_cursor: null });
 
-    abrirMas();
-    pulsar(boton('Postulantes'));
+    delMenu('Más filtros', 'Postulantes');
     await paso();
     const postulantes = await pedido(lista);
     expect(postulantes.request.params.get('postulantes')).toBe('solo');
     postulantes.flush({ items: [conversacion({ state: 'AUTOMATICA', pending: false })], next_cursor: 'cursor-2' });
     await paso();
-    expect(el().querySelector('.mas-filtros .filtro.activo')?.textContent).toContain('Postulantes');
+    expect(texto('button.aparte')).toContain('Postulantes');
 
     pulsar(el().querySelector<HTMLButtonElement>('.cargar-mas')!);
     const mas = await pedido(lista);
@@ -380,22 +354,23 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(fila.textContent).toContain('Archivado');
   });
 
-  it('«Archivados» dice cuántos hay, abre los archivados y vuelve', async () => {
+  it('«Archivados» sale arriba de la lista solo si hay, abre los archivados y la flecha vuelve', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null, archivadas_total: 4 });
     await paso();
-    const fila = () => el().querySelector<HTMLButtonElement>('button.archivados')!;
-    expect(fila().textContent).toContain('4');
-    pulsar(fila());
+    pulsar(el().querySelector<HTMLButtonElement>('button.archivados')!);
     await paso();
     const req = await pedido(lista);
     expect(req.request.params.get('archivadas')).toBe('true');
     req.flush({ items: [], next_cursor: null, archivadas_total: 4 });
     await paso();
     expect(el().querySelector('.nota')?.textContent).toContain('No hay chats archivados');
-    pulsar(fila());
+    expect(texto('button.aparte')).toContain('Archivados');
+    pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
     await paso();
-    (await pedido((r) => lista(r) && r.params.get('archivadas') === 'false')).flush({ items: [], next_cursor: null });
+    (await pedido((r) => lista(r) && r.params.get('archivadas') === 'false')).flush({ items: [], next_cursor: null, archivadas_total: 0 });
+    await paso();
+    expect(el().querySelector('button.archivados')).toBeNull();
   });
 
   it('abrir un chat marca dónde empieza lo no leído y lo da por leído hasta lo que se vio', async () => {
@@ -405,7 +380,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     await abrirPrimera([mensaje(4), mensaje(5), mensaje(6)]);
     const req = await pedido(marcas());
     expect(req.request.body).toEqual({ leida: true, hasta: 6 });
-    expect(el().querySelector('.cv-fila app-contador')?.textContent?.trim()).toBeFalsy();
+    expect(el().querySelector('.cv-fila .globo')).toBeNull();
     const renglones = [...el().querySelectorAll('.cv-mensajes > li')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim());
     const i = renglones.indexOf('2 mensajes no leídos');
     expect(renglones[i + 1]).toContain('mensaje 5');
@@ -419,11 +394,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
     await paso();
-    const delMenu = (texto: string) => {
-      pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Opciones de Rosa Quispe"]')!);
-      pulsar([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.includes(texto))!);
-    };
-    delMenu('Fijar arriba');
+    delMenu('Opciones de Rosa Quispe', 'Fijar arriba');
     expect(el().querySelector('.cv-fila')?.textContent).toContain('Fijado');
     const req = await pedido(marcas());
     expect(req.request.method).toBe('PATCH');
@@ -433,13 +404,28 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(el().querySelector('.cv-fila')?.textContent).not.toContain('Fijado');
     expect(el().querySelector('.nota.mala')?.textContent).toContain('El bot no responde');
 
-    delMenu('Archivar');
+    delMenu('Opciones de Rosa Quispe', 'Archivar');
     const archivar = await pedido(marcas());
     expect(archivar.request.body).toEqual({ archivada: true });
     archivar.flush({});
     (await pedido(lista)).flush({ items: [], next_cursor: null, archivadas_total: 1 });
     await paso();
     expect(el().querySelectorAll('.cv-fila')).toHaveLength(0);
+  });
+
+  it('marcar como no leído el chat abierto lo cierra: si no, se volvería a leer solo', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    await abrirPrimera();
+    delMenu('Opciones del chat', 'Marcar como no leído');
+    const req = await pedido(marcas());
+    expect(req.request.body).toEqual({ leida: false });
+    expect(el().querySelector('app-cabecera-chat')).toBeNull();
+    expect(el().querySelector('.cv-fila .globo')?.textContent).toContain('Marcado como no leído');
+    req.flush({});
+    (await pedido(lista)).flush({ items: [conversacion({ marcada_no_leida: true })], next_cursor: null });
+    await paso();
   });
 
   it('lo importado de Meta se marca «importado», dice que escribió la cuenta y no muestra estado de envío', async () => {
@@ -453,7 +439,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     ], 'antes');
 
     const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
-    expect(burbujas.map((b) => b.querySelector('.autor, .sr-only')?.textContent)).toEqual(['La persona:', 'La cuenta', 'La persona:']);
+    expect(burbujas.map((b) => b.querySelector('.autor, .sr-only')?.textContent?.trim())).toEqual(['La persona:', 'La cuenta', 'La persona:']);
     expect(burbujas.map((b) => !!b.querySelector('.importado'))).toEqual([true, true, false]);
     expect(burbujas[1].querySelector('.importado')?.textContent).toBe('importado');
     expect(burbujas[1].querySelector('.entrega')).toBeNull();
@@ -485,20 +471,24 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     ], 'antes');
 
     const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
-    expect(burbujas.map((b) => b.querySelector('.autor, .sr-only')?.textContent)).toEqual(['La persona:', 'Bot', 'El equipo:']);
+    expect(burbujas.map((b) => b.querySelector('.autor, .sr-only')?.textContent?.trim())).toEqual(['La persona:', 'Bot', 'El equipo:']);
     expect(burbujas[0].querySelector('.entrega')).toBeNull();
     expect(burbujas[1].querySelector('.entrega')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Leído');
     expect(burbujas[2].querySelector('.entrega')?.textContent).toContain('Sin confirmar');
     expect(el().querySelector('.cv-fila.activa')).not.toBeNull();
+    // Cada vez que cambia quien habla, su burbuja lleva la cola.
+    expect(burbujas.map((b) => b.classList.contains('primera'))).toEqual([true, true, true]);
 
     pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
     const enlaces = [...el().querySelectorAll<HTMLAnchorElement>('app-ficha-chat a')];
     expect(enlaces.map((a) => a.textContent?.trim())).toEqual(['Ver en Contactos', 'Programar seguimiento']);
     expect(enlaces[0].getAttribute('href')).toBe('/contactos/k1');
     expect(enlaces[1].getAttribute('href')).toBe(`/contactos/k1?seguimiento=nuevo&conversacion=${ID(1)}`);
-    expect(el().querySelector('.cv-fila .estado')?.textContent).toContain('Espera 20 min');
-    // Sin pase no hay nota interna.
-    expect(el().querySelector('.nota-interna')).toBeNull();
+    expect(texto('app-ficha-chat dl')).toContain('Te toca responder');
+    // Escape la cierra.
+    el().querySelector('app-ficha-chat')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(el().querySelector('app-ficha-chat')).toBeNull();
 
     // «Ver mensajes anteriores» pide la página de antes y la pone arriba.
     el().querySelector<HTMLButtonElement>('.anteriores button')!.click();
@@ -524,6 +514,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(el().querySelector('app-responder .cerrada')?.textContent).toContain('Lo tiene otra persona');
     expect(el().querySelector('app-responder')?.textContent).not.toContain('plantilla');
     expect(el().querySelector('app-responder textarea')).toBeNull();
+    expect(texto('app-turno-chat')).toBe(''); // no se dice dos veces
     pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
     expect(el().querySelector('app-ficha-chat')?.textContent).toContain('No está en Contactos');
   });
@@ -549,7 +540,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(aviso).not.toContain('timeout');
   });
 
-  it('los mensajes nuevos no mueven el hilo mientras se escribe: aparece «1 mensaje nuevo · Ver»', async () => {
+  it('los mensajes nuevos no mueven el hilo mientras se escribe: aparece «1 mensaje nuevo»', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
     await paso();
@@ -570,7 +561,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     await paso();
 
     const nuevos = el().querySelector<HTMLButtonElement>('button.nuevos')!;
-    expect(nuevos.textContent).toContain('1 mensaje nuevo · Ver');
+    expect(nuevos.textContent).toContain('1 mensaje nuevo');
     // Todavía no lo vio: no queda leído para el equipo hasta que baja.
     http.expectNone(marcas());
     nuevos.click();
@@ -582,111 +573,233 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     http.match(lista).forEach((r) => r.flush({ items: [conversacion({ revision: 4 })], next_cursor: null }));
     expect(el().querySelector('button.nuevos')).toBeNull();
   });
-  describe('varios números de WhatsApp (spec 025, AC-09 y AC-15)', () => {
+
+  describe('un WhatsApp por número', () => {
     const NUMEROS = [
       { id: 'r1', nombre: 'Renaser', numeroVisible: '51900000001', principal: true, estado: 'ACTIVO' },
       { id: 'k1', nombre: 'Kelin Merma', numeroVisible: '51969485100', principal: false, estado: 'ACTIVO' },
     ];
-    const numeros = (r: HttpRequest<unknown>) => r.url === '/api/admin/numeros-whatsapp';
-    const selector = () => el().querySelector<HTMLElement>('app-numeros-chat nav');
+    const INSTAGRAM = { id: 'ig1', red: 'INSTAGRAM', usuario: 'renaser.pe' };
+    const deRenaser = (extra: Partial<ConversacionBandejaApi> = {}) => conversacion({ cuentaId: 'r1', numeroVisible: '51900000001', ...extra });
+    const deKelin = (extra: Partial<ConversacionBandejaApi> = {}) =>
+      conversacion({ conversation_id: ID(2), interlocutor: '51911222333', cuentaId: 'k1', numeroVisible: '51969485100', contacto: { id: 'k2', nombre: 'Luis' }, ...extra });
+    const cuentas = () => [...el().querySelectorAll<HTMLButtonElement>('app-cuentas-chat .cuenta')];
+    const cuenta = (nombre: string) => cuentas().find((b) => b.textContent!.includes(nombre))!;
+    const elegida = () => el().querySelector('app-cuentas-chat [aria-current="true"]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    /** Buscar a la misma persona en los demás WhatsApp: se pide al abrir un chat. */
+    const mismaPersona = (r: HttpRequest<unknown>) => lista(r) && r.params.has('search');
+    const enCelular = (si: boolean) => vi.stubGlobal('matchMedia', (consulta: string) => ({
+      matches: si && /max-width|pointer: coarse/.test(consulta), addEventListener: () => undefined, removeEventListener: () => undefined,
+    }));
 
-    it('con un solo número no hay filtro ni etiqueta en los chats', async () => {
-      await montar();
-      (await pedido(numeros)).flush([NUMEROS[0]]);
-      (await pedido(lista)).flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })], next_cursor: null });
+    it('con uno solo se entra directo a sus chats: sin paso previo, sin columna y sin decir de cuál son', async () => {
+      await montar({}, [NUMEROS[0]]);
+      (await pedido(lista)).flush({ items: [deRenaser()], next_cursor: null });
       await paso();
-      expect(selector()).toBeNull();
-      expect(el().querySelector('.franja')).toBeNull();
-      expect(el().querySelector('.cv-fila')?.textContent).not.toContain('Renaser');
-      expect(el().querySelector('.cv-fila')?.textContent).not.toContain('900 000 001');
+      expect(el().querySelector('app-cuentas-chat')).toBeNull();
+      expect(texto('h1')).toBe('Chats');
+      expect(el().querySelector('.barra')!.hasAttribute('data-cuenta')).toBe(false);
+      expect(texto('.cv-fila')).not.toContain('Renaser');
+      expect(texto('.cv-fila')).not.toContain('900 000 001');
+      await abrirPrimera();
+      expect(texto('app-cabecera-chat')).not.toContain('Renaser');
+      http.expectNone(mismaPersona);
+      // Sin la columna, la salida al resto del CRM está en la cabecera.
+      expect(el().querySelector('.barra [aria-label="Menú del CRM"]')).not.toBeNull();
     });
 
-    it('con más de uno están siempre a la vista con lo que falta leer, filtran en el servidor, y cada chat dice a cuál llegó', async () => {
-      await montar();
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido(lista)).flush({
-        items: [
-          conversacion({ cuentaId: 'k1', numeroVisible: '51969485100' }),
-          conversacion({ conversation_id: ID(2), cuentaId: 'r1', numeroVisible: '51900000001', contacto: { id: 'k2', nombre: 'Luis' } }),
-        ],
-        next_cursor: null,
-        no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }, { cuentaId: 'r1', no_leidas: 0, esperan: 1 }],
+    it('con varios se abre uno y todo es de ese: su nombre, su número y su color arriba, y ninguna etiqueta en los chats', async () => {
+      await montar({}, NUMEROS);
+      const suya = await pedido(lista);
+      // La primera vez, el principal.
+      expect(suya.request.params.get('cuenta')).toBe('r1');
+      suya.flush({
+        items: [deRenaser()], next_cursor: null,
+        no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }, { cuentaId: 'r1', no_leidas: 0, esperan: 2 }],
       });
       await paso();
-      const textos = [...selector()!.querySelectorAll('button')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-      expect(textos[0]).toBe('Todas');
-      expect(textos[1]).toContain('001');
-      expect(textos[2]).toContain('100');
-      expect(textos[1]).toContain('Renaser');
-      expect(textos[2]).toContain('Kelin Merma');
-      expect(textos[2]).toContain('3');
-      expect(boton('No leídos').textContent).toContain('3');
-      expect([...el().querySelectorAll('.cv-fila app-linea-chat')].map((x) => x.getAttribute('data-color'))).toEqual(['2', '1']);
-      const filas = [...el().querySelectorAll('.cv-fila')];
-      expect(filas[0].querySelector('.terminacion')?.textContent).toContain('· 777');
-      expect(filas[0].querySelector('app-linea-chat')?.textContent).toContain('· 100');
-      expect(filas[0].textContent).toContain('Kelin Merma');
-      expect(filas[1].textContent).toContain('Renaser');
 
-      pulsar(selector()!.querySelectorAll('button')[2]);
-      const soloKelin = await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1');
-      expect(soloKelin.request.params.has('red')).toBe(false);
-      soloKelin.flush({ items: [conversacion({ cuentaId: 'k1', numeroVisible: '51969485100' })], next_cursor: null, no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }] });
+      const textos = cuentas().map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+      expect(textos).toHaveLength(3);
+      expect(textos[0]).toContain('Renaser');
+      expect(textos[0]).toContain('+51 900 000 001');
+      expect(textos[0]).toContain('2 por responder');
+      expect(textos[1]).toContain('Kelin Merma');
+      expect(textos[1]).toContain('+51 969 485 100');
+      expect(textos[1]).toContain('1 por responder');
+      expect(textos[1]).toContain('3');
+      // «Todos juntos» es una opción más, la última.
+      expect(textos[2]).toContain('Todos juntos');
+      expect(elegida()).toContain('Renaser');
+      expect(texto('.barra .titulo')).toBe('Renaser+51 900 000 001');
+      expect(el().querySelector('.barra')!.getAttribute('data-cuenta')).toBe('1');
+      expect(el().querySelector('.cv-fila .de')).toBeNull();
+      expect(boton('Por responder').textContent).toContain('2');
+
+      await abrirPrimera();
+      (await pedido(mismaPersona)).flush({ items: [] });
+      expect(texto('app-cabecera-chat')).not.toContain('Renaser');
+      expect(texto('app-responder')).not.toContain('Renaser');
+      // En la ficha sí se puede consultar.
+      pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
+      expect(texto('app-ficha-chat dl')).toContain('Te escribe aRenaser+51 900 000 001');
+    });
+
+    it('cambiar de WhatsApp es un clic: sus chats, desde el principio, y se recuerda para la próxima vez', async () => {
+      await montar({ vista: 'no-leidos', numero: 'r1' }, NUMEROS);
+      const antes = await pedido(deCuenta('r1'));
+      expect(antes.request.params.get('noLeidas')).toBe('true');
+      antes.flush({ items: [deRenaser()], next_cursor: null });
       await paso();
-      expect(boton('Te esperan').textContent).toContain('1');
+      pulsar(cuenta('Kelin Merma'));
+      expect(el().querySelectorAll('.cv-fila')).toHaveLength(0); // lo del otro no se queda a la vista ni un momento
+      const ahora = await pedido(deCuenta('k1'));
+      expect(ahora.request.params.has('red')).toBe(false);
+      expect(ahora.request.params.has('noLeidas')).toBe(false);
+      ahora.flush({ items: [deKelin()], next_cursor: null, no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }] });
+      await paso();
+      expect(texto('h1')).toBe('Kelin Merma');
+      expect(boton('Todos', el().querySelector('.chips')!).getAttribute('aria-pressed')).toBe('true');
+      expect(boton('Por responder').textContent).toContain('1');
       expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
-      expect(el().querySelectorAll('.cv-fila').length).toBe(1);
-      expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
-      expect(selector()!.querySelector('button[aria-pressed=true]')?.getAttribute('title')).toBe('Kelin Merma · +51 969 485 100');
-    });
+      f.destroy();
 
-    it('alarga los finales repetidos y evita añadir dígitos a un teléfono o una cuenta de red', () => {
-      const lineas = lineasDe([NUMEROS[0], { ...NUMEROS[1], numeroVisible: '51900001001' }]);
-      expect(lineas.map((n) => n.terminacion)).toEqual(['0001', '1001']);
-      expect(terminacionDeContacto(conversacion({ contacto: null }))).toBeNull();
-      expect(terminacionDeContacto(conversacion({ contacto: null, nombre: '+51 999 888 777' }))).toBeNull();
-      expect(terminacionDeContacto(conversacion({ canal: 'instagram' }))).toBeNull();
-    });
-
-    it('permite buscar la línea por su número completo y conserva la vista de no leídos', async () => {
-      await montar({ vista: 'no-leidos' });
-      (await pedido(numeros)).flush([{ ...NUMEROS[0], numeroVisible: null }, NUMEROS[1]]);
-      (await pedido(lista)).flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })] });
+      await montar({}, NUMEROS);
+      (await pedido(deCuenta('k1'))).flush({ items: [], next_cursor: null });
       await paso();
-      pulsar(boton('Ver líneas'));
-      const campo = el().querySelector<HTMLInputElement>('[aria-label="Buscar línea"]')!;
-      campo.value = '900 000 001';
-      campo.dispatchEvent(new Event('input'));
+      expect(elegida()).toContain('Kelin Merma');
+    });
+
+    it('«Todos juntos» los mezcla y ahí, y solo ahí, cada chat dice de qué WhatsApp es', async () => {
+      await montar({}, NUMEROS);
+      (await pedido(deCuenta('r1'))).flush({ items: [], next_cursor: null });
+      await paso();
+      pulsar(cuenta('Todos juntos'));
+      const juntos = await pedido(lista);
+      expect(juntos.request.params.has('cuenta')).toBe(false);
+      juntos.flush({ items: [deKelin(), deRenaser()], next_cursor: null });
+      await paso();
+      expect(texto('h1')).toBe('Todos juntos');
+      const etiquetas = [...el().querySelectorAll('.cv-fila .de')];
+      expect(etiquetas.map((x) => x.textContent!.trim())).toEqual(['Te escribe a Kelin Merma', 'Te escribe a Renaser']);
+      expect(etiquetas.map((x) => x.getAttribute('data-cuenta'))).toEqual(['2', '1']);
+      el().querySelectorAll<HTMLButtonElement>('.cv-fila')[0].click();
       f.detectChanges();
-      const opciones = el().querySelectorAll<HTMLButtonElement>('app-dialogo .opciones button');
-      expect(opciones.length).toBe(1);
-      expect(opciones[0].textContent).toContain('+51 900 000 001');
-      pulsar(opciones[0]);
-      const soloR = await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1');
-      expect(soloR.request.params.get('noLeidas')).toBe('true');
-      soloR.flush({ items: [] });
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      (await pedido(mismaPersona)).flush({ items: [] });
       await paso();
-      expect(el().querySelector('app-dialogo')).toBeNull();
+      expect(texto('app-cabecera-chat .donde')).toContain('Kelin Merma');
+      // Abrir un chat no saca de «Todos juntos».
+      expect(elegida()).toContain('Todos juntos');
+      http.expectNone(deCuenta('k1'));
     });
 
-    it('recupera el teléfono principal al entrar filtrando otra línea sin reemplazar sus chats', async () => {
-      await montar({ numero: 'k1' });
-      (await pedido(numeros)).flush([{ ...NUMEROS[0], numeroVisible: null }, NUMEROS[1]]);
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [conversacion({ cuentaId: 'k1' })] });
+    it('Instagram y Facebook son una cuenta más de la columna, y lo que espera ahí se sigue viendo desde un WhatsApp', async () => {
+      await montar({}, NUMEROS, [INSTAGRAM]);
+      (await pedido(deCuenta('r1'))).flush({ items: [], next_cursor: null, no_leidas_por_cuenta: [{ cuentaId: 'r1', no_leidas: 1, esperan: 0 }] });
+      // El bot solo cuenta las cuentas del canal que se le pidió: por las demás se pregunta aparte.
+      (await pedido(conteo)).flush({ items: [], no_leidas_por_cuenta: [{ cuentaId: 'r1', no_leidas: 1, esperan: 0 }, { cuentaId: 'ig1', no_leidas: 2, esperan: 1 }] });
       await paso();
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1' && r.params.get('limit') === '1'))
+      expect(cuentas().map((b) => b.querySelector('.nombre')?.textContent?.trim())).toEqual(['Renaser', 'Kelin Merma', 'Instagram', 'Todos juntos']);
+      expect(cuenta('Instagram').textContent).toContain('@renaser.pe');
+      expect(cuenta('Instagram').textContent).toContain('1 por responder');
+      pulsar(cuenta('Instagram'));
+      const ig = await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM');
+      expect(ig.request.params.get('cuenta')).toBe('ig1');
+      ig.flush({ items: [], next_cursor: null });
+      await paso();
+      expect(texto('h1')).toBe('Instagram');
+      expect(localStorage.getItem(CLAVE_NUMERO)).toBe('instagram:ig1');
+      http.match(conteo).forEach((r) => r.flush({ items: [] }));
+    });
+
+    it('un enlace a un chat abre su WhatsApp; el que dice qué ver (la campana, Inicio) los enseña todos', async () => {
+      localStorage.setItem(CLAVE_NUMERO, 'r1');
+      esperan.set([deKelin()]);
+      await montar({ pestana: 'bandeja', id: ID(2) }, NUMEROS);
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      (await pedido(mismaPersona)).flush({ items: [] });
+      (await pedido(deCuenta('k1'))).flush({ items: [deKelin()], next_cursor: null });
+      await paso();
+      expect(texto('h1')).toBe('Kelin Merma');
+      expect(texto('.cv-hilo-titulo')).toBe('Luis');
+      http.expectNone(deCuenta('r1'));
+      f.destroy();
+
+      await montar({ vista: 'esperan' }, NUMEROS);
+      const todos = await pedido(lista);
+      expect(todos.request.params.get('pending')).toBe('true');
+      expect(todos.request.params.has('cuenta')).toBe(false);
+      todos.flush({ items: [], next_cursor: null });
+      await paso();
+      expect(elegida()).toContain('Todos juntos');
+    });
+
+    it('si alguien empieza a esperar en otro WhatsApp se avisa una vez, y «Ver» abre su chat en el suyo', async () => {
+      total.set(1);
+      esperan.set([deRenaser()]);
+      await montar({ numero: 'r1' }, NUMEROS);
+      (await pedido(deCuenta('r1'))).flush({ items: [deRenaser()], next_cursor: null });
+      await paso();
+      const aviso = () => el().querySelector('app-aviso-cuenta')!;
+      // Los que ya esperaban al entrar están en la columna: no suenan. Tampoco uno nuevo del que se está viendo.
+      esperan.set([deRenaser({ conversation_id: ID(7) }), deRenaser()]);
+      total.set(2);
+      await paso();
+      expect(aviso().classList).not.toContain('visible');
+
+      esperan.set([deKelin(), deRenaser({ conversation_id: ID(7) }), deRenaser()]);
+      total.set(3);
+      await paso();
+      expect(aviso().classList).toContain('visible');
+      expect(aviso().textContent!.replace(/\s+/g, ' ')).toContain('Luis te espera en Kelin Merma');
+
+      pulsar(boton('Ver', aviso()));
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      (await pedido(mismaPersona)).flush({ items: [] });
+      (await pedido(deCuenta('k1'))).flush({ items: [deKelin()], next_cursor: null });
+      await paso();
+      expect(aviso().classList).not.toContain('visible');
+      expect(texto('h1')).toBe('Kelin Merma');
+      expect(texto('.cv-hilo-titulo')).toBe('Luis');
+    });
+
+    it('sin ningún chat abierto, al lado se ve a quién hay que responder, sea del WhatsApp que sea', async () => {
+      total.set(2);
+      esperan.set([deRenaser({ last_activity: minutosAtras(5.5) }), deKelin({ last_activity: minutosAtras(20.5) })]);
+      await montar({}, NUMEROS);
+      (await pedido(deCuenta('r1'))).flush({ items: [], next_cursor: null });
+      await paso();
+      expect(texto('app-sin-chat h2')).toBe('Te toca responder a 2 personas');
+      const personas = [...el().querySelectorAll<HTMLButtonElement>('app-sin-chat li button')];
+      // Primero, quien más espera.
+      expect(personas.map((p) => p.querySelector('.datos')!.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+        'LuisKelin Merma espera hace 20 min', 'Rosa QuispeRenaser espera hace 5 min',
+      ]);
+      pulsar(personas[0]);
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      (await pedido(mismaPersona)).flush({ items: [] });
+      (await pedido(deCuenta('k1'))).flush({ items: [deKelin()], next_cursor: null });
+      await paso();
+      expect(texto('h1')).toBe('Kelin Merma');
+    });
+
+    it('recupera el teléfono principal al entrar en otro, sin reemplazar sus chats', async () => {
+      await montar({ numero: 'k1' }, [{ ...NUMEROS[0], numeroVisible: null }, NUMEROS[1]]);
+      (await pedido(deCuenta('k1'))).flush({ items: [conversacion({ cuentaId: 'k1' })] });
+      await paso();
+      (await pedido((r) => r.url === '/api/bandeja/conversaciones' && r.params.get('cuenta') === 'r1' && r.params.get('limit') === '1'))
         .flush({ items: [conversacion({ cuentaId: 'r1', numeroVisible: '51900000001' })] });
       await paso();
-      expect(selector()!.querySelectorAll('button')[1].textContent).toContain('001');
-      expect(selector()!.querySelector('button[aria-pressed=true]')?.textContent).toContain('Kelin Merma');
-      expect(el().querySelector('.cv-fila app-linea-chat')?.textContent).toContain('· 100');
+      expect(cuenta('Renaser').textContent).toContain('+51 900 000 001');
+      expect(elegida()).toContain('Kelin Merma');
+      expect(el().querySelectorAll('.cv-fila')).toHaveLength(1);
     });
 
-    it('cambia al otro chat del mismo teléfono sin mezclar mensajes ni borradores, aun filtrando por línea', async () => {
+    it('la ficha lleva al otro chat del mismo teléfono sin mezclar mensajes ni borradores, y se pasa a su WhatsApp', async () => {
       const primero = conversacion({ cuentaId: 'r1' });
       const segundo = conversacion({ conversation_id: ID(2), cuentaId: 'k1' });
-      await montar({ numero: 'r1' });
-      (await pedido(numeros)).flush(NUMEROS);
+      await montar({ numero: 'r1' }, NUMEROS);
       (await pedido(lista)).flush({ items: [primero] });
       await paso();
       await abrirPrimera();
@@ -699,127 +812,221 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       await paso();
       const abierta = f.debugElement.injector.get(ConversacionAbierta);
       abierta.escribir('Solo para Renaser');
-      expect(el().querySelector('.origen-respuesta')?.textContent).toContain('Renaser · +51 900 000 001');
-      expect(el().querySelectorAll('.otras-lineas button').length).toBe(1);
-      pulsar(el().querySelector<HTMLButtonElement>('.otras-lineas button')!);
+      pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
+      const otros = el().querySelectorAll<HTMLButtonElement>('app-ficha-chat .otro');
+      expect([...otros].map((b) => b.textContent!.trim())).toEqual(['Kelin Merma']);
+      pulsar(otros[0]);
       expect(abierta.borrador()).toBe('');
       expect(abierta.mensajes()).toEqual([]);
       (await pedido(hilo(ID(2)))).flush({ items: [mensaje(20)] });
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [segundo] });
+      (await pedido(deCuenta('k1'))).flush({ items: [segundo] });
       await paso();
-      expect(el().querySelector('.origen-respuesta')?.textContent).toContain('Kelin Merma · +51 969 485 100');
+      expect(texto('h1')).toBe('Kelin Merma');
+      expect(texto('app-ficha-chat dl')).toContain('Te escribe aKelin Merma');
       expect(el().querySelector('.cv-mensajes')?.textContent).toContain('mensaje 20');
       expect(abierta.borradores()[ID(1)]).toBe('Solo para Renaser');
+      // Con un mensaje saliendo no se cambia de WhatsApp: se dice por qué.
       abierta.envioEnCurso.set(true);
-      pulsar(selector()!.querySelectorAll('button')[1]);
+      pulsar(cuenta('Renaser'));
       expect(abierta.conversacion()?.conversation_id).toBe(ID(2));
+      expect(texto('.chat .aviso')).toContain('Espera a que termine el envío');
       expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
       abierta.envioEnCurso.set(false);
-      pulsar(selector()!.querySelectorAll('button')[1]);
+      pulsar(cuenta('Renaser'));
       expect(abierta.conversacion()).toBeNull();
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'r1')).flush({ items: [primero] });
+      (await pedido(deCuenta('r1'))).flush({ items: [primero] });
       await paso();
-      expect(el().querySelector('.cv-fila')?.textContent).toContain('Solo para Renaser');
+      expect(texto('.cv-fila')).toContain('Borrador: Solo para Renaser');
     });
 
-    it('elegir Instagram suelta el filtro de número (la cuenta de una red es otra cosa)', async () => {
-      await montar();
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido(lista)).flush({ items: [], next_cursor: null });
-      await paso();
-      pulsar(selector()!.querySelectorAll('button')[2]);
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [], next_cursor: null });
-      await paso();
-      abrirMas();
-      const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
-      red.value = 'instagram';
-      red.dispatchEvent(new Event('change'));
-      f.detectChanges();
-      (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
-      const ig = await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM');
-      expect(ig.request.params.has('cuenta')).toBe(false);
-      ig.flush({ items: [], next_cursor: null });
-      await paso();
-      expect(selector()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
-    });
-
-    it('el eco del celular se marca «desde el celular» y la conversación sale «Desde el celular» con el aviso de hasta cuándo', async () => {
-      await montar();
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido(lista)).flush({
-        items: [conversacion({ cuentaId: 'k1', numeroVisible: '51969485100', state: 'AUTOMATICA', pending: false, celular_hasta: enHoras(11) })],
+    it('lo que se contesta desde el celular se marca en su burbuja, y la franja dice hasta cuándo espera el bot', async () => {
+      await montar({ numero: 'k1' }, NUMEROS);
+      (await pedido(deCuenta('k1'))).flush({
+        items: [deKelin({ conversation_id: ID(1), state: 'AUTOMATICA', pending: false, celular_hasta: enHoras(11) })],
         next_cursor: null,
       });
       await paso();
-      expect(el().querySelector('.cv-fila')?.textContent).toContain('Desde el celular');
       await abrirPrimera([
         mensaje(5),
         mensaje(6, { direction: 'SALIENTE', source: 'VIVO', content: { type: 'text', text: { body: 'Hola, soy Kelin' }, eco: true } }),
         mensaje(7, { direction: 'SALIENTE', source: 'BOT', content: { type: 'text', body: 'Respuesta del bot' } }),
       ]);
-      (await pedido((r) => lista(r) && r.params.has('search'))).flush({ items: [] });
+      (await pedido(mismaPersona)).flush({ items: [] });
       const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
-      expect(burbujas[1].textContent).toContain('desde el celular');
-      expect(burbujas[1].textContent).toContain('Equipo del número');
+      expect(burbujas[1].querySelector('.autor')?.textContent?.trim()).toBe('Desde el celular');
       expect(burbujas[1].textContent).toContain('Hola, soy Kelin');
-      expect(burbujas[0].textContent).not.toContain('desde el celular');
-      expect(burbujas[2].textContent).not.toContain('desde el celular');
-      expect(el().querySelector('app-responder .aviso')?.textContent).toContain('el bot no contesta hasta las');
-      expect(el().querySelector('app-responder .aviso')?.textContent).toContain('Pulsa «Bot»');
+      expect(burbujas[0].textContent).not.toContain('Desde el celular');
+      expect(burbujas[2].textContent).not.toContain('Desde el celular');
+      expect(texto('app-turno-chat')).toMatch(/Responden desde el celular ?El bot espera hasta las \d\d:\d\d/);
+      expect(boton('Que siga el bot')).toBeTruthy();
     });
 
-    it('vuelve al número de la última vez, salvo que el enlace diga qué ver', async () => {
+    it('buscar dentro de uno lo dice y ofrece buscar en todos, sin cambiar cuál se recuerda', async () => {
       localStorage.setItem(CLAVE_NUMERO, 'k1');
-      await montar();
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [], next_cursor: null });
+      await montar({ numero: 'k1', q: 'diego' }, NUMEROS);
+      (await pedido(deCuenta('k1'))).flush({ items: [], next_cursor: null });
       await paso();
-      expect(selector()!.querySelectorAll('button')[2].getAttribute('aria-pressed')).toBe('true');
-      f.destroy();
-
-      // La campana lleva a todos los que esperan, sean del número que sean.
-      await montar({ vista: 'esperan' });
-      (await pedido(numeros)).flush(NUMEROS);
-      const esperan = await pedido(lista);
-      expect(esperan.request.params.has('cuenta')).toBe(false);
-      esperan.flush({ items: [], next_cursor: null });
-    });
-
-    it('buscar con un número elegido lo dice y ofrece buscar en todos', async () => {
-      localStorage.setItem(CLAVE_NUMERO, 'k1');
-      await montar({ numero: 'k1', q: 'diego' });
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'k1')).flush({ items: [], next_cursor: null });
-      await paso();
-      expect(el().querySelector('.desplaza .nota')?.textContent).toContain('Ningún chat de Kelin Merma coincide');
-      pulsar(boton('Buscar en todos los números'));
-      (await pedido((r) => lista(r) && !r.params.has('cuenta'))).flush({ items: [conversacion()], next_cursor: null });
+      expect(el().querySelector('input[type="search"]')!.getAttribute('placeholder')).toBe('Buscar en Kelin Merma');
+      expect(texto('.desplaza .nota')).toBe('Ningún chat de Kelin Merma dice eso.');
+      pulsar(boton('Buscar «diego» en todos'));
+      const enTodos = await pedido((r) => lista(r) && !r.params.has('cuenta'));
+      expect(enTodos.request.params.get('search')).toBe('diego');
+      enTodos.flush({ items: [deRenaser()], next_cursor: null });
       await paso();
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
       expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
     });
 
-    it('si el número de la última vez ya no está, enseña todos', async () => {
+    it('si el de la última vez ya no está, abre el principal', async () => {
       localStorage.setItem(CLAVE_NUMERO, 'borrado');
-      await montar();
-      (await pedido((r) => lista(r) && r.params.get('cuenta') === 'borrado')).flush({ items: [], next_cursor: null });
-      (await pedido(numeros)).flush(NUMEROS);
-      (await pedido((r) => lista(r) && !r.params.has('cuenta'))).flush({ items: [conversacion()], next_cursor: null });
+      f = TestBed.createComponent(BandejaConversaciones);
+      f.componentRef.setInput('consulta', convertToParamMap({}));
+      f.detectChanges();
+      (await pedido(deCuenta('borrado'))).flush({ items: [], next_cursor: null });
+      (await pedido((r) => r.url === '/api/admin/numeros-whatsapp')).flush(NUMEROS);
+      (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
+      (await pedido(deCuenta('r1'))).flush({ items: [deRenaser()], next_cursor: null });
       await paso();
-      expect(selector()!.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
+      expect(elegida()).toContain('Renaser');
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
     });
 
-    it('si la lista de números falla, la bandeja sigue igual sin filtro', async () => {
-      await montar();
-      (await pedido(numeros)).flush({}, { status: 503, statusText: 'x' });
-      (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    it('si no se pudo saber qué números hay, van todos los chats en una lista', async () => {
+      localStorage.setItem(CLAVE_NUMERO, 'k1');
+      f = TestBed.createComponent(BandejaConversaciones);
+      f.componentRef.setInput('consulta', convertToParamMap({}));
+      f.detectChanges();
+      (await pedido(deCuenta('k1'))).flush({ items: [], next_cursor: null });
+      (await pedido((r) => r.url === '/api/admin/numeros-whatsapp')).flush({}, { status: 503, statusText: 'x' });
+      (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
+      const todos = await pedido(lista);
+      expect(todos.request.params.has('cuenta')).toBe(false);
+      todos.flush({ items: [conversacion()], next_cursor: null });
       await paso();
-      expect(selector()).toBeNull();
+      expect(el().querySelector('app-cuentas-chat')).toBeNull();
       expect(el().querySelectorAll('.cv-fila').length).toBe(1);
+      expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1'); // era un fallo pasajero: no se olvida
+    });
+
+    describe('en el celular, una pantalla a la vez', () => {
+      let location: Location;
+      const pantalla = () => texto('[role="heading"][aria-level="1"], h1');
+
+      beforeEach(() => {
+        enCelular(true);
+        location = TestBed.inject(Location);
+        location.go('/conversaciones');
+      });
+
+      it('primero los WhatsApp, después sus chats y después el chat; «atrás» lo recorre al revés', async () => {
+        await montar({}, NUMEROS);
+        expect(pantalla()).toBe('Tus WhatsApp');
+        expect(el().querySelector('.lista')).toBeNull();
+        http.expectNone(lista);
+        (await pedido(conteo)).flush({ items: [], no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 1 }] });
+        await paso();
+        expect(cuenta('Kelin Merma').textContent).toContain('1 por responder');
+
+        pulsar(cuenta('Kelin Merma'));
+        (await pedido(deCuenta('k1'))).flush({ items: [deKelin({ conversation_id: ID(1) })], next_cursor: null });
+        await paso();
+        expect(pantalla()).toBe('Kelin Merma');
+        expect(el().querySelector('app-cuentas-chat')).toBeNull();
+        expect(location.path()).toBe('/conversaciones?numero=k1');
+
+        await abrirPrimera();
+        (await pedido(mismaPersona)).flush({ items: [] });
+        await paso();
+        expect(location.path()).toBe(`/conversaciones?numero=k1&id=${ID(1)}`);
+        // Aquí no se ve la lista: la cabecera dice de qué WhatsApp es, y lleva su color.
+        expect(texto('app-cabecera-chat .donde')).toContain('Kelin Merma');
+        expect(el().querySelector('app-cabecera-chat')!.getAttribute('data-cuenta')).toBe('2');
+
+        location.back();
+        await paso();
+        expect(el().querySelector('app-cabecera-chat')).toBeNull();
+        expect(pantalla()).toBe('Kelin Merma');
+        location.back();
+        await paso();
+        expect(pantalla()).toBe('Tus WhatsApp');
+        http.match(conteo).forEach((r) => r.flush({ items: [] }));
+      });
+
+      it('las flechas de la pantalla hacen lo mismo que «atrás»', async () => {
+        await montar({}, NUMEROS);
+        http.match(conteo).forEach((r) => r.flush({ items: [] }));
+        pulsar(cuenta('Kelin Merma'));
+        (await pedido(deCuenta('k1'))).flush({ items: [deKelin({ conversation_id: ID(1) })], next_cursor: null });
+        await paso();
+        await abrirPrimera();
+        (await pedido(mismaPersona)).flush({ items: [] });
+        await paso();
+        const ir = vi.spyOn(location, 'historyGo');
+        pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Volver a los chats"]')!);
+        await paso();
+        expect(pantalla()).toBe('Kelin Merma');
+        pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Volver a tus WhatsApp"]')!);
+        await paso();
+        expect(pantalla()).toBe('Tus WhatsApp');
+        expect(ir.mock.calls).toEqual([[-1], [-1]]);
+        http.match(conteo).forEach((r) => r.flush({ items: [] }));
+      });
+
+      it('se recuerda el último, y quien espera en otro se dice en una sola línea que lleva hasta él', async () => {
+        localStorage.setItem(CLAVE_NUMERO, 'r1');
+        await montar({}, NUMEROS);
+        (await pedido(deCuenta('r1'))).flush({
+          items: [deRenaser()], next_cursor: null,
+          no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 2 }, { cuentaId: 'r1', no_leidas: 0, esperan: 1 }],
+        });
+        await paso();
+        expect(pantalla()).toBe('Renaser');
+        const linea = el().querySelector<HTMLButtonElement>('button.en-otras')!;
+        expect(linea.textContent!.replace(/\s+/g, ' ').trim()).toBe('2 por responder en Kelin Merma');
+        pulsar(linea);
+        const urgente = await pedido(deCuenta('k1'));
+        expect(urgente.request.params.get('pending')).toBe('true');
+        urgente.flush({ items: [deKelin()], next_cursor: null, no_leidas_por_cuenta: [{ cuentaId: 'k1', no_leidas: 3, esperan: 2 }] });
+        await paso();
+        expect(pantalla()).toBe('Kelin Merma');
+        expect(el().querySelector('button.en-otras')).toBeNull();
+      });
+
+      it('de un aviso se pasa al otro WhatsApp, y «atrás» deja en los chats de ese', async () => {
+        total.set(1);
+        esperan.set([deRenaser()]);
+        localStorage.setItem(CLAVE_NUMERO, 'r1');
+        await montar({}, NUMEROS);
+        (await pedido(deCuenta('r1'))).flush({ items: [deRenaser()], next_cursor: null });
+        await paso();
+        await abrirPrimera();
+        (await pedido(mismaPersona)).flush({ items: [] });
+        esperan.set([deKelin(), deRenaser()]);
+        total.set(2);
+        await paso();
+        pulsar(boton('Ver', el().querySelector('app-aviso-cuenta')!));
+        (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+        (await pedido(mismaPersona)).flush({ items: [] });
+        (await pedido(deCuenta('k1'))).flush({ items: [deKelin()], next_cursor: null });
+        await paso();
+        expect(texto('app-cabecera-chat .donde')).toContain('Kelin Merma');
+        location.back();
+        await paso();
+        expect(pantalla()).toBe('Kelin Merma');
+        expect(el().querySelector('app-cabecera-chat')).toBeNull();
+      });
+
+      it('con uno solo no hay pantalla previa y la flecha sale al CRM', async () => {
+        await montar({}, [NUMEROS[0]]);
+        (await pedido(lista)).flush({ items: [deRenaser()], next_cursor: null });
+        await paso();
+        expect(pantalla()).toBe('Chats');
+        expect(el().querySelector('.barra a[aria-label="Volver al CRM"]')?.getAttribute('href')).toBe('/inicio');
+      });
     });
   });
-  it('el pase a humano (spec 042): el motivo es una nota interna en su momento del hilo, que abre la ficha con el resumen', async () => {
+
+  it('el pase a humano (spec 042): la franja dice que te toca y por qué, con el resumen a un toque; la ficha dice cuánto espera', async () => {
     paseDePrueba = {
       motivo: 'captura_pago', motivo_texto: null, resumen: ['Línea uno', 'Línea dos', 'Línea tres'],
       abierto_en: minutosAtras(4), estado: 'ABIERTO', alertas: [],
@@ -829,16 +1036,17 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     await paso();
     await abrirPrimera();
     await paso();
-    const nota = el().querySelector<HTMLButtonElement>('.cv-mensajes > li:last-child.nota-interna button')!;
-    expect(nota.textContent).toBe('Nota interna: mandó una captura de pago.');
-    pulsar(nota);
+    expect(texto('app-turno-chat p')).toBe('Te toca responder Mandó una captura de pago.');
+    expect(el().querySelector('app-turno-chat .resumen')).toBeNull();
+    pulsar(boton('Ver resumen'));
+    expect([...el().querySelectorAll('app-turno-chat .resumen li')].map((x) => x.textContent)).toEqual(['Línea uno', 'Línea dos', 'Línea tres']);
+    // No es un mensaje: entre las burbujas no sale nada.
+    expect(el().querySelector('.cv-mensajes')?.textContent).not.toContain('captura de pago');
+
+    pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
     await paso();
     expect(el().querySelectorAll('app-pase-humano .resumen li')).toHaveLength(3);
     expect(el().querySelector('app-pase-humano')?.textContent).toContain('Espera hace 4 min');
-    // Lo que escribe después del pase va debajo de la nota.
-    f.debugElement.injector.get(ConversacionAbierta).mensajes.update((m) => [...m, mensaje(7, { occurred_at: minutosAtras(1) })]);
-    f.detectChanges();
-    expect(el().querySelector('.nota-interna + li .cv-texto')?.textContent).toBe('mensaje 7');
   });
 
   it('un mensaje del equipo que no salió se puede reintentar; uno del bot, no', async () => {
@@ -876,6 +1084,19 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     abierta.envioIncierto.set(null);
     await paso();
     expect(el().querySelector('p.bloqueo')).toBeNull();
+  });
+
+  it('un cambio del que no se supo si se hizo se dice una sola vez, en la franja y con su botón', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion({ state: 'AUTOMATICA', pending: false })], next_cursor: null });
+    await paso();
+    await abrirPrimera();
+    delMenu('Opciones del chat', 'Pausar el bot aquí');
+    (await pedido((r) => r.url.endsWith('/atencion'))).flush(null, { status: 0, statusText: 'Unknown Error' });
+    await paso();
+    expect(texto('app-turno-chat')).toContain('No sabemos si se hizo');
+    expect(boton('Verificar')).toBeTruthy();
+    expect(el().querySelector('.tira')).toBeNull();
   });
 
   describe('el hilo', () => {
@@ -930,56 +1151,57 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
     await paso();
     await abrirPrimera();
-    const texto = el().querySelector('.cv-mensajes .cv-texto')!.textContent;
+    const primero = el().querySelector('.cv-mensajes .cv-texto')!.textContent;
     delMenu('Opciones del mensaje', 'Copiar');
     await paso();
-    expect(copiado).toHaveBeenCalledWith(texto);
+    expect(copiado).toHaveBeenCalledWith(primero);
     expect(el().querySelector('.chat .aviso')?.textContent).toBe('Mensaje copiado.');
-    vi.unstubAllGlobals();
   });
 
-  it('el botón de la luna cambia entre claro y oscuro', async () => {
+  it('el menú cambia entre claro y oscuro', async () => {
     const apariencia = TestBed.inject(AparienciaStore);
     apariencia.actualizar({ tema: 'claro' });
     await montar();
     (await pedido(lista)).flush({ items: [], next_cursor: null });
     await paso();
-    pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Usar modo oscuro"]')!);
+    delMenu('Más opciones', 'Modo oscuro');
     expect(apariencia.apariencia().tema).toBe('oscuro');
-    pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Usar modo claro"]')!);
+    await paso();
+    delMenu('Más opciones', 'Modo claro');
     expect(apariencia.apariencia().tema).toBe('claro');
   });
 
-  it('«Quitar» cierra «Más filtros» y vuelve a «Todos»', async () => {
+  it('la flecha de una vista de «Más» vuelve a «Todos»', async () => {
     await montar({ pestana: 'bandeja', vista: 'postulantes' });
     (await pedido(lista)).flush({ items: [], next_cursor: null });
     await paso();
-    pulsar(boton('Quitar'));
+    expect(el().querySelector('.chips')).toBeNull();
+    pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
     const todos = await pedido(lista);
     expect(todos.request.params.has('postulantes')).toBe(false);
     todos.flush({ items: [], next_cursor: null });
     await paso();
-    expect(el().querySelector('.mas-filtros')).toBeNull();
+    expect(el().querySelector('button.aparte')).toBeNull();
     expect(boton('Todos').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('«Resolver» pide confirmación dentro de la página, nunca con el navegador', async () => {
+  it('«Marcar resuelto» pide confirmación dentro de la página, nunca con el navegador', async () => {
     const confirmar = vi.spyOn(window, 'confirm');
     await montar();
     (await pedido(lista)).flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false })], next_cursor: null });
     await paso();
     await abrirPrimera();
-    delMenu('Opciones del chat', 'Resolver');
+    delMenu('Opciones del chat', 'Marcar resuelto');
     const atencion = (r: HttpRequest<unknown>) => r.url.endsWith('/atencion');
     http.expectNone(atencion);
-    pulsar(boton('Sí, resuelta'));
+    pulsar(boton('Sí, resuelto'));
     const req = await pedido(atencion);
     expect(req.request.body).toEqual({ expected_revision: 3, action: 'CERRAR' });
     req.flush({ conversation_id: ID(1), state: 'CERRADA', revision: 4 });
     await paso();
     http.match(lista).forEach((r) => r.flush({ items: [], next_cursor: null }));
     http.match(hilo()).forEach((r) => r.flush({ items: [], next_cursor: null }));
-    expect(el().querySelector('app-cabecera-chat')?.textContent).toContain('Resuelta');
+    expect(texto('app-turno-chat')).toContain('Chat resuelto');
     expect(confirmar).not.toHaveBeenCalled();
     confirmar.mockRestore();
   });

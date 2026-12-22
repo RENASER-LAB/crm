@@ -9,7 +9,7 @@ import { CUENTA_EXTERNA, SECRETO_META, abrirExportar, entrarEnLaConsola } from '
 //   2. el formulario del evento: «Números que lo atienden» marca el número de Kelin y el enlace de la lista de
 //      verificación y el botón de Instagram hacia WhatsApp llevan a wa.me/51969485100 con el código (AC-08; la landing la cubre
 //      NumerosWhatsAppIT, porque la vista previa necesita registro.js, que el JAR de ensayo no trae);
-//   3. Conversaciones: los números a la vista y la etiqueta de cada chat (AC-09);
+//   3. Conversaciones: cada WhatsApp con sus chats y, en «Todos juntos», de cuál es cada uno (AC-09);
 //   4. «Exportar a Excel» por número, sin las personas del otro número (AC-10);
 //   5. nunca aparece un token, ni en la pantalla ni en lo que responde el CRM (AC-12);
 //   6. a 1280 × 800 y a 390 × 844, sin desplazamiento lateral.
@@ -270,7 +270,7 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
       expect(preparacion.piezas.find((p) => p.clave === 'enlace')?.estado).toBe('LISTO');
     });
 
-    await test.step('Conversaciones: los números a la vista y la etiqueta de cada chat', async () => {
+    await test.step('Conversaciones: cada WhatsApp con sus chats y, en «Todos juntos», de cuál es cada uno', async () => {
       await escribirAlBot(bot, CUENTA_EXTERNA, ana, 'Ana Perfil', 'Hola');
       await page.goto('/conversaciones?pestana=bandeja&vista=todas');
       const filas = page.locator('.cv-filas .cv-fila');
@@ -278,17 +278,17 @@ test('1280 × 800: el equipo conecta, comprueba y edita el número de Kelin, lo 
       const deBeto = filas.filter({ hasText: 'Beto Perfil' });
       await expect(deAna).toHaveCount(1, { timeout: 30_000 });
       await expect(deBeto).toHaveCount(1);
-      await expect(deAna.locator('.numero-chat')).toHaveText('Renaser');
-      await expect(deBeto.locator('.numero-chat')).toHaveText(nombreKelin);
-      const numeros = page.getByRole('navigation', { name: 'Números de WhatsApp' }).filter({ visible: true });
+      await expect(deAna.locator('.de')).toHaveText('Te escribe a Renaser');
+      await expect(deBeto.locator('.de')).toHaveText(`Te escribe a ${nombreKelin}`);
+      const numeros = page.getByRole('navigation', { name: 'Tus WhatsApp' });
       await numeros.getByRole('button', { name: nombreKelin }).click();
       await expect(deBeto).toHaveCount(1);
       await expect(deAna).toHaveCount(0);
       await captura(page, '07-bandeja-filtrada-kelin');
-      await numeros.getByRole('button', { name: 'Renaser' }).click();
+      await numeros.getByRole('button', { name: /^Renaser/ }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(0);
-      await numeros.getByRole('button', { name: 'Todas' }).click();
+      await numeros.getByRole('button', { name: 'Todos juntos' }).click();
       await expect(deAna).toHaveCount(1);
       await expect(deBeto).toHaveCount(1);
     });
@@ -369,11 +369,13 @@ test('390 × 844: Ajustes, el evento, la Bandeja y la exportación con dos núme
     await captura(page, '12-movil-evento');
   });
 
-  await test.step('la Bandeja filtra por número y cada chat dice a cuál llegó', async () => {
-    await page.goto('/conversaciones?pestana=bandeja&vista=todas');
-    const numeros = page.getByRole('navigation', { name: 'Números de WhatsApp' }).filter({ visible: true });
+  await test.step('Conversaciones: primero se elige el WhatsApp y dentro solo están sus chats', async () => {
+    await page.goto('/conversaciones');
+    const numeros = page.getByRole('navigation', { name: 'Tus WhatsApp' });
     await expect(numeros).toBeVisible();
+    await sinDesplazamientoLateral(page);
     await numeros.getByRole('button', { name: nombreKelin }).click();
+    await expect(page.getByRole('heading', { level: 1, name: nombreKelin })).toBeVisible();
     const filas = page.locator('.cv-filas .cv-fila');
     await expect(filas.filter({ hasText: 'Beto Perfil' })).toHaveCount(1, { timeout: 30_000 });
     await expect(filas.filter({ hasText: 'Ana Perfil' })).toHaveCount(0);

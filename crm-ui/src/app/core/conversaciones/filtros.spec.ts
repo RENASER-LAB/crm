@@ -3,6 +3,7 @@ import {
   FILTRO_BANDEJA_VACIO,
   FILTRO_VACIO,
   VISTAS_A_LA_VISTA,
+  VISTAS_BANDEJA,
   VISTAS_EN_MAS,
   nombreDelAlcance,
   textoVacioDeAlcance,
@@ -85,10 +86,11 @@ describe('filtros de Conversaciones · pestañas', () => {
 });
 
 describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
-  it('abre en «Todos»; las demás vistas están a la vista o en «Más filtros»', () => {
+  it('abre en «Todos»; las demás vistas están a la vista o en «Más», y ninguna se queda fuera', () => {
     expect(FILTRO_BANDEJA_VACIO.vista).toBe('todas');
-    expect(VISTAS_A_LA_VISTA).toEqual(['todas', 'no-leidos', 'esperan', 'bot']);
-    expect(VISTAS_EN_MAS).toEqual(['tomadas', 'resueltas', 'postulantes']);
+    expect(VISTAS_A_LA_VISTA).toEqual(['todas', 'no-leidos', 'esperan']);
+    expect(VISTAS_EN_MAS).toEqual(['bot', 'tomadas', 'resueltas', 'postulantes', 'archivadas']);
+    expect([...VISTAS_A_LA_VISTA, ...VISTAS_EN_MAS].sort()).toEqual(VISTAS_BANDEJA.map((v) => v.id).sort());
   });
 
   it('cada vista pide al bot lo suyo, y solo «Archivados» enseña los archivados', () => {
@@ -108,7 +110,7 @@ describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
     expect(consultaBandeja({ vista: 'postulantes', q: '999' })).toEqual({ search: '999', postulantes: 'solo' });
   });
 
-  it('vive en la URL: ida y vuelta, y los enlaces viejos a «Por atender» abren «Te esperan»', () => {
+  it('vive en la URL: ida y vuelta, y los enlaces viejos a «Por atender» abren «Por responder»', () => {
     expect(queryDesdeFiltroBandeja(FILTRO_BANDEJA_VACIO)).toEqual({});
     const f = { vista: 'postulantes' as const, q: ' 999 ' };
     expect(queryDesdeFiltroBandeja(f)).toEqual({ vista: 'postulantes', q: '999' });
@@ -120,7 +122,7 @@ describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
 
   it('dice algo útil con la lista vacía', () => {
     expect(textoVacioBandeja(FILTRO_BANDEJA_VACIO)).toBe('Todavía no hay chats.');
-    expect(textoVacioBandeja({ vista: 'esperan', q: '' })).toBe('Nadie espera a una persona ahora mismo.');
+    expect(textoVacioBandeja({ vista: 'esperan', q: '' })).toBe('Nadie espera tu respuesta ahora.');
     expect(textoVacioBandeja({ vista: 'esperan', q: 'Rosa' })).toBe('No encontramos ningún chat con «Rosa».');
   });
 });
@@ -137,8 +139,8 @@ describe('filtro por red y cuenta: el vacío, dicho en simple', () => {
   });
 
   it('el vacío dice de quién y qué probar', () => {
-    expect(textoVacioDeAlcance(esperan, x)).toBe('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todos».');
-    expect(textoVacioDeAlcance(todas, x)).toBe('Todavía no hay conversaciones de @escuela_renaser.');
+    expect(textoVacioDeAlcance(esperan, x)).toBe('No hay chats de @escuela_renaser en esta vista. Prueba con «Todos».');
+    expect(textoVacioDeAlcance(todas, x)).toBe('Todavía no hay chats de @escuela_renaser.');
     expect(textoVacioDeAlcance(esperan, { red: 'instagram', usuario: null })).toContain('de Instagram en esta vista');
     expect(textoVacioDeAlcance({ ...esperan, q: '999111' }, x)).toBe('No encontramos ningún chat de @escuela_renaser con «999111».');
     expect(textoVacioDeAlcance(esperan, { red: '', usuario: null })).toBeNull();

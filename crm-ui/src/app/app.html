@@ -10,9 +10,11 @@
 <!-- Un único router-outlet que nunca se desmonta: si cambiara de sitio al pasar de la consola
      a una pantalla completa, la página se construiría dos veces (y el escáner abriría la cámara
      dos veces). Lo que aparece y desaparece es la carcasa de alrededor. -->
-<div class="consola" [class.colapsada]="colapsado()" [class.sin-carcasa]="fullscreen()">
+<div class="consola" [class.colapsada]="colapsado()" [class.sin-carcasa]="fullscreen()" [class.inmersiva]="inmersivo()">
   @if (!fullscreen()) {
-    <aside class="lateral" aria-label="Menú de la consola">
+    @if (inmersivo()) { <div class="velo" [class.abierto]="menuCrm.abierto()" (click)="menuCrm.cerrar()" aria-hidden="true"></div> }
+    <aside #lateral class="lateral" aria-label="Menú de la consola" [class.abierto]="menuCrm.abierto()" [attr.inert]="inmersivo() && !menuCrm.abierto() ? '' : null"
+           (click)="alPulsarMenu($event)" (keydown.escape)="menuCrm.cerrar()">
       <a class="marca" routerLink="/inicio" [attr.title]="colapsado() ? apariencia.apariencia().nombre : null">
         @if (apariencia.apariencia().logo; as logo) {
           <img class="marca-logo" [src]="logo" alt="" />
@@ -95,8 +97,8 @@
           <span class="texto">{{ ajustes.etiqueta }}</span>
         </a>
         @if (inmersivo()) {
-          <!-- Sin barra de arriba no hay menú de usuario: «Salir» va aquí. El menú ya está en iconos. -->
-          <button type="button" class="salir" (click)="sesion.salir()" title="Salir" aria-label="Salir"><app-icono nombre="salir" /></button>
+          <!-- Sin barra de arriba no hay menú de usuario: «Salir» va aquí. -->
+          <button type="button" class="salir" (click)="sesion.salir()"><app-icono nombre="salir" /><span class="texto">Salir</span></button>
         } @else {
           <button type="button" class="colapsar" (click)="alternarLateral()" [attr.aria-pressed]="colapsado()"
                   [attr.title]="colapsado() ? 'Mostrar el menú completo' : null">
@@ -108,7 +110,7 @@
     </aside>
   }
 
-  <div class="area">
+  <div class="area" [attr.inert]="menuCrm.abierto() ? '' : null">
     @if (!fullscreen() && !inmersivo()) {
       <header class="barra">
         <button type="button" class="boton-icono plegar" (click)="alternarLateral()"

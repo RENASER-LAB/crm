@@ -69,7 +69,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
         { provide: PaseApi, useValue: { leer: async () => null } },
-        { provide: AtencionPendiente, useValue: { total, items, sinConexion, consultar: vi.fn() } },
+        { provide: AtencionPendiente, useValue: { total, items, sinConexion, listo: signal(true), consultar: vi.fn() } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -78,6 +78,13 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
   async function montar(): Promise<void> {
     f = TestBed.createComponent(ConversationList);
     f.detectChanges();
+    await paso();
+    await sinNumeros();
+  }
+  /** La lista espera a saber qué números hay (spec 025): aquí, ninguno. */
+  async function sinNumeros(): Promise<void> {
+    http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
+    http.match('/api/bandeja/cuentas-de-redes').forEach((r) => r.flush({ items: [] }));
     await paso();
   }
 
@@ -89,7 +96,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
 
   afterEach(() => {
     f?.destroy();
-    // La lista de números (spec 025) la piden la bandeja y el panel de exportar; los tests que no la usan la dejan vacía.
+    // La lista de números (spec 025) la pide también el panel de exportar.
     http.match('/api/admin/numeros-whatsapp').forEach((r) => r.flush([]));
     http.match('/api/admin/eventos').forEach((r) => r.flush([]));
     // El puntaje del coach (spec 043) lo piden las filas; estos tests no lo usan.
@@ -104,7 +111,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
     await paso();
 
-    expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
+    expect(el().querySelector('h1')?.textContent).toBe('Chats');
     expect(hayChats()).toBe(true);
     expect(hayHistorial()).toBe(false);
     expect(el().querySelector('a[target="_blank"]')).toBeNull();
@@ -116,10 +123,10 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     await montar();
     (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
     await paso();
-    expect(el().querySelector('.titulo p')).toBeNull();
+    expect(el().querySelector('p.urgente')).toBeNull();
     sinConexion.set(true);
     f.detectChanges();
-    expect(el().querySelector('.titulo p.urgente')?.textContent).toContain('Sin conexión con el bot');
+    expect(el().querySelector('p.urgente')?.textContent).toBe('Sin conexión. Lo que ves puede no estar al día.');
   });
 
   it('«Exportar a Excel» está en el menú', async () => {
@@ -147,7 +154,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     configurar({ id: 'c1' }, 'conoce');
     f = TestBed.createComponent(ConversationList);
     f.detectChanges();
-    expect(el().textContent).toContain('Abriendo la conversación…');
+    expect(el().textContent).toContain('Abriendo el chat…');
     await paso();
     await f.whenStable();
     await paso();
@@ -162,7 +169,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
   it('un ?id= que el chat viejo no conoce se busca en la «Bandeja»', async () => {
     configurar({ id: ID(9) });
     await montar();
-    await paso();
+    await sinNumeros(); // primero se pregunta al chat viejo
     (await pedido((r) => listaBandeja(r) && r.params.get('limit') === '30')).flush({ items: [], next_cursor: null });
     (await pedido((r) => listaBandeja(r) && r.params.get('pending') === 'true' && r.params.get('limit') === '100')).flush({
       items: [{ conversation_id: ID(9), interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 2, pending: true }],
@@ -190,6 +197,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
 
     el().querySelector<HTMLButtonElement>('.volver')!.click();
     await paso();
+    await sinNumeros();
     const otraVez = await pedido(listaBandeja);
     expect(otraVez.request.params.has('state')).toBe(false);
     expect(otraVez.request.params.get('archivadas')).toBe('false');

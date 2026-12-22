@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, resource, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, resource, signal, untracked, viewChild } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
@@ -10,6 +10,7 @@ import { InformesNuevos } from './core/coach/informes-nuevos';
 import { CapturasPendientes } from './core/pagos/capturas-pendientes';
 import { BandejaApi } from './core/conversaciones/bandeja-api';
 import { calcularAvisos, demorada, duracionEspera, minutosEsperando } from './features/conversations/avisos';
+import { MenuCrm } from './features/conversations/menu-crm';
 import { telefonoLegible } from './features/conversations/presentacion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
@@ -137,8 +138,20 @@ export class App {
   protected readonly url = computed(() => this.navegacion()?.url ?? '');
   /** La pantalla ocupa todo el área de contenido, sin márgenes (el generador de landings). */
   protected readonly plano = computed(() => this.navegacion()?.plano ?? false);
-  /** La pantalla se queda con todo menos el menú en iconos: sin barra de arriba ni de abajo (Conversaciones, spec 052). */
+  /** La pantalla se queda con todo: sin barras y con el menú guardado, que se abre encima cuando se pide (Conversaciones). */
   protected readonly inmersivo = computed(() => this.navegacion()?.inmersivo ?? false);
+  protected readonly menuCrm = inject(MenuCrm);
+  private readonly lateral = viewChild<ElementRef<HTMLElement>>('lateral');
+  private readonly alAbrirMenu = effect(() => {
+    if (!this.menuCrm.abierto()) return;
+    // Cuando ya se puede enfocar: cerrado, el menú está inerte.
+    setTimeout(() => this.lateral()?.nativeElement.querySelector<HTMLElement>('.menu a')?.focus({ preventScroll: true }));
+  });
+
+  /** Elegir una sección cierra el menú, también si es la que ya está abierta. */
+  protected alPulsarMenu(e: Event): void {
+    if ((e.target as HTMLElement).closest('a')) this.menuCrm.cerrar();
+  }
 
   // ---- navegación agrupada
   protected readonly apariencia = inject(AparienciaStore);
@@ -153,7 +166,7 @@ export class App {
   protected esActivo(item: ItemNav): boolean {
     return esItemActivo(this.url(), item);
   }
-  protected readonly colapsado = computed(() => this.inmersivo() || this.apariencia.apariencia().lateralColapsado);
+  protected readonly colapsado = computed(() => !this.inmersivo() && this.apariencia.apariencia().lateralColapsado);
 
   private readonly aplicarApariencia = effect(() => {
     const nav = this.navegacion();

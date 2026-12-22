@@ -8,7 +8,7 @@ import { CapaDeDialogo } from './capas';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { EnvioConversacion } from './envio';
 import { ContenidoPlantilla, PlantillaAprobada } from './plantilla-aprobada';
-import { AVISO_VENTANA_MIN, MAX_TEXTO_BANDEJA, atendidaDesdeCelular, duracionCorta, estadoEntrega, horaDeMensaje, largoTexto, minutosDeVentana } from './presentacion';
+import { MAX_TEXTO_BANDEJA, estadoEntrega, largoTexto, ventanaAbierta } from './presentacion';
 import { MAX_LARGO_RAPIDA, RespuestasRapidasStore } from './respuestas-rapidas';
 
 /** Desde cuántos caracteres del máximo se enseña el contador. */
@@ -19,11 +19,12 @@ const CERCA_DEL_MAXIMO = 200;
  * pasa al equipo solo (`envio.ts`). Con ratón, Enter manda; en el celular hace una línea nueva. «/» al empezar busca entre las
  * respuestas rápidas.
  *
- * Desde 2 horas antes avisa que se acaba la ventana de 24 horas. Cuando se cierra, el cuadro se bloquea y ofrece las plantillas
- * aprobadas; lo escrito no se pierde.
+ * Cuando pasan 24 horas desde su último mensaje, el cuadro se bloquea y ofrece las plantillas aprobadas; lo escrito no se pierde. Que
+ * falta poco para eso, y quién responde el chat, lo dice la franja de encima (`turno-chat.ts`).
  */
 @Component({
   selector: 'app-responder',
+  host: { '[class.con-bloqueo]': 'ventanaCerrada()' },
   imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, PlantillaAprobada],
   template: `
     @if (envio.error(); as e) {
@@ -48,14 +49,11 @@ const CERCA_DEL_MAXIMO = 200;
       } @else {
         <div class="tarjeta bloqueo">
           <app-icono nombre="reloj" />
-          <p><b>Pasaron 24 horas desde su último mensaje</b> WhatsApp solo permite enviarle una plantilla. Cuando responda, podrás escribirle otra vez.@if (abierta.borrador().trim()) { Lo que escribiste queda guardado. }</p>
+          <p><b>Pasaron 24 horas desde su último mensaje</b> WhatsApp ya no deja escribirle con normalidad. Mándale una plantilla y, cuando te responda, podrás escribirle otra vez.@if (abierta.borrador().trim()) { Lo que escribiste queda guardado. }</p>
           <button type="button" class="primary" (click)="plantillas.set(true)" [disabled]="abierta.ocupada()">Elegir plantilla</button>
         </div>
       }
     } @else {
-      @if (avisoVentana(); as a) {
-        <p class="tarjeta aviso" role="status"><app-icono nombre="reloj" /><span>@if (a.quedan) { <b>Quedan {{ a.quedan }}</b> }{{ a.texto }}</span></p>
-      }
       @if (deRapidas().length || editando() || conBarra()) {
         <div class="rapidas" role="group" aria-label="Respuestas rápidas">
           @if (editando()) {
@@ -77,7 +75,7 @@ const CERCA_DEL_MAXIMO = 200;
               <button type="button" class="enlace" (click)="editando.set(false)">Listo</button>
             </p>
           } @else {
-            <p class="sec">Respuestas rápidas</p>
+            <p class="sec">Respuestas rápidas@if (!tactil && !conBarra()) { <span> · también escribiendo «/»</span> }</p>
             @if (!deRapidas().length) { <p class="ninguna" role="status">Ninguna dice eso. Para mandar el texto tal cual, quita la «/» del inicio.</p> }
             <ul>
               @for (r of deRapidas(); track $index) {
@@ -89,13 +87,13 @@ const CERCA_DEL_MAXIMO = 200;
         </div>
       }
       <form class="caja" (submit)="$event.preventDefault(); enviar()">
-        <button type="button" class="redondo mas" [class.sin-plantilla]="!conPlantillas()" [cdkMenuTriggerFor]="adjuntar" title="Agregar" aria-label="Agregar"><app-icono nombre="agregar" /></button>
+        <button type="button" class="redondo mas" [class.sin-plantilla]="!conPlantillas()" [cdkMenuTriggerFor]="adjuntar" cdkMenuTriggerTransformOriginOn=".menu-chat" title="Agregar" aria-label="Agregar"><app-icono nombre="agregar" /></button>
         <button type="button" class="redondo rapido" (click)="alternarMenu()" [attr.aria-expanded]="menuAbierto()" title="Respuestas rápidas" aria-label="Respuestas rápidas">
           <app-icono nombre="rayo" />
         </button>
         <div class="campo">
           <textarea #campo rows="1" [value]="abierta.borrador()" (input)="abierta.escribir(valor($event))" (keydown)="alTeclear($event)"
-                    [disabled]="!!abierta.envioIncierto()" [placeholder]="tactil ? 'Mensaje' : 'Escribe un mensaje o / para respuestas rápidas'"
+                    [disabled]="!!abierta.envioIncierto()" placeholder="Escribe un mensaje"
                     [attr.enterkeyhint]="tactil ? 'enter' : 'send'" aria-label="Mensaje"></textarea>
           @if (cerca()) { <span class="contador" [class.pasado]="largo() > max" role="status">{{ largo() }}/{{ max }}</span> }
         </div>
@@ -119,7 +117,7 @@ const CERCA_DEL_MAXIMO = 200;
     </ng-template>
   `,
   styles: `
-    :host { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e-2); padding: 0.625rem 0.875rem calc(0.875rem + env(safe-area-inset-bottom)); background: var(--superficie); border-top: 1px solid var(--borde); }
+    :host { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); flex: none; gap: var(--e-2); padding: 0.375rem 0.75rem calc(0.625rem + env(safe-area-inset-bottom)); background: var(--chat-campo); }
     .nota { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-3); margin: 0; padding: 0.55rem 0.875rem; border-radius: 0.75rem; font-size: var(--fs-sm); line-height: 1.4; }
     .nota.mala { background: var(--mal-fondo); color: var(--mal-texto); font-weight: 550; }
     .tarjeta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; padding: 0.875rem 1rem; border-radius: 0.875rem; background: var(--aviso-fondo); color: var(--aviso-texto); font-size: var(--fs-sm); line-height: 1.4; }
@@ -127,35 +125,34 @@ const CERCA_DEL_MAXIMO = 200;
     .tarjeta p { flex: 1 1 12rem; margin: 0; }
     .tarjeta p b { display: block; font-size: var(--fs-base); }
     .tarjeta button { min-height: 2.875rem; padding: 0 1.25rem; border-radius: var(--r-full); font-weight: 600; }
-    .tarjeta.enviada { background: var(--chat-campo); color: var(--texto); }
+    .tarjeta.enviada, .tarjeta.cerrada { background: var(--superficie); color: var(--texto); }
     .tarjeta.enviada p { color: var(--texto-sec); }
     .tarjeta.enviada b { color: var(--texto); }
-    .tarjeta.aviso { flex-wrap: nowrap; gap: 0.625rem; padding: 0.56rem 0.875rem; border-radius: 0.75rem; }
-    .tarjeta.aviso app-icono { width: 1.25rem; height: 1.25rem; }
     .primary, .primary:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
 
     .caja { display: flex; align-items: flex-end; gap: 0.25rem; }
-    .redondo { display: grid; place-items: center; flex: none; width: 2.75rem; height: 3rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); }
+    .redondo { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.875rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); }
     .redondo app-icono { width: 1.375rem; height: 1.375rem; }
     .mas app-icono { width: 1.5625rem; height: 1.5625rem; }
     .rapido[aria-expanded='true'] { background: var(--acento-suave); color: var(--acento-texto); }
     /* Con las respuestas rápidas a la vista, «+» sin plantillas no diría nada nuevo. */
     .mas.sin-plantilla { display: none; }
-    .enviar, .enviar:hover:not(:disabled) { width: 3rem; margin-left: 0.375rem; background: var(--acento); color: var(--sobre-acento); }
+    .enviar, .enviar:hover:not(:disabled) { width: 2.875rem; margin-left: 0.375rem; background: var(--acento); color: var(--sobre-acento); }
+    /* Sin nada escrito no hay qué mandar: el botón se aparta, pero sigue en su sitio. */
+    .enviar:disabled { background: none; color: var(--texto-sec); opacity: 0.75; }
     .campo { position: relative; flex: 1; min-width: 0; display: flex; }
     .campo textarea {
-      flex: 1; min-width: 0; min-height: 3rem; max-height: 9rem; padding: 0.72rem 1.125rem; border: 1px solid transparent; border-radius: 1.5rem;
-      background: var(--chat-campo); color: var(--texto); font: inherit; font-size: var(--fs-base); line-height: 1.45; resize: none; field-sizing: content; overflow-y: auto;
+      flex: 1; min-width: 0; min-height: 2.875rem; max-height: 9rem; padding: 0.66rem 1.125rem; border: 1px solid transparent; border-radius: 1.4375rem;
+      background: var(--chat-escribir); color: var(--texto); font: inherit; font-size: var(--fs-base); line-height: 1.45; resize: none; field-sizing: content; overflow-y: auto;
     }
-    /* Vacío, siempre de una línea: la ayuda larga no lo hace crecer. */
-    .campo textarea:placeholder-shown { height: 3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .campo textarea:placeholder-shown { height: 2.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .campo textarea::placeholder { color: var(--texto-sec); opacity: 1; }
     /* Como en WhatsApp, quien escribe lo ve por el cursor: un borde estaría siempre puesto. */
     .campo textarea:focus-visible { outline: none; }
     .contador { position: absolute; right: 0.9rem; bottom: 100%; padding: 0 0.4rem; border-radius: var(--r-sm); background: var(--superficie); font-size: var(--fs-xs); color: var(--texto-sec); font-variant-numeric: tabular-nums; }
     .contador.pasado { color: var(--mal-texto); font-weight: 650; }
 
-    .rapidas { display: grid; gap: var(--e-1); max-height: 40dvh; overflow-y: auto; padding: 0.625rem 0.375rem; border-radius: 0.875rem; background: var(--chat-campo); }
+    .rapidas { display: grid; gap: var(--e-1); max-height: 40dvh; overflow-y: auto; padding: 0.625rem 0.375rem; border-radius: 0.875rem; background: var(--superficie); }
     .rapidas > .sec { padding: 0 0.7rem; }
     .rapidas .ninguna { margin: 0; padding: 0.4rem 0.7rem; font-size: var(--fs-sm); }
     .rapidas ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
@@ -168,7 +165,7 @@ const CERCA_DEL_MAXIMO = 200;
     .enlace { padding: 0 0.7rem; border: 0; background: none; color: var(--acento-texto); font-size: var(--fs-sm); }
     .sec { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
     @container chats (max-width: 700px) {
-      :host { padding: 0.625rem 0.5rem calc(0.875rem + env(safe-area-inset-bottom)); }
+      :host { padding: 0.375rem 0.375rem calc(0.5rem + env(safe-area-inset-bottom)); }
       .caja { gap: 2px; }
       .rapido { display: none; }
       .mas.sin-plantilla { display: grid; }
@@ -197,24 +194,15 @@ export class Responder {
   protected readonly plantillas = signal(false);
 
   private readonly hasta = computed(() => this.abierta.atencion()?.window_until ?? this.abierta.conversacion()?.window_until);
-  private readonly quedan = computed(() => minutosDeVentana(this.hasta(), this.ahora()));
 
   protected readonly impedimento = computed(() => {
     const c = this.abierta.conversacion();
     if (!c) return null;
-    if (c.responsable === 'OTRA_PERSONA') return 'Lo tiene otra persona, fuera de esta consola. Para no escribirle dos veces, aquí no se puede responder.';
+    if (c.responsable === 'OTRA_PERSONA') return 'Lo tiene otra persona, fuera de esta pantalla. Para no escribirle dos veces, aquí no se puede responder.';
     if (this.motivo()) return this.motivo();
     return this.hasta() ? null : 'Esta persona todavía no ha escrito a este número: desde aquí no se le puede escribir.';
   });
-  protected readonly ventanaCerrada = computed(() => this.quedan() === null);
-  protected readonly avisoVentana = computed(() => {
-    const c = this.abierta.conversacion();
-    const m = this.quedan();
-    if (c && atendidaDesdeCelular(c, this.ahora())) {
-      return { quedan: null, texto: `Lo atienden desde el celular: el bot no contesta hasta las ${horaDeMensaje(c.celular_hasta)}. Pulsa «Bot» para que conteste antes.` };
-    }
-    return m !== null && m <= AVISO_VENTANA_MIN ? { quedan: duracionCorta(m), texto: ' para escribir con normalidad.' } : null;
-  });
+  protected readonly ventanaCerrada = computed(() => !ventanaAbierta(this.hasta(), this.ahora()));
   /** Con la ventana cerrada, lo último del chat ya es una plantilla que salió: ahora toca esperar a que conteste. */
   protected readonly plantillaEnviada = computed(() => {
     const m = this.abierta.mensajes().at(-1);

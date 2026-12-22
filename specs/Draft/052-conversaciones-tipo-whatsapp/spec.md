@@ -14,6 +14,15 @@ borrador con `spec-draft` y solicitar una nueva autorización.
 > lo acordado. El usuario autorizó empezar a programar el 16/12/2026, en el worktree `CRM-052`
 > (rama `feat/052-conversaciones-whatsapp`). Nada se despliega sin su confirmación.
 
+> **Cambio de diseño (22/12/2026).** La pantalla publicada (propuesta B) confundía a la clienta, que solo está acostumbrada a
+> WhatsApp. De tres propuestas nuevas, el usuario eligió **«Un WhatsApp por número»**: capturas `C-*.png` en
+> [capturas/](capturas/). Donde esta spec diga otra cosa sobre la pantalla, vale esto:
+> - Primero se elige el WhatsApp (columna «Tus WhatsApp»; en el celular, la primera pantalla) y dentro solo están sus chats.
+>   «Todos juntos» los reúne y ahí cada chat dice de cuál es. Instagram y Facebook son una cuenta más.
+> - Quién responde lo dice una franja encima del cuadro: «Te toca responder», «Responde el bot», «Respondes tú» o «Chat
+>   resuelto», con «Que siga el bot» y «Marcar resuelto». Reemplaza al interruptor «Bot / Equipo».
+> - Si alguien espera en otro WhatsApp, se avisa. El menú del CRM se abre encima, con «Menú del CRM».
+
 ## Objetivo
 Que el equipo atienda varios números de WhatsApp desde el CRM con la comodidad de WhatsApp, en computadora
 o celular. Los números nuevos no tendrán coexistencia: no se podrán abrir en la app del teléfono, así que
