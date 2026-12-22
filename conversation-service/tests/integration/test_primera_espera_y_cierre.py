@@ -194,3 +194,28 @@ def test_un_numero_solo_de_eventos_no_le_contesta_a_los_clientes_de_su_duena(alm
     evento = {"contenido": {"type": "EVENTO", "facts": {"nombre": "Riqueza con Propósito"}}}
     assert not activado(otro)  # sin evento publicado para el número, ni el formulario lo activa
     assert activado(otro | {"publicaciones": [evento]})
+
+
+async def test_el_ciclo_real_del_bot_calla_lo_ajeno_y_atiende_el_evento_publicado(almacen, cuenta):
+    """Pasa por `Turnos.una_vez`: sin evento en el CRM no actúa; con evento, solo lo que es del evento."""
+    from recorridos_util import Mundo
+
+    from renaser_conversacion.agentes.coordinador import Coordinador
+    from renaser_conversacion.workers.turnos import Turnos
+
+    with almacen.conexion() as conn:
+        conn.execute(
+            "UPDATE cuenta_canal SET palabras_activacion=%s,revision=revision+1 WHERE id=%s",
+            (["evento"], cuenta["id"]),
+        )
+    turnos = Turnos(almacen, Coordinador(almacen.settings))
+    almacen.ingresar([entrada("m1", "Hola, quiero info del evento")])
+    assert await turnos.una_vez()
+    assert salientes(almacen) == []  # sin evento publicado no hay nada que vender
+    Mundo(almacen, cuenta).campana()  # publica «Taller de liderazgo»
+    almacen.ingresar([entrada("m2", "Kelin, te escribo por lo del trabajo")])
+    assert await turnos.una_vez()
+    assert salientes(almacen) == []
+    almacen.ingresar([entrada("m3", "Quiero inscribirme al Taller de liderazgo")])
+    assert await turnos.una_vez()
+    assert len(salientes(almacen)) >= 1

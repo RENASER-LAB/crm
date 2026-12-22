@@ -13,12 +13,10 @@ from datetime import timedelta
 from renaser_conversacion.dominio.frases import normalizar
 from renaser_conversacion.dominio.modelos import ahora
 
-# La conversación con el bot sigue abierta si su último mensaje fue hace menos de esto («¿Arequipa o Lima?»).
-CONVERSACION_ABIERTA = timedelta(minutes=30)
-# Una captura de pago llega más tarde: imagen o documento hasta dos días después de hablar con el bot.
-CAPTURA_DESPUES = timedelta(hours=48)
+# La conversación con el bot sigue abierta dos días desde su último mensaje: la respuesta a «¿Arequipa o
+# Lima?», un «ya pagué» o la captura que llega al día siguiente siguen siendo del trámite del evento.
+CONVERSACION_ABIERTA = timedelta(hours=48)
 RESPUESTAS_A_BOTONES = ("interactive", "button")
-ADJUNTOS_DE_PAGO = ("image", "document")
 
 
 def _eventos(turno: dict) -> list[dict]:
@@ -35,7 +33,8 @@ def _nombres(eventos: list[dict]) -> list[str]:
     partes = []
     for evento in eventos:
         nombre = evento.get("nombre") or ""
-        partes += [nombre, *re.split(r"[:·|–—-]", nombre)]
+        # Se parte por «:», «·» o «|»; nunca por guion («Co-creación» no es «creacion»).
+        partes += [nombre, *re.split(r"[:·|]", nombre)]
     return [n for n in (normalizar(p) for p in partes) if len(n) >= 4]
 
 
@@ -68,11 +67,6 @@ def activado(turno: dict, momento=None) -> bool:
     ultima = _ultima_del_bot(turno)
     if ultima is not None and momento - ultima <= CONVERSACION_ABIERTA:
         return True
-    if (
-        ultima is not None
-        and momento - ultima <= CAPTURA_DESPUES
-        and any(e.get("tipo") in ADJUNTOS_DE_PAGO for e in entradas)
-    ):
-        return True
     texto = normalizar(" ".join(e.get("texto") or "" for e in entradas))
-    return any(p in texto for p in palabras)
+    # Palabras completas: «vip» no activa con «vipera», ni «lima» con «clima».
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", texto) for p in palabras)

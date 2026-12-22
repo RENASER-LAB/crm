@@ -93,17 +93,19 @@ class Cola:
                                         AND s.direccion='SALIENTE'
                                         AND NOT coalesce((s.contenido->>'eco')::boolean, false))
                               OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                                  AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                                  AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
+                                  AND m.secuencia>c.procesada_hasta)
                                  <=now()-((a.primera_espera_s + %(margen)s) * interval '1 second'))))
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
                 -- Incidente I-008: un chat al que el bot todavía no contestó (lo del celular no cuenta)
-                -- espera `primera_espera_s` desde el primer mensaje de la persona.
+                -- espera `primera_espera_s` desde el primer mensaje que falta atender.
                 AND (a.primera_espera_s=0
                      OR EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
                                AND NOT coalesce((s.contenido->>'eco')::boolean, false))
                      OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                         AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
+                         AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
+                         AND m.secuencia>c.procesada_hasta)
                         <=now()-(a.primera_espera_s * interval '1 second'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
                 {

@@ -51,9 +51,10 @@ def test_tocar_un_boton_del_bot_activa():
     assert activado(turno("Arequipa · General", tipo="interactive"))
 
 
-def test_la_conversacion_con_el_bot_sigue_abierta_media_hora():
+def test_la_conversacion_con_el_bot_sigue_abierta_dos_dias():
     assert activado(turno("Arequipa", bot_hace=timedelta(minutes=5)))
-    assert not activado(turno("Arequipa", bot_hace=timedelta(hours=2)))
+    assert activado(turno("ya pagué", bot_hace=timedelta(hours=30)))
+    assert not activado(turno("Arequipa", bot_hace=timedelta(days=3)))
 
 
 def test_el_eco_del_celular_no_abre_la_conversacion():
@@ -64,10 +65,18 @@ def test_el_eco_del_celular_no_abre_la_conversacion():
     assert not activado(t)
 
 
-def test_la_captura_de_pago_entra_hasta_dos_dias_despues_de_hablar_con_el_bot():
+def test_la_captura_de_pago_entra_mientras_la_conversacion_sigue_abierta():
     assert activado(turno("", tipo="image", bot_hace=timedelta(hours=20)))
-    assert not activado(turno("", tipo="image", bot_hace=timedelta(days=3)))
     assert not activado(turno("", tipo="image"))
+
+
+def test_las_palabras_van_completas():
+    evento = {"contenido": {"type": "EVENTO", "facts": {"nombre": "Masterclass - Lima"}}}
+    assert not activado(turno("Kelin, ya llegué a Lima", palabras=["vip"], eventos=(evento,)))
+    assert not activado(turno("hace un clima bonito", palabras=["vip"], eventos=(evento,)))
+    assert not activado(turno("una vipera", palabras=["vip"], eventos=(evento,)))
+    assert activado(turno("info de la masterclass - lima", palabras=["vip"], eventos=(evento,)))
+    assert activado(turno("quiero inscribirme", palabras=["inscribirme"]))
 
 
 def test_sin_evento_publicado_en_el_crm_el_bot_no_actua_aunque_hablen_de_eventos():
