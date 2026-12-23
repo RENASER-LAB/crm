@@ -4,7 +4,7 @@ import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import asistente, captacion, grupos, menu, precio
-from renaser_conversacion.dominio.activacion import activado
+from renaser_conversacion.dominio.activacion import activado, es_relleno
 from renaser_conversacion.dominio.agente import Agente
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.citas import Citas
@@ -447,6 +447,9 @@ class Turnos:
             propuesta = self.interes.con_saludo(turno, propuesta)
         if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
             propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
+        if not red and es_relleno(turno, propuesta):
+            # Número solo de eventos (969): si no es información del evento, el bot no manda nada.
+            propuesta = PropuestaSilenciosa(respuesta="-", motivo=f"solo_eventos: {propuesta.motivo}")
         if repetida(turno, propuesta):
             # Dos mensajes seguidos («Hola» y un sticker, o dos «Hola»): una sola respuesta, no dos iguales.
             propuesta = PropuestaSilenciosa(respuesta="-", motivo=f"repetida: {propuesta.motivo}")

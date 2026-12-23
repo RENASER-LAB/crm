@@ -65,8 +65,11 @@ def test_el_eco_del_celular_no_abre_la_conversacion():
     assert not activado(t)
 
 
-def test_la_captura_de_pago_entra_mientras_la_conversacion_sigue_abierta():
-    assert activado(turno("", tipo="image", bot_hace=timedelta(hours=20)))
+def test_una_foto_o_un_audio_sin_texto_los_atiende_la_persona_del_numero():
+    """23 dic: en un número solo de eventos el bot no responde audios ni fotos sin texto, aunque la
+    conversación con él siga abierta; los atiende Kelin directamente."""
+    assert not activado(turno("", tipo="image", bot_hace=timedelta(hours=20)))
+    assert not activado(turno("", tipo="audio", bot_hace=timedelta(minutes=5)))
     assert not activado(turno("", tipo="image"))
 
 
