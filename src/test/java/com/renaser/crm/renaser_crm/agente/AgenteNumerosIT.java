@@ -173,6 +173,23 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(2);
     }
 
+    @Test
+    @DisplayName("23 dic: el bot de respaldo (espera para la persona 0 a 7200 s y de seguimiento 0 a 3600 s) pasa al bot")
+    void botDeRespaldo() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(",\"espera_humano_s\":3600,\"espera_seguimiento_s\":300"));
+        JsonNode n = json.readTree(cambiar("{\"esperaHumanoS\":3600,\"esperaSeguimientoS\":300}").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        JsonNode alBot = json.readTree(BOT.de("PATCH", "/v1/numeros/" + NUMERO).getFirst().cuerpo());
+        assertThat(alBot.get("espera_humano_s").asInt()).isEqualTo(3600);
+        assertThat(alBot.get("espera_seguimiento_s").asInt()).isEqualTo(300);
+        assertThat(n.get("esperaHumanoS").asInt()).isEqualTo(3600);
+        assertThat(n.get("esperaSeguimientoS").asInt()).isEqualTo(300);
+        for (String c : new String[] {"{\"esperaHumanoS\":-1}", "{\"esperaHumanoS\":7201}", "{\"esperaSeguimientoS\":3601}", "{\"esperaHumanoS\":\"60\"}"}) {
+            cambiar(c).andExpect(status().isUnprocessableContent());
+        }
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(1);
+    }
+
     // ------------------------------------------------------------------ C-08
 
     private UUID rosa() {
