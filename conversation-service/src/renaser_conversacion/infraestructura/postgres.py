@@ -309,6 +309,10 @@ class Almacen:
                 # Una reacción o un sticker tampoco (el bot no contesta a un 👍).
                 sin_turno = es_formulario(entrada.tipo, entrada.contenido) or entrada.tipo in SIN_RESPUESTA
                 procesada = secuencia if sin_turno and al_dia else None
+                # 23 dic: mientras el dueño atiende desde el celular, lo que llega es para él. El bot no lo
+                # contesta nunca, tampoco cuando vence la pausa («Ok gracias» respondido 12 h después).
+                if convo["celular_hasta"] is not None and convo["celular_hasta"] > ahora():
+                    procesada = secuencia
                 conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
                     procesada_hasta=coalesce(%s,procesada_hasta),
@@ -460,27 +464,38 @@ class Almacen:
             """UPDATE conversacion SET secuencia=%s,procesada_hasta=ultima_entrada_secuencia,
             celular_hasta=now()+(%s * interval '1 minute'),worker_token=NULL,lease_until=NULL,
             revision=revision+1 WHERE id=%s""",
-            (secuencia, self.settings.celular_pausa_min, convo["id"]),
+            (secuencia, cuenta.get("pausa_celular_min") or self.settings.celular_pausa_min, convo["id"]),
         )
         resultado["aceptados"] += 1
 
     ECO_AUTOMATICO_S = 10
+    # El saludo automático es siempre el mismo texto: ya salió así a otras dos personas o más.
+    ECO_AUTOMATICO_REPETIDO = 2
 
     @classmethod
     def _es_automatico_del_celular(cls, conn, cuenta: dict, conversacion_id, eco: Eco) -> bool:
-        """En un número con espera de primera respuesta, un eco que sale a los `ECO_AUTOMATICO_S` segundos de
-        un mensaje de la persona es el saludo o la ausencia automáticos del celular: nadie lee y contesta tan
-        rápido. Sin espera configurada, todo eco es del dueño, como siempre."""
-        if not cuenta.get("primera_espera_s"):
+        """El saludo o la ausencia automáticos de WhatsApp Business: el mismo texto que el número ya mandó
+        desde el celular a otras personas, y a los `ECO_AUTOMATICO_S` segundos de un mensaje de la persona.
+        Lo que Kelin escribe (aunque conteste en un segundo, o mande una foto o un audio) calla al bot.
+        Sin espera de primera respuesta configurada, todo eco es del dueño, como siempre."""
+        if not cuenta.get("primera_espera_s") or not (eco.texto or "").strip():
             return False
         ultima = conn.execute(
             """SELECT max(occurred_at) AS t FROM mensaje WHERE conversacion_id=%s
             AND direccion='ENTRANTE' AND procedencia='VIVO'""",
             (conversacion_id,),
         ).fetchone()["t"]
-        if ultima is None:
+        if (
+            ultima is None
+            or abs((min(eco.timestamp, ahora()) - ultima).total_seconds()) > cls.ECO_AUTOMATICO_S
+        ):
             return False
-        return abs((min(eco.timestamp, ahora()) - ultima).total_seconds()) <= cls.ECO_AUTOMATICO_S
+        repetido = conn.execute(
+            """SELECT count(DISTINCT conversacion_id) AS n FROM mensaje WHERE cuenta_id=%s
+            AND direccion='SALIENTE' AND contenido->>'eco'='true' AND texto=%s AND conversacion_id<>%s""",
+            (cuenta["id"], eco.texto, conversacion_id),
+        ).fetchone()["n"]
+        return repetido >= cls.ECO_AUTOMATICO_REPETIDO
 
     @staticmethod
     def _ciclo_de_cuenta(conn, ciclo: CicloCuenta) -> None:

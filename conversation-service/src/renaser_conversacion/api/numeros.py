@@ -51,6 +51,7 @@ class Numero(BaseModel):
     primera_espera_s: int = 0
     cierre: str | None = None
     palabras_activacion: list[str] = Field(default_factory=list, max_length=50)
+    pausa_celular_min: int | None = None
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -102,6 +103,12 @@ class CambioNumero(BaseModel):
         default=None,
         max_length=50,
         description="Si tiene palabras, el bot solo responde mensajes del evento; vacía, responde todo.",
+    )
+    pausa_celular_min: int | None = Field(
+        default=None,
+        ge=1,
+        le=10080,
+        description="Minutos que el bot calla un chat cuando el dueño contesta desde el celular; null: 12 h.",
     )
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."

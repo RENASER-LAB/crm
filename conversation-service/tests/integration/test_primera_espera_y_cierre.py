@@ -90,12 +90,20 @@ def llego_hace(almacen, segundos):
 
 def celular_hasta(almacen):
     with almacen.conexion() as conn:
-        return conn.execute("SELECT celular_hasta FROM conversacion").fetchone()["celular_hasta"]
+        return conn.execute(
+            """SELECT c.celular_hasta FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+            WHERE i.interlocutor='51999999001'"""
+        ).fetchone()["celular_hasta"]
 
 
 def test_el_saludo_automatico_del_celular_no_calla_al_bot_ni_cuenta_como_respuesta(almacen, cuenta):
-    """Lo que pasó el 22 dic: el «✨» sale al segundo y el bot quedaba callado 12 horas en ese chat."""
+    """Lo que pasó el 22 dic: el «✨» sale al segundo y el bot quedaba callado 12 horas en ese chat.
+    Desde el 23 dic se reconoce por su texto: ya salió igual a otras personas."""
     ajustar(almacen, cuenta)
+    for otro in ("51999990001", "51999990002"):
+        almacen.ingresar([entrada(f"m-{otro}", "Hola", remitente=otro)])
+        saludo = eco(mid=f"eco-{otro}")
+        almacen.ingresar([], ecos=[saludo.model_copy(update={"destinatario": otro})])
     cola = Cola(almacen)
     almacen.ingresar([entrada("m1", "Buenos días")])
     almacen.ingresar([], ecos=[eco()])

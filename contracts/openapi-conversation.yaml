@@ -5909,6 +5909,15 @@ components:
           title: Palabras Activacion
           description: Si tiene palabras, el bot solo responde mensajes del evento;
             vacía, responde todo.
+        pausa_celular_min:
+          anyOf:
+          - type: integer
+            maximum: 10080.0
+            minimum: 1.0
+          - type: 'null'
+          title: Pausa Celular Min
+          description: 'Minutos que el bot calla un chat cuando el dueño contesta
+            desde el celular; null: 12 h.'
         estado:
           anyOf:
           - type: string
@@ -7762,6 +7771,11 @@ components:
           type: array
           maxItems: 50
           title: Palabras Activacion
+        pausa_celular_min:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Pausa Celular Min
         estado:
           type: string
           enum:
