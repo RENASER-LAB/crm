@@ -311,7 +311,9 @@ class Almacen:
                 procesada = secuencia if sin_turno and al_dia else None
                 # 23 dic: mientras el dueño atiende desde el celular, lo que llega es para él. El bot no lo
                 # contesta nunca, tampoco cuando vence la pausa («Ok gracias» respondido 12 h después).
-                if convo["celular_hasta"] is not None and convo["celular_hasta"] > ahora():
+                # Con bot de respaldo no hace falta: cada mensaje espera su hora a que conteste la persona.
+                pausado = convo["celular_hasta"] is not None and convo["celular_hasta"] > ahora()
+                if pausado and not cuenta.get("espera_humano_s"):
                     procesada = secuencia
                 conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
@@ -426,6 +428,8 @@ class Almacen:
         ).fetchone()
         secuencia = convo["secuencia"] + 1
         mid = nuevo_id()
+        # Se decide antes de guardarlo: queda marcado para que la espera del bot de respaldo no lo cuente.
+        automatico = self._es_automatico_del_celular(conn, cuenta, convo["id"], eco)
         conn.execute(
             """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,
             provider_message_id,tipo,texto,contenido,payload_hash,occurred_at)
@@ -439,7 +443,7 @@ class Almacen:
                 eco.provider_message_id,
                 eco.tipo,
                 eco.texto,
-                Jsonb(eco.contenido | {"eco": True}),
+                Jsonb(eco.contenido | {"eco": True} | ({"automatico": True} if automatico else {})),
                 huella,
                 min(eco.timestamp, ahora()),
             ),
@@ -449,7 +453,7 @@ class Almacen:
             VALUES(%s,%s,%s,%s,%s,%s)""",
             (nuevo_id(), cuenta["ambito"], cuenta["id"], eco.provider_message_id, huella, mid),
         )
-        if self._es_automatico_del_celular(conn, cuenta, convo["id"], eco):
+        if automatico:
             # Incidente I-008: el saludo o la ausencia automáticos de WhatsApp Business no son el dueño
             # contestando. Quedan en el chat, pero el bot no se calla ni da por atendido lo que llegó.
             conn.execute(
@@ -478,7 +482,10 @@ class Almacen:
         desde el celular a otras personas, y a los `ECO_AUTOMATICO_S` segundos de un mensaje de la persona.
         Lo que Kelin escribe (aunque conteste en un segundo, o mande una foto o un audio) calla al bot.
         Sin espera de primera respuesta configurada, todo eco es del dueño, como siempre."""
-        if not cuenta.get("primera_espera_s") or not (eco.texto or "").strip():
+        if (
+            not (cuenta.get("primera_espera_s") or cuenta.get("espera_humano_s"))
+            or not (eco.texto or "").strip()
+        ):
             return False
         ultima = conn.execute(
             """SELECT max(occurred_at) AS t FROM mensaje WHERE conversacion_id=%s

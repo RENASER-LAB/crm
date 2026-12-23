@@ -52,6 +52,8 @@ class Numero(BaseModel):
     cierre: str | None = None
     palabras_activacion: list[str] = Field(default_factory=list, max_length=50)
     pausa_celular_min: int | None = None
+    espera_humano_s: int = 0
+    espera_seguimiento_s: int = 0
     estado: Literal["POR_CONECTAR", "ACTIVO", "PAUSADO", "DESCONECTADO"]
     principal: bool
     coexistencia: bool
@@ -109,6 +111,18 @@ class CambioNumero(BaseModel):
         ge=1,
         le=10080,
         description="Minutos que el bot calla un chat cuando el dueño contesta desde el celular; null: 12 h.",
+    )
+    espera_humano_s: int | None = Field(
+        default=None,
+        ge=0,
+        le=7200,
+        description="Bot de respaldo: tiempo para que conteste la persona; 0 apaga.",
+    )
+    espera_seguimiento_s: int | None = Field(
+        default=None,
+        ge=0,
+        le=3600,
+        description="Bot de respaldo: espera si el bot ya conversa y nadie entró.",
     )
     estado: Literal["ACTIVO", "PAUSADO"] | None = Field(
         default=None, description="Solo pausar o reanudar; DESCONECTADO y POR_CONECTAR los fija el sistema."
@@ -189,6 +203,8 @@ async def editar_numero(
             "agente_tope_dia",
             "primera_espera_s",
             "palabras_activacion",
+            "espera_humano_s",
+            "espera_seguimiento_s",
         )
         if c in cambios
     ):

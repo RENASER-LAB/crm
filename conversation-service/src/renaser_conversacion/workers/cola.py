@@ -107,6 +107,20 @@ class Cola:
                          AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
                          AND m.secuencia>c.procesada_hasta)
                         <=now()-(a.primera_espera_s * interval '1 second'))
+                -- Bot de respaldo (23 dic): la persona del número contesta primero. Si la última salida
+                -- es del bot (Kelin no entró), espera `espera_seguimiento_s`; si no, `espera_humano_s`,
+                -- desde el primer mensaje pendiente. Lo automático del celular no cuenta como salida.
+                AND (a.espera_humano_s=0
+                     OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                         AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
+                         AND m.secuencia>c.procesada_hasta)
+                        <=now()-(CASE WHEN (SELECT e.origen='RESPUESTA' FROM mensaje s
+                                            LEFT JOIN envio e ON e.mensaje_id=s.id
+                                            WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
+                                            AND NOT coalesce((s.contenido->>'automatico')::boolean, false)
+                                            ORDER BY s.secuencia DESC LIMIT 1) IS TRUE
+                                      THEN a.espera_seguimiento_s ELSE a.espera_humano_s END
+                                 * interval '1 second'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
                 {
                     "burst": self.almacen.settings.burst_seconds,

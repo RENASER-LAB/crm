@@ -5918,6 +5918,22 @@ components:
           title: Pausa Celular Min
           description: 'Minutos que el bot calla un chat cuando el dueño contesta
             desde el celular; null: 12 h.'
+        espera_humano_s:
+          anyOf:
+          - type: integer
+            maximum: 7200.0
+            minimum: 0.0
+          - type: 'null'
+          title: Espera Humano S
+          description: 'Bot de respaldo: tiempo para que conteste la persona; 0 apaga.'
+        espera_seguimiento_s:
+          anyOf:
+          - type: integer
+            maximum: 3600.0
+            minimum: 0.0
+          - type: 'null'
+          title: Espera Seguimiento S
+          description: 'Bot de respaldo: espera si el bot ya conversa y nadie entró.'
         estado:
           anyOf:
           - type: string
@@ -7776,6 +7792,14 @@ components:
           - type: integer
           - type: 'null'
           title: Pausa Celular Min
+        espera_humano_s:
+          type: integer
+          title: Espera Humano S
+          default: 0
+        espera_seguimiento_s:
+          type: integer
+          title: Espera Seguimiento S
+          default: 0
         estado:
           type: string
           enum:

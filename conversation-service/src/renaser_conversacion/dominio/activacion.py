@@ -17,6 +17,8 @@ from renaser_conversacion.dominio.modelos import ahora
 # Lima?», un «ya pagué» o la captura que llega al día siguiente siguen siendo del trámite del evento.
 CONVERSACION_ABIERTA = timedelta(hours=48)
 RESPUESTAS_A_BOTONES = ("interactive", "button")
+# Un mensaje de hace más de un día ya no se contesta: era para la persona del número, no para el bot.
+DEMASIADO_VIEJO = timedelta(hours=24)
 
 
 def _eventos(turno: dict) -> list[dict]:
@@ -54,6 +56,10 @@ def activado(turno: dict, momento=None) -> bool:
     palabras = [normalizar(p) for p in turno.get("cuenta_palabras_activacion") or [] if normalizar(p)]
     if not palabras:
         return True
+    momento = momento or ahora()
+    recibidos = [e["occurred_at"] for e in turno.get("entradas", []) if e.get("occurred_at")]
+    if recibidos and momento - max(recibidos) > DEMASIADO_VIEJO:
+        return False
     eventos = _eventos(turno)
     if not eventos:
         return False  # sin evento registrado en el CRM no hay nada que vender: el bot no actúa
@@ -63,7 +69,6 @@ def activado(turno: dict, momento=None) -> bool:
     entradas = turno.get("entradas", [])
     if any(e.get("tipo") in RESPUESTAS_A_BOTONES for e in entradas):
         return True
-    momento = momento or ahora()
     ultima = _ultima_del_bot(turno)
     if ultima is not None and momento - ultima <= CONVERSACION_ABIERTA:
         return True
