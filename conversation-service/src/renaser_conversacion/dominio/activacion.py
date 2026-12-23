@@ -70,14 +70,17 @@ def activado(turno: dict, momento=None) -> bool:
     recibidos = [e["occurred_at"] for e in turno.get("entradas", []) if e.get("occurred_at")]
     if recibidos and momento - max(recibidos) > DEMASIADO_VIEJO:
         return False
+    entradas = turno.get("entradas", [])
+    con_boton = any(e.get("tipo") in RESPUESTAS_A_BOTONES for e in entradas)
+    if not con_boton and not any((e.get("texto") or "").strip() for e in entradas):
+        return False  # un audio, una foto o un sticker sin texto los atiende la persona del número
     eventos = _eventos(turno)
     if not eventos:
         return False  # sin evento registrado en el CRM no hay nada que vender: el bot no actúa
     palabras += _nombres(eventos)
     if turno.get("codigos"):
         return True
-    entradas = turno.get("entradas", [])
-    if any(e.get("tipo") in RESPUESTAS_A_BOTONES for e in entradas):
+    if con_boton:
         return True
     ultima = _ultima_del_bot(turno)
     # Si el último en escribir fue Kelin, el chat es suyo: un «ok gracias» no reabre la charla con el bot.
@@ -86,3 +89,15 @@ def activado(turno: dict, momento=None) -> bool:
     texto = normalizar(" ".join(e.get("texto") or "" for e in entradas))
     # Palabras completas: «vip» no activa con «vipera», ni «lima» con «clima».
     return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", texto) for p in palabras)
+
+
+# Lo que el bot no resuelve con información del evento: en un número solo de eventos se calla y lo
+# atiende la persona del número (23 dic: «Te leo 🙏. Eso no lo puedo resolver…» no sale en el 969).
+RELLENOS = ("menu_no_lo_se", "menu_medio_")
+
+
+def es_relleno(turno: dict, propuesta) -> bool:
+    """`True` si en un número solo de eventos la respuesta no es del evento: no sé, audio o pase."""
+    if not turno.get("cuenta_palabras_activacion"):
+        return False
+    return bool(propuesta.derivar) or (propuesta.motivo or "").startswith(RELLENOS)

@@ -121,6 +121,10 @@ class Cola:
                                             WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
                                             AND NOT coalesce((s.contenido->>'automatico')::boolean, false)
                                             ORDER BY s.secuencia DESC LIMIT 1) IS TRUE
+                                      -- el bot conversa si habló en la última espera; si no, hora completa
+                                      AND EXISTS(SELECT 1 FROM mensaje r JOIN envio er ON er.mensaje_id=r.id
+                                          AND er.origen='RESPUESTA' WHERE r.conversacion_id=c.id
+                                          AND r.created_at>now()-(a.espera_humano_s * interval '1 second'))
                                       -- y Kelin no escribió en esa espera (un aviso de pago no la acorta)
                                       AND NOT EXISTS(SELECT 1 FROM mensaje k WHERE k.conversacion_id=c.id
                                           AND k.direccion='SALIENTE' AND k.contenido->>'eco'='true'

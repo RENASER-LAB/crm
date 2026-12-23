@@ -224,6 +224,6 @@ async def test_el_ciclo_real_del_bot_calla_lo_ajeno_y_atiende_el_evento_publicad
     almacen.ingresar([entrada("m2", "Kelin, te escribo por lo del trabajo")])
     assert await turnos.una_vez()
     assert salientes(almacen) == []
-    almacen.ingresar([entrada("m3", "Quiero inscribirme al Taller de liderazgo")])
+    almacen.ingresar([entrada("m3", "¿Cuánto cuesta el Taller de liderazgo?")])
     assert await turnos.una_vez()
     assert len(salientes(almacen)) >= 1
