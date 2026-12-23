@@ -87,6 +87,8 @@ class Cola:
                      OR (%(modo)s='general' AND (SELECT max(m.created_at) FROM mensaje m
                          WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
                          <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')
+                         -- Con bot de respaldo, el worker general nunca se adelanta al agente.
+                         AND a.espera_humano_s=0
                          -- Con espera de primera respuesta, el respaldo tampoco se adelanta al agente.
                          AND (a.primera_espera_s=0
                               OR EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id
@@ -119,6 +121,11 @@ class Cola:
                                             WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
                                             AND NOT coalesce((s.contenido->>'automatico')::boolean, false)
                                             ORDER BY s.secuencia DESC LIMIT 1) IS TRUE
+                                      -- y Kelin no escribió en esa espera (un aviso de pago no la acorta)
+                                      AND NOT EXISTS(SELECT 1 FROM mensaje k WHERE k.conversacion_id=c.id
+                                          AND k.direccion='SALIENTE' AND k.contenido->>'eco'='true'
+                                          AND NOT coalesce((k.contenido->>'automatico')::boolean, false)
+                                          AND k.created_at>now()-(a.espera_humano_s * interval '1 second'))
                                       THEN a.espera_seguimiento_s ELSE a.espera_humano_s END
                                  * interval '1 second'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",

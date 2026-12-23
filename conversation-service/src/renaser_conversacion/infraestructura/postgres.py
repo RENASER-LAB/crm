@@ -468,13 +468,23 @@ class Almacen:
             """UPDATE conversacion SET secuencia=%s,procesada_hasta=ultima_entrada_secuencia,
             celular_hasta=now()+(%s * interval '1 minute'),worker_token=NULL,lease_until=NULL,
             revision=revision+1 WHERE id=%s""",
-            (secuencia, cuenta.get("pausa_celular_min") or self.settings.celular_pausa_min, convo["id"]),
+            (secuencia, self._pausa_celular(cuenta), convo["id"]),
         )
         resultado["aceptados"] += 1
 
     ECO_AUTOMATICO_S = 10
+
+    def _pausa_celular(self, cuenta: dict) -> int:
+        """Minutos que el bot se calla en el chat cuando el dueño escribe. Con bot de respaldo basta un
+        minuto: cada mensaje nuevo de la persona ya espera su hora a que conteste el dueño."""
+        if cuenta.get("espera_humano_s"):
+            return 1
+        return cuenta.get("pausa_celular_min") or self.settings.celular_pausa_min
+
     # El saludo automático es siempre el mismo texto: ya salió así a otras dos personas o más.
     ECO_AUTOMATICO_REPETIDO = 2
+    # Largo mínimo del saludo automático (el «✨» del 969 tiene más de 300 caracteres).
+    ECO_AUTOMATICO_MIN = 60
 
     @classmethod
     def _es_automatico_del_celular(cls, conn, cuenta: dict, conversacion_id, eco: Eco) -> bool:
@@ -484,7 +494,8 @@ class Almacen:
         Sin espera de primera respuesta configurada, todo eco es del dueño, como siempre."""
         if (
             not (cuenta.get("primera_espera_s") or cuenta.get("espera_humano_s"))
-            or not (eco.texto or "").strip()
+            # Un «Hola» o «Claro» de Kelin también se repite y sale rápido; el saludo automático es largo.
+            or len((eco.texto or "").strip()) < cls.ECO_AUTOMATICO_MIN
         ):
             return False
         ultima = conn.execute(

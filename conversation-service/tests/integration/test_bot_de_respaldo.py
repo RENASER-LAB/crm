@@ -169,3 +169,60 @@ def test_un_mensaje_de_hace_mas_de_un_dia_no_se_contesta():
 def test_sin_respaldo_el_numero_responde_como_siempre(almacen, cuenta):
     escribe(almacen, "m1", "Hola")
     assert Cola(almacen).tomar() is not None
+
+
+def test_un_hola_corto_de_kelin_no_se_confunde_con_el_saludo_automatico(almacen, cuenta):
+    """Aunque Kelin ya lo haya mandado igual a otros chats y conteste al segundo, un «Hola» corto es ella."""
+    respaldo(almacen, cuenta)
+    cola = Cola(almacen)
+    for otro in ("51999990001", "51999990002"):
+        escribe(almacen, f"m-{otro}", "Hola", remitente=otro)
+        almacen.ingresar([], ecos=[eco("Hola 😊", f"h-{otro}", para=otro)])
+    escribe(almacen, "m1", "¿Cuánto cuesta la VIP?")
+    almacen.ingresar([], ecos=[eco("Hola 😊", "h1")])
+    hace(almacen, 2 * 3600)
+    assert cola.tomar() is None  # Kelin ya atendió ese mensaje
+
+
+def test_un_aviso_del_bot_no_acorta_la_espera_si_kelin_escribio_en_la_hora(almacen, cuenta):
+    respaldo(almacen, cuenta)
+    cola = Cola(almacen)
+    escribe(almacen, "m1", "Hola")
+    almacen.ingresar([], ecos=[eco("Hola, soy Kelin, ¿en qué te ayudo?", "k1")])
+    escribe(almacen, "m2", "Te mando mi captura")
+    hace(almacen, 61 * 60)
+    bot_responde(cola, "Estamos confirmando tu pago")  # un aviso del bot después de Kelin
+    escribe(almacen, "m3", "¿A qué hora empieza?")
+    hace(almacen, 6 * 60)
+    with almacen.conexion() as conn:  # Kelin escribió hace menos de 1 hora
+        conn.execute("ALTER TABLE mensaje DISABLE TRIGGER revision_creciente")
+        conn.execute(
+            "UPDATE mensaje SET created_at=now()-interval '30 minutes' WHERE contenido->>'eco'='true'"
+        )
+        conn.execute("ALTER TABLE mensaje ENABLE TRIGGER revision_creciente")
+    assert cola.tomar() is None  # no son 5 minutos: Kelin está en el chat
+
+
+def test_despues_de_kelin_un_ok_gracias_no_reabre_la_conversacion_con_el_bot():
+    ahora_ = ahora()
+    turno = {
+        "cuenta_palabras_activacion": ["vip"],
+        "codigos": [],
+        "entradas": [{"tipo": "text", "texto": "Ok gracias", "occurred_at": ahora_}],
+        "historial": [
+            {
+                "direccion": "SALIENTE",
+                "contenido": {"type": "text"},
+                "occurred_at": ahora_ - timedelta(minutes=20),
+            },
+            {
+                "direccion": "SALIENTE",
+                "contenido": {"eco": True},
+                "occurred_at": ahora_ - timedelta(minutes=5),
+            },
+        ],
+        "publicaciones": [{"contenido": {"type": "EVENTO", "facts": {"nombre": "Experience"}}}],
+    }
+    assert not activado(turno)
+    turno["historial"].pop()  # sin Kelin, la conversación con el bot sigue abierta
+    assert activado(turno)
