@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -182,7 +183,7 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     expect(el().querySelector('.cv-hilo-titulo')?.textContent).toContain('+51 999 888 777');
   });
 
-  it('ir al historial y volver no vuelve a aplicar la URL de entrada', async () => {
+  it('del historial se vuelve a la misma lista, con su botón y con «atrás»', async () => {
     configurar({ vista: 'tomadas' });
     await montar();
     const primera = await pedido(listaBandeja);
@@ -190,17 +191,28 @@ describe('Conversaciones · los chats y, desde su menú, el historial del bot an
     primera.flush({ items: [], next_cursor: null });
     await paso();
 
-    delMenu('Historial del bot anterior');
+    delMenu('Chats antiguos');
     await paso();
     expect(hayHistorial()).toBe(true);
     expect(hayChats()).toBe(false);
 
-    el().querySelector<HTMLButtonElement>('.volver')!.click();
+    const volver = async (como: () => void) => {
+      como();
+      await vi.waitFor(async () => {
+        await paso();
+        expect(hayChats()).toBe(true);
+      });
+      await sinNumeros();
+      const otraVez = await pedido(listaBandeja);
+      expect(otraVez.request.params.get('state')).toBe('TOMADA');
+      otraVez.flush({ items: [], next_cursor: null });
+      await paso();
+      expect(hayHistorial()).toBe(false);
+    };
+    await volver(() => el().querySelector<HTMLButtonElement>('.volver')!.click());
+    delMenu('Chats antiguos');
     await paso();
-    await sinNumeros();
-    const otraVez = await pedido(listaBandeja);
-    expect(otraVez.request.params.has('state')).toBe(false);
-    expect(otraVez.request.params.get('archivadas')).toBe('false');
-    otraVez.flush({ items: [], next_cursor: null });
+    expect(hayHistorial()).toBe(true);
+    await volver(() => TestBed.inject(Location).back());
   });
 });

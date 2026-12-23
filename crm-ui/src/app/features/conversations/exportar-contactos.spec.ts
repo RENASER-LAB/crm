@@ -69,8 +69,11 @@ describe('ExportarContactos · panel «Exportar a Excel» (spec 024)', () => {
   it('descarga global: pide sin evento, muestra «Descargando…» y guarda con el nombre del servidor', async () => {
     boton().click();
     await paso();
-    expect(boton().disabled).toBe(true);
+    // Apagarlo de verdad le quitaría el foco: quien usa teclado no sabría que terminó.
+    expect(boton().disabled).toBe(false);
+    expect(boton().getAttribute('aria-disabled')).toBe('true');
     expect(boton().textContent).toContain('Descargando…');
+    boton().click(); // una segunda pulsación no baja otro
     const req = http.expectOne((r) => r.url === EXCEL);
     expect(req.request.params.has('eventoId')).toBe(false);
     req.flush(new Blob(['x']), {
@@ -80,7 +83,7 @@ describe('ExportarContactos · panel «Exportar a Excel» (spec 024)', () => {
     });
     await paso();
     expect(guardados).toEqual(['contactos-bot-todos-2026-10-29.xlsx']);
-    expect(boton().disabled).toBe(false);
+    expect(boton().hasAttribute('aria-disabled')).toBe(false);
     expect(boton().textContent).toContain('Descargar');
   });
 
@@ -176,6 +179,19 @@ describe('ExportarContactos · panel «Exportar a Excel» (spec 024)', () => {
       expect(el().querySelector('[aria-live="polite"]')?.textContent).toContain(
         'Nadie de este evento le ha escrito a este número todavía',
       );
+    });
+
+    it('abierto desde los chats de un número, ya viene elegido', async () => {
+      f.componentRef.setInput('numero', 'k1');
+      http.expectOne('/api/admin/numeros-whatsapp').flush(NUMEROS);
+      await paso();
+      expect(selects()[1].value).toBe('k1');
+      boton().click();
+      await paso();
+      const req = http.expectOne((r) => r.url === EXCEL);
+      expect(req.request.params.get('cuentaId')).toBe('k1');
+      req.flush(new Blob(['x']), { headers: { 'Content-Disposition': 'attachment; filename="k.xlsx"' } });
+      await paso();
     });
 
     it('sin elegir número no manda cuentaId', async () => {

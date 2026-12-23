@@ -78,6 +78,57 @@ describe('Capas · «atrás» en el celular cierra lo que está encima del chat'
     expect(volver).not.toHaveBeenCalled();
   });
 
+  describe('cada panel suma como mucho una página', () => {
+    /** Cuántas páginas hay por encima del chat, según el navegador. */
+    const encima = () => {
+      let n = 0;
+      while ((location.getState() as { capa?: string } | null)?.capa) {
+        n++;
+        (location as SpyLocation).back();
+      }
+      return n;
+    };
+
+    it('emojis → «+» → respuestas rápidas: cada «atrás» cierra algo y no queda ninguna página de más', () => {
+      const emojis = capas.abrir('emojis', vi.fn());
+      const menu = capas.abrir('menu', vi.fn());
+      // Al elegir se cierran el menú y los emojis, y se abren las rápidas.
+      capas.cerrada(menu);
+      capas.cerrada(emojis);
+      const rapidas = vi.fn();
+      capas.abrir('rapidas', rapidas);
+      alRato();
+      location.back();
+      expect(rapidas).toHaveBeenCalledOnce();
+      expect(location.getState()).toBeNull();
+    });
+
+    it('lo que se cierra con otra cosa encima se va con ella, se cierre como se cierre', () => {
+      for (const comoSeCierra of ['atras', 'boton']) {
+        const debajo = capas.abrir('emojis', vi.fn());
+        const arriba = capas.abrir('dialogo', vi.fn());
+        capas.cerrada(debajo);
+        alRato();
+        if (comoSeCierra === 'atras') location.back();
+        else capas.cerrada(arriba);
+        alRato();
+        expect(location.getState()).toBeNull();
+        expect(capas.yendo()).toBe(false);
+        expect(encima()).toBe(0);
+      }
+    });
+
+    it('la página de algo que ya no está abierto (se recargó) se pasa de largo', () => {
+      location.go('/conversaciones?id=c1', '', { capa: 'emojis' });
+      expect(capas.pasarDeLargo()).toBe(true);
+      expect(location.getState()).toBeNull();
+      expect(capas.pasarDeLargo()).toBe(false);
+      // La de lo que sí está abierto, no.
+      capas.abrir('foto', vi.fn());
+      expect(capas.pasarDeLargo()).toBe(false);
+    });
+  });
+
   it('en la computadora, o sin la bandeja en pantalla, no suma páginas', () => {
     const ir = vi.spyOn(location, 'go');
     enPantalla(false);

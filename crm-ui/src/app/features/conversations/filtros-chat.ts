@@ -26,11 +26,11 @@ const ICONO: Partial<Record<IdVistaBandeja, NombreIcono>> = {
   template: `
     <div class="buscador">
       <app-icono nombre="buscar" />
-      <input #campo type="search" [value]="filtro().q" (input)="busca.emit(campo.value)" enterkeyhint="search" autocomplete="off"
+      <input #campo type="search" [value]="texto()" (input)="busca.emit(campo.value)" enterkeyhint="search" autocomplete="off"
              [placeholder]="ayuda()" aria-label="Buscar por nombre, teléfono o mensaje" />
     </div>
     @if (aparte(); as titulo) {
-      <button type="button" class="aparte" (click)="quitar.emit()"><app-icono nombre="volver" /><span class="sr-only">Volver a todos los chats. Ahora: </span>{{ titulo }}</button>
+      <button type="button" class="aparte" (click)="quitar.emit()"><app-icono nombre="atras" /><span class="sr-only">Volver a todos los chats. Ahora: </span>{{ titulo }}</button>
     } @else {
       <div class="chips" role="group" aria-label="Qué chats ver">
         @for (v of vistas; track v.id) {
@@ -57,35 +57,39 @@ const ICONO: Partial<Record<IdVistaBandeja, NombreIcono>> = {
     </ng-template>
   `,
   styles: `
-    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; flex: none; padding: 0.625rem 0 0.5rem; }
+    :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; flex: none; padding: 0.375rem 0 0.5rem; }
     .buscador { position: relative; margin: 0 0.75rem; }
     .buscador app-icono { position: absolute; left: 0.875rem; top: 50%; width: 1.25rem; height: 1.25rem; transform: translateY(-50%); color: var(--texto-sec); pointer-events: none; }
-    input { width: 100%; min-height: 2.5rem; padding: 0 0.875rem 0 2.875rem; border-color: transparent; border-radius: var(--r-full); background: var(--chat-campo); color: var(--texto); font-size: var(--fs-base); }
+    input { width: 100%; min-height: 2.5rem; padding: 0 0.875rem 0 2.875rem; border-color: transparent; border-radius: var(--r-full); background: var(--superficie-2); color: var(--texto); font-size: var(--fs-base); }
     input:placeholder-shown { text-overflow: ellipsis; }
     input::placeholder { color: var(--texto-sec); opacity: 1; }
     input:focus { outline: none; border-color: var(--acento); }
+    input:focus-visible { box-shadow: 0 0 0 1px var(--acento); }
     input::-webkit-search-cancel-button { filter: grayscale(1); cursor: pointer; }
     .chips { display: flex; gap: 0.375rem; padding: 2px 0.75rem; overflow-x: auto; scrollbar-width: none; }
-    .filtro { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none; min-height: 2.125rem; padding: 0 0.7rem; border: 1px solid var(--borde-fuerte); border-radius: var(--r-full); background: none; color: var(--texto-sec); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+    .filtro { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; flex: none; min-height: 2rem; padding: 0 0.75rem; border: 1px solid var(--borde-fuerte); border-radius: var(--r-full); background: none; color: var(--texto-sec); font-size: 0.875rem; font-weight: 500; white-space: nowrap; transition: transform var(--dur-rapida) var(--ease-out); }
     .filtro app-icono { width: 0.9rem; height: 0.9rem; }
     .mas app-icono { transform: rotate(90deg); }
-    .num { font-weight: 700; font-variant-numeric: tabular-nums; }
-    .activo, .activo:hover:not(:disabled) { border-color: transparent; background: var(--acento-suave); color: var(--acento-texto); font-weight: 600; }
-    .aparte { display: flex; align-items: center; gap: 1.25rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; color: var(--texto); font-size: 1.0625rem; font-weight: 600; text-align: left; }
-    .aparte app-icono { color: var(--texto-sec); }
+    .num { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .activo, .activo:hover:not(:disabled) { border-color: transparent; background: var(--acento-suave); color: var(--acento-texto); }
+    button.aparte { display: flex; align-items: center; gap: 1.25rem; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; color: var(--texto); font-size: 1.0625rem; font-weight: 600; text-align: left; }
+    button.aparte app-icono { color: var(--texto-sec); }
     @media (pointer: coarse) {
-      :host { gap: 0.375rem; padding-top: 0.5rem; }
+      :host { gap: 0.375rem; }
       input { min-height: 2.75rem; }
-      /* El chip se ve de 34 px, pero se toca en 44. */
+      /* El chip se ve de 32 px, pero se toca en 44. */
       .filtro { position: relative; }
-      .filtro::after { content: ''; position: absolute; inset: -0.35rem -0.1rem; }
-      .chips { margin-block: -0.35rem; padding-block: 0.35rem; }
+      .filtro::after { content: ''; position: absolute; inset: -0.45rem -0.1rem; }
+      .chips { margin-block: -0.45rem; padding-block: 0.45rem; }
     }
-    @container lista (max-width: 400px) { .chips { gap: 0.25rem; padding-inline: 0.5rem; } .filtro { gap: 0.25rem; padding: 0 0.5rem; } }
+    @container lista (max-width: 400px) { .chips { gap: 0.25rem; } .filtro { gap: 0.25rem; padding: 0 0.4375rem; } }
+    @container lista (max-width: 340px) { .chips { gap: 2px; padding-inline: 0.25rem; } .filtro { padding: 0 0.34rem; letter-spacing: -0.01em; } }
   `,
 })
 export class FiltrosChat {
   readonly filtro = input.required<FiltroBandeja>();
+  /** Lo escrito en el buscador, desde la primera letra: el filtro llega un momento después. */
+  readonly texto = input('');
   /** «Buscar en Ventas». */
   readonly ayuda = input('Buscar');
   readonly porResponder = input(0);

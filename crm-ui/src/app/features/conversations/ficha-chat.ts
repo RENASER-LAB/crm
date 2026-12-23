@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-api';
 import { RedesAutoApi } from '../../core/redes-auto/redes-auto-api';
@@ -28,10 +28,11 @@ export interface OtroChat {
   selector: 'app-ficha-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, Icono, FotoChat, Etiqueta, PaseHumanoTarjeta, ScorecardChip],
+  host: { role: 'dialog', 'aria-label': 'Información del contacto', tabindex: '-1', '(keydown)': 'alTabular($event)', '[attr.aria-modal]': "tapa() ? 'true' : null" },
   template: `
     @let c = chat();
     <header>
-      <button type="button" class="redondo volver" (click)="cerrar.emit()" aria-label="Volver al chat"><app-icono nombre="volver" /></button>
+      <button type="button" class="redondo volver" (click)="cerrar.emit()" aria-label="Volver al chat"><app-icono nombre="atras" /></button>
       <h2>Información del contacto</h2>
       <button type="button" class="redondo cerrar" (click)="cerrar.emit()" aria-label="Cerrar la información del contacto"><app-icono nombre="cerrar" /></button>
     </header>
@@ -51,7 +52,7 @@ export interface OtroChat {
       <section aria-label="También te escribió a">
         <h3>También te escribió a</h3>
         @for (o of otros(); track o.chat.conversation_id) {
-          <button type="button" class="otro" [attr.data-cuenta]="o.cuenta.color" (click)="irA.emit(o.chat)" [disabled]="ocupada()">
+          <button type="button" class="otro" [attr.data-cuenta]="o.cuenta.color" (click)="irA.emit(o.chat)">
             <span class="celular"><app-icono nombre="celular" /></span><span>{{ o.cuenta.corto }}</span><app-icono nombre="desplegar" />
           </button>
         }
@@ -66,13 +67,13 @@ export interface OtroChat {
         @if (o.palabras) { <span>Palabra de la regla: {{ o.palabras }}</span> }
       </section>
     }
-    <section class="puntaje"><h3>Puntaje del coach</h3><app-scorecard-chip [conversacionId]="c.conversation_id" [detalle]="true" /></section>
+    <section class="puntaje"><h3>¿Cómo respondió el bot?</h3><app-scorecard-chip [conversacionId]="c.conversation_id" [detalle]="true" /></section>
     @if (c.contacto?.id; as contactoId) {
-      <a class="programar" [routerLink]="['/contactos', contactoId]" [queryParams]="{ seguimiento: 'nuevo', conversacion: c.conversation_id }"><app-icono nombre="eventos" />Programar seguimiento</a>
+      <a class="programar" [routerLink]="['/contactos', contactoId]" [queryParams]="{ seguimiento: 'nuevo', conversacion: c.conversation_id }"><app-icono nombre="eventos" />Recordarme escribirle</a>
     }
   `,
   styles: `
-    :host { display: grid; align-content: start; gap: 1.25rem; padding: 0 1.125rem calc(1.25rem + env(safe-area-inset-bottom)); background: var(--superficie); overflow-y: auto; overscroll-behavior: contain; }
+    :host { outline: none; display: grid; align-content: start; gap: 1.25rem; padding: 0 1.125rem calc(1.25rem + env(safe-area-inset-bottom)); background: var(--superficie); overflow-y: auto; overscroll-behavior: contain; }
     header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px; min-height: 3.75rem; margin: 0 -1.125rem; padding: 0 0.375rem 0 1.125rem; background: var(--superficie); border-bottom: 1px solid var(--borde); }
     h2 { flex: 1; margin: 0; font-size: 1.0625rem; font-weight: 600; }
     h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--texto-sec); }
@@ -108,6 +109,7 @@ export interface OtroChat {
 })
 export class FichaChat {
   private readonly redes = inject(RedesAutoApi);
+  private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly chat = input.required<ConversacionBandejaApi>();
   readonly ahora = input.required<number>();
@@ -115,8 +117,8 @@ export class FichaChat {
   readonly cuenta = input<CuentaChat | null>(null);
   /** La misma persona, en los demás WhatsApp. */
   readonly otros = input<readonly OtroChat[]>([]);
-  /** Con algo por confirmar no se puede ir a otro chat. */
-  readonly ocupada = input(false);
+  /** No cabe al lado: tapa el chat. */
+  readonly tapa = input(false);
   readonly cerrar = output<void>();
   readonly irA = output<ConversacionBandejaApi>();
 
@@ -132,6 +134,26 @@ export class FichaChat {
     if (this.chat().origen) this.traerReglas();
     return vinoDe(this.chat(), this.reglas());
   });
+
+  constructor() {
+    // Se entra a ella: el foco va a su botón de cerrar, el que se vea.
+    const raiz = this.raiz;
+    afterNextRender(() => {
+      const botones = [...raiz.querySelectorAll<HTMLElement>('header button')];
+      (botones.find((b) => b.offsetParent) ?? raiz).focus({ preventScroll: true });
+    });
+  }
+
+  /** Mientras tapa el chat, Tab da la vuelta aquí dentro. */
+  protected alTabular(e: KeyboardEvent): void {
+    if (e.key !== 'Tab' || !this.tapa()) return;
+    const paradas = [...this.raiz.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), summary')].filter((x) => x.checkVisibility?.() ?? true);
+    const [primera, ultima] = [paradas[0], paradas.at(-1)];
+    const foco = document.activeElement;
+    if (e.shiftKey ? foco !== primera && foco !== this.raiz : foco !== ultima) return;
+    e.preventDefault();
+    (e.shiftKey ? ultima : primera)?.focus();
+  }
 
   private traerReglas(): void {
     if (this.pedidas) return;

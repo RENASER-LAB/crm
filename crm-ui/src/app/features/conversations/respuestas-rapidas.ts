@@ -93,6 +93,11 @@ export class RespuestasRapidasStore {
     this.poner(this.estado().filter((_, i) => i !== indice));
   }
 
+  /** Deja la lista como estaba: deshace un «Quitar» o un «Volver a las de siempre». */
+  reponer(lista: readonly string[]): void {
+    this.poner([...lista]);
+  }
+
   restablecer(): void {
     this.poner([...RAPIDAS_POR_DEFECTO]);
   }

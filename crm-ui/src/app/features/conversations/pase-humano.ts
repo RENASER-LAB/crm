@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, 
 import { AlertaPase, PaseApi, PaseHumano, estadoDeAlerta, minutosEsperando, textoDeMotivo } from '../../core/conversaciones/pase-api';
 import { Etiqueta } from '../../shared/ui/etiqueta';
 
-const ESTADO: Record<PaseHumano['estado'], string> = { ABIERTO: 'Sin atender', ATENDIDO: 'Atendido', CERRADO: 'Cerrado' };
+const ESTADO: Record<PaseHumano['estado'], string> = { ABIERTO: 'Nadie le ha respondido', ATENDIDO: 'Atendido', CERRADO: 'Cerrado' };
 
 /**
  * La tarjeta del pase a humano (spec 042, R19): arriba de la conversación, por qué espera a una persona, el resumen

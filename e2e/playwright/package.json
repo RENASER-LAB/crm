@@ -2,7 +2,8 @@
   "name": "renaser-e2e-playwright",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:pantalla": "playwright test --config playwright.pantalla.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

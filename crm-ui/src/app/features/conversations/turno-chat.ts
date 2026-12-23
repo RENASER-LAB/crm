@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { PaseApi } from '../../core/conversaciones/pase-api';
 import { Icono } from '../../shared/icono';
 import { esDeRed } from '../redes/automatizaciones/conversacion-red';
@@ -14,7 +14,7 @@ const CAMBIO = { TOMAR: 'pausar el bot', DEVOLVER: 'pasárselo al bot', CERRAR: 
  *
  * - No hay nada que pulsar antes de escribir: al mandar un mensaje el bot se calla solo (`envio.ts`).
  * - Si el bot pidió ayuda dice por qué, y «Ver resumen» enseña lo que ya habló con la persona.
- * - Si se pierde la respuesta de un cambio, «Verificar» repite el MISMO intento.
+ * - Si se pierde la respuesta de un cambio, «Comprobar» repite el MISMO intento.
  */
 @Component({
   selector: 'app-turno-chat',
@@ -26,21 +26,21 @@ const CAMBIO = { TOMAR: 'pausar el bot', DEVOLVER: 'pasárselo al bot', CERRAR: 
         <span class="icono"><app-icono nombre="reloj" /></span>
         <p><b>No sabemos si se hizo</b>&ngsp;<span>Se cortó la conexión al {{ cambio[intento.cuerpo.action] }}.</span></p>
         <button type="button" class="verificar" (click)="abierta.atender(intento.cuerpo.action)" [disabled]="abierta.enCurso()">
-          {{ abierta.enCurso() ? 'Verificando…' : 'Verificar' }}
+          {{ abierta.enCurso() ? 'Comprobando…' : 'Comprobar' }}
         </button>
       </div>
     } @else if (turno(); as t) {
       <div class="turno" [attr.data-turno]="t.clave" role="group" aria-label="Quién responde">
         <span class="icono"><app-icono [nombre]="t.icono" /></span>
-        <p aria-live="polite"><b>{{ t.titulo }}</b>&ngsp;<span>{{ t.detalle }}</span></p>
+        <p aria-live="polite"><b>{{ t.titulo }}</b>&ngsp;<span class="detalle" [title]="t.detalle">{{ t.detalle }}</span></p>
         @if (t.clave === 'te-toca' && resumen().length) {
-          <button type="button" (click)="abierto.set(!abierto())" [attr.aria-expanded]="abierto()">{{ abierto() ? 'Ocultar' : 'Ver resumen' }}</button>
+          <button type="button" (click)="alternarResumen($event)" [attr.aria-expanded]="abierto()">{{ abierto() ? 'Ocultar' : 'Ver resumen' }}</button>
         }
         @if (t.clave === 'tu' || t.clave === 'celular') {
           <button type="button" (click)="abierta.atender('DEVOLVER')" [disabled]="abierta.ocupada()">Que siga el bot</button>
         }
         @if (t.clave === 'tu') {
-          <button type="button" class="resolver" (click)="resolver.emit()" [disabled]="abierta.ocupada()">Marcar resuelto</button>
+          <button #resuelve type="button" class="resolver" (click)="resolver.emit()" [disabled]="abierta.ocupada()">Marcar resuelto</button>
         }
       </div>
       @if (t.clave === 'te-toca' && abierto() && resumen().length) {
@@ -74,6 +74,8 @@ const CAMBIO = { TOMAR: 'pausar el bot', DEVOLVER: 'pasárselo al bot', CERRAR: 
     @container chat-abierto (max-width: 620px) {
       .turno { gap: 0.625rem; padding-inline: 0.75rem; }
       .turno b { display: block; }
+      /* Un motivo largo no se come los mensajes: entero, está en la información del contacto. */
+      .detalle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
       .resumen { padding-left: 4.25rem; }
       .resolver { display: none; }
     }
@@ -86,6 +88,16 @@ export class TurnoChat {
   readonly ahora = input(Date.now());
   /** Marcar como resuelto: quien lo usa pide confirmación. */
   readonly resolver = output<void>();
+  /** Ya se leyó: lo siguiente es escribir. */
+  readonly alCuadro = output<void>();
+
+  private readonly resuelve = viewChild<ElementRef<HTMLElement>>('resuelve');
+  /** Lo que ya se ofrece aquí no se repite en el «⋮» del chat. «Marcar resuelto» no cabe en una franja angosta: ahí sigue en «⋮». */
+  readonly ofrece = (accion: 'DEVOLVER' | 'CERRAR'): boolean => {
+    const clave = this.turno()?.clave;
+    if (accion === 'DEVOLVER') return clave === 'tu' || clave === 'celular';
+    return !!this.resuelve()?.nativeElement.offsetParent;
+  };
 
   protected readonly cambio = CAMBIO;
   protected readonly abierto = signal(false);
@@ -120,6 +132,12 @@ export class TurnoChat {
       const pase = this.pase();
       untracked(() => void this.traerResumen(pase));
     });
+  }
+
+  protected alternarResumen(e: MouseEvent): void {
+    this.abierto.update((a) => !a);
+    // Con el teclado (`detail` 0) el foco se queda en el botón, para poder ocultarlo.
+    if (e.detail) this.alCuadro.emit();
   }
 
   private async traerResumen(pase: string | null): Promise<void> {
