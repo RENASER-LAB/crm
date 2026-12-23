@@ -1,10 +1,13 @@
 package com.renaser.crm.renaser_crm.campanas.infraestructura;
 
+import java.io.InputStream;
+import java.nio.file.Path;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 /**
@@ -46,6 +49,46 @@ public class AlmacenLandingsS3 implements AlmacenLandings {
                     .asByteArray();
         } catch (SdkException e) {
             throw new AlmacenNoDisponibleException("S3 no devolvió " + clave, e);
+        }
+    }
+
+    /** El SDK lee el archivo por partes: uno de 100 MB no ocupa memoria. */
+    @Override
+    public void guardarDesde(String clave, Path archivo, String tipo) {
+        try {
+            s3.putObject(PutObjectRequest.builder().bucket(bucket).key(clave).contentType(tipo)
+                    .serverSideEncryption(ServerSideEncryption.AES256).build(), RequestBody.fromFile(archivo));
+        } catch (SdkException e) {
+            throw new AlmacenNoDisponibleException("S3 no guardó " + clave, e);
+        }
+    }
+
+    @Override
+    public InputStream abrir(String clave, long desde, long largo) {
+        try {
+            var objeto = s3.getObject(GetObjectRequest.builder().bucket(bucket).key(clave)
+                    .range("bytes=" + desde + "-" + (desde + largo - 1)).build());
+            // Cerrarlo a medias leería el resto para reusar la conexión: si alguien deja un video, se corta.
+            return new Tramo(objeto, largo, () -> {
+                objeto.abort();
+                objeto.close();
+            });
+        } catch (SdkException e) {
+            throw new AlmacenNoDisponibleException("S3 no devolvió " + clave, e);
+        }
+    }
+
+    /**
+     * El rol de la instancia puede escribir en {@code campanas/*} pero no borrar (docs/16, §8). Sin ese permiso, el objeto se deja vacío: lo que
+     * importa es que el archivo de la persona ya no exista.
+     */
+    @Override
+    public void eliminar(String clave) {
+        try {
+            borrar(clave);
+        } catch (AlmacenNoDisponibleException e) {
+            if (!(e.getCause() instanceof S3Exception s3e) || s3e.statusCode() != 403) throw e;
+            guardar(clave, new byte[0], "application/octet-stream");
         }
     }
 

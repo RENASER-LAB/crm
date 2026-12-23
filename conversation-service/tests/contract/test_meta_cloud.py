@@ -119,7 +119,13 @@ def test_acepta_y_devuelve_wamid():
 
 
 @pytest.mark.parametrize(
-    ("codigo", "motivo"), [(131047, "ventana_24h_cerrada"), (132001, "plantilla_inexistente")]
+    ("codigo", "motivo"),
+    [
+        (131047, "ventana_24h_cerrada"),
+        (132001, "plantilla_inexistente"),
+        (131052, "archivo_no_descargado"),
+        (131053, "archivo_no_aceptado"),
+    ],
 )
 def test_rechazo_definitivo(codigo, motivo):
     def manejador(request):

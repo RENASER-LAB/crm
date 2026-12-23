@@ -114,7 +114,7 @@ export class TurnoChat {
   protected readonly quedan = computed(() => {
     const c = this.abierta.conversacion();
     if (!c || c.responsable === 'OTRA_PERSONA') return null;
-    const m = minutosDeVentana(this.abierta.atencion()?.window_until ?? c.window_until, this.ahora());
+    const m = minutosDeVentana(this.abierta.ventanaHasta(), this.ahora());
     return m !== null && m <= AVISO_VENTANA_MIN ? duracionCorta(m) : null;
   });
   protected readonly despues = computed(() => {

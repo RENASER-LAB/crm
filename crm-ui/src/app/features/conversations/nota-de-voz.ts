@@ -45,8 +45,13 @@ export function duracionDeAudio(segundos: number): string | null {
 })
 export class NotaDeVoz {
   private static suena: HTMLAudioElement | null = null;
+  static callar(): void {
+    NotaDeVoz.suena?.pause();
+  }
 
   readonly url = input.required<string>();
+  /** Los segundos que dura, si ya se saben: el navegador tarda en decirlo. */
+  readonly dura = input<number | null>(null);
   readonly fallo = output<void>();
 
   protected readonly onda = ONDA;
@@ -56,7 +61,7 @@ export class NotaDeVoz {
   protected readonly avance = computed(() => (Number.isFinite(this.total()) && this.total() > 0 ? (this.actual() / this.total()) * 100 : 0));
   /** Al oírla se va llenando, hasta el punto. */
   protected readonly oidas = computed(() => Math.ceil((this.avance() / 100) * ONDA.length));
-  protected readonly tiempo = computed(() => duracionDeAudio(this.actual() > 0 ? this.actual() : this.total()));
+  protected readonly tiempo = computed(() => duracionDeAudio(this.actual() > 0 ? this.actual() : Number.isFinite(this.total()) ? this.total() : (this.dura() ?? Number.NaN)));
   private readonly audio = viewChild.required<ElementRef<HTMLAudioElement>>('audio');
 
   protected alternar(): void {

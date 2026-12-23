@@ -1,16 +1,21 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, viewChild } from '@angular/core';
 import { Icono } from '../../shared/icono';
 import { Capas } from './capas';
+import { NotaDeVoz } from './nota-de-voz';
 
-/** Una foto a pantalla completa sobre fondo oscuro. La cierran la ✕, Escape, «atrás» en el celular o un toque fuera de la foto. */
+/** Una foto o un video a pantalla completa sobre fondo oscuro. Los cierran la ✕, Escape, «atrás» en el celular o un toque fuera. */
 @Component({
   selector: 'app-foto-grande',
   imports: [Icono],
   template: `
     <!-- \`dialog\` va encima de todo sin que lo recorte el chat, y el foco no sale de él. -->
-    <dialog #marco role="dialog" aria-modal="true" aria-label="Foto" (cancel)="$event.preventDefault(); cerrar.emit()" (keydown.escape)="$event.stopPropagation(); cerrar.emit()" (click)="cerrar.emit()">
-      <img class="grande" [src]="url()" [alt]="alt()" (click)="$event.stopPropagation()" />
-      <button type="button" class="cerrar" autofocus aria-label="Cerrar la foto"><app-icono nombre="cerrar" /></button>
+    <dialog #marco role="dialog" aria-modal="true" [attr.aria-label]="video() ? 'Video' : 'Foto'" (cancel)="$event.preventDefault(); cerrar.emit()" (keydown.escape)="$event.stopPropagation(); cerrar.emit()" (click)="cerrar.emit()">
+      @if (video()) {
+        <video class="grande" [src]="url()" controls autoplay playsinline (click)="$event.stopPropagation()"></video>
+      } @else {
+        <img class="grande" [src]="url()" [alt]="alt()" (click)="$event.stopPropagation()" />
+      }
+      <button type="button" class="cerrar" autofocus [attr.aria-label]="video() ? 'Cerrar el video' : 'Cerrar la foto'"><app-icono nombre="cerrar" /></button>
     </dialog>
   `,
   styles: `
@@ -26,11 +31,13 @@ import { Capas } from './capas';
 export class FotoGrande {
   readonly url = input.required<string>();
   readonly alt = input('');
+  readonly video = input(false);
   readonly cerrar = output<void>();
   private readonly marco = viewChild.required<ElementRef<HTMLDialogElement>>('marco');
 
   constructor() {
     const vino = document.activeElement as HTMLElement | null;
+    NotaDeVoz.callar(); // Un video no suena encima de una nota de voz.
     const capas = inject(Capas);
     const capa = capas.abrir('foto', () => this.cerrar.emit());
     afterNextRender(() => {

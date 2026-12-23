@@ -138,4 +138,55 @@ describe('Capas · «atrás» en el celular cierra lo que está encima del chat'
     expect(capas.abrir('ficha', vi.fn())).toBeNull();
     expect(ir).not.toHaveBeenCalled();
   });
+
+
+  describe('lo que se arregló en la ronda 2 de QA (spec 053)', () => {
+    /** Como el navegador: el «atrás» que se pide llega un poco después. */
+    const conDemora = () => {
+      const de = location.historyGo.bind(location);
+      vi.spyOn(location, 'historyGo').mockImplementation((n) => void setTimeout(() => de(n), 20));
+    };
+
+    it('lo que se abre mientras el «atrás» del menú viene en camino no se cierra con él', () => {
+      conDemora();
+      capas.cerrada(capas.abrir('menu', vi.fn()));
+      // Ya se pidió quitar la página del menú, y todavía no llega: el archivo elegido se abre justo ahora.
+      alRato();
+      const sumar = vi.spyOn(location, 'go');
+      const cerrar = vi.fn();
+      capas.abrir('archivos', cerrar);
+      expect(sumar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(30);
+      expect(cerrar).not.toHaveBeenCalled();
+      expect(location.getState()).toEqual({ capa: 'archivos' });
+      location.back();
+      expect(cerrar).toHaveBeenCalledOnce();
+      expect(location.path()).toBe('/conversaciones?id=c1');
+      expect(location.getState()).toBeNull();
+    });
+
+    it('y si se cierra antes de que llegue, no se retrocede de más', () => {
+      conDemora();
+      capas.cerrada(capas.abrir('menu', vi.fn()));
+      alRato();
+      capas.cerrada(capas.abrir('archivos', vi.fn()));
+      alRato();
+      expect(location.historyGo).toHaveBeenCalledOnce();
+      expect(location.path()).toBe('/conversaciones?id=c1');
+    });
+
+    it('en la computadora solo suma página lo que se perdería al salir', () => {
+      enPantalla(false);
+      expect(capas.abrir('menu', vi.fn())).toBeNull();
+      const cerrar = vi.fn();
+      expect(capas.abrir('archivos', cerrar, { siempre: true })).not.toBeNull();
+      location.back();
+      expect(cerrar).toHaveBeenCalledOnce();
+      expect(location.path()).toBe('/conversaciones?id=c1');
+      // Se recargó con ella abierta: su página se pasa de largo, y «atrás» no se queda en nada.
+      location.go('/conversaciones?id=c1', '', { capa: 'archivos' });
+      expect(capas.pasarDeLargo()).toBe(true);
+      expect(location.getState()).toBeNull();
+    });
+  });
 });

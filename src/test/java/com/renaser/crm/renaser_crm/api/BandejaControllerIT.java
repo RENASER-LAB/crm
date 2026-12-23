@@ -670,4 +670,22 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         mvc.perform(get("/api/bandeja/plantillas")).andExpect(status().isOk());
         assertThat(ultima().query()).containsEntry("account_id", CUENTA.toString());
     }
+
+    @Test
+    @DisplayName("seguir sin esperar (spec 053): en nombre de la consola, con el código del bot, y con uno anterior un aviso claro")
+    void seguirSinEsperar() throws Exception {
+        UUID mensaje = UUID.fromString("0199aabc-0000-7000-8000-0000000000d9");
+        String ruta = "/conversaciones/" + CONV + "/mensajes/" + mensaje + "/seguir";
+        responde("POST /v1" + ruta, 200, "{\"envio_id\":\"e\",\"execution\":\"INCIERTO\",\"reason\":\"seguir_sin_esperar\",\"revision\":4}");
+        mvc.perform(post("/api/bandeja" + ruta)).andExpect(status().isOk()).andExpect(jsonPath("$.execution").value("INCIERTO"));
+        assertThat(json.readTree(RECIBIDAS.getLast().cuerpo()).path("operador_id").asString()).isEqualTo(CONSOLA.toString());
+
+        responde("POST /v1" + ruta, 409, "{\"code\":\"envio_reciente\",\"message\":\"espere\"}");
+        mvc.perform(post("/api/bandeja" + ruta)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("envio_reciente"));
+        responde("POST /v1" + ruta, 403, "{\"code\":\"responsable_ajeno\",\"message\":\"x\"}");
+        mvc.perform(post("/api/bandeja" + ruta)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("responsable_ajeno"));
+
+        responde("POST /v1" + ruta, 404, "{\"detail\":\"Not Found\"}");
+        mvc.perform(post("/api/bandeja" + ruta)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("bot_sin_seguir"));
+    }
 }

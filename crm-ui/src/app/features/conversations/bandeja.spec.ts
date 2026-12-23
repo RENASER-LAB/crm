@@ -15,6 +15,7 @@ import { ConversacionAbierta } from './conversacion-abierta';
 import { CLAVE_NUMERO, TODOS } from './cuentas';
 import { EnvioConversacion } from './envio';
 import { MenuCrm } from './menu-crm';
+import { textoDeFallo } from './presentacion';
 
 export const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const minutosAtras = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
@@ -1370,6 +1371,104 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     f.debugElement.injector.get(ConversacionAbierta).mensajes.update((m) => [...m, mensaje(7, { direction: 'SALIENTE', source: 'MANUAL', execution: 'ACEPTADO', content: { type: 'text', text: { body: 'mensaje 6' } } })]);
     f.detectChanges();
     expect(el().querySelector('.reintentar')).toBeNull();
+  });
+
+  describe('un envío del que no se sabe si llegó (spec 053)', () => {
+    const minutos = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+    const enDuda = (extra: Partial<MensajeBandeja> = {}) => mensaje(6, {
+      direction: 'SALIENTE', source: 'MANUAL', execution: 'INCIERTO', dudoso_desde: minutos(3), content: { type: 'media', kind: 'image', archivo_id: 'a1', archivo: { nombre: 'a.jpg', tipo: 'image/jpeg', bytes: 9 } }, ...extra,
+    });
+    const abrirCon = async (m: MensajeBandeja, extra: Partial<ConversacionBandejaApi> = {}) => {
+      await montar();
+      (await pedido(lista)).flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false, ...extra })], next_cursor: null });
+      await paso();
+      await abrirPrimera([mensaje(5), m]);
+    };
+    const seguir = (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${ID(1)}/mensajes/${ID(106)}/seguir`;
+    const alTerminar = async (m: MensajeBandeja) => {
+      (await pedido((r) => lista(r) && r.params.has('search'))).flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false })] });
+      (await pedido(hilo())).flush({ items: [mensaje(5), m], next_cursor: null });
+      await paso();
+      http.match(lista).forEach((r) => r.flush({ items: [conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false })], next_cursor: null }));
+      await paso();
+    };
+
+    it('«Seguir sin esperar» lo pregunta con palabras simples, no manda nada y desaparece', async () => {
+      await abrirCon(enDuda());
+      pulsar(boton('Seguir sin esperar'));
+      const dialogo = document.querySelector('[role="dialog"]')!;
+      expect(dialogo.textContent).toContain('No sabemos si llegó la foto de las');
+      expect(dialogo.textContent).toContain('Puede que sí');
+      expect(dialogo.textContent).toContain('no se manda otra vez');
+      http.expectNone(seguir);
+      pulsar(boton('Seguir sin esperar', dialogo));
+      const req = await pedido(seguir);
+      expect(req.request.method).toBe('POST');
+      http.expectNone((r) => r.method === 'POST' && r.url.endsWith('/mensajes'));
+      req.flush({ envio_id: 'e', execution: 'INCIERTO', revision: 4 });
+      await alTerminar(enDuda({ dudoso_desde: null }));
+      expect(texto('.chat .aviso')).toContain('no se mandó otra vez');
+      expect(boton('Seguir sin esperar')).toBeUndefined();
+    });
+
+    it('cancelar no hace nada', async () => {
+      await abrirCon(enDuda());
+      pulsar(boton('Seguir sin esperar'));
+      pulsar(boton('Cancelar', document.querySelector('[role="dialog"]')!));
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      http.expectNone(seguir);
+    });
+
+    it.each([
+      ['recién mandado', enDuda({ dudoso_desde: minutos(1) }), {}],
+      ['del bot', enDuda({ source: 'BOT', dudoso_desde: null }), {}],
+      ['con el bot de antes', enDuda({ dudoso_desde: undefined }), {}],
+      ['en un chat de otra persona', enDuda(), { responsable: 'OTRA_PERSONA' as const }],
+    ])('no se ofrece %s', async (_, m, extra) => {
+      await abrirCon(m, extra);
+      expect(boton('Seguir sin esperar')).toBeUndefined();
+    });
+
+    it('si el bot todavía no sabe hacerlo, se dice claro', async () => {
+      await abrirCon(enDuda());
+      pulsar(boton('Seguir sin esperar'));
+      pulsar(boton('Seguir sin esperar', document.querySelector('[role="dialog"]')!));
+      (await pedido(seguir)).flush({ code: 'bot_sin_seguir' }, { status: 409, statusText: 'x' });
+      await alTerminar(enDuda());
+      expect(texto('.tira')).toContain('El bot se está actualizando');
+    });
+
+    it('al devolver el chat, lo que frena se nombra: no pide esperar unos segundos', async () => {
+      await abrirCon(enDuda());
+      pulsar(boton('Que siga el bot'));
+      (await pedido((r) => r.url.endsWith('/atencion'))).flush({ code: 'despacho_pendiente' }, { status: 409, statusText: 'x' });
+      await alTerminar(enDuda());
+      expect(texto('.tira')).toContain('No sabemos si llegó la foto de las');
+      expect(texto('.tira')).not.toContain('unos segundos');
+    });
+  });
+
+  it('cuando pasan las 24 horas, un archivo que no salió ofrece la plantilla y se dice una sola vez (spec 053)', async () => {
+    await montar();
+    const abierto = conversacion({ state: 'TOMADA', responsable: 'CONSOLA', pending: false, window_until: new Date(Date.now() + 70_000).toISOString() });
+    (await pedido(lista)).flush({ items: [abierto], next_cursor: null });
+    await paso();
+    await abrirPrimera();
+    const s = f.debugElement.injector.get(ConversacionAbierta).sesion();
+    s.archivos.set([{ datos: { archivo_id: 'a1', clase: 'document', tipo: 'application/pdf', nombre: 'temario.pdf', bytes: 9, nota_de_voz: false }, leyenda: '', contenido: null, desde: 6, clave: 'k', estado: 'fallo', avance: 1, motivo: textoDeFallo({ codigo: 'ventana_cerrada', message: '' }) }]);
+    f.detectChanges();
+    expect(texto('app-turno-chat')).toContain('Te quedan 1 min');
+    expect(boton('Reintentar', el().querySelector('app-archivo-en-camino')!)).toBeTruthy();
+
+    s.venceVentana();
+    f.detectChanges();
+    expect(texto('app-turno-chat')).not.toContain('Te quedan');
+    expect(texto('app-archivo-en-camino .fallo')).toBe('QuitarElegir plantilla');
+    expect(el().querySelector('.chat')!.textContent!.match(/24 horas/g)).toHaveLength(1);
+    pulsar(boton('Elegir plantilla', el().querySelector('app-archivo-en-camino')!));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Elige una plantilla');
+    http.match((r) => r.url.endsWith('/plantillas')).forEach((r) => r.flush({ items: [] }));
+    await paso();
   });
 
   it('con un envío sin confirmar se abre otro chat, y la fila del primero lo dice', async () => {

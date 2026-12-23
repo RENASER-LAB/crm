@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.UUID;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,16 +21,20 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.renaser.crm.renaser_crm.shared.ports.EnlacesDeArchivos;
+import com.renaser.crm.renaser_crm.shared.ports.EnlacesDelChat;
 
 /**
  * Enlaces {@code <api-base>/archivos/bienvenida?clave&mime&exp&firma}: la firma (HMAC-SHA256) cubre la clave, el
  * tipo y el vencimiento, así que nadie puede pedir otro archivo, cambiarle el tipo ni alargarle la vida.
  */
 @Service
-public class EnlacesFirmados implements EnlacesDeArchivos {
+public class EnlacesFirmados implements EnlacesDeArchivos, EnlacesDelChat {
 
     private static final Logger log = LoggerFactory.getLogger(EnlacesFirmados.class);
     static final String RUTA = "/archivos/bienvenida";
+    private static final String RUTA_CHAT = "/archivos/chat/";
+    /** Ocupa el lugar de la clave en la firma: una de la bienvenida nunca abre un archivo del chat, ni al revés. */
+    private static final String DEL_CHAT = "archivo-del-chat:v1";
 
     private final byte[] secreto;
     private final String base;
@@ -61,9 +66,21 @@ public class EnlacesFirmados implements EnlacesDeArchivos {
                 + firma(clave, mime, exp);
     }
 
+    @Override
+    public String enlace(UUID archivo, Instant vence) {
+        long exp = vence.getEpochSecond();
+        return base + RUTA_CHAT + archivo + "?exp=" + exp + "&firma=" + firma(DEL_CHAT, archivo.toString(), exp);
+    }
+
+    @Override
+    public boolean valido(UUID archivo, long exp, String firma) {
+        return valido(DEL_CHAT, archivo.toString(), exp, firma);
+    }
+
     /** Vale si la firma coincide (en tiempo constante) y todavía no venció. */
     public boolean valido(String clave, String mime, long exp, String firma) {
-        if (clave == null || mime == null || firma == null || Instant.ofEpochSecond(exp).isBefore(reloj.instant())) {
+        // Los segundos se comparan como número: una fecha enorme no cabe en un Instant.
+        if (clave == null || mime == null || firma == null || exp <= reloj.instant().getEpochSecond()) {
             return false;
         }
         return MessageDigest.isEqual(firma(clave, mime, exp).getBytes(StandardCharsets.US_ASCII),

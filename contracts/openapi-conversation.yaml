@@ -904,6 +904,224 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/conversaciones/{id}/archivos:
+    get:
+      summary: Permiso De Archivos
+      description: 'Si ahora se le puede mandar un archivo a esta persona (spec 053):
+        solo WhatsApp, con la ventana de 24 h
+
+        abierta y sin baja. El CRM lo pregunta antes de aceptar la subida.'
+      operationId: permiso_de_archivos_v1_conversaciones__id__archivos_get
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermisoDeArchivos'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/conversaciones/vigentes:
+    post:
+      summary: Vigentes
+      description: 'De las conversaciones consultadas, las que siguen en el historial
+        (spec 053). El CRM borra los archivos
+
+        que mandó a las que ya no están.'
+      operationId: vigentes_v1_conversaciones_vigentes_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsultaVigentes'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversacionesVigentes'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
+  /v1/conversaciones/{id}/mensajes/{mensaje_id}/seguir:
+    post:
+      summary: Seguir Sin Esperar
+      description: 'Dejar de esperar la confirmación de un mensaje del equipo que lleva
+        2 minutos sin saberse si salió
+
+        (`dudoso_desde`, spec 053). No lo vuelve a mandar: deja salir lo que espera
+        detrás y permite devolver el
+
+        chat al bot. Solo quien atiende el chat; queda en la auditoría. Si WhatsApp
+        avisa después, el estado del
+
+        mensaje se corrige. Repetirlo no cambia nada.'
+      operationId: seguir_sin_esperar_v1_conversaciones__id__mensajes__mensaje_id__seguir_post
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+      - name: mensaje_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Mensaje Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeguirSinEsperar'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoEnvio'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/conversaciones/{id}/mensajes/{mensaje_id}/medio:
     get:
       summary: Medio
@@ -6205,6 +6423,22 @@ components:
       - account_id
       - nombre
       title: ConsolaDelEquipo
+    ConsultaVigentes:
+      properties:
+        ids:
+          items:
+            type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          type: array
+          maxItems: 200
+          minItems: 1
+          title: Ids
+      additionalProperties: false
+      type: object
+      required:
+      - ids
+      title: ConsultaVigentes
     ContactoBot:
       properties:
         telefono:
@@ -6356,6 +6590,19 @@ components:
             minLength: 1
           - type: 'null'
           title: Caption
+        archivo_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          - type: 'null'
+          title: Archivo Id
+        voice:
+          anyOf:
+          - type: boolean
+            const: true
+          - type: 'null'
+          title: Voice
       additionalProperties: false
       type: object
       required:
@@ -6363,8 +6610,8 @@ components:
       - link
       - type
       title: ContenidoMedio
-      description: 'Imagen, video o documento por enlace, con pie opcional. Mensaje
-        libre: solo con la ventana abierta.'
+      description: 'Imagen, video o documento por enlace, con pie opcional. Mensaje libre:
+        solo con la ventana abierta.'
     ContenidoPlantilla:
       properties:
         type:
@@ -6490,6 +6737,22 @@ components:
       - persona
       - mensajes
       title: ConversacionHistorial
+    ConversacionesVigentes:
+      properties:
+        vigentes:
+          items:
+            type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          type: array
+          title: Vigentes
+      additionalProperties: false
+      type: object
+      required:
+      - vigentes
+      title: ConversacionesVigentes
+      description: 'De las consultadas, las que siguen en el historial: las demás se borraron
+        (retención o a pedido).'
     CuentaListado:
       properties:
         account_id:
@@ -7414,6 +7677,12 @@ components:
           - type: string
           - type: 'null'
           title: Delivery
+        dudoso_desde:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Dudoso Desde
         eco:
           type: boolean
           title: Eco
@@ -8229,6 +8498,33 @@ components:
       - capture_sync
       - media
       title: PendientesMetricas
+    PermisoDeArchivos:
+      properties:
+        permitido:
+          type: boolean
+          title: Permitido
+        motivo:
+          anyOf:
+          - type: string
+            enum:
+            - solo_whatsapp
+            - ventana_cerrada
+            - baja_vigente
+          - type: 'null'
+          title: Motivo
+        window_until:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Window Until
+      additionalProperties: false
+      type: object
+      required:
+      - permitido
+      title: PermisoDeArchivos
+      description: Si a una conversación se le puede mandar ahora un archivo (spec 053).
+        Se pregunta antes de subirlo.
     PersonaDelRecorrido:
       properties:
         recorrido_id:
@@ -9265,6 +9561,20 @@ components:
       - estado
       - vencimiento
       title: SeguimientoCambio
+    SeguirSinEsperar:
+      properties:
+        operador_id:
+          anyOf:
+          - type: string
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+            format: uuid
+          - type: 'null'
+          title: Operador Id
+      additionalProperties: false
+      type: object
+      title: SeguirSinEsperar
+      description: Dejar de esperar la confirmación de un envío del equipo (spec 053).
+        El servicio dice quién atiende.
     SeguimientoNuevo:
       properties:
         source_operation_id:

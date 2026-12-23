@@ -5,6 +5,7 @@ from datetime import timedelta
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.contratos import AutorizacionRef, EstadoAtencion, sujeto_de
+from renaser_conversacion.dominio.envio_dudoso import ESPERA, LIBERADO, frena
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.pases import pases
@@ -145,9 +146,7 @@ class Atencion:
             if c["operador_id"] is not None and c["operador_id"] != operador_id:
                 raise ErrorDominio("responsable_ajeno", "Otro operador tiene esta conversación")
             en_vuelo = conn.execute(
-                """SELECT 1 FROM envio WHERE conversacion_id=%s
-                AND estado IN ('DESPACHANDO','INCIERTO') LIMIT 1""",
-                (c["id"],),
+                f"SELECT 1 FROM envio WHERE conversacion_id=%s AND {frena()} LIMIT 1", (c["id"],)
             ).fetchone()
             en_vuelo = (
                 en_vuelo
@@ -249,3 +248,53 @@ class Atencion:
                 (Jsonb(result.model_dump(mode="json")), nuevo["id"]),
             )
             return result
+
+    def seguir_sin_esperar(self, actor, conversation_id, mensaje_id, operador_id):
+        """Deja de esperar la confirmación de un envío del equipo. No manda ni repite nada: libera la cola del
+        chat. Repetirlo, o pedirlo cuando ya llegó la confirmación, no cambia nada. Devuelve el envío."""
+        with self.almacen.conexion() as conn:
+            c = cargar_conversacion(conn, actor, conversation_id, "chat:send", bloquear=True)
+            responsable = operador_id or actor["id"]
+            if actor.get("_servicio"):
+                if operador_id is None:
+                    raise ErrorDominio("responsable_requerido", "El servicio debe indicar responsable", 422)
+                Autenticacion.vigente(conn, {"id": operador_id}, "chat:send", c["cuenta_id"], c["ambito"])
+            elif responsable != actor["id"]:
+                raise ErrorDominio("responsable_ajeno", "No puede actuar como otro operador", 403)
+            if c["operador_id"] is None:
+                raise ErrorDominio("operador_no_responsable", "Primero tome la conversación", 403)
+            if c["operador_id"] != responsable:
+                raise ErrorDominio("responsable_ajeno", "Otro operador tiene esta conversación", 403)
+            envio = conn.execute(
+                "SELECT * FROM envio WHERE mensaje_id=%s AND conversacion_id=%s FOR UPDATE",
+                (mensaje_id, c["id"]),
+            ).fetchone()
+            if not envio:
+                raise ErrorDominio("envio_no_disponible", "Envío no disponible", 404)
+            if envio["origen"] != "MANUAL":
+                raise ErrorDominio("envio_no_manual", "Solo se puede con lo que mandó el equipo")
+            if envio["estado"] != "INCIERTO" or envio["motivo"] == LIBERADO:
+                if envio["estado"] in ("PENDIENTE", "DESPACHANDO"):
+                    raise ErrorDominio("envio_reciente", "Todavía está saliendo; espere un momento")
+                return envio
+            desde = envio["lease_until"] or envio["created_at"]
+            if ahora() - desde < ESPERA:
+                raise ErrorDominio("envio_reciente", "Todavía puede llegar la confirmación; espere")
+            liberado = conn.execute(
+                "UPDATE envio SET motivo=%s,lease_until=now(),revision=revision+1 WHERE id=%s RETURNING *",
+                (LIBERADO, envio["id"]),
+            ).fetchone()
+            auditar(
+                conn,
+                c,
+                actor["id"],
+                "mensaje:seguir_sin_esperar",
+                {
+                    "envio_id": str(envio["id"]),
+                    "message_id": str(mensaje_id),
+                    "operador_id": str(responsable),
+                    "motivo_anterior": envio["motivo"],
+                    "dudoso_desde": desde.isoformat(),
+                },
+            )
+            return liberado

@@ -80,6 +80,12 @@ export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content' | 'plantilla'>):
   }
 
   const leyenda = texto(c['caption']) ?? texto(objeto(c['image'])?.['caption']);
+  // Lo que se manda desde aquí, y la bienvenida del bot: `{ type: 'media', kind }`.
+  if (tipo === 'media') {
+    const nombre = { image: 'Foto', video: 'Video', audio: c['voice'] === true ? 'Nota de voz' : 'Audio' }[c['kind'] as string]
+      ?? texto(objeto(c['archivo'])?.['nombre']) ?? texto(c['filename']) ?? 'Documento';
+    return leyenda ? `${nombre}: ${leyenda}` : nombre;
+  }
   if (tipo === 'image' || objeto(c['image'])) return leyenda ? `Imagen: ${leyenda}` : 'Imagen';
   if (tipo === 'audio' || objeto(c['audio'])) return 'Audio';
   if (tipo === 'video' || objeto(c['video'])) return leyenda ? `Video: ${leyenda}` : 'Video';
@@ -341,6 +347,10 @@ export function largoTexto(borrador: string): number {
 
 // ------------------------------------------------------------------ errores
 
+/** Lo que sabe hacer quien solo conoce WhatsApp: al compartirlo, el celular ya lo convierte. */
+export const VIDEO_NO_SIRVE = 'Este video no se puede mandar. Ábrelo en tu celular, compártelo por WhatsApp y descárgalo de ahí: ese sí se puede mandar.';
+const VENTANA_CERRADA = 'Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja escribirle con una plantilla aprobada.';
+
 const POR_CODIGO: Record<string, string> = {
   revision_obsoleta:
     'La conversación cambió mientras tanto (llegó un mensaje o alguien hizo algo). Ya la actualizamos: revisa y vuelve a intentarlo.',
@@ -349,8 +359,7 @@ const POR_CODIGO: Record<string, string> = {
   responsable_requerido: 'Primero toma la conversación.',
   despacho_pendiente: 'Hay un mensaje saliendo ahora mismo. Espera unos segundos y vuelve a intentarlo.',
   idempotencia_conflicto: 'Esa acción ya se había hecho con otros datos. Actualiza la conversación y vuelve a intentarlo.',
-  ventana_cerrada:
-    'Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja escribirle con una plantilla aprobada.',
+  ventana_cerrada: VENTANA_CERRADA,
   plantilla_no_aprobada: 'Esa plantilla ya no está aprobada por WhatsApp. Elige otra.',
   finalidad_plantilla_invalida: 'Esa plantilla es de campañas, no sirve para responder. Elige una de atención.',
   variables_plantilla_invalidas: 'Faltan datos de la plantilla. Llena todos los campos.',
@@ -366,7 +375,79 @@ const POR_CODIGO: Record<string, string> = {
   otro_dueno: 'Este número no lo atiende el bot nuevo ahora mismo.',
   conversacion_no_disponible: 'Esa conversación ya no existe.',
   contenido_invalido: 'El mensaje no tiene un formato que WhatsApp acepte.',
+  // Archivos (spec 053). Lo que no está aquí es que el archivo cambió o falló algo nuestro.
+  bot_sin_archivos: 'El bot se está actualizando y todavía no puede mandar archivos. Vuelve a intentarlo en unos minutos.',
+  solo_whatsapp: 'Los archivos solo se pueden mandar por WhatsApp.',
+  baja_vigente: 'Esta persona pidió no recibir más mensajes. No se le puede escribir.',
+  tipo_no_aceptado: 'WhatsApp no acepta ese tipo de archivo.',
+  archivo_muy_pesado: 'Pesa más de lo que acepta WhatsApp.',
+  archivo_vacio: 'Ese archivo está vacío.',
+  contenido_distinto: 'Ese archivo está dañado o no es lo que dice su nombre. Ábrelo, vuelve a guardarlo y elígelo otra vez.',
+  tamano_distinto: 'El archivo cambió mientras se subía. Vuelve a elegirlo.',
+  foto_muy_grande: 'Esa foto es demasiado grande para WhatsApp.',
+  foto_no_aceptada: 'WhatsApp no acepta esa foto. Guárdala como JPG y vuelve a elegirla.',
+  video_no_aceptado: VIDEO_NO_SIRVE,
+  audio_no_aceptado: 'WhatsApp no acepta ese audio. Guárdalo como MP3 y vuelve a elegirlo.',
+  texto_muy_largo: 'El texto de un archivo llega a 1024 letras.',
+  subidas_ocupadas: 'Se están subiendo muchos archivos a la vez. Vuelve a intentarlo en un momento.',
+  subida_en_curso: 'Ese archivo todavía se está subiendo. Espera unos segundos y vuelve a intentarlo.',
+  subida_incompleta: 'El archivo no terminó de subir. Vuelve a intentarlo.',
+  almacen_no_disponible: 'No se pudo guardar el archivo. Vuelve a intentarlo en un momento.',
+  envio_en_curso: 'Ese archivo se está mandando ahora mismo. Espera unos segundos.',
+  archivo_ya_enviado: 'Ese archivo ya se había mandado: no salió otra vez.',
+  archivo_no_encontrado: 'Ese archivo ya no está guardado. Quítalo y vuelve a elegirlo.',
+  archivo_incompleto: 'El archivo no terminó de subir. Vuelve a intentarlo.',
+  archivo_distinto: 'Ese archivo ya no está guardado. Quítalo y vuelve a elegirlo.',
+  archivo_cancelado: 'Ese archivo se canceló.',
+  archivo_no_descargado: 'WhatsApp no pudo recoger el archivo. Vuelve a intentarlo.',
+  archivo_no_aceptado: 'WhatsApp no aceptó ese archivo. Ábrelo, vuelve a guardarlo y mándalo otra vez.',
+  // «Seguir sin esperar» (spec 053).
+  bot_sin_seguir: 'El bot se está actualizando y todavía no puede hacer esto. Vuelve a intentarlo en unos minutos.',
+  envio_reciente: 'Todavía puede confirmarse solo. Espera un par de minutos.',
+  envio_no_manual: 'Ese mensaje no lo mandó el equipo: desde aquí no se puede dejar de esperar.',
+  envio_no_disponible: 'Ese mensaje ya no está en el chat.',
 };
+
+/** ¿Eso solo dice que pasaron las 24 horas? Donde ya lo cuenta la tarjeta con «Elegir plantilla» no se repite. */
+export function esPorLaVentana(motivo: string | null | undefined): boolean {
+  return !!motivo?.includes(VENTANA_CERRADA);
+}
+
+// ------------------------------------------------------------------ envíos en duda (spec 053)
+
+/** Cuánto se espera a que WhatsApp confirme antes de ofrecer «Seguir sin esperar». El bot exige lo mismo. */
+export const ESPERA_DUDA_MS = 2 * 60_000;
+
+/** No se sabe si llegó y, hasta saberlo, nada más sale de ese chat. Lo que ya se dejó de esperar no cuenta. */
+function frena(m: MensajeBandeja): boolean {
+  return m.direction === 'SALIENTE' && m.execution === 'INCIERTO' && !m.delivery && (m.source !== 'MANUAL' || m.dudoso_desde !== null);
+}
+
+/** El envío en duda que detiene el chat, si lo hay. Con otro saliendo de verdad, lo que toca es esperar. */
+export function envioEnDuda(mensajes: readonly MensajeBandeja[]): MensajeBandeja | null {
+  if (mensajes.some((m) => m.direction === 'SALIENTE' && m.execution === 'DESPACHANDO' && !m.delivery)) return null;
+  return mensajes.find(frena) ?? null;
+}
+
+/** Solo los del equipo, y solo si el bot ya sabe hacerlo: el anterior no manda `dudoso_desde`. */
+export function sePuedeSeguir(m: MensajeBandeja, ahora: number): boolean {
+  return frena(m) && !!m.dudoso_desde && Date.parse(m.dudoso_desde) + ESPERA_DUDA_MS <= ahora;
+}
+
+/** «la foto de las 13:42». */
+export function nombrarEnvio(m: MensajeBandeja): string {
+  const tipo = m.content['type'] === 'media' ? m.content['kind'] : null;
+  const que = { image: 'la foto', video: 'el video', audio: m.content['voice'] === true ? 'la nota de voz' : 'el audio', document: 'el documento' }[tipo as string] ?? 'el mensaje';
+  return `${que} de las ${horaDeMensaje(m.occurred_at)}`;
+}
+
+/** Por qué no avanza el chat, cuando esperar unos segundos no lo arregla. */
+export function textoDeDuda(m: MensajeBandeja, ahora: number): string {
+  const luego = !m.dudoso_desde ? '' : sePuedeSeguir(m, ahora)
+    ? ' Para continuar, pulsa «Seguir sin esperar» debajo de ese mensaje.'
+    : ' Si en un par de minutos sigue igual, debajo de ese mensaje saldrá «Seguir sin esperar».';
+  return `No sabemos si llegó ${nombrarEnvio(m)}: puede que sí.${luego}`;
+}
 
 /** El fallo en palabras de la consola: por el código del bot si se conoce, si no por cómo falló. */
 export function textoDeFallo(fallo: Pick<FalloBandeja, 'codigo' | 'message'>): string {
@@ -390,6 +471,19 @@ export interface MedioMensaje {
   tipo: TipoMedio;
   /** El nombre del archivo, solo en los documentos. */
   nombre: string | null;
+  /** Lo mandó el equipo desde aquí (spec 053): se sabe cuánto pesa y mide sin bajarlo. */
+  propio?: ArchivoPropio;
+}
+
+export interface ArchivoPropio {
+  id: string;
+  /** Falta si el CRM ya no lo tiene. */
+  bytes: number | null;
+  ancho: number | null;
+  alto: number | null;
+  segundos: number | null;
+  /** Todavía no terminó de subir. */
+  subiendo?: boolean;
 }
 
 const CLAVES_MEDIO: readonly [string, TipoMedio][] = [
@@ -397,18 +491,30 @@ const CLAVES_MEDIO: readonly [string, TipoMedio][] = [
 ];
 
 /**
- * El archivo que trae un mensaje ENTRANTE (imagen, sticker, video, audio o documento), o `null` si no trae ninguno o si lo
- * mandó el bot o el equipo (de esos no hay nada que bajar de Meta).
+ * El archivo que trae un mensaje ENTRANTE (imagen, sticker, video, audio o documento) o que mandó el equipo desde aquí, o `null` si no
+ * trae ninguno o si lo mandó el bot (de esos no hay nada que bajar).
  */
 export function medioDeMensaje(m: Pick<MensajeBandeja, 'content' | 'direction'>): MedioMensaje | null {
-  if (m.direction !== 'ENTRANTE') return null;
   const c = objeto(m.content) ?? {};
+  if (m.direction !== 'ENTRANTE') return medioPropio(c);
   for (const [clave, tipo] of CLAVES_MEDIO) {
     if (c['type'] === clave || objeto(c[clave])) {
       return { tipo, nombre: tipo === 'documento' ? (texto(objeto(c[clave])?.['filename']) ?? texto(c['filename'])) : null };
     }
   }
   return null;
+}
+
+function medioPropio(c: Datos): MedioMensaje | null {
+  const id = texto(c['archivo_id']);
+  const tipo = { image: 'imagen', video: 'video', audio: 'audio', document: 'documento' }[c['kind'] as string] as TipoMedio | undefined;
+  if (c['type'] !== 'media' || !id || !tipo) return null;
+  const a = objeto(c['archivo']);
+  const numero = (v: unknown) => (typeof v === 'number' && v > 0 ? v : null);
+  return {
+    tipo, nombre: tipo === 'documento' ? (texto(a?.['nombre']) ?? texto(c['filename'])) : null,
+    propio: { id, bytes: numero(a?.['bytes']), ancho: numero(a?.['ancho']), alto: numero(a?.['alto']), segundos: numero(a?.['segundos']), ...(c['subiendo'] === true ? { subiendo: true } : {}) },
+  };
 }
 
 /** La leyenda que acompaña a un archivo, si la hay. */
@@ -419,6 +525,11 @@ export function leyendaDeMedio(m: Pick<MensajeBandeja, 'content'>): string | nul
     if (l) return l;
   }
   return texto(c['caption']);
+}
+
+/** Lo que se mandó desde aquí lo sirve el propio CRM, con el identificador del archivo. */
+export function urlDeArchivoPropio(conversacionId: string, archivoId: string): string {
+  return `${urlDeMedio(conversacionId, archivoId)}?archivo=true`;
 }
 
 /** Dónde el CRM sirve el archivo de un mensaje entrante (la misma sesión: sirve en `<img>` y `<video>`). */

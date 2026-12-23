@@ -7,6 +7,7 @@ from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio import confirmacion_baja
 from renaser_conversacion.dominio.campanas import CODIGO, registrar_atribucion
+from renaser_conversacion.dominio.envio_dudoso import conservar_cola_del_equipo
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.gestos import SIN_RESPUESTA, es_gesto
 from renaser_conversacion.dominio.interes_ingreso import leer_respuesta as leer_interes
@@ -315,12 +316,14 @@ class Almacen:
                 pausado = convo["celular_hasta"] is not None and convo["celular_hasta"] > ahora()
                 if pausado and not cuenta.get("espera_humano_s"):
                     procesada = secuencia
-                conn.execute(
+                revision = conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
                     procesada_hasta=coalesce(%s,procesada_hasta),
-                    ultima_entrada=greatest(ultima_entrada,%s),revision=revision+1 WHERE id=%s""",
+                    ultima_entrada=greatest(ultima_entrada,%s),revision=revision+1 WHERE id=%s
+                    RETURNING revision""",
                     (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
-                )
+                ).fetchone()["revision"]
+                conservar_cola_del_equipo(conn, convo, revision)
                 # La baja escrita y «🔕 Dejar de recibir» de la lista de postulantes (spec 014) son la misma.
                 baja = es_baja(entrada.texto) or es_baja_de_lista(entrada.tipo, entrada.contenido)
                 if not baja:

@@ -615,7 +615,7 @@ class AcusesRemotos:
                     motivo = "conciliado_por_acuse"
                 envio = conn.execute(
                     """UPDATE envio SET estado=%s,provider_id=coalesce(%s,provider_id),motivo=%s,
-                    lease_until=NULL,revision=revision+1 WHERE id=%s RETURNING *""",
-                    (nuevo, acuse.id_externo, motivo, envio["id"]),
+                    lease_until=CASE WHEN %s THEN now() END,revision=revision+1 WHERE id=%s RETURNING *""",
+                    (nuevo, acuse.id_externo, motivo, nuevo == "INCIERTO", envio["id"]),
                 ).fetchone()
             return ResultadoAcuse(envio_id=envio["id"], execution=envio["estado"], revision=envio["revision"])

@@ -2,6 +2,7 @@ import { Signal, WritableSignal, computed, signal } from '@angular/core';
 import type {
   AccionAtencion, ConversacionBandejaApi, EstadoAtencion, IntentoAtencion, MensajeBandeja, SolicitudEnvio,
 } from '../../core/conversaciones/bandeja-api';
+import type { ArchivoEnCamino } from './archivos/en-camino';
 import type { MensajeEnCola } from './envio';
 
 /** Cómo va lo que se mandó a un chat, para su fila de la lista. */
@@ -34,6 +35,8 @@ export class SesionChat {
   readonly error = signal<string | null>(null);
   /** Lo que se mandó y el hilo todavía no trae. */
   readonly cola = signal<MensajeEnCola[]>([]);
+  /** Los archivos que se mandaron y el hilo todavía no trae (spec 053). */
+  readonly archivos = signal<readonly ArchivoEnCamino[]>([]);
   readonly errorEnvio = signal<string | null>(null);
   /** El error es solo de la conexión: al volver ya no dice nada. */
   sinRed = false;
@@ -42,20 +45,38 @@ export class SesionChat {
   /** La última vez que se pidió su hilo entero: solo esa dice si se sigue cargando. */
   turnoHilo = 0;
 
+  /** WhatsApp ya dijo que pasaron las 24 horas de esa ventana, aunque el reloj de aquí crea que le queda algo. */
+  private readonly vencio = signal(0);
+  private readonly cierra = computed(() => Math.max(0, ...[this.atencion()?.window_until, this.conversacion()?.window_until].map((t) => Date.parse(t ?? '') || 0)));
+  /** Hasta cuándo se le puede escribir libremente: la única fuente para toda la pantalla. Nulo si nunca escribió. */
+  readonly ventanaHasta = computed(() => {
+    const cierra = this.cierra();
+    return cierra ? new Date(cierra > this.vencio() ? cierra : 0).toISOString() : null;
+  });
+
   readonly enCurso = computed(() => this.accionEnCurso() !== null || this.envioEnCurso());
   readonly incierta = computed(() => this.tomaIncierta() !== null || this.envioIncierto() !== null);
   readonly ocupada = computed(() => this.enCurso() || this.incierta());
+  /** Hay archivos subiendo. No ocupa el chat: mientras tanto se puede escribir. */
+  readonly subiendo = computed(() => this.archivos().some((a) => a.estado === 'espera' || a.estado === 'subiendo'));
+  /** Un archivo que no salió se queda en el chat hasta que se reintente o se quite. */
+  readonly sinSalir = computed(() => this.archivos().some((a) => a.estado === 'fallo'));
   /** Hay algo que contar de este chat aunque se esté mirando otro. */
-  readonly pendiente = computed(() => this.ocupada() || !!this.errorEnvio() || !!this.error());
+  readonly pendiente = computed(() => this.ocupada() || this.subiendo() || this.sinSalir() || !!this.errorEnvio() || !!this.error());
 
   readonly envio = computed<EstadoDeEnvio | null>(() => {
     if (this.envioIncierto()) return 'sin-confirmar';
-    if (this.cola().some((m) => m.estado === 'enviando')) return 'enviando';
-    return this.errorEnvio() ? 'no-salio' : null;
+    if (this.subiendo() || this.cola().some((m) => m.estado === 'enviando')) return 'enviando';
+    return this.errorEnvio() || this.sinSalir() ? 'no-salio' : null;
   });
 
   constructor(conversacion: ConversacionBandejaApi | null) {
     this.conversacion = signal(conversacion);
+  }
+
+  /** Hasta que la persona vuelva a escribir, que abre otra ventana. */
+  venceVentana(): void {
+    this.vencio.set(this.cierra());
   }
 
   get id(): string | null {

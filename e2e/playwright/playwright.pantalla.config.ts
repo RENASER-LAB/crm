@@ -13,7 +13,7 @@ const baseURL = `http://127.0.0.1:${puerto}`;
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: 'conversaciones-pantalla.spec.ts',
+  testMatch: ['conversaciones-pantalla.spec.ts', 'archivos-pantalla.spec.ts'],
   // Todas las pruebas usan los mismos datos, que cada una deja como al principio.
   workers: 1,
   fullyParallel: false,
@@ -27,6 +27,8 @@ export default defineConfig({
     timezoneId: 'America/Lima',
     serviceWorkers: 'block',
     ...(process.env.E2E_NAVEGADOR === 'chromium' ? {} : { channel: 'chrome' }),
+    // Un micrófono de mentira que pita, sin preguntar por el permiso.
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -187,14 +187,15 @@ class SelectorWhatsApp:
             pedir(envio)
 
 
-def ycloud_configurado(settings, http=None):
+def ycloud_configurado(settings, http=None, timeout_s=None):
     """El canal YCloud, o None si no hay clave de API."""
     clave = settings.ycloud_api_key.get_secret_value()
     if not clave:
         return None
     import httpx
 
-    return YCloud(clave, settings.ycloud_base_url, http or httpx.Client(), settings.meta_timeout_s)
+    espera = timeout_s or settings.meta_timeout_s
+    return YCloud(clave, settings.ycloud_base_url, http or httpx.Client(), espera)
 
 
 class MediosYCloud:

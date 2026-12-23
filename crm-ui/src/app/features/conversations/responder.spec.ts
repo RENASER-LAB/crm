@@ -580,11 +580,29 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
     });
   });
 
-  it('el menú «+» ofrece una plantilla y las respuestas rápidas', async () => {
-    await montar();
+  const opciones = () => {
     raiz().querySelector<HTMLButtonElement>('.mas')!.click();
     f.detectChanges();
-    expect([...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent!.trim())).toEqual(['Plantilla', 'Respuestas rápidas']);
+    return [...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent!.trim());
+  };
+
+  it('el menú «+» ofrece archivos, una plantilla y las respuestas rápidas', async () => {
+    await montar();
+    expect(opciones()).toEqual(['Fotos y videos', 'Documento', 'Plantilla', 'Respuestas rápidas']);
+  });
+
+  it('en Instagram y Facebook no hay archivos ni micrófono (spec 053)', async () => {
+    await montar(conversacion({ canal: 'instagram', red: 'INSTAGRAM' } as Partial<ConversacionBandejaApi>));
+    expect(opciones()).toEqual(['Respuestas rápidas']);
+    expect(raiz().querySelector('.voz')).toBeNull();
+  });
+
+  it('sin nada escrito, el micrófono está en el sitio de enviar; al escribir, se va (spec 053)', async () => {
+    await montar();
+    expect(raiz().querySelector('.voz')?.getAttribute('aria-label')).toBe('Grabar una nota de voz');
+    escribir('Hola');
+    expect(raiz().querySelector('.voz')).toBeNull();
+    expect(raiz().querySelector<HTMLButtonElement>('.enviar')!.disabled).toBe(false);
   });
 
   describe('los emojis', () => {

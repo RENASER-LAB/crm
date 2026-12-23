@@ -39,7 +39,7 @@ import type { EstadoDeEnvio } from './sesion-chat';
             @if (envio() === 'sin-confirmar') {
               <b class="falla">No sabemos si llegó tu mensaje</b>
             } @else if (envio() === 'no-salio' && !activa()) {
-              <b class="falla">No salió:</b> {{ borrador() }}
+              <b class="falla">No salió:</b> {{ borrador() || 'mira el chat' }}
             } @else if (envio() === 'enviando' && !activa()) {
               <app-icono class="tic" nombre="reloj" />Enviando…
             } @else if (borrador() && !activa()) {

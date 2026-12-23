@@ -4,7 +4,10 @@
 //
 //   /__reinicia?numeros=<n>              vuelve a los datos del principio, con esa cantidad de números
 //   /__llega?i=<n.º de chat>&t=<texto>   la persona escribe un mensaje nuevo
-//   /__enviados                          lo que se mandó desde la consola: a qué chat y qué texto
+//   /__enviados                          lo que se mandó desde la consola: a qué chat y qué texto (y qué archivo)
+//   /__archivos?modo=<modo>              cómo van los archivos: normal, lento, corta (la subida se corta), falla (WhatsApp no lo entrega),
+//                                        bot-anterior, ventana (se cerró mientras se elegía) o duda (no se sabe si llegó el próximo)
+//   /__archivo?id=<id>                   los bytes que llegaron, tal cual
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,6 +27,9 @@ const crearNumeros = (cuantos) => [['Eventos', '51900000482'], ['Ventas', '51900
   .map(([nombre, v], i) => ({ id: N(i), nombre, numeroVisible: v, proposito: 'EVENTOS', bienvenida: null, guia: null, estado: 'ACTIVO', principal: !i, coexistencia: i === 1, ultimoAviso: null, revision: 1 }));
 let numeros = crearNumeros(+(process.argv[4] ?? 3));
 let enviados = [];
+/** Lo que se subió: por su id, a qué chat, sus datos y sus bytes. */
+const archivos = new Map();
+let modo = 'normal';
 
 const E = 'ENTRANTE', S = 'SALIENTE';
 const EQUIPO = { source: 'MANUAL' };
@@ -152,14 +158,42 @@ const TIPOS = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/htm
 /** Entra sola: guarda una sesión inventada antes de que arranque la app. */
 const SESION = '<script>try{sessionStorage.setItem("renaser.sesion","Basic ZGVtbzpkZW1v")}catch(e){}</script>';
 
+/** Sirve unos bytes enteros o el tramo que se pida, como hace falta para adelantar un audio o un video. */
+function servir(req, res, cont, cabeceras) {
+  const r = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+  if (!r) { res.writeHead(200, { ...cabeceras, 'content-length': cont.length, 'accept-ranges': 'bytes' }); return res.end(cont); }
+  const de = +r[1], a = r[2] ? Math.min(+r[2], cont.length - 1) : cont.length - 1;
+  res.writeHead(206, { ...cabeceras, 'content-range': 'bytes ' + de + '-' + a + '/' + cont.length, 'content-length': a - de + 1, 'accept-ranges': 'bytes' });
+  return res.end(cont.subarray(de, a + 1));
+}
+
+/** Los bytes de un archivo ya anotado en ese chat. */
+async function recibir(req, res, chat, id) {
+  const a = archivos.get(id), partes = [], como = modo;
+  if (!a || a.chat !== chat) { req.resume(); return json(res, 404, { code: 'archivo_no_encontrado' }); }
+  a.subidas++;
+  if (como === 'corta') { req.once('data', () => req.socket.destroy()); return; }
+  try {
+    for await (const t of req) { partes.push(t); if (como === 'lento') await new Promise((r) => setTimeout(r, 25)); }
+  } catch { return; }
+  if (como === 'lento') await new Promise((r) => setTimeout(r, 1200));
+  if (!archivos.has(id)) return json(res, 409, { code: 'archivo_cancelado' });
+  a.bytes ??= Buffer.concat(partes);
+  if (a.bytes.length !== a.datos.bytes) { a.bytes = null; return json(res, 400, { code: 'subida_incompleta' }); }
+  json(res, 200, { archivo_id: id, estado: 'LISTO' });
+}
+const ETIQUETA = { image: 'Foto', video: 'Video', audio: 'Audio' };
+
 /** Lo que ya se mandó, por su clave. */
 const contestados = new Map();
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname, q = u.searchParams;
   if (!p.startsWith('/api/')) {
-    if (p === '/__reinicia') { numeros = crearNumeros(+(q.get('numeros') ?? 3)); enviados = []; sembrar(); return json(res, 200, { chats: chats.length }); }
+    if (p === '/__reinicia') { numeros = crearNumeros(+(q.get('numeros') ?? 3)); enviados = []; archivos.clear(); contestados.clear(); modo = 'normal'; sembrar(); return json(res, 200, { chats: chats.length }); }
     if (p === '/__enviados') return json(res, 200, enviados);
+    if (p === '/__archivos') { modo = q.get('modo') ?? modo; return json(res, 200, { modo, archivos: [...archivos].map(([id, a]) => ({ id, chat: a.chat, ...a.datos, llegaron: a.bytes?.length ?? 0, subidas: a.subidas })) }); }
+    if (p === '/__archivo') { const a = archivos.get(q.get('id')); if (!a?.bytes) return json(res, 404, {}); res.writeHead(200, { 'content-type': a.datos.tipo }); return res.end(a.bytes); }
     if (p === '/__llega') { const c = chats[+(q.get('i') ?? 0)]; c._m.push({ message_id: randomUUID(), sequence: c._m.length + 1, direction: E, content: { type: 'text', body: q.get('t') ?? 'Hola' }, occurred_at: hace(0), source: 'WHATSAPP' }); c.no_leidos++; c.archivada = false; c.revision++; return json(res, 200, { ok: true }); }
     // La app guarda su copia en el navegador (service worker) y enseñaría la versión anterior: la demo la borra y no guarda nada.
     if (p === '/ngsw.json') return json(res, 404, {});
@@ -170,6 +204,8 @@ http.createServer(async (req, res) => {
     if (f.endsWith('index.html')) return res.end(fs.readFileSync(f, 'utf8').replace('<head>', '<head>' + SESION));
     return fs.createReadStream(f).pipe(res);
   }
+  const subida = req.method === 'PUT' && p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/archivos\/([^/]+)$/);
+  if (subida) return recibir(req, res, subida[1], subida[2]);
   let cuerpo = ''; for await (const t of req) cuerpo += t;
   const b = cuerpo ? JSON.parse(cuerpo) : {};
   if (p === '/api/admin/numeros-whatsapp') return json(res, 200, numeros);
@@ -202,21 +238,43 @@ http.createServer(async (req, res) => {
       no_leidas_por_cuenta: [...numeros.map((n) => n.id), IG].map((id) => ({ cuentaId: id, no_leidas: visibles.filter((c) => c.cuentaId === id && (c.no_leidos || c.marcada_no_leida)).length, esperan: visibles.filter((c) => c.cuentaId === id && c.state === 'PENDIENTE_HUMANO').length })).filter((x) => x.no_leidas || x.esperan),
     });
   }
-  const m = p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/(\w[\w-]*)(?:\/([^/]+)\/medio)?/);
+  const m = p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/(\w[\w-]*)(?:\/([^/]+)(\/medio)?)?/);
   if (m) {
     const c = chats.find((x) => x.conversation_id === m[1]); if (!c) return json(res, 404, { code: 'x' });
+    // Un envío en duda detiene lo demás de su chat hasta que se confirma o se pulsa «Seguir sin esperar».
+    const enDuda = c._m.find((x) => x.dudoso_desde);
+    if (p.endsWith('/seguir') && req.method === 'POST') {
+      const x = c._m.find((y) => y.message_id === m[3]);
+      if (x) x.dudoso_desde = null;
+      c._m.filter((y) => y.execution === 'PENDIENTE').forEach((y) => Object.assign(y, { execution: 'ACEPTADO', delivery: 'delivered' }));
+      return x ? json(res, 200, { envio_id: x.message_id, execution: x.execution, revision: c.revision }) : json(res, 404, { code: 'envio_no_disponible' });
+    }
     if (m[2] === 'marcas') { if (b.leida === true) { c.no_leidos = 0; c.marcada_no_leida = false; } if (b.leida === false) c.marcada_no_leida = true; if ('fijada' in b) c.fijada = b.fijada; if ('archivada' in b) c.archivada = b.archivada; return json(res, 200, resumen(c)); }
     if (m[2] === 'atencion') {
       if (b.expected_revision !== c.revision) return json(res, 409, { code: 'revision_obsoleta' });
+      if (enDuda && b.action !== 'TOMAR') return json(res, 409, { code: 'despacho_pendiente' });
       c.revision++; c.state = { TOMAR: 'TOMADA', DEVOLVER: 'AUTOMATICA', CERRAR: 'CERRADA' }[b.action]; c.pending = false; c.responsable = b.action === 'TOMAR' ? 'CONSOLA' : null; if (b.action !== 'TOMAR') c.pase = null;
       const r = resumen(c); return json(res, 200, { conversation_id: c.conversation_id, state: c.state, revision: c.revision, operador_id: null, window_until: r.window_until, ...(c.state === 'TOMADA' ? { subject_ref: { a: 1 }, authorization_ref: { id: randomUUID(), revision: 1 } } : {}) });
     }
-    if (m[3]) {
+    if (m[2] === 'archivos') {
+      if (req.method === 'DELETE') { const a = archivos.get(m[3]); if (a?.clave) return json(res, 409, { code: 'archivo_ya_enviado' }); if (a?.chat === c.conversation_id) archivos.delete(m[3]); res.writeHead(204); return res.end(); }
+      if (modo === 'bot-anterior') return json(res, 409, { code: 'bot_sin_archivos' });
+      if (modo === 'ventana') return json(res, 409, { code: 'ventana_cerrada' });
+      if (c.canal !== 'WHATSAPP') return json(res, 422, { code: 'solo_whatsapp' });
+      const previo = archivos.get(b.archivo_id);
+      if (previo && previo.chat !== c.conversation_id) return json(res, 409, { code: 'archivo_distinto' });
+      if (!previo) archivos.set(b.archivo_id, { chat: c.conversation_id, datos: b, bytes: null, clave: null, subidas: 0 });
+      return json(res, 200, { archivo_id: b.archivo_id, estado: previo?.bytes ? 'LISTO' : 'SUBIENDO' });
+    }
+    if (m[4] && q.has('archivo')) {
+      const a = archivos.get(m[3]);
+      if (!a?.bytes || a.chat !== c.conversation_id) return json(res, 404, { code: 'medio_no_disponible' });
+      return servir(req, res, a.bytes, { 'content-type': a.datos.tipo, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(a.datos.clase === 'document' ? { 'content-disposition': 'attachment' } : {}) });
+    }
+    if (m[4]) {
       const tipo = c._m.find((x) => x.message_id === m[3])?.content.type;
       const cont = tipo === 'audio' ? VOZ : tipo === 'image' ? Buffer.from(FOTO) : Buffer.from('%PDF-1.4\n%%EOF'), ct = { audio: 'audio/wav', image: 'image/svg+xml' }[tipo] ?? 'application/pdf';
-      const r = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
-      if (!r) { res.writeHead(200, { 'content-type': ct, 'content-length': cont.length, 'accept-ranges': 'bytes' }); return res.end(cont); }
-      const de = +r[1], a = r[2] ? +r[2] : cont.length - 1; res.writeHead(206, { 'content-type': ct, 'content-range': 'bytes ' + de + '-' + a + '/' + cont.length, 'content-length': a - de + 1, 'accept-ranges': 'bytes' }); return res.end(cont.subarray(de, a + 1));
+      return servir(req, res, cont, { 'content-type': ct });
     }
     if (m[2] === 'mensajes' && req.method === 'POST') {
       await new Promise((r) => setTimeout(r, 500));
@@ -224,12 +282,26 @@ http.createServer(async (req, res) => {
       const clave = req.headers['idempotency-key'];
       if (contestados.has(clave)) return json(res, 200, contestados.get(clave));
       if (b.expected_revision !== c.revision) return json(res, 409, { code: 'revision_obsoleta' });
+      let contenido = b.content, archivo = null;
+      if (b.content.type === 'archivo') {
+        archivo = archivos.get(b.content.archivo_id);
+        if (!archivo?.bytes || archivo.chat !== c.conversation_id) return json(res, 404, { code: 'archivo_no_encontrado' });
+        if (archivo.clave && archivo.clave !== clave && !archivo.fallo) return json(res, 409, { code: 'archivo_ya_enviado' });
+        archivo.clave = clave;
+        const { archivo_id, clase, nombre, tipo, bytes, nota_de_voz, ancho = null, alto = null, segundos = null } = archivo.datos;
+        contenido = { type: 'media', kind: clase, archivo_id, ...(b.content.caption ? { caption: b.content.caption } : {}), ...(nota_de_voz ? { voice: true } : {}), ...(clase === 'document' ? { filename: nombre } : {}), archivo: { nombre, tipo, bytes, ancho, alto, segundos } };
+        archivo.fallo = modo === 'falla';
+      } else if (!['text', 'template'].includes(b.content.type)) return json(res, 422, { code: 'contenido_no_permitido' });
       c.revision++;
       const plantilla = b.content.type === 'template' ? { texto: (PLANTILLAS.find(([n]) => n === b.content.name)?.[1] ?? '').replace('{{1}}', b.content.variables?.['1'] ?? ''), botones: [] } : null;
-      const nuevo = { message_id: randomUUID(), sequence: c._m.length + 1, direction: S, content: b.content, occurred_at: hace(0), source: 'MANUAL', execution: 'ACEPTADO', delivery: 'sent', ...(plantilla ? { plantilla } : {}) };
+      const nuevo = { message_id: randomUUID(), sequence: c._m.length + 1, direction: S, content: contenido, occurred_at: hace(0), source: 'MANUAL', execution: 'ACEPTADO', delivery: 'sent', dudoso_desde: null, ...(plantilla ? { plantilla } : {}) };
       c._m.push(nuevo);
-      enviados.push({ chat: c.conversation_id, texto: b.content.body ?? b.content.name });
-      setTimeout(() => (nuevo.delivery = 'delivered'), 2500); setTimeout(() => (nuevo.delivery = 'read'), 7000);
+      enviados.push(archivo ? { chat: c.conversation_id, texto: archivo.datos.nota_de_voz ? 'Nota de voz' : ETIQUETA[archivo.datos.clase] ?? archivo.datos.nombre, archivo: archivo.datos.archivo_id, ...(b.content.caption ? { pie: b.content.caption } : {}) }
+        : { chat: c.conversation_id, texto: b.content.body ?? b.content.name });
+      if (modo === 'duda') { modo = 'normal'; Object.assign(nuevo, { execution: 'INCIERTO', delivery: null, dudoso_desde: hace(3 * MIN) }); }
+      else if (enDuda) Object.assign(nuevo, { execution: 'PENDIENTE', delivery: null });
+      else if (archivo?.fallo) setTimeout(() => (nuevo.delivery = 'failed'), 1000);
+      else { setTimeout(() => (nuevo.delivery = 'delivered'), 2500); setTimeout(() => (nuevo.delivery = 'read'), 7000); }
       contestados.set(clave, { envio_id: randomUUID(), execution: 'ACEPTADO', revision: c.revision });
       return json(res, 200, contestados.get(clave));
     }

@@ -159,6 +159,29 @@ describe('Lo que se mandó no se pierde al recargar ni al salir de Conversacione
     expect(leerEnvios()).toEqual({});
   });
 
+  it('al recargar con un archivo ya subido se comprueba con su misma clave; de lo que no terminó de subir se dice qué era (spec 053)', async () => {
+    const datos = { archivo_id: 'arch-1', clase: 'image', tipo: 'image/jpeg', nombre: 'playa.jpg', bytes: 3, nota_de_voz: false } as const;
+    const base = { datos, leyenda: 'Mira', contenido: null, desde: 0, clave: 'clave-1', estado: 'mandando', avance: 1, motivo: null } as const;
+    await abrir();
+    const s = abierta.sesion();
+    s.archivos.set([base, { ...base, datos: { ...datos, archivo_id: 'arch-2', clase: 'document', nombre: 'Temario.pdf' }, estado: 'subiendo', avance: 0.3 }]);
+    void envios.mandarArchivo(s, base);
+    const primera = await pedido(envio);
+
+    cargarPagina();
+    await abrir();
+    expect(envios.error()).toContain('Pulsa «Comprobar»');
+    expect(envios.error()).toContain('no se mandó: Temario.pdf');
+    expect(abierta.sesion().archivos()).toMatchObject([{ datos: { archivo_id: 'arch-1' }, leyenda: 'Mira', estado: 'mandando' }]);
+    http.expectNone(envio);
+    void envios.verificar();
+    const otra = await pedido(envio);
+    expect(otra.request.body).toEqual(primera.request.body);
+    expect(otra.request.headers.get('Idempotency-Key')).toBe('clave-1');
+    otra.flush({ envio_id: 'e1', execution: 'ACEPTADO', revision: 2 });
+    await trasEnvio();
+  });
+
   it('«Descartar» quita el aviso sin mandar nada, y lo que iba detrás vuelve al cuadro', async () => {
     await abrir();
     void envios.mandar(texto('uno'), 'uno');

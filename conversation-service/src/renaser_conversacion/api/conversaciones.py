@@ -12,13 +12,17 @@ from renaser_conversacion.dominio.bandeja import Bandeja
 from renaser_conversacion.dominio.contratos import (
     CambioMarcas,
     ComandoAtencion,
+    ConsultaVigentes,
+    ConversacionesVigentes,
     EstadoAtencion,
     IdNuevo,
     MarcasConversacion,
     MensajeListado,
     NoLeidasDeCuenta,
+    PermisoDeArchivos,
     ResultadoEnvio,
     ResumenConversacion,
+    SeguirSinEsperar,
     SolicitudEnvio,
 )
 from renaser_conversacion.dominio.medio_consola import CABECERAS_SEGURAS, MedioDeConsola
@@ -158,6 +162,24 @@ async def mensajes(
     )
 
 
+@router.get("/conversaciones/{id}/archivos", response_model=PermisoDeArchivos)
+async def permiso_de_archivos(request: Request, conversation_id: IdConversacion):
+    """Si ahora se le puede mandar un archivo a esta persona (spec 053): solo WhatsApp, con la ventana de 24 h
+    abierta y sin baja. El CRM lo pregunta antes de aceptar la subida."""
+    actor = await principal(request)
+    return await run_in_threadpool(
+        Bandeja(request.app.state.almacen).permiso_de_archivos, actor, conversation_id
+    )
+
+
+@router.post("/conversaciones/vigentes", response_model=ConversacionesVigentes)
+async def vigentes(request: Request, body: ConsultaVigentes):
+    """De las conversaciones consultadas, las que siguen en el historial (spec 053). El CRM borra los archivos
+    que mandó a las que ya no están."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(Bandeja(request.app.state.almacen).vigentes, actor, body.ids)
+
+
 def _disposicion(nombre: str | None, inline: bool) -> str:
     """`inline` o `attachment` con `filename="…"`: nombre sin comillas ni saltos de línea, más su UTF-8."""
     limpio = re.sub(r'[\x00-\x1f\x7f"\\/]', "_", nombre or "").strip()[:200] or "archivo"
@@ -215,6 +237,25 @@ async def atencion(
     if result.state == "PENDIENTE_HUMANO":
         response.status_code = 202
     return result
+
+
+@router.post("/conversaciones/{id}/mensajes/{mensaje_id}/seguir", response_model=ResultadoEnvio)
+async def seguir_sin_esperar(
+    request: Request, conversation_id: IdConversacion, mensaje_id: IdMensaje, body: SeguirSinEsperar
+):
+    """Dejar de esperar la confirmación de un mensaje del equipo que lleva 2 minutos sin saberse si salió
+    (`dudoso_desde`, spec 053). No lo vuelve a mandar: deja salir lo que espera detrás y permite devolver el
+    chat al bot. Solo quien atiende el chat; queda en la auditoría. Si WhatsApp avisa después, el estado del
+    mensaje se corrige. Repetirlo no cambia nada."""
+    actor = await principal(request, escritura=True)
+    envio = await run_in_threadpool(
+        Atencion(request.app.state.almacen).seguir_sin_esperar,
+        actor,
+        conversation_id,
+        mensaje_id,
+        body.operador_id,
+    )
+    return Bandeja.resultado(envio)
 
 
 @router.post("/conversaciones/{id}/mensajes", response_model=ResultadoEnvio, status_code=202)

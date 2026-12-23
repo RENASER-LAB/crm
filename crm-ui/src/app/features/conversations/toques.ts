@@ -31,7 +31,8 @@ export function ignorarElDobleClic(): void {
 /** Con un menú abierto, el primer clic fuera solo lo cierra: no pulsa además lo que haya debajo. Devuelve cómo dejar de hacerlo. */
 export function soloCerrarAlPulsarFuera(dentro: HTMLElement, cerrar: () => void): () => void {
   const alPulsar = (e: MouseEvent) => {
-    if (dentro.contains(e.target as Node)) return;
+    // El de un campo de archivos lo da el propio menú, al elegir «Fotos y videos»: tragárselo no abriría la ventana.
+    if (dentro.contains(e.target as Node) || (e.target as HTMLInputElement).type === 'file') return;
     tragar(e);
     cerrar();
   };

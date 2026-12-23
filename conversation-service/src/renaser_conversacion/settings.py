@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     meta_token: SecretStr = SecretStr("")
     meta_api_version: str = Field(default="v21.0", pattern=r"^v\d{1,3}\.\d$")
     meta_timeout_s: float = Field(default=10, gt=0, le=30)
+    # Archivos que manda el equipo desde el chat (spec 053): Meta puede tardar en bajar uno grande antes de
+    # contestar. Salen por su propia fila para no frenar a los demás.
+    archivo_timeout_s: float = Field(default=60, gt=0, le=120)
+    archivo_lease_s: int = Field(default=90, ge=20, le=300)
     # Números conectados por YCloud (proveedor de tecnología de Meta). Sin clave, un número `ycloud` no envía:
     # el mensaje se rechaza con un motivo claro y nunca cae al canal de Meta. El secreto firma el webhook
     # `/webhooks/ycloud`; sin él ese endpoint responde 503 en vez de aceptar firmas contra una clave vacía.
@@ -133,6 +137,12 @@ class Settings(BaseSettings):
 
     # Cuántos días se guarda la imagen de una captura de pago (spec 042, A-03); se borra antes al resolverla.
     captura_retencion_dias: int = Field(default=30, ge=1, le=365)
+
+    @model_validator(mode="after")
+    def validar_archivos(self):
+        if self.archivo_lease_s <= self.archivo_timeout_s + 15:
+            raise ValueError("La reserva de un archivo debe superar la espera del canal con margen")
+        return self
 
     @model_validator(mode="after")
     def validar_alertas(self):

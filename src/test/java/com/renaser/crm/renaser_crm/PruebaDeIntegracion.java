@@ -40,6 +40,8 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Archivos del chat (V80, spec 053): no cuelga de nada.
+            "chat_archivo",
             // Análisis de contenido (V79, spec 050): no cuelga de nada fuera de sí mismo.
             "analisis_explicacion", "analisis_foto_publicacion", "analisis_foto_cuenta", "analisis_publicacion",
             "analisis_cuenta", "analisis_lectura",

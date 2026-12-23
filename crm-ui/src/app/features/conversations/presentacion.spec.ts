@@ -64,6 +64,12 @@ describe('presentación de la bandeja · mensajes', () => {
     expect(cuerpoMensaje(mensaje({ content: { type: 'audio', audio: { id: 'x' } } }))).toBe('Audio');
     expect(cuerpoMensaje(mensaje({ content: { type: 'image', image: { caption: 'mi voucher' } } }))).toBe('Imagen: mi voucher');
     expect(cuerpoMensaje(mensaje({ content: { type: 'image' } }))).toBe('Imagen');
+    // Lo que se mandó desde el CRM, como lo nombra WhatsApp (spec 053).
+    const propio = (kind: string, extra: Record<string, unknown> = {}) => cuerpoMensaje(mensaje({ content: { type: 'media', kind, archivo_id: 'a1', ...extra } }));
+    expect(propio('image')).toBe('Foto');
+    expect(propio('video')).toBe('Video');
+    expect(propio('audio', { voice: true })).toBe('Nota de voz');
+    expect(propio('document', { filename: 'Temario.pdf' })).toBe('Temario.pdf');
     expect(cuerpoMensaje(mensaje({ content: { type: 'location', location: { name: 'Hotel', address: 'Av. Sol 1' } } })))
       .toBe('Ubicación: Hotel · Av. Sol 1');
     expect(cuerpoMensaje(mensaje({ content: { type: 'template', name: 'recordatorio_evento' } }))).toBe('Plantilla: Recordatorio evento');

@@ -21,6 +21,7 @@ from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 
+from renaser_conversacion.dominio.envio_dudoso import frena
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -246,12 +247,12 @@ class Retencion:
         corte = ahora() - timedelta(days=dias)
         with self.almacen.conexion() as conn:
             filas = conn.execute(
-                """SELECT c.id,c.ambito FROM conversacion c WHERE c.atencion IN ('AUTOMATICA','CERRADA')
+                f"""SELECT c.id,c.ambito FROM conversacion c WHERE c.atencion IN ('AUTOMATICA','CERRADA')
                 AND c.created_at<%(corte)s
                 AND NOT EXISTS (SELECT 1 FROM mensaje m WHERE m.conversacion_id=c.id
                     AND m.occurred_at>=%(corte)s)
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id
-                    AND e.estado IN ('PENDIENTE','DESPACHANDO','INCIERTO'))
+                    AND (e.estado='PENDIENTE' OR {frena("e")}))
                 AND NOT EXISTS (SELECT 1 FROM tarea_seguimiento t WHERE t.conversacion_id=c.id
                     AND t.estado IN ('PENDIENTE','ASIGNADA'))
                 ORDER BY c.created_at LIMIT %(limite)s FOR UPDATE SKIP LOCKED""",

@@ -60,12 +60,31 @@ describe('MedioMensaje', () => {
     expect(el().querySelector('button')).toBeNull();
   });
 
-  it('video: controles y solo los metadatos', () => {
+  it('video: en el chat, su primera imagen y solo los metadatos; al tocarlo se ve grande, con controles', () => {
     pintar(mensaje({ type: 'video', video: { id: 'x' } }));
     const v = el().querySelector<HTMLVideoElement>('video')!;
-    expect(v.getAttribute('src')).toBe(URL_BASE);
-    expect(v.controls).toBe(true);
+    expect(v.getAttribute('src')).toBe(URL_BASE + '#t=0.001');
+    expect(v.controls).toBe(false);
     expect(v.getAttribute('preload')).toBe('metadata');
+    el().querySelector<HTMLButtonElement>('button.video')!.click();
+    f.detectChanges();
+    const grande = el().querySelector<HTMLVideoElement>('[role="dialog"] video')!;
+    expect(grande.getAttribute('src')).toBe(URL_BASE);
+    expect(grande.controls).toBe(true);
+    el().querySelector<HTMLButtonElement>('button.cerrar')!.click();
+    f.detectChanges();
+    expect(el().querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('dice a la burbuja que la foto y el video van sin marco, y deja de decirlo si no cargan', async () => {
+    pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+    expect(el().classList).toContain('a-la-vista');
+    await fallar(404);
+    expect(el().classList).not.toContain('a-la-vista');
+    pintar(mensaje({ type: 'sticker', sticker: { id: 'x' } }));
+    expect(el().classList).toContain('suelto');
+    pintar(mensaje({ type: 'document', document: { id: 'x' } }));
+    expect(el().className).not.toMatch(/a-la-vista|suelto/);
   });
 
   it('audio: una nota de voz que solo pide los metadatos', () => {
@@ -83,6 +102,17 @@ describe('MedioMensaje', () => {
     expect(a.getAttribute('download')).toBe('temario.pdf');
     expect(a.textContent).toContain('temario.pdf');
     expect(a.textContent).toContain('PDF · Descargar');
+  });
+
+  it('un documento que todavía sube dice «Subiendo…» y no ofrece descargarlo', () => {
+    const contenido = { type: 'media', kind: 'document', archivo_id: 'a1', archivo: { nombre: 'temario.pdf', tipo: 'application/pdf', bytes: 1_468_006 } };
+    pintar({ ...mensaje({ ...contenido, subiendo: true }), direction: 'SALIENTE' });
+    const a = () => el().querySelector<HTMLAnchorElement>('a.documento')!;
+    expect(a().textContent).toContain('PDF · 1.4 MB · Subiendo…');
+    expect(a().hasAttribute('href')).toBe(false);
+    pintar({ ...mensaje(contenido), direction: 'SALIENTE' });
+    expect(a().textContent).toContain('PDF · 1.4 MB · Descargar');
+    expect(a().hasAttribute('href')).toBe(true);
   });
 
   it('si Meta ya no lo tiene (404 o 410) dice «Ya no está disponible», sin ofrecer reintentar', async () => {
@@ -112,6 +142,26 @@ describe('MedioMensaje', () => {
     window.dispatchEvent(new Event('online'));
     f.detectChanges();
     expect(el().querySelector('img.miniatura')).not.toBeNull();
+  });
+
+  describe('lo que se mandó desde el CRM (spec 053)', () => {
+    const URL_PROPIA = '/api/bandeja/conversaciones/c1/mensajes/a1/medio?archivo=true';
+    const propio = (kind: string, tipo: string, extra: Record<string, unknown> = {}) =>
+      mensaje({ type: 'media', kind, archivo_id: 'a1', archivo: { nombre: 'Temario.pdf', tipo, bytes: 1_300_000, ancho: 40, alto: 30, segundos: 8 }, ...extra }, 'SALIENTE');
+
+    it('se ve por su chat y su identificador, igual que lo recibido', () => {
+      pintar(propio('image', 'image/jpeg'));
+      expect(el().querySelector('img.miniatura')?.getAttribute('src')).toBe(URL_PROPIA);
+      pintar(propio('video', 'video/mp4'));
+      expect(el().querySelector('video')?.getAttribute('src')).toBe(URL_PROPIA + '#t=0.001');
+      expect(el().querySelector('.dura')?.textContent).toBe('0:08');
+      pintar(propio('audio', 'audio/ogg', { voice: true }));
+      expect(el().querySelector('audio')?.getAttribute('src')).toBe(URL_PROPIA);
+      pintar(propio('document', 'application/pdf', { filename: 'Temario.pdf' }));
+      expect(el().querySelector('a')?.getAttribute('href')).toBe(URL_PROPIA);
+      expect(el().textContent).toContain('Temario.pdf');
+      expect(el().textContent).toContain('1.2 MB');
+    });
   });
 
   it('un mensaje saliente no pinta archivo', () => {

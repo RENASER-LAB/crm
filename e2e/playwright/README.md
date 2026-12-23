@@ -56,7 +56,8 @@ vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
 
 ## Conversaciones sin CRM ni bot
 
-`tests/conversaciones-pantalla.spec.ts` prueba la pantalla de los chats en computadora (1440 × 900) y en celular (390 × 844, con toque).
+`tests/conversaciones-pantalla.spec.ts` y `tests/archivos-pantalla.spec.ts` (mandar fotos, documentos y notas de voz, con un micrófono falso de
+Chrome) prueban la pantalla de los chats en computadora (1440 × 900) y en celular (390 × 844, con toque).
 No necesita el CRM, el bot, bases de datos ni las variables de arriba: `simulado/servidor.mjs` sirve la consola ya compilada y contesta
 como el CRM, con personas y mensajes inventados. Nada sale a internet.
 
@@ -69,7 +70,7 @@ npm run test:pantalla -- --project=celular
 
 El servidor se levanta y se apaga solo, en el puerto 4419 (`E2E_PUERTO_PANTALLA` lo cambia). `E2E_DIST` apunta a otra consola compilada.
 Cada prueba vuelve a los datos del principio, así que se puede repetir las veces que haga falta. La red lenta y los cortes los hace
-Playwright con rutas. El informe queda en `.harness/reports/e2e-pantalla-junit.xml`. `npm test` no incluye estas pruebas. Tarda cerca de un minuto.
+Playwright con rutas. El informe queda en `.harness/reports/e2e-pantalla-junit.xml`. `npm test` no incluye estas pruebas. Tarda unos cuatro minutos.
 
 ## Etapas y Pixel de Meta en landings externas (spec 025)
 
