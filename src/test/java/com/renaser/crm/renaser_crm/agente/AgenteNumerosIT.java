@@ -159,6 +159,20 @@ class AgenteNumerosIT extends PruebaDeIntegracion {
         assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(2);
     }
 
+    @Test
+    @DisplayName("23 dic: la pausa cuando el dueño contesta desde el celular (1 a 10080 min, null = 12 h) pasa al bot")
+    void pausaCelular() throws Exception {
+        BOT.responder("PATCH /v1/numeros/{id}", 200, numero(",\"pausa_celular_min\":120"));
+        JsonNode n = json.readTree(cambiar("{\"pausaCelularMin\":120}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(json.readTree(BOT.de("PATCH", "/v1/numeros/" + NUMERO).getFirst().cuerpo()).get("pausa_celular_min").asInt()).isEqualTo(120);
+        assertThat(n.get("pausaCelularMin").asInt()).isEqualTo(120);
+        for (String c : new String[] {"{\"pausaCelularMin\":0}", "{\"pausaCelularMin\":10081}", "{\"pausaCelularMin\":\"120\"}"}) {
+            cambiar(c).andExpect(status().isUnprocessableContent());
+        }
+        cambiar("{\"pausaCelularMin\":null}").andExpect(status().isOk());
+        assertThat(BOT.de("PATCH", "/v1/numeros/")).hasSize(2);
+    }
+
     // ------------------------------------------------------------------ C-08
 
     private UUID rosa() {
