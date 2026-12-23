@@ -113,7 +113,7 @@ describe('presentación de la bandeja · estado de entrega', () => {
     expect(saliente('DESPACHANDO', null)).toMatchObject({ texto: 'Enviando' });
     expect(saliente('RECHAZADO', null)).toMatchObject({ texto: 'No salió', problema: true, tono: 'mal' });
     expect(saliente('ACEPTADO', 'failed')).toMatchObject({ texto: 'No salió', problema: true });
-    expect(saliente('INCIERTO', null)).toMatchObject({ texto: 'Sin confirmar', problema: true, tono: 'aviso' });
+    expect(saliente('INCIERTO', null)).toMatchObject({ texto: 'No sabemos si llegó', problema: true, tono: 'aviso' });
   });
 
   it('cada estado lleva símbolo Y texto, nunca solo uno', () => {
@@ -156,7 +156,7 @@ describe('como en WhatsApp (spec 052)', () => {
     expect(horaDeLista('2026-10-14T14:05:00Z', AHORA)).toBe('09:05');
     expect(horaDeLista('2026-10-14T04:59:00Z', AHORA)).toBe('Ayer'); // 23:59 del 13 en Lima
     expect(horaDeLista('2026-10-10T15:00:00Z', AHORA)).toBe('Sábado');
-    expect(horaDeLista('2026-10-07T15:00:00Z', AHORA)).toMatch(/^0?7\/10\/26$/);
+    expect(horaDeLista('2026-10-07T15:00:00Z', AHORA)).toMatch(/^0?7\/10\/2026$/);
     expect(horaDeLista(null, AHORA)).toBe('');
     expect(horaDeMensaje('2026-10-14T05:00:00Z')).toBe('00:00');
   });
@@ -164,7 +164,7 @@ describe('como en WhatsApp (spec 052)', () => {
   it('el separador de días', () => {
     expect(diaDeMensaje('2026-10-14T14:00:00Z', AHORA)).toBe('Hoy');
     expect(diaDeMensaje('2026-10-13T14:00:00Z', AHORA)).toBe('Ayer');
-    expect(diaDeMensaje('2026-10-05T14:00:00Z', AHORA)).toBe('Lunes, 5 de octubre');
+    expect(diaDeMensaje('2026-10-05T14:00:00Z', AHORA)).toBe('5/10/2026');
     expect(diaDeMensaje('2026-10-12T14:00:00Z', AHORA)).toBe('Lunes');
   });
 

@@ -54,6 +54,23 @@ toca con v2.
 El informe JUnit queda en `.harness/reports/e2e-junit.xml`, fuera de `test-results/` (Playwright lo
 vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
 
+## Conversaciones sin CRM ni bot
+
+`tests/conversaciones-pantalla.spec.ts` prueba la pantalla de los chats en computadora (1440 × 900) y en celular (390 × 844, con toque).
+No necesita el CRM, el bot, bases de datos ni las variables de arriba: `simulado/servidor.mjs` sirve la consola ya compilada y contesta
+como el CRM, con personas y mensajes inventados. Nada sale a internet.
+
+```bash
+cd crm-ui && npx ng build          # la consola que se va a probar
+cd ../e2e/playwright
+npm run test:pantalla              # las dos pantallas
+npm run test:pantalla -- --project=celular
+```
+
+El servidor se levanta y se apaga solo, en el puerto 4419 (`E2E_PUERTO_PANTALLA` lo cambia). `E2E_DIST` apunta a otra consola compilada.
+Cada prueba vuelve a los datos del principio, así que se puede repetir las veces que haga falta. La red lenta y los cortes los hace
+Playwright con rutas. El informe queda en `.harness/reports/e2e-pantalla-junit.xml`. `npm test` no incluye estas pruebas. Tarda cerca de un minuto.
+
 ## Etapas y Pixel de Meta en landings externas (spec 025)
 
 `tests/medicion-landings.spec.ts` recorre los seis casos de «Verificación» contra el CRM del trabajo en perfil `dev`

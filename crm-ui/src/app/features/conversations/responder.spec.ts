@@ -2,7 +2,7 @@ import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi, EstadoAtencion, MensajeBandeja, SolicitudEnvio } from '../../core/conversaciones/bandeja-api';
 import { PATRON_UUID_V7 } from '../../shared/id';
@@ -190,7 +190,7 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
     expect(alerta()).toBe('');
   });
 
-  it('si se pierde la respuesta, «Verificar» manda la MISMA solicitud con la MISMA clave, y la cola espera', async () => {
+  it('si se pierde la respuesta, «Comprobar» manda la MISMA solicitud con la MISMA clave, y la cola espera', async () => {
     await montar();
     escribir('Hola, Rosa');
     enter();
@@ -200,13 +200,12 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
     primera.flush(null, { status: 0, statusText: 'Unknown Error' });
     await paso();
 
-    expect(alerta()).toContain('no sabemos si salió');
+    expect(alerta()).toContain('no sabemos si llegó');
     expect(envios.cola().map((m) => m.estado)).toEqual(['sin-confirmar', 'enviando']);
     expect(campo().disabled).toBe(true);
     http.expectNone(envio);
-    // Mientras no se verifique, no se cambia de chat.
-    expect(abierta.abrir(conversacion({ conversation_id: OTRA }))).toBe(false);
-    expect(abierta.conversacion()?.conversation_id).toBe(ID);
+    // Y se dice qué hay que hacer para seguir escribiendo.
+    expect(campo().placeholder).toBe('Primero pulsa «Comprobar»');
 
     raiz().querySelector<HTMLButtonElement>('button.verificar')!.click();
     const segunda = await pedido(envio);
@@ -402,7 +401,7 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
   it('cada chat guarda su borrador', async () => {
     await montar();
     escribir('a medias');
-    expect(abierta.abrir(conversacion({ conversation_id: OTRA }))).toBe(true);
+    abierta.abrir(conversacion({ conversation_id: OTRA }));
     http.match((r) => r.url.includes(OTRA)).forEach((r) => r.flush({ items: [], next_cursor: null }));
     await paso();
     expect(campo().value).toBe('');
@@ -411,5 +410,383 @@ describe('Responder · escribir y mandar como en WhatsApp', () => {
     (await pedido(hilo)).flush({ items: [], next_cursor: null });
     await paso();
     expect(campo().value).toBe('a medias');
+  });
+
+  describe('pasar a otro chat con algo saliendo (ronda 1 de QA)', () => {
+    const hiloDe = (id: string) => (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${id}/mensajes` && r.method === 'GET';
+    const envioA = (id: string) => (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${id}/mensajes` && r.method === 'POST';
+    const otra = () => conversacion({ conversation_id: OTRA, interlocutor: '51911222333', contacto: { id: 'k2', nombre: 'Luis' } });
+
+    async function pasarALaOtra(): Promise<void> {
+      abierta.abrir(otra());
+      TestBed.tick();
+      f.detectChanges();
+      (await pedido(hiloDe(OTRA))).flush({ items: [], next_cursor: null });
+      await paso();
+    }
+
+    it('se abre al instante; el envío termina en su chat y lo que se escribe va al que se ve', async () => {
+      await montar();
+      escribir('Para Rosa');
+      enter();
+      const deRosa = await pedido(envio);
+      await pasarALaOtra();
+      expect(abierta.conversacion()?.conversation_id).toBe(OTRA);
+      expect(envios.cola()).toEqual([]);
+      escribir('Para Luis');
+      deRosa.flush({ envio_id: 'e1', execution: 'ACEPTADO', revision: 1 });
+      (await pedido(buscar)).flush({ items: [conversacion({ revision: 5 })] });
+      await paso();
+      // Lo de Rosa no recarga, no borra ni cambia nada de lo que se ve.
+      http.expectNone(hilo);
+      expect(abierta.conversacion()?.revision).toBe(4);
+      expect(campo().value).toBe('Para Luis');
+      enter();
+      (await pedido((r) => r.url === `/api/bandeja/conversaciones/${OTRA}/atencion`)).flush(toma(5, 'm9', { conversation_id: OTRA }));
+      const deLuis = await pedido(envioA(OTRA));
+      expect(deLuis.request.body).toMatchObject({ conversation_id: OTRA, content: { body: 'Para Luis' } });
+      deLuis.flush({ envio_id: 'e2', execution: 'ACEPTADO', revision: 1 });
+      (await pedido(buscar)).flush({ items: [otra()] });
+      (await pedido(hiloDe(OTRA))).flush({ items: [], next_cursor: null });
+      await paso();
+    });
+
+    it('lo que no salió vuelve al borrador de SU chat, no al que se está viendo', async () => {
+      await montar();
+      escribir('Para Rosa');
+      enter();
+      const deRosa = await pedido(envio);
+      await pasarALaOtra();
+      deRosa.flush({ code: 'bandeja_credencial' }, { status: 403, statusText: 'x' });
+      await paso();
+      expect(campo().value).toBe('');
+      expect(alerta()).toBe('');
+      expect(abierta.borradores()[ID]).toBe('Para Rosa');
+      abierta.abrir(conversacion());
+      (await pedido(hilo)).flush({ items: [], next_cursor: null });
+      await paso();
+      expect(campo().value).toBe('Para Rosa');
+      expect(alerta()).toContain('permiso');
+    });
+
+    it('con uno sin confirmar se puede salir; al volver sigue ahí y se comprueba la MISMA solicitud', async () => {
+      await montar();
+      escribir('Para Rosa');
+      enter();
+      const primera = await pedido(envio);
+      primera.flush(null, { status: 0, statusText: 'x' });
+      await paso();
+      await pasarALaOtra();
+      expect(abierta.conversacion()?.conversation_id).toBe(OTRA);
+      expect(campo().disabled).toBe(false);
+      abierta.abrir(conversacion());
+      (await pedido(hilo)).flush({ items: [entrante(1)], next_cursor: null });
+      await paso();
+      expect(envios.cola()).toMatchObject([{ texto: 'Para Rosa', estado: 'sin-confirmar' }]);
+      raiz().querySelector<HTMLButtonElement>('button.verificar')!.click();
+      const segunda = await pedido(envio);
+      expect(segunda.request.body).toEqual(primera.request.body);
+      segunda.flush({ envio_id: 'e1', execution: 'ACEPTADO', revision: 2 });
+      await trasEnvio(5, [entrante(1), propio(2, 'Para Rosa')]);
+      expect(envios.cola()).toEqual([]);
+    });
+  });
+
+  describe('las respuestas rápidas (ronda 1 de QA)', () => {
+    const panel = () => raiz().querySelector('.rapidas');
+    const rayo = () => raiz().querySelector<HTMLButtonElement>('button.rapido')!;
+    const conTexto = (texto: string) => [...raiz().querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent!.trim() === texto)!;
+    const escape = (donde: HTMLElement) => donde.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    const abrir = () => {
+      rayo().focus();
+      rayo().click();
+      f.detectChanges();
+    };
+
+    beforeEach(async () => {
+      await montar();
+      document.body.append(raiz());
+    });
+    afterEach(() => raiz().remove());
+
+    it('Escape las cierra desde cualquier parte, también al editarlas, y el foco vuelve al rayo', async () => {
+      abrir();
+      escape(panel()!.querySelector<HTMLElement>('.rapida')!);
+      await paso();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(rayo());
+      abrir();
+      conTexto('Editar respuestas rápidas').click();
+      f.detectChanges();
+      escape(raiz().querySelector<HTMLElement>('.editor textarea')!);
+      await paso();
+      expect(panel()).toBeNull();
+    });
+
+    it('un clic fuera las cierra; mientras se editan no, para no perder lo escrito', async () => {
+      abrir();
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await paso();
+      expect(panel()).toBeNull();
+      abrir();
+      conTexto('Editar respuestas rápidas').click();
+      f.detectChanges();
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await paso();
+      expect(panel()).not.toBeNull();
+    });
+
+    it('«Listo» guarda la que se estaba escribiendo', async () => {
+      abrir();
+      conTexto('Editar respuestas rápidas').click();
+      f.detectChanges();
+      const nueva = [...raiz().querySelectorAll<HTMLTextAreaElement>('.editor textarea')].at(-1)!;
+      nueva.value = 'Nos vemos el sábado';
+      conTexto('Listo').click();
+      await paso();
+      expect(JSON.parse(localStorage.getItem(CLAVE_RESPUESTAS_RAPIDAS)!)).toContain('Nos vemos el sábado');
+    });
+
+    it('«Quitar» se puede deshacer', async () => {
+      abrir();
+      const antes = [...raiz().querySelectorAll('.rapida')].map((x) => x.textContent!.trim());
+      conTexto('Editar respuestas rápidas').click();
+      f.detectChanges();
+      conTexto('Quitar').click();
+      f.detectChanges();
+      conTexto('Deshacer').click();
+      f.detectChanges();
+      conTexto('Listo').click();
+      f.detectChanges();
+      expect([...raiz().querySelectorAll('.rapida')].map((x) => x.textContent!.trim())).toEqual(antes);
+    });
+
+    it('tiene una ✕ para cerrarlas', async () => {
+      abrir();
+      raiz().querySelector<HTMLButtonElement>('[aria-label="Cerrar las respuestas rápidas"]')!.click();
+      await paso();
+      expect(panel()).toBeNull();
+    });
+
+    it('con «/», las flechas eligen cuál se pone con Enter', async () => {
+      escribir('/');
+      const segunda = raiz().querySelectorAll('.rapida')[1].textContent!.trim();
+      campo().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+      f.detectChanges();
+      expect(raiz().querySelector('.rapida.primera')!.textContent!.trim()).toBe(segunda);
+      enter();
+      f.detectChanges();
+      expect(campo().value).toBe(segunda);
+    });
+  });
+
+  it('el menú «+» ofrece una plantilla y las respuestas rápidas', async () => {
+    await montar();
+    raiz().querySelector<HTMLButtonElement>('.mas')!.click();
+    f.detectChanges();
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent!.trim())).toEqual(['Plantilla', 'Respuestas rápidas']);
+  });
+
+  describe('los emojis', () => {
+    const boton = () => raiz().querySelector<HTMLButtonElement>('.cara')!;
+    const panel = () => raiz().querySelector('app-selector-emojis');
+    const emoji = (e: string) => [...raiz().querySelectorAll<HTMLButtonElement>('[data-emoji]')].find((b) => b.dataset['emoji'] === e)!;
+    async function abrir(): Promise<void> {
+      boton().click();
+      f.detectChanges();
+      await vi.waitFor(async () => {
+        await paso();
+        expect(emoji('👍')).toBeDefined();
+      }, 5000);
+    }
+    const escape = async () => {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await paso();
+    };
+
+    beforeEach(() => localStorage.removeItem('crm.chats.emojis'));
+
+    it('se ponen donde está el cursor, varios seguidos, y se mandan con el texto', async () => {
+      await montar();
+      escribir('Hola Rosa');
+      campo().setSelectionRange(4, 4);
+      await abrir();
+      emoji('👍').click();
+      emoji('🎉').click();
+      f.detectChanges();
+      expect(campo().value).toBe('Hola👍🎉 Rosa');
+      expect(abierta.borrador()).toBe('Hola👍🎉 Rosa');
+      expect(campo().selectionStart).toBe('Hola👍🎉'.length);
+      expect(panel()).not.toBeNull();
+      expect(raiz().querySelector<HTMLButtonElement>('.enviar')!.disabled).toBe(false);
+    });
+
+    it('reemplazan lo seleccionado', async () => {
+      await montar();
+      escribir('Hola Rosa');
+      campo().setSelectionRange(5, 9);
+      await abrir();
+      emoji('👍').click();
+      expect(campo().value).toBe('Hola 👍');
+    });
+
+    it('Escape, el mismo botón o un clic fuera los cierran', async () => {
+      await montar();
+      document.body.append(raiz());
+      await abrir();
+      expect(boton().getAttribute('aria-expanded')).toBe('true');
+      await escape();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(campo());
+      await abrir();
+      boton().click();
+      await paso();
+      expect(panel()).toBeNull();
+      await abrir();
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await paso();
+      expect(panel()).toBeNull();
+    });
+
+    it('o están los emojis o están las respuestas rápidas', async () => {
+      await montar();
+      await abrir();
+      raiz().querySelector<HTMLButtonElement>('.rapido')!.click();
+      await paso();
+      expect(panel()).toBeNull();
+      expect(raiz().querySelector('.rapida')).not.toBeNull();
+      await abrir();
+      expect(raiz().querySelector('.rapida')).toBeNull();
+    });
+  });
+
+  describe('lo que se arregló en la ronda 2 de QA', () => {
+    const cuadro = () => f.componentInstance as unknown as { traerSelector: () => Promise<unknown>; borrarAtras(): void };
+    async function dejarSinConfirmar(): Promise<void> {
+      escribir('Hola, Rosa');
+      enter();
+      (await pedido(envio)).flush(null, { status: 0, statusText: 'Unknown Error' });
+      await paso();
+      await paso();
+    }
+
+    it('Enter apretado manda una sola vez, y al elegir una rápida con «/» no la manda', async () => {
+      await montar();
+      escribir('/');
+      enter();
+      enter({ repeat: true });
+      f.detectChanges();
+      expect(campo().value.length).toBeGreaterThan(5);
+      expect(envios.cola()).toEqual([]);
+    });
+
+    it('sin confirmar, el foco pasa a «Comprobar», y al confirmarse vuelve al cuadro', async () => {
+      await montar();
+      document.body.append(raiz());
+      campo().focus();
+      await dejarSinConfirmar();
+      const comprobar = raiz().querySelector<HTMLButtonElement>('.verificar')!;
+      expect(document.activeElement).toBe(comprobar);
+      comprobar.click();
+      f.detectChanges();
+      expect(document.activeElement).toBe(comprobar);
+      (await pedido(envio)).flush({ envio_id: 'e1', execution: 'ACEPTADO', revision: 2 });
+      await trasEnvio(5, [entrante(1), propio(2, 'Hola, Rosa')]);
+      await paso();
+      expect(document.activeElement).toBe(campo());
+      raiz().remove();
+    });
+
+    it('sin confirmar, ni «+» ni las respuestas rápidas cambian lo escrito', async () => {
+      await montar();
+      await dejarSinConfirmar();
+      expect(raiz().querySelector<HTMLButtonElement>('.mas')!.disabled).toBe(true);
+      expect(raiz().querySelector<HTMLButtonElement>('.rapido')!.disabled).toBe(true);
+      (f.componentInstance as unknown as { insertar(r: string): void }).insertar('Nos vemos');
+      expect(abierta.borrador()).toBe('');
+    });
+
+    it('si los emojis no cargan se pueden volver a pedir sin recargar la página', async () => {
+      await montar();
+      const traer = cuadro().traerSelector;
+      cuadro().traerSelector = () => Promise.reject(new Error('sin red'));
+      raiz().querySelector<HTMLButtonElement>('.cara')!.click();
+      await paso();
+      await paso();
+      expect(alerta()).toContain('No se pudieron cargar los emojis.');
+      cuadro().traerSelector = traer;
+      raiz().querySelector<HTMLButtonElement>('.otra-vez')!.click();
+      await vi.waitFor(async () => {
+        await paso();
+        expect(raiz().querySelector('app-selector-emojis')).not.toBeNull();
+      }, 5000);
+      expect(alerta()).toBe('');
+    });
+
+    it('la tecla de borrar quita un emoji entero, o lo elegido', async () => {
+      await montar();
+      escribir('Hola 👨‍👩‍👧');
+      campo().setSelectionRange(campo().value.length, campo().value.length);
+      cuadro().borrarAtras();
+      expect(campo().value).toBe('Hola ');
+      campo().setSelectionRange(0, 4);
+      cuadro().borrarAtras();
+      expect(abierta.borrador()).toBe(' ');
+      campo().setSelectionRange(0, 0);
+      cuadro().borrarAtras();
+      expect(abierta.borrador()).toBe(' ');
+    });
+
+    it('un toque en su propio menú no cierra los emojis', async () => {
+      await montar();
+      raiz().querySelector<HTMLButtonElement>('.cara')!.click();
+      await paso();
+      const capa = document.createElement('div');
+      capa.className = 'cdk-overlay-container';
+      capa.innerHTML = '<button></button>';
+      document.body.append(capa);
+      capa.firstElementChild!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      await paso();
+      expect(raiz().querySelector('.emojis')).not.toBeNull();
+      capa.remove();
+    });
+
+    it('en el celular, el panel y el teclado se cambian en el mismo instante, cuando el teclado ya se movió', async () => {
+      const vista = Object.assign(new EventTarget(), { height: window.innerHeight - 300 });
+      vi.stubGlobal('visualViewport', vista);
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      try {
+        await montar();
+        const cara = () => raiz().querySelector<HTMLButtonElement>('.cara')!;
+        const panel = () => raiz().querySelector('.emojis');
+        cara().click();
+        await paso();
+        expect(panel()).toBeNull();
+        vista.dispatchEvent(new Event('resize'));
+        await paso();
+        expect(panel()).not.toBeNull();
+        document.body.append(raiz());
+        cara().click();
+        await paso();
+        expect(panel()).not.toBeNull();
+        vista.dispatchEvent(new Event('resize'));
+        await paso();
+        expect(panel()).toBeNull();
+      } finally {
+        raiz().remove();
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  it('una plantilla pulsada dos veces sale una sola', async () => {
+    await montar();
+    const mandar = vi.spyOn(envios, 'mandar').mockResolvedValue();
+    const r = f.componentInstance as unknown as { plantillas: { set(v: boolean): void }; enviarPlantilla(p: unknown): Promise<void> };
+    r.plantillas.set(true);
+    const p = { contenido: { type: 'template', name: 'x', language: 'es' }, texto: 'x' };
+    void r.enviarPlantilla(p);
+    void r.enviarPlantilla(p);
+    expect(mandar).toHaveBeenCalledOnce();
   });
 });

@@ -1,17 +1,19 @@
 import { CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Location } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { ChangeDetectorRef, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, resource, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, input, output, resource, signal, untracked, viewChild } from '@angular/core';
 import { AparienciaStore } from '../../core/apariencia/apariencia';
 import type { CuentaDeRed } from '../../core/api/models/cuenta-de-red';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import { BandejaApi, CambioMarcas, ConversacionBandejaApi, MensajeBandeja, falloDe } from '../../core/conversaciones/bandeja-api';
 import {
   FILTRO_BANDEJA_VACIO,
+  VISTAS_EN_MAS,
   FiltroBandeja,
   IdVistaBandeja,
   consultaBandeja,
   filtroBandejaDesdeQuery,
+  pestanaDesdeQuery,
   queryDesdeFiltroBandeja,
   textoVacioBandeja,
   textoVacioDeAlcance,
@@ -21,24 +23,31 @@ import { Icono } from '../../shared/icono';
 import { Dialogo } from '../../shared/ui/dialogo';
 import { FILTRO_RED, esDeRed, motivoVentanaDeRed } from '../redes/automatizaciones/conversacion-red';
 import { iconoDeRed } from '../redes/automatizaciones/red-icono';
+import { AvisoBreve, Breve } from './aviso-breve';
 import { AvisoCuenta, LlamadoDeOtra } from './aviso-cuenta';
+import { BajarChat } from './bajar-chat';
+import { BarraLista } from './barra-lista';
 import { BurbujaChat } from './burbuja-chat';
 import { CabeceraChat } from './cabecera-chat';
 import { CabezaMenu } from './cabeza-menu';
 import { CELULAR, Capa, CapaDeDialogo, Capas, conHojas, esCelular } from './capas';
 import { ConteoCuentas } from './conteo-cuentas';
 import { ConversacionAbierta } from './conversacion-abierta';
-import { CuentaChat, TODOS, consultaDeCuenta, cuentaDeChat, cuentaGuardada, cuentasDe, guardarCuenta, nombrarCuentas } from './cuentas';
+import { CuentaChat, TODOS, consultaDeCuenta, cuantasGuardadas, cuentaDeChat, cuentaGuardada, cuentasDe, guardarCuantas, guardarCuenta, nombrarCuentas } from './cuentas';
 import { CuentasChat } from './cuentas-chat';
 import { EnvioConversacion } from './envio';
 import { FichaChat, OtroChat } from './ficha-chat';
 import { FilaChat } from './fila-chat';
 import { FiltrosChat, Origen } from './filtros-chat';
+import { FondoChat } from './fondo-chat';
+import { nombreDeChat } from './identidad';
 import { MenuCrm } from './menu-crm';
-import { autorMensaje, claveDeDia, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeFallo } from './presentacion';
+import { autorMensaje, claveDeDia, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeCarga, textoDeFallo } from './presentacion';
 import { PulsacionLarga } from './pulsacion-larga';
-import { Responder } from './responder';
+import { PendienteChat } from './pendiente-chat';
+import { ALTO_TECLADO_PX, Responder } from './responder';
 import { SinChat } from './sin-chat';
+import { ignorarElDobleClic } from './toques';
 import { TurnoChat } from './turno-chat';
 
 /** Cada cuánto se refrescan la lista y el hilo: lo mismo que el contador (SC-005). */
@@ -47,14 +56,18 @@ export const SONDEO_BANDEJA_MS = 5_000;
 export const ESPERA_BUSQUEDA_MS = 250;
 /** Cuánto dura a la vista el aviso de que algo se hizo. */
 const DURA_AVISO_MS = 4_000;
-/** Cuánto dura el aviso de que alguien espera en otro WhatsApp: hay que leer un nombre y decidir. */
-export const DURA_LLAMADO_MS = 8_000;
+/** Con «Deshacer» hay que leerlo y decidir. */
+const DURA_DESHACER_MS = 6_000;
 /** Cuánto se sostiene el hilo en el primer mensaje no leído mientras cargan las fotos, si nadie lo mueve. */
 const SOSTIENE_MS = 4_000;
+/** Cuánto tarda el hilo en quedarse quieto cuando entra o sale el teclado. */
+const ACOMODA_MS = 500;
+/** A cuántos píxeles del último mensaje sale el botón para bajar: unos dos mensajes. */
+const LEJOS_PX = 160;
 /** Cada cuántos refrescos se pregunta por las cuentas que la lista abierta no cuenta. */
 const CONTAR_CADA = 3;
 /** Lo que trae una URL que ya dice qué ver: ahí no manda el WhatsApp de la última vez. */
-const YA_DICE_QUE_VER = ['vista', 'q', 'pestana', 'pendientes'];
+const YA_DICE_QUE_VER = ['vista', 'q', 'solo', 'pestana', 'pendientes'];
 
 type Lector = { get(nombre: string): string | null };
 /** Lo que el navegador recuerda de cada página: cuántas suyas tiene debajo y qué hay abierto encima (`Capas`). */
@@ -80,22 +93,23 @@ interface Renglon {
  * orden, y «atrás» recorre el camino al revés. Con un solo número no hay nada que elegir: se entra directo a sus chats.
  *
  * Todo pasa por `/api/bandeja/**` del CRM, que habla con el bot en nombre de «Consola del equipo». Se refresca cada 5 s con la pestaña
- * visible, salvo mientras hay una acción en curso o incierta. Los mensajes nuevos no mueven el hilo mientras alguien lee más arriba:
+ * visible, salvo mientras el chat abierto tiene una acción en curso o incierta. Un envío sigue por su cuenta aunque se pase a otro chat. Los mensajes nuevos no mueven el hilo mientras alguien lee más arriba:
  * aparece «2 mensajes nuevos».
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
   imports: [
     RouterLink, CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger, PulsacionLarga, Icono, Dialogo, CapaDeDialogo, CabezaMenu,
-    CuentasChat, FiltrosChat, FilaChat, AvisoCuenta, CabeceraChat, BurbujaChat, TurnoChat, Responder, FichaChat, SinChat,
+    CuentasChat, BarraLista, FiltrosChat, FilaChat, AvisoCuenta, AvisoBreve, CabeceraChat, FondoChat, BurbujaChat, PendienteChat, BajarChat, TurnoChat, Responder, FichaChat, SinChat,
   ],
-  providers: [ConversacionAbierta, EnvioConversacion, ConteoCuentas],
-  host: { '[class.con-chat]': '!!abierta.conversacion()' },
+  providers: [ConteoCuentas],
+  // Escribir donde sea ya es estar en algo: un enlace que todavía carga no puede cambiar el chat.
+  host: { '[class.con-chat]': '!!abierta.conversacion()', '(document:keydown.escape)': 'alEscapar($event)', '(input)': 'decidir()' },
   template: `
-    <section class="marco" [class.con-cuentas]="conCuentas() || (!listos() && !!cuenta())" [class.con-chat]="!!abierta.conversacion()" [class.con-ficha]="conFicha()" (keydown.escape)="alEscapar($event)">
+    <section class="marco" [class.con-cuentas]="conCuentas() || siluetas() > 0" [class.con-chat]="!!abierta.conversacion()" [class.con-ficha]="conFicha()">
       <!-- ------------------------------------------------ los WhatsApp -->
-      @if (conCuentas() && (!angosto() || eligiendo())) {
-        <app-cuentas-chat class="cuentas" [cuentas]="cuentas()" [elegida]="cuenta()" [columna]="!angosto()" [porResponder]="pendientes.total()"
+      @if ((conCuentas() || siluetas()) && (!angosto() || eligiendo())) {
+        <app-cuentas-chat class="cuentas" [attr.inert]="tapa() ? '' : null" [siluetas]="siluetas()" [cuentas]="cuentas()" [elegida]="cuenta()" [columna]="!angosto()" [porResponder]="pendientes.total()" [porRevisar]="porRevisarEn()"
                           (elegir)="elegirCuenta($event)" (buscar)="buscarEnTodos()" (urgente)="irALoUrgente(cuentas())">
           @if (angosto()) {
             <button type="button" class="redondo" [cdkMenuTriggerFor]="menu" cdkMenuTriggerTransformOriginOn=".menu-chat" aria-label="Más opciones"><app-icono nombre="opciones" /></button>
@@ -106,52 +120,52 @@ interface Renglon {
 
       <!-- ------------------------------------------------ los chats del elegido -->
       @if (!eligiendo()) {
-        <div class="lista">
-          <header class="barra" [attr.data-cuenta]="conCuentas() ? (cuentaActual()?.color ?? 'todos') : null">
-            @if (conCuentas()) {
-              @if (angosto()) { <button type="button" class="redondo" (click)="volverA(1)" aria-label="Volver a tus WhatsApp"><app-icono nombre="volver" /></button> }
-            } @else if (listos()) {
-              <!-- Sin la columna, la salida al resto del CRM va aquí. -->
-              @if (angosto()) { <a class="redondo" routerLink="/inicio" title="Volver al CRM" aria-label="Volver al CRM"><app-icono nombre="volver" /></a> }
-              @else { <button type="button" class="redondo" (click)="menuCrm.abrir()" title="Menú del CRM" aria-label="Menú del CRM"><app-icono nombre="menu" /></button> }
-            }
-            <div class="titulo">
-              <h1>{{ titulo().nombre }}</h1>
-              @if (titulo().detalle; as d) { <p>{{ d }}</p> }
-            </div>
+        <div class="lista" [attr.inert]="tapa() ? '' : null">
+          <app-barra-lista [nombre]="titulo().nombre" [detalle]="titulo().detalle" [cuenta]="conCuentas() ? (cuentaActual()?.color ?? 'todos') : null" [conVolver]="conCuentas() ? angosto() : listos()">
+            <ng-container ngProjectAs="[volver]">
+              @if (conCuentas()) {
+                @if (angosto()) { <button type="button" class="redondo" (click)="volverA(1)" aria-label="Volver a tus WhatsApp"><app-icono nombre="atras" /></button> }
+              } @else if (listos()) {
+                <!-- Sin la columna, la salida al resto del CRM va aquí. -->
+                @if (angosto()) { <a class="redondo" routerLink="/inicio" title="Volver al CRM" aria-label="Volver al CRM"><app-icono nombre="atras" /></a> }
+                @else { <button type="button" class="redondo" (click)="menuCrm.abrir()" title="Menú del CRM" aria-label="Menú del CRM"><app-icono nombre="menu" /></button> }
+              }
+            </ng-container>
             <button type="button" class="redondo" [cdkMenuTriggerFor]="menu" cdkMenuTriggerTransformOriginOn=".menu-chat" aria-label="Más opciones"><app-icono nombre="opciones" /></button>
-          </header>
-          @if (pendientes.sinConexion()) { <p class="urgente" role="status">Sin conexión. Lo que ves puede no estar al día.</p> }
-          <app-filtros-chat [filtro]="filtro()" [ayuda]="cuentaActual() ? 'Buscar en ' + cuentaActual()!.corto : conCuentas() ? 'Buscar en todos' : 'Buscar'" [porResponder]="porResponder()"
+          </app-barra-lista>
+          @if (sinRed()) {
+            <p class="urgente" role="status">Sin conexión. Lo que ves puede no estar al día.</p>
+          } @else if (numerosFallo()) {
+            <p class="urgente" role="status">No se pudieron cargar tus números. <button type="button" (click)="cargarNumeros()">Reintentar</button></p>
+          }
+          <app-filtros-chat [filtro]="filtro()" [texto]="escrito()" [ayuda]="cuentaActual() ? 'Buscar en ' + cuentaActual()!.corto : conCuentas() ? 'Buscar en todos' : 'Buscar'" [porResponder]="porResponder()"
                             [origenes]="origenes()" [soloDe]="soloDe()"
                             (vista)="elegir($event)" (busca)="buscar($event)" (origen)="soloDe.set($event)" (quitar)="quitarFiltros()" />
-          @if (enOtras(); as o) {
-            <button type="button" class="en-otras" (click)="irALoUrgente(o.cuentas)">
-              <app-icono nombre="campana" /><span><b>{{ o.cuantos > 99 ? '99+' : o.cuantos }} por responder</b> en {{ o.donde }}</span><app-icono nombre="desplegar" />
-            </button>
-          }
-
           <div class="desplaza">
             @if (filtro().vista === 'todas' && !buscando() && archivadas() > 0) {
-              <button type="button" class="archivados" (click)="elegir('archivadas')"><app-icono nombre="archivar" />Archivados</button>
+              <button type="button" class="archivados" (click)="elegir('archivadas')"><app-icono nombre="archivar" /><span>Archivados</span><span class="cuantos">{{ archivadas() }}</span></button>
             }
             @if (errorLista(); as e) {
-              <p class="nota mala" role="alert">{{ e }}</p>
+              <p class="nota mala" role="alert">{{ e }} <button type="button" (click)="cargarLista()" [disabled]="cargando()">Reintentar</button></p>
             } @else if (chats().length === 0) {
-              <p class="nota">{{ cargando() ? 'Cargando los chats…' : vacio() }}</p>
+              <p class="nota" role="status">{{ cargando() ? 'Cargando los chats…' : vacio() }}</p>
             } @else if (avisoLista(); as a) {
               <p class="nota mala" role="status">{{ a }}</p>
+            } @else if (listaVieja() && !sinRed()) {
+              <p class="nota mala" role="status">No se pudo actualizar la lista. Lo volvemos a intentar solos.</p>
             }
-            <ul class="cv-filas" aria-label="Chats">
+            <ul class="cv-filas" aria-label="Chats" (keydown)="moverse($event)">
               @for (c of chats(); track c.conversation_id) {
                 <li>
                   <app-fila-chat [chat]="c" [ahora]="ahora()" [activa]="c.conversation_id === abiertaId()" [cuenta]="cuentaDeFila(c)"
                                  [borrador]="abierta.borradores()[c.conversation_id] ?? ''" [marcarArchivado]="buscando()"
+                                 [envio]="abierta.envios()[c.conversation_id] ?? null" [enfocable]="c.conversation_id === conFoco()" (focusin)="enfocada.set(c.conversation_id)"
                                  (abrir)="abrir(c)" (marcar)="marcar(c, $event)" />
                 </li>
               }
             </ul>
             @if (siguiente()) {
+              @if (errorMas(); as e) { <p class="nota mala" role="alert">{{ e }}</p> }
               <button type="button" class="cargar-mas" (click)="cargarMas()" [disabled]="cargandoMas()">{{ cargandoMas() ? 'Cargando más chats…' : 'Cargar más' }}</button>
             }
             @if (buscando() && cuentaActual() && !cargando()) {
@@ -159,20 +173,29 @@ interface Renglon {
             }
           </div>
           @if (bloqueo(); as b) { <p class="bloqueo" role="alert">{{ b }}</p> }
+          <!-- Al pie: aparece y desaparece sin mover los chats de sitio. -->
+          @if (enOtras(); as o) {
+            <button type="button" class="en-otras" (click)="irALoUrgente(o.cuentas)">
+              <app-icono nombre="campana" /><span><b>{{ o.cuantos > 99 ? '99+' : o.cuantos }} por responder</b> en {{ o.donde }}</span><app-icono nombre="desplegar" />
+            </button>
+          }
         </div>
       }
 
       <!-- ------------------------------------------------ el chat -->
-      <article class="chat" aria-label="Chat abierto">
+      <article class="chat" aria-label="Chat abierto" [attr.inert]="tapa() ? '' : null">
         @if (abierta.conversacion(); as c) {
-          <app-cabecera-chat [chat]="c" [cuenta]="cuentaALaVista()" [deColor]="angosto() && conCuentas()" [conLista]="!!cuentaActual()" [fichaAbierta]="conFicha()"
-                             (volver)="volverA(2)" (ficha)="conFicha() ? cerrarFicha() : abrirFicha()" (marcar)="marcar(c, $event)" (resolver)="resolviendo.set(true)" />
+          <app-cabecera-chat [chat]="c" [cuenta]="cuentaALaVista()" [conLista]="!!cuentaActual()" [fichaAbierta]="conFicha()" [enFranja]="turno.ofrece"
+                             (volver)="volverA(2)" (ficha)="conFicha() ? cerrarFicha() : abrirFicha()" (marcar)="marcar(c, $event)" (resolver)="preguntarSiResuelto()" (cerrar)="cerrarChat()" />
+          <!-- Donde se ve la lista, ya lo dice ella. -->
+          @if (sinRed()) { <p class="tira sin-red" role="status">{{ enLinea() ? 'Sin conexión' : 'Sin internet' }}. Los mensajes nuevos no aparecerán hasta que vuelva.</p> }
           <!-- Un cambio del que no se supo si se hizo ya lo dice la franja de abajo, con su botón. -->
           @if (!abierta.tomaIncierta() && abierta.error(); as e) { <p class="tira" role="alert">{{ e }}</p> }
+          <app-fondo-chat />
           <div class="ventana">
-            @if (abierta.aviso(); as a) { <p class="aviso" role="status">{{ a }}</p> }
+            @if (abierta.aviso(); as a) { <p class="aviso" role="status">{{ a }}@if (abierta.devuelto()) { <button type="button" (click)="abierta.atender('TOMAR')">{{ abierta.esperaba() ? 'Responder yo' : 'Deshacer' }}</button> }</p> }
             <div class="hilo" #hilo (scroll)="alDesplazar()" (wheel)="soltar()" (touchmove)="soltar()" (pointerdown)="soltar()" (keydown)="soltar()" tabindex="0" role="region" aria-label="Mensajes">
-              <div class="contenido" #contenido>
+              <div class="contenido" #contenido role="log" [attr.aria-live]="anuncia() ? 'polite' : 'off'" [attr.aria-busy]="abierta.cargandoHilo()">
                 @if (abierta.cursorAnteriores()) {
                   <p class="anteriores">
                     <button type="button" (click)="verAnteriores()" [disabled]="abierta.cargandoAnteriores()">
@@ -192,37 +215,35 @@ interface Renglon {
                       }
                     </li>
                   } @empty {
-                    <li class="vacio">{{ abierta.errorHilo() ?? (abierta.cargandoHilo() ? 'Cargando el chat…' : 'Todavía no hay mensajes.') }}</li>
+                    @if (abierta.errorHilo(); as e) {
+                      <li class="vacio" role="alert">{{ e }} <button type="button" (click)="abierta.cargarHilo({ reemplazar: true })" [disabled]="abierta.cargandoHilo()">Reintentar</button></li>
+                    } @else { <li class="vacio">{{ abierta.cargandoHilo() ? 'Cargando el chat…' : 'Todavía no hay mensajes.' }}</li> }
                   }
                   @for (p of envio.cola(); track p) {
                     <li class="saliente primera">
-                      <div class="pendiente" aria-live="polite">
-                        <p>{{ p.texto }}</p>
-                        <span><app-icono nombre="reloj" />{{ p.estado === 'sin-confirmar' ? 'Sin confirmar' : 'Enviando…' }}</span>
-                      </div>
+                      <app-pendiente-chat class="pendiente" [texto]="p.texto" [incierto]="p.estado === 'sin-confirmar'" [espera]="!!abierta.envioIncierto()" />
                     </li>
                   }
                 </ol>
               </div>
             </div>
-            @if (nuevos() > 0) {
-              <button type="button" class="nuevos" (click)="verNuevos()">{{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }}<app-icono nombre="desplegar" /></button>
-            }
+            @if (nuevos() > 0 || lejos()) { <app-bajar-chat [nuevos]="nuevos()" (bajar)="verNuevos()" /> }
           </div>
-          <app-turno-chat [ahora]="ahora()" (resolver)="resolviendo.set(true)" />
+          <app-turno-chat #turno [ahora]="ahora()" (resolver)="preguntarSiResuelto()" (alCuadro)="escribirle()" />
           <app-responder [ahora]="ahora()" [motivo]="ventanaDeRed()" [persona]="c.contacto?.nombre ?? c.nombre ?? null" />
         } @else if (listos()) {
-          <app-sin-chat [esperan]="esperando()" [total]="pendientes.total()" [ahora]="ahora()" [cuentas]="conCuentas() ? cuentas() : []"
+          <app-sin-chat [esperan]="esperando()" [sinChats]="sinChats()" [sinElegir]="eligiendo()" [total]="pendientes.total()" [ahora]="ahora()" [cuentas]="conCuentas() ? cuentas() : []"
                         (abrir)="abrir($event)" (verTodas)="irALoUrgente([])" />
         }
       </article>
 
       @if (conFicha() && abierta.conversacion(); as c) {
         <div class="tras-ficha" (click)="cerrarFicha()" aria-hidden="true"></div>
-        <app-ficha-chat class="ficha" [chat]="c" [ahora]="ahora()" [cuenta]="cuentaDelChat()" [otros]="otros()" [ocupada]="abierta.ocupada()"
-                        (cerrar)="cerrarFicha()" (irA)="abrir($event)" />
+        <app-ficha-chat class="ficha" animate.leave="se-va" [chat]="c" [ahora]="ahora()" [cuenta]="cuentaDelChat()" [otros]="otros()" [tapa]="tapa()"
+                        (cerrar)="cerrarFicha()" (irA)="irAlOtro($event)" />
       }
       <app-aviso-cuenta [llamado]="llamado()" [visible]="llamando()" (ver)="atenderLlamado()" (cerrar)="llamando.set(false)" />
+      <app-aviso-breve [aviso]="aLaVista()" [visible]="conBreve() || conRevisar()" (cerrar)="cerrarAviso()" />
     </section>
 
     @if (resolviendo()) {
@@ -238,9 +259,9 @@ interface Renglon {
     <ng-template #menu>
       <div class="menu-chat" cdkMenu>
         <app-cabeza-menu titulo="Más opciones" />
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="historial.emit()"><app-icono nombre="reloj" />Chats antiguos</button>
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportar.emit(cuentaActual()?.red === 'whatsapp' ? cuenta() : '')"><app-icono nombre="descargar" />Exportar a Excel</button>
         <button type="button" cdkMenuItem (cdkMenuItemTriggered)="cambiarTema()"><app-icono [nombre]="oscuro() ? 'sol' : 'luna'" />{{ oscuro() ? 'Modo claro' : 'Modo oscuro' }}</button>
-        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="exportar.emit()"><app-icono nombre="descargar" />Exportar a Excel</button>
-        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="historial.emit()"><app-icono nombre="reloj" />Historial del bot anterior</button>
         @if (angosto() && conCuentas() && !eligiendo()) {
           <hr class="aparte" />
           <a cdkMenuItem routerLink="/inicio" [replaceUrl]="enHoja()"><app-icono nombre="inicio" />Volver al CRM</a>
@@ -259,7 +280,8 @@ interface Renglon {
 export class BandejaConversaciones implements OnInit {
   /** Los parámetros de la URL con que se abrió la pantalla, o nada si se volvió del historial. */
   readonly consulta = input<Lector | null>(null);
-  readonly exportar = output<void>();
+  /** De qué número son los chats que se ven; vacío si son de varios. */
+  readonly exportar = output<string>();
   readonly historial = output<void>();
 
   protected readonly abierta = inject(ConversacionAbierta);
@@ -269,7 +291,9 @@ export class BandejaConversaciones implements OnInit {
   private readonly bandeja = inject(BandejaApi);
   private readonly numerosApi = inject(NumerosApi);
   private readonly capas = inject(Capas);
+  private readonly inyector = inject(Injector);
   protected readonly menuCrm = inject(MenuCrm);
+  private readonly raiz = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly cambios = inject(ChangeDetectorRef);
   private readonly router = inject(Router, { optional: true });
   private capaFicha: Capa | null = null;
@@ -279,8 +303,13 @@ export class BandejaConversaciones implements OnInit {
   private readonly numeros = signal<Numero[]>([]);
   private readonly redes = signal<CuentaDeRed[]>([]);
   private redesListas = false;
+  /** No se sabe cuáles hay porque no se pudieron traer: se reintenta con cada sondeo. */
+  protected readonly numerosFallo = signal(false);
   /** Ya se sabe qué números hay: antes no se puede decir si hay que elegir uno. */
   protected readonly listos = signal(false);
+  /** Cuántas cuentas había la última vez: mientras se cargan, se guarda su sitio y nada salta al llegar. */
+  private readonly habia = cuantasGuardadas();
+  protected readonly siluetas = computed(() => (this.listos() ? 0 : this.habia));
   protected readonly cuentas = computed(() => cuentasDe(this.numeros(), this.redes()));
   /** Con un solo número, o si no se pudo saber cuáles hay, no hay nada que elegir. */
   protected readonly conCuentas = computed(() => this.numeros().length > 1);
@@ -289,9 +318,11 @@ export class BandejaConversaciones implements OnInit {
   protected readonly cuentaActual = computed(() => this.cuentas().find((k) => k.clave === this.cuenta()) ?? null);
   /** No caben los WhatsApp al lado de sus chats: son la primera pantalla. */
   protected readonly angosto = signal(esCelular());
-  protected readonly eligiendo = computed(() => this.angosto() && this.conCuentas() && !this.cuenta() && !this.llegando());
+  protected readonly eligiendo = computed(() => this.angosto() && (this.conCuentas() || this.siluetas() > 0) && !this.cuenta() && !this.llegando());
 
   protected readonly filtro = signal<FiltroBandeja>(FILTRO_BANDEJA_VACIO);
+  /** Lo que hay en el buscador. El filtro lo sigue un momento después, cuando se deja de escribir. */
+  protected readonly escrito = signal('');
   /** En una lista que junta varias cuentas, solo las de WhatsApp o las de una red (`Origen.clave`). */
   protected readonly soloDe = signal('');
   protected readonly chats = signal<ConversacionBandejaApi[]>([]);
@@ -300,12 +331,61 @@ export class BandejaConversaciones implements OnInit {
   protected readonly cargandoMas = signal(false);
   protected readonly errorLista = signal<string | null>(null);
   protected readonly avisoLista = signal<string | null>(null);
+  /** «Cargar más» falló: se dice al lado del botón, que es donde se está mirando. */
+  protected readonly errorMas = signal<string | null>(null);
+  /** El último refresco falló: lo que se ve puede ser viejo. */
+  protected readonly listaVieja = signal(false);
   protected readonly bloqueo = signal<string | null>(null);
   protected readonly archivadas = signal(0);
+  /** El lector de pantalla lee lo que llega, no los mensajes que ya estaban al abrir el chat. */
+  protected readonly anuncia = signal(false);
+  /** Se llegó al chat por un enlace: su fila se acerca a la vista cuando esté en la lista. */
+  private porAcercar = false;
+
+  /** El navegador sabe si hay internet antes de que falle nada. */
+  protected readonly enLinea = signal(globalThis.navigator?.onLine !== false);
+  protected readonly sinRed = computed(() => !this.enLinea() || this.pendientes.sinConexion());
+
+  /** El aviso con «Deshacer»: el último se conserva mientras se va. */
+  private readonly breve = signal<Breve | null>(null);
+  protected readonly conBreve = signal(false);
+  /** Lo que salió mal en chats que no se están viendo. No es de una sola vez: sigue mientras falte revisar alguno. */
+  private readonly revisar = computed<(Breve & { cuales: string }) | null>(() => {
+    const sesiones = this.abierta.porRevisar();
+    const chat = sesiones[0]?.conversacion();
+    if (!chat) return null;
+    const s = sesiones[0];
+    const quien = nombreDeChat(chat);
+    const texto = sesiones.length > 1
+      ? `${sesiones.length} ${sesiones.every((x) => x.envioIncierto()) ? 'mensajes sin confirmar' : 'chats por revisar'}`
+      : s.envioIncierto() ? `No sabemos si llegó tu mensaje a ${quien}`
+      : s.errorEnvio() ? `No salió tu mensaje a ${quien}`
+      : `Falta revisar un cambio en el chat de ${quien}`;
+    return { texto, accion: 'Ver', hacer: () => this.abrir(chat), queda: true, cuales: sesiones.map((x) => `${x.id} ${x.envio()}`).join() };
+  });
+  /** Los que se cerraron con la ✕: vuelve a salir si hay otros. */
+  private readonly revisarCerrado = signal('');
+  protected readonly conRevisar = computed(() => !!this.revisar() && this.revisar()!.cuales !== this.revisarCerrado());
+  /** «Deshacer» dura unos segundos; debajo sigue lo que hay que revisar. */
+  protected readonly aLaVista = computed<Breve | null>(() => (this.conRevisar() && !this.conBreve() ? this.revisar() : this.breve()));
+  /** Cuántos chats de cada WhatsApp tienen algo sin confirmar: su marca en la columna. */
+  protected readonly porRevisarEn = computed<Readonly<Record<string, number>>>(() => {
+    const r: Record<string, number> = {};
+    for (const s of this.abierta.porRevisar()) {
+      const clave = this.claveDe(s.conversacion()!);
+      r[clave] = (r[clave] ?? 0) + 1;
+    }
+    return r;
+  });
 
   protected readonly conFicha = signal(false);
+  private readonly ancho = signal(Infinity);
+  /** La ficha no cabe al lado del chat y lo tapa: lo de atrás no recibe el foco. Son los anchos de `bandeja.scss`. */
+  protected readonly tapa = computed(() => this.conFicha() && !!this.abierta.conversacion() && (this.angosto() || this.ancho() < (this.conCuentas() ? 1360 : 1180)));
   protected readonly resolviendo = signal(false);
   protected readonly nuevos = signal(0);
+  /** Se subió: lo último ya no se ve. */
+  protected readonly lejos = signal(false);
   protected readonly ahora = signal(Date.now());
 
   /** Qué se pide al bot; nulo si todavía no hay de qué WhatsApp. Pedir lo mismo otra vez no vuelve a cargar la lista. */
@@ -313,6 +393,14 @@ export class BandejaConversaciones implements OnInit {
     if (!this.cuenta() && (!this.listos() || this.conCuentas())) return null;
     return { ...consultaBandeja(this.filtro()), ...consultaDeCuenta(this.soloDe() || this.cuenta()) };
   }, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
+  /** Todavía no escribió nadie. */
+  protected readonly sinChats = computed(() => !this.cargando() && !this.errorLista() && !this.chats().length && this.filtro().vista === 'todas' && !this.buscando() && !this.soloDe() && !this.archivadas());
+  /** De toda la lista, Tab para en un solo chat: el último en que se estuvo, el abierto o el primero. */
+  protected readonly enfocada = signal<string | null>(null);
+  protected readonly conFoco = computed(() => {
+    const ids = this.chats().map((c) => c.conversation_id);
+    return [this.enfocada(), this.abiertaId()].find((id) => id && ids.includes(id)) ?? ids[0] ?? null;
+  });
   protected readonly buscando = computed(() => this.filtro().q.trim().length > 0);
   protected readonly titulo = computed(() => {
     const k = this.cuentaActual();
@@ -429,6 +517,7 @@ export class BandejaConversaciones implements OnInit {
   private esperaban: { ids: Set<string>; total: number } | null = null;
 
   private readonly filtros = viewChild(FiltrosChat);
+  private readonly responder = viewChild(Responder);
   private readonly hilo = viewChild<ElementRef<HTMLElement>>('hilo');
   private readonly contenido = viewChild<ElementRef<HTMLElement>>('contenido');
   /** El hilo está abajo del todo: los mensajes nuevos se ven sin hacer nada. */
@@ -436,46 +525,54 @@ export class BandejaConversaciones implements OnInit {
   /** Hasta cuándo se sostiene el hilo en lo primero que faltaba leer. */
   private sostener = 0;
   private topeAnterior = 0;
+  /** Hasta cuándo lo que se mueva el hilo es por el teclado, que cambia el alto, y no por la persona. */
+  private acomodando = 0;
   /** El hilo que llegue es el de un chat que se acaba de abrir: se lee entero. */
   private recienAbierto = false;
   private enCola = 0;
   private sondeos = 0;
   /** De dónde se abrió la ficha: al cerrarla se vuelve ahí. */
   private antesDeLaFicha: HTMLElement | null = null;
-  private ultimoCambio = 0;
+  private ultimoCambio = this.abierta.cambios();
+  /** Sube cada vez que la persona elige qué ver o se pone a escribir: lo que se estaba abriendo solo ya no se abre. */
+  private decision = 0;
+  /** Los cambios de cada chat que todavía no contesta el servidor: van de uno en uno y en orden. */
+  private readonly marcando = new Map<string, { cambio: CambioMarcas }[]>();
+  private readonly turnoMarcas = new Map<string, Promise<unknown>>();
   private espera_: ReturnType<typeof setTimeout> | undefined;
-  /** El chat que se pidió abrir mientras salía un mensaje: se abre en cuanto termine. */
-  private readonly porAbrir = signal<ConversacionBandejaApi | null>(null);
+  /** El navegador todavía está yendo a otra página: la URL se pone al día cuando termine. */
+  private reponiendo: ReturnType<typeof setTimeout> | undefined;
+  /** Se pasó de la ficha al chat de la misma persona en otro WhatsApp: ocupa la página de la ficha y «atrás» vuelve al de antes. */
+  private saltando = false;
   /** Cuántos faltaban leer en el chat que se acaba de abrir, hasta que llegue su hilo. */
   private faltaban = 0;
   /** Se entró con un enlace a un chat que todavía no abre: hasta saber de qué WhatsApp es, no se elige ninguno ni se toca la URL. */
   private readonly llegando = signal(false);
 
   ngOnInit(): void {
-    // Sin los números (bot caído) no hay entre qué elegir: van todos los chats juntos.
-    const numeros = this.numerosApi.listar().catch(() => []).then((n) => {
-      this.numeros.set(n.filter((x) => x.estado !== 'POR_CONECTAR'));
-      this.listos.set(true);
-      this.acomodar();
-    });
+    const numeros = this.cargarNumeros();
     void this.bandeja.cuentasDeRedes().catch(() => []).then((c) => {
       this.redes.set(c);
       this.redesListas = true;
       this.acomodar();
+      this.recordarCuantas();
     });
     const consulta = this.consulta();
     const id = consulta?.get('id');
-    if (consulta) this.filtro.set(filtroBandejaDesdeQuery(consulta));
+    if (consulta) {
+      this.ponerFiltro(filtroBandejaDesdeQuery(consulta));
+      this.soloDe.set(consulta.get('solo') ?? '');
+    }
     // Un enlace que ya dice qué ver (la campana, Inicio) no es de ningún WhatsApp en particular; el de un chat, es del suyo.
     this.cuenta.set(consulta?.get('numero') ?? (id ? '' : YA_DICE_QUE_VER.some((p) => consulta?.get(p)) ? TODOS : cuentaGuardada()));
     if (!id) return;
     // Se vuelve con «atrás» a un chat que tenía la ficha abierta (se fue a Contactos, por ejemplo).
     const conFicha = this.pagina().capa === 'ficha';
     this.llegando.set(true);
-    void Promise.all([this.abrirPorId(id, consulta!.get('tel')), numeros]).then(() => {
+    void Promise.all([this.abrirPorId(id, consulta!.get('tel')), numeros]).then(([abrio]) => {
       const c = this.abierta.conversacion();
       if (c) this.ponerEnSuCuenta(c);
-      if (conFicha && c?.conversation_id === id) this.abrirFicha(true);
+      if (abrio && conFicha && c?.conversation_id === id) this.abrirFicha(true);
       this.llegando.set(false);
       this.acomodar();
     });
@@ -484,7 +581,12 @@ export class BandejaConversaciones implements OnInit {
   constructor() {
     const destruir = inject(DestroyRef);
     this.capas.encender();
-    destruir.onDestroy(() => this.capas.apagar());
+    this.capas.pasarDeLargo();
+    destruir.onDestroy(() => {
+      this.capas.apagar();
+      // Lo que esté saliendo o por comprobar se queda en su sesión.
+      this.abierta.cerrar();
+    });
     const angosta = globalThis.matchMedia?.(CELULAR);
     const medirAncho = () => {
       this.angosto.set(esCelular());
@@ -527,14 +629,24 @@ export class BandejaConversaciones implements OnInit {
       const total = this.pendientes.total();
       if (this.pendientes.listo() && this.listos()) untracked(() => this.mirarQuienEspera(esperan, total));
     });
-    effect((alLimpiar) => {
-      if (!this.llamando()) return;
-      const t = setTimeout(() => this.llamando.set(false), DURA_LLAMADO_MS);
-      alLimpiar(() => clearTimeout(t));
+    effect(() => {
+      this.filtro();
+      this.soloDe();
+      this.abiertaId();
+      this.cuenta();
+      if (this.listos() && !this.llegando()) untracked(() => !this.reponiendo && this.sincronizarUrl());
     });
     effect(() => {
-      const [filtro, abierta, cuenta] = [this.filtro(), this.abiertaId(), this.cuenta()];
-      if (this.listos() && !this.llegando()) untracked(() => this.sincronizarUrl(filtro, abierta, cuenta));
+      const id = this.abiertaId();
+      if (!this.porAcercar || !this.chats().some((c) => c.conversation_id === id)) return;
+      this.porAcercar = false;
+      afterNextRender(() => this.raiz.querySelector('.cv-fila.activa')?.scrollIntoView?.({ block: 'nearest' }), { injector: this.inyector });
+    });
+    effect((alLimpiar) => {
+      const listo = !!this.abiertaId() && !this.abierta.cargandoHilo();
+      if (!listo) return this.anuncia.set(false);
+      const t = setTimeout(() => this.anuncia.set(true), 500);
+      alLimpiar(() => clearTimeout(t));
     });
     // Tomar, devolver, resolver o escribir: la lista se pone al día enseguida.
     effect(() => {
@@ -543,12 +655,12 @@ export class BandejaConversaciones implements OnInit {
       this.ultimoCambio = n;
       untracked(() => void this.cargarLista(true));
     });
+    // El botón que se pulsó desaparece al cambiar quién responde: el cursor pasa al cuadro.
+    let habiaAccion = false;
     effect(() => {
-      const c = this.porAbrir();
-      if (c && !this.abierta.enCurso()) untracked(() => this.abrir(c));
-    });
-    effect(() => {
-      if (!this.abierta.incierta()) this.bloqueo.set(null);
+      const hay = this.abierta.accionEnCurso() !== null;
+      if (habiaAccion && !hay) afterNextRender(() => document.activeElement === document.body && this.responder()?.enfocar(), { injector: this.inyector });
+      habiaAccion = hay;
     });
     // Lo que se acaba de escribir se ve, aunque se estuviera leyendo más arriba.
     effect(() => {
@@ -564,7 +676,7 @@ export class BandejaConversaciones implements OnInit {
     });
     effect((alLimpiar) => {
       if (!this.abierta.aviso()) return;
-      const t = setTimeout(() => this.abierta.aviso.set(null), DURA_AVISO_MS);
+      const t = setTimeout(() => this.abierta.aviso.set(null), this.abierta.devuelto() ? DURA_DESHACER_MS : DURA_AVISO_MS);
       alLimpiar(() => clearTimeout(t));
     });
     // Un mensaje, una foto que termina de cargar o el cuadro que crece: si se estaba abajo, se sigue abajo.
@@ -575,6 +687,7 @@ export class BandejaConversaciones implements OnInit {
       const observador = new ResizeObserver(() => {
         if (Date.now() < this.sostener) this.irAlNoLeido();
         else if (this.alFondo) this.bajar();
+        this.medirLejos();
       });
       observador.observe(hilo);
       observador.observe(contenido);
@@ -585,23 +698,63 @@ export class BandejaConversaciones implements OnInit {
     const minuto = setInterval(() => this.ahora.set(Date.now()), 30_000);
     const alVolver = () => void this.sondear();
     document.addEventListener('visibilitychange', alVolver);
+    const alCambiarLaRed = () => {
+      this.enLinea.set(navigator.onLine);
+      if (!navigator.onLine) return;
+      this.abierta.volvioLaRed();
+      void this.sondear();
+    };
+    window.addEventListener('online', alCambiarLaRed);
+    window.addEventListener('offline', alCambiarLaRed);
     const atras = this.location?.subscribe(() => this.alNavegar());
     destruir.onDestroy(() => {
       clearInterval(reloj);
       clearInterval(minuto);
       clearTimeout(this.espera_);
+      clearTimeout(this.reponiendo);
       document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('online', alCambiarLaRed);
+      window.removeEventListener('offline', alCambiarLaRed);
       atras?.unsubscribe();
     });
-    this.seguirAlTeclado(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, destruir);
+    const raiz = this.raiz;
+    if (typeof ResizeObserver !== 'undefined') {
+      const observador = new ResizeObserver(() => this.ancho.set(raiz.clientWidth));
+      observador.observe(raiz);
+      destruir.onDestroy(() => observador.disconnect());
+    }
+    this.seguirAlTeclado(raiz, destruir);
   }
 
   // ---------------------------------------------------------------- los WhatsApp
+
+  /** Sin los números (bot caído) no hay entre qué elegir: van todos los chats juntos, y se vuelve a preguntar. */
+  protected async cargarNumeros(): Promise<void> {
+    const tarde = this.listos();
+    try {
+      const numeros = await this.numerosApi.listar();
+      this.numerosFallo.set(false);
+      this.numeros.set(numeros.filter((x) => x.estado !== 'POR_CONECTAR'));
+      // Llegaron cuando ya se estaba usando la lista de todos: se queda esa, con los números al lado.
+      if (tarde && this.conCuentas() && !this.cuenta()) this.cuenta.set(TODOS);
+    } catch {
+      this.numerosFallo.set(true);
+    }
+    this.listos.set(true);
+    this.acomodar();
+    this.recordarCuantas();
+  }
+
+  private recordarCuantas(): void {
+    if (this.listos() && this.redesListas && !this.numerosFallo()) guardarCuantas(this.conCuentas() ? this.cuentas().length : 0);
+  }
 
   /** Con los números y las redes ya sabidos: que lo elegido exista. Un filtro que no se ve escondería chats. */
   private acomodar(): void {
     if (!this.listos() || this.llegando()) return;
     const cuenta = this.cuenta();
+    // Un origen que no está entre los del menú (un enlace viejo) escondería chats sin decirlo.
+    if (this.soloDe() && this.redesListas && !this.origenes().some((o) => o.clave === this.soloDe())) this.soloDe.set('');
     if (!this.conCuentas()) {
       // Sin nada que elegir, «Todos juntos» ya era esta lista: se queda la que está llegando.
       if (cuenta === TODOS) this.cuenta.set('');
@@ -617,24 +770,25 @@ export class BandejaConversaciones implements OnInit {
 
   /** Se entra como a otro celular: desde el principio, sin la búsqueda ni el filtro del anterior. */
   protected elegirCuenta(clave: string, vista: IdVistaBandeja = 'todas', recordar = true): void {
+    this.decidir();
     const c = this.abierta.conversacion();
-    if (c && clave !== TODOS && this.claveDe(c) !== clave) {
-      if (this.abierta.ocupada()) {
-        this.abierta.aviso.set(this.abierta.incierta() ? 'Pulsa «Verificar» antes de cambiar de WhatsApp.' : 'Espera a que termine el envío para cambiar de WhatsApp.');
-        return;
-      }
-      this.cerrar();
-    }
+    if (c && clave !== TODOS && this.claveDe(c) !== clave) this.cerrar();
     if (recordar) guardarCuenta(clave);
     this.ponerCuenta(clave, { vista, q: '' });
   }
 
   protected ponerCuenta(clave: string, filtro: FiltroBandeja = FILTRO_BANDEJA_VACIO): void {
-    clearTimeout(this.espera_);
     if (clave !== this.cuenta() || this.soloDe()) this.chats.set([]);
     this.soloDe.set('');
     this.cuenta.set(clave);
-    this.filtro.set({ ...filtro });
+    this.ponerFiltro({ ...filtro });
+  }
+
+  /** El buscador enseña siempre lo mismo que filtra la lista: lo que se escribía a medias se olvida. */
+  private ponerFiltro(f: FiltroBandeja): void {
+    clearTimeout(this.espera_);
+    this.escrito.set(f.q);
+    this.filtro.set(f);
   }
 
   private claveDe(c: ConversacionBandejaApi): string {
@@ -691,13 +845,24 @@ export class BandejaConversaciones implements OnInit {
   // ---------------------------------------------------------------- lista
 
   protected elegir(vista: IdVistaBandeja): void {
-    clearTimeout(this.espera_);
-    this.filtro.set({ vista, q: '' });
+    this.decidir();
+    this.ponerFiltro({ vista, q: '' });
   }
 
   protected buscar(q: string): void {
+    this.escrito.set(q);
     clearTimeout(this.espera_);
     this.espera_ = setTimeout(() => this.filtro.update((f) => ({ ...f, q })), ESPERA_BUSQUEDA_MS);
+  }
+
+  /** Flecha abajo y arriba, Inicio y Fin: de un chat a otro. */
+  protected moverse(e: KeyboardEvent): void {
+    const filas = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.cv-fila')];
+    const i = filas.indexOf(e.target as HTMLElement);
+    const a = ({ ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: filas.length - 1 } as Record<string, number>)[e.key];
+    if (i < 0 || a === undefined) return;
+    e.preventDefault();
+    filas[a]?.focus();
   }
 
   protected quitarFiltros(): void {
@@ -712,7 +877,7 @@ export class BandejaConversaciones implements OnInit {
 
   /** La hoja ya sumó una página: el enlace ocupa esa. */
   protected enHoja(): boolean {
-    return conHojas();
+    return esCelular();
   }
 
   protected async copiar(texto: string): Promise<void> {
@@ -729,6 +894,7 @@ export class BandejaConversaciones implements OnInit {
     const pedido = this.pedido();
     if (!cursor || !pedido || this.cargandoMas()) return;
     this.cargandoMas.set(true);
+    this.errorMas.set(null);
     try {
       const pagina = await this.bandeja.listar(pedido, cursor);
       if (!pagina) return;
@@ -736,20 +902,21 @@ export class BandejaConversaciones implements OnInit {
       this.chats.update((c) => [...c, ...pagina.items.filter((x) => !vistos.has(x.conversation_id))]);
       this.siguiente.set(pagina.next_cursor ?? null);
     } catch (e) {
-      this.avisoLista.set(textoDeFallo(falloDe(e)));
+      if (this.pedido() === pedido) this.errorMas.set(textoDeCarga('más chats', falloDe(e)));
     } finally {
       this.cargandoMas.set(false);
     }
   }
 
   /** La primera página. En silencio (sondeo) se conserva lo que se cargó con «Cargar más» y el chat abierto. */
-  private async cargarLista(silencioso = false): Promise<void> {
+  protected async cargarLista(silencioso = false): Promise<void> {
     const pedido = this.pedido();
     // «Cargar más» en marcha: pedir otra vez la primera página descartaría la que viene en camino.
     if (!pedido || (silencioso && this.cargandoMas())) return;
     if (!silencioso) {
       this.cargando.set(true);
       this.siguiente.set(null);
+      this.errorMas.set(null);
     }
     try {
       const pagina = await this.bandeja.listar(pedido);
@@ -767,21 +934,22 @@ export class BandejaConversaciones implements OnInit {
       this.conteo.anotar(pagina.no_leidas_por_cuenta ?? [], red ? this.cuentas().filter((k) => k.red === red).map((k) => k.id) : null);
       this.errorLista.set(null);
       this.avisoLista.set(null);
+      this.listaVieja.set(false);
       const abierta = pagina.items.find((c) => c.conversation_id === this.abiertaId());
-      if (abierta && !this.abierta.ocupada()) this.abierta.actualizar(abierta);
+      if (abierta && !this.abierta.enCurso()) this.abierta.actualizar(abierta);
     } catch (e) {
-      const texto = textoDeFallo(falloDe(e));
       if (!silencioso) this.chats.set([]);
-      if (this.chats().length === 0) this.errorLista.set(texto);
-      else this.avisoLista.set(`No pudimos actualizar la lista: ${texto}`);
+      if (this.chats().length === 0) this.errorLista.set(textoDeCarga('los chats', falloDe(e)));
+      else this.listaVieja.set(true);
     } finally {
       if (!silencioso) this.cargando.set(false);
     }
   }
 
-  /** Cada 5 s: la lista, el estado del chat abierto y su hilo. En pausa con una acción en curso o incierta. */
+  /** Cada 5 s: la lista, el estado del chat abierto y su hilo. En pausa solo con una acción en curso: lo que falta comprobar ya está guardado. */
   private async sondear(): Promise<void> {
-    if (document.visibilityState !== 'visible' || this.abierta.ocupada()) return;
+    if (this.numerosFallo() && document.visibilityState === 'visible') void this.cargarNumeros();
+    if (document.visibilityState !== 'visible' || this.abierta.enCurso()) return;
     this.sondeos++;
     if (this.faltaContar() && (this.eligiendo() || this.sondeos % CONTAR_CADA === 0)) void this.conteo.contar();
     const id = this.abiertaId();
@@ -792,8 +960,34 @@ export class BandejaConversaciones implements OnInit {
     if (llegaron > 0 && !this.alFondo) this.nuevos.update((n) => n + llegaron);
   }
 
+  private avisar(b: Breve): void {
+    this.breve.set(b);
+    this.conBreve.set(true);
+  }
+
+  protected cerrarAviso(): void {
+    if (this.conBreve()) this.conBreve.set(false);
+    else this.revisarCerrado.set(this.revisar()?.cuales ?? '');
+  }
+
+  /** Manda un cambio de un chat cuando terminen los que ya se pidieron de él: el último que se pide es el que queda. */
+  private enOrden(id: string, cambio: CambioMarcas): Promise<unknown> {
+    const mio = { cambio };
+    this.marcando.set(id, [...(this.marcando.get(id) ?? []), mio]);
+    const p = (this.turnoMarcas.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => this.bandeja.marcar(id, cambio)).finally(() => {
+      const quedan = this.marcando.get(id)!.filter((x) => x !== mio);
+      if (quedan.length) this.marcando.set(id, quedan);
+      else {
+        this.marcando.delete(id);
+        this.turnoMarcas.delete(id);
+      }
+    });
+    this.turnoMarcas.set(id, p);
+    return p;
+  }
+
   /** Fijar, archivar, marcar como leído o no. Se ve al instante; si falla, se deshace y se dice. */
-  protected async marcar(c: ConversacionBandejaApi, cambio: CambioMarcas): Promise<void> {
+  protected async marcar(c: ConversacionBandejaApi, cambio: CambioMarcas, deshace = false): Promise<void> {
     const id = c.conversation_id;
     // Marcar como no leído el chat abierto lo cierra, como en WhatsApp: si no, se volvería a leer solo.
     if ((cambio.leida === false || cambio.archivada) && id === this.abiertaId()) this.volverA(2);
@@ -802,14 +996,31 @@ export class BandejaConversaciones implements OnInit {
       ...(cambio.fijada === undefined ? {} : { fijada: cambio.fijada }),
       ...(cambio.archivada === undefined ? {} : { archivada: cambio.archivada }),
     });
-    try {
-      await this.bandeja.marcar(id, cambio);
-    } catch (e) {
-      this.avisoLista.set(textoDeFallo(falloDe(e)));
-      this.cambiar(id, { no_leidos: c.no_leidos, marcada_no_leida: c.marcada_no_leida, fijada: c.fijada, archivada: c.archivada });
-      return;
+    if (cambio.archivada !== undefined && !deshace) {
+      const antes = !cambio.archivada;
+      // Archivar también quita el alfiler: al deshacer se vuelve a poner.
+      const como: CambioMarcas = { archivada: antes, ...(cambio.archivada && c.fijada ? { fijada: true } : {}) };
+      this.avisar({ texto: cambio.archivada ? 'Chat archivado' : 'Chat desarchivado', accion: 'Deshacer', hacer: () => void this.marcar(c, como, true) });
     }
-    void this.cargarLista(true);
+    try {
+      await this.enOrden(id, cambio);
+    } catch {
+      // Si después se pidió otra cosa sobre lo mismo, manda eso.
+      const despues = this.marcando.get(id) ?? [];
+      const pisado = (Object.keys(cambio) as (keyof CambioMarcas)[]).some((k) => despues.some((x) => k in x.cambio));
+      if (!pisado) {
+        this.conBreve.set(false);
+        this.avisoLista.set('No se pudo guardar el cambio en ese chat. Inténtalo otra vez.');
+        this.cambiar(id, {
+          ...(cambio.leida === undefined ? {} : { no_leidos: c.no_leidos, marcada_no_leida: c.marcada_no_leida }),
+          ...(cambio.fijada === undefined ? {} : { fijada: c.fijada }),
+          ...(cambio.archivada === undefined ? {} : { archivada: c.archivada }),
+        });
+        return;
+      }
+    }
+    // Con otro cambio de ese chat en camino, la lista de ahora ya sería vieja.
+    if (!this.marcando.has(id)) void this.cargarLista(true);
   }
 
   private cambiar(id: string, cambio: Partial<ConversacionBandejaApi>): void {
@@ -820,88 +1031,105 @@ export class BandejaConversaciones implements OnInit {
 
   // ---------------------------------------------------------------- abrir y cerrar
 
-  protected abrir(c: ConversacionBandejaApi): void {
+  /** La persona eligió qué ver, o ya está escribiendo. */
+  protected decidir(): void {
+    this.decision++;
+  }
+
+  protected abrir(c: ConversacionBandejaApi, deEnlace = false): void {
+    this.decidir();
+    // Se eligió este mientras cargaba el del enlace: manda este, también en la URL.
+    if (!deEnlace) this.llegando.set(false);
     const otro = c.conversation_id !== this.abiertaId();
-    if (otro && this.abierta.enCurso()) {
-      this.porAbrir.set(c);
-      return;
-    }
-    this.porAbrir.set(null);
-    if (!this.abierta.abrir(c)) {
-      this.bloqueo.set('No sabemos si salió lo último de este chat. Pulsa «Verificar» antes de abrir otro.');
-      return;
-    }
+    this.abierta.abrir(c);
     this.bloqueo.set(null);
     this.ponerEnSuCuenta(c);
-    if (!otro) return;
+    // Ya estaba abierto: se pulsa para escribir.
+    if (!otro) return this.responder()?.enfocar();
     this.alFondo = true;
     this.sostener = 0;
     this.topeAnterior = 0;
     this.recienAbierto = true;
     this.nuevos.set(0);
+    this.lejos.set(false);
     this.primerNoLeido.set(null);
     this.faltaban = c.no_leidos ?? 0;
   }
 
+  /** Al chat de la misma persona en otro WhatsApp. Si la ficha lo iba a tapar, se cierra. */
+  protected irAlOtro(c: ConversacionBandejaApi): void {
+    if (this.tapa()) {
+      this.saltando = this.capas.saltar(this.capaFicha);
+      this.conFicha.set(false);
+    }
+    this.abrir(c);
+  }
+
   /** Las flechas de volver: 2 son los chats y 1, los WhatsApp. Si lo que se ve sumó páginas al navegador, se vuelve por ellas. */
   protected volverA(nivel: 1 | 2): void {
-    const paginas = this.nivelDeLaUrl() - nivel;
-    if (this.angosto() && paginas > 0 && (this.pagina().debajo ?? 0) >= paginas && !this.abierta.ocupada()) {
-      // Las de los chats y las de lo que tengan encima.
-      this.location!.historyGo(-paginas - this.capas.salir());
+    const debajo = this.pagina().debajo ?? 0;
+    if (nivel === 2 && debajo > 0 && this.enLaUrl().has('id')) {
+      // La del chat y las de lo que tenga encima.
+      this.location!.historyGo(-1 - this.capas.salir());
       return;
     }
+    const encima = this.capas.salir();
     this.cerrar();
-    if (nivel === 1 && !this.abiertaId()) this.ponerCuenta('');
+    if (nivel === 2) return;
+    this.ponerCuenta('');
+    // Los WhatsApp son la primera página: se quitan todas las demás de una vez.
+    if (debajo + encima > 0) this.capas.retroceder(debajo + encima);
   }
 
   private cerrar(): void {
-    this.porAbrir.set(null);
-    if (this.abierta.cerrar()) {
-      this.conFicha.set(false);
-      this.capas.olvidar();
-      this.bloqueo.set(null);
-    } else if (this.abierta.incierta()) {
-      this.bloqueo.set('No sabemos si salió lo último de este chat. Pulsa «Verificar» antes de salir.');
-    }
+    this.decidir();
+    this.abierta.cerrar();
+    this.conFicha.set(false);
+    this.capas.olvidar();
+    this.bloqueo.set(null);
   }
 
   /**
-   * «Atrás» y «adelante» en el celular. Atrás cierra lo que esté encima del chat y, si no hay nada, el chat; después, los chats de ese
-   * WhatsApp, y quedan todos los WhatsApp. Adelante lo vuelve a abrir.
+   * «Atrás» y «adelante» en el celular. Atrás cierra lo que esté encima del chat y, si no hay nada, el chat; después, la búsqueda, el
+   * filtro o los archivados; después, los chats de ese WhatsApp, y quedan todos los WhatsApp. Adelante lo vuelve a abrir.
    */
   private alNavegar(): void {
-    this.capas.atras();
-    const [ruta, query] = (this.location?.path() ?? '').split('?');
-    if (ruta !== '/conversaciones') return;
-    const parametros = new URLSearchParams(query ?? '');
+    // Fue la propia pantalla, que quitó una página de más: manda lo que se ve.
+    const propio = this.capas.atras();
+    if (this.capas.yendo()) return;
+    if (this.location?.path().split('?')[0] !== '/conversaciones') return;
+    const parametros = this.enLaUrl();
+    // De eso se encarga la pantalla que tiene a las dos.
+    if (pestanaDesdeQuery(parametros) === 'historial') return;
+    if (this.capas.pasarDeLargo()) return;
+    if (propio) return this.reponerUrl();
     const id = parametros.get('id');
     const cuenta = parametros.get('numero') ?? '';
+    const filtro = filtroBandejaDesdeQuery(parametros);
+    const solo = parametros.get('solo') ?? '';
     const abierta = this.abiertaId();
     const seCierra = !id && !!abierta;
-    if (seCierra) {
-      const enviando = this.abierta.enCurso();
-      this.cerrar();
-      if (this.abiertaId()) {
-        // Con un envío en curso o sin confirmar el chat no se cierra: se dice por qué y la URL vuelve a decir cuál es.
-        this.abierta.aviso.set(enviando ? 'Espera un momento: el mensaje todavía se está enviando.' : 'No sabemos si salió lo último. Pulsa «Verificar» antes de salir.');
-        this.reponerUrl();
-        return;
-      }
-    }
+    if (seCierra) this.cerrar();
     // De un chat se vuelve a la lista de SU WhatsApp, aunque se llegara a él desde otro (por un aviso o la ficha).
     const cambia = cuenta !== this.cuenta() && (cuenta ? !seCierra : this.angosto());
-    if (this.conCuentas() && cambia) this.ponerCuenta(cuenta, filtroBandejaDesdeQuery(parametros));
-    if (seCierra && cuenta && cuenta !== this.cuenta()) this.reponerUrl();
+    const f = this.filtro();
+    const otroFiltro = filtro.vista !== f.vista || filtro.q !== f.q.trim() || solo !== this.soloDe();
+    if (this.conCuentas() && cambia) this.ponerCuenta(cuenta, filtro);
+    else if (otroFiltro && !seCierra) this.ponerFiltro(filtro);
+    if (!seCierra) this.soloDe.set(solo);
+    else if (otroFiltro || (cuenta && cuenta !== this.cuenta())) this.reponerUrl();
     if (id && id !== abierta) void this.abrirPorId(id, null);
     else if (id && this.pagina().capa === 'ficha') this.abrirFicha(true);
   }
 
   /** La URL vuelve a decir lo que se ve cuando el navegador termina de ir a la otra página: antes, la borraría. */
   private reponerUrl(): void {
-    setTimeout(() => {
+    clearTimeout(this.reponiendo);
+    this.reponiendo = setTimeout(() => {
+      this.reponiendo = undefined;
+      if (this.llegando()) return;
       if (this.router?.currentNavigation()) this.reponerUrl();
-      else if (this.location?.path().split('?')[0] === '/conversaciones') this.sincronizarUrl(this.filtro(), this.abiertaId(), this.cuenta());
+      else if (this.location?.path().split('?')[0] === '/conversaciones') this.sincronizarUrl();
     }, 50);
   }
 
@@ -913,6 +1141,8 @@ export class BandejaConversaciones implements OnInit {
   protected abrirFicha(yaEnHistorial = false): void {
     if (this.conFicha()) return;
     this.antesDeLaFicha = document.activeElement as HTMLElement | null;
+    // En el celular la ficha los tapa: «atrás» debe volver al chat, no a ellos.
+    if (this.angosto()) this.responder()?.cerrarEmojis();
     this.conFicha.set(true);
     this.capaFicha = this.capas.abrir('ficha', () => this.ocultarFicha(), yaEnHistorial);
   }
@@ -922,34 +1152,74 @@ export class BandejaConversaciones implements OnInit {
     this.capas.cerrada(this.capaFicha);
   }
 
-  /** Escape cierra la ficha, si no había nada encima que cerrar antes. */
-  protected alEscapar(e: Event): void {
-    if (this.conFicha() && !e.defaultPrevented && !(e.target as HTMLElement).closest('[role="dialog"]')) this.cerrarFicha();
+  /**
+   * Escape cierra lo que esté más arriba: la ficha y, si no está, el chat, como en WhatsApp de la computadora. Los menús, los diálogos y
+   * lo que se abre desde el cuadro se cierran solos antes, y en un buscador con algo escrito, Escape lo borra.
+   */
+  protected alEscapar(evento: Event): void {
+    const e = evento as KeyboardEvent;
+    const donde = e.target instanceof HTMLElement ? e.target : document.body;
+    // Con una ventana, un menú o el menú del CRM abiertos, Escape es suyo, esté donde esté el foco.
+    if (e.defaultPrevented || e.repeat || e.isComposing || document.querySelector('[role="dialog"]:not(app-ficha-chat), .cdk-overlay-container [role="menu"]')) return;
+    if (this.menuCrm.abierto()) return this.menuCrm.cerrar();
+    if (donde !== document.body && !this.raiz.contains(donde)) return;
+    if (this.conFicha()) return this.cerrarFicha();
+    if (donde instanceof HTMLInputElement && donde.type === 'search' && donde.value) return;
+    if (this.abiertaId() && !conHojas()) this.cerrarChat();
+  }
+
+  /** Lo escrito queda como borrador, y el foco, en ese chat de la lista. */
+  protected cerrarChat(): void {
+    this.enfocada.set(this.abiertaId());
+    this.volverA(2);
+    afterNextRender(() => {
+      if (document.activeElement === document.body) this.raiz.querySelector<HTMLElement>('.cv-fila[tabindex="0"]')?.focus({ preventScroll: true });
+    }, { injector: this.inyector });
   }
 
   private ocultarFicha(): void {
     this.conFicha.set(false);
     // El foco se va con la ficha: vuelve a lo que la abrió.
-    setTimeout(() => {
-      if (document.activeElement === document.body && this.antesDeLaFicha?.isConnected) this.antesDeLaFicha.focus({ preventScroll: true });
-    });
+    afterNextRender(() => {
+      const foco = document.activeElement;
+      if ((foco === document.body || foco?.closest('app-ficha-chat')) && this.antesDeLaFicha?.isConnected) this.antesDeLaFicha.focus({ preventScroll: true });
+    }, { injector: this.inyector });
   }
 
-  /** Un enlace `?id=` (la campana, Inicio, una ficha): se busca en lo que ya hay y, si no, en el bot. */
-  private async abrirPorId(id: string, telefono: string | null): Promise<void> {
+  /**
+   * Un enlace `?id=` (la campana, Inicio, una ficha) o «atrás»: se busca en lo que ya hay y, si no, en el bot. Si mientras se busca la
+   * persona elige otra cosa o empieza a escribir, ya no se abre. Dice si lo abrió.
+   */
+  private async abrirPorId(id: string, telefono: string | null): Promise<boolean> {
+    this.decidir();
+    const decision = this.decision;
     const conocida = [...this.chats(), ...this.esperando()].find((c) => c.conversation_id === id);
     try {
       const c = conocida ?? (await this.bandeja.localizar(id, telefono));
-      if (c) this.abrir(c);
+      if (decision !== this.decision) return false;
+      this.porAcercar = !!c;
+      if (c) this.abrir(c, true);
       else this.bloqueo.set('No encontramos ese chat. Búscalo por su nombre o su teléfono.');
+      return !!c;
     } catch (e) {
-      this.bloqueo.set(textoDeFallo(falloDe(e)));
+      if (decision === this.decision) this.bloqueo.set(textoDeCarga('los mensajes de ese chat', falloDe(e)));
+      return false;
     }
   }
 
   /** Dos pulsaciones seguidas mandan uno solo. */
   protected reintentar(texto: string): void {
     if (!this.envio.cola().some((m) => m.texto === texto)) void this.envio.mandar({ type: 'text', body: texto }, texto);
+  }
+
+  protected escribirle(): void {
+    this.responder()?.enfocar();
+  }
+
+  protected preguntarSiResuelto(): void {
+    // El segundo clic de un doble clic caería en el fondo de la pregunta y la cerraría.
+    ignorarElDobleClic();
+    this.resolviendo.set(true);
   }
 
   protected resolver(): void {
@@ -980,7 +1250,7 @@ export class BandejaConversaciones implements OnInit {
     const id = c.conversation_id;
     this.cambiar(id, { no_leidos: 0, marcada_no_leida: false });
     // Si falla, la lista lo volverá a traer sin leer en el próximo sondeo.
-    void this.bandeja.marcar(id, { leida: true, hasta: mensajes[mensajes.length - 1].sequence }).then(() => this.cargarLista(true), () => undefined);
+    void this.enOrden(id, { leida: true, hasta: mensajes[mensajes.length - 1].sequence }).then(() => this.cargarLista(true), () => undefined);
   }
 
   protected async verAnteriores(): Promise<void> {
@@ -999,7 +1269,13 @@ export class BandejaConversaciones implements OnInit {
     });
   }
 
+  private medirLejos(): void {
+    const h = this.hilo()?.nativeElement;
+    this.lejos.set(!!h && h.scrollHeight - h.scrollTop - h.clientHeight > LEJOS_PX);
+  }
+
   protected verNuevos(): void {
+    this.lejos.set(false);
     this.sostener = 0;
     this.alFondo = true;
     this.bajar();
@@ -1015,6 +1291,7 @@ export class BandejaConversaciones implements OnInit {
   /** Alguien movió el hilo: ya no se le lleva a ningún lado. */
   protected soltar(): void {
     this.sostener = 0;
+    this.acomodando = 0;
   }
 
   protected alDesplazar(): void {
@@ -1022,9 +1299,11 @@ export class BandejaConversaciones implements OnInit {
     if (!h) return;
     const subio = h.scrollTop < this.topeAnterior - 1;
     this.topeAnterior = h.scrollTop;
-    // Deja de seguir lo último solo quien sube: una foto que termina de cargar también aleja el final.
-    if (h.scrollHeight - h.scrollTop - h.clientHeight < 48) this.alFondo = true;
+    // Deja de seguir lo último solo quien sube: una foto que termina de cargar o el teclado que se va también alejan el final.
+    if (subio && this.alFondo && Date.now() < this.acomodando) this.bajar();
+    else if (h.scrollHeight - h.scrollTop - h.clientHeight < 48) this.alFondo = true;
     else if (subio) this.alFondo = false;
+    this.medirLejos();
     if (this.alFondo && (this.nuevos() || this.abierta.conversacion()?.no_leidos)) this.llegoAbajo();
     if (h.scrollTop < 60 && h.scrollHeight > h.clientHeight && this.abierta.cursorAnteriores() && !this.abierta.cargandoAnteriores()) void this.verAnteriores();
   }
@@ -1060,28 +1339,58 @@ export class BandejaConversaciones implements OnInit {
     return cuentaDeChat(c, this.cuentas());
   }
 
-  /** Qué pantalla dice la URL: 1, los WhatsApp; 2, los chats de uno; 3, un chat. */
-  private nivelDeLaUrl(): number {
-    const query = new URLSearchParams(this.location?.path().split('?')[1] ?? '');
-    return query.has('id') ? 3 : query.has('numero') || !this.conCuentas() ? 2 : 1;
+  private enLaUrl(): URLSearchParams {
+    return new URLSearchParams(this.location?.path().split('?')[1] ?? '');
   }
 
-  /** La URL refleja lo que se ve, sin navegar. En el celular, entrar a un WhatsApp o a un chat suma una página: «atrás» vuelve por ellas. */
-  private sincronizarUrl(f: FiltroBandeja, abierta: string | null, cuenta: string): void {
+  /**
+   * Cuántas páginas hay por encima de la primera pantalla: los chats de un WhatsApp, lo que se aparta de ellos (los archivados, un
+   * filtro de «Más» o una búsqueda) y el chat abierto. Los filtros que están siempre a la vista no suman.
+   */
+  private hondura(query: URLSearchParams): number {
+    const numero = this.conCuentas() && (query.has('numero') || query.has('id'));
+    return Number(numero) + Number(apartado(query)) + Number(query.has('id'));
+  }
+
+  /** La URL refleja lo que se ve, sin navegar. En el celular, lo que se abre encima de otra cosa suma una página: «atrás» vuelve por ellas. */
+  private sincronizarUrl(): void {
     if (!this.location) return;
-    const lista = new URLSearchParams(queryDesdeFiltroBandeja(f));
+    const [cuenta, abierta] = [this.cuenta(), this.abiertaId()];
+    const camino = [new URLSearchParams(cuenta ? { numero: cuenta } : {})];
+    const lista = new URLSearchParams(queryDesdeFiltroBandeja(this.filtro()));
+    if (this.soloDe()) lista.set('solo', this.soloDe());
     if (cuenta) lista.set('numero', cuenta);
-    const query = new URLSearchParams(lista);
-    if (abierta) query.set('id', abierta);
-    const sube = (abierta ? 3 : cuenta || !this.conCuentas() ? 2 : 1) - this.nivelDeLaUrl();
-    if (!this.angosto() || sube <= 0) {
-      this.location.replaceState('/conversaciones', query.toString(), this.location.getState());
+    if (apartado(lista)) camino.push(lista);
+    else camino[0] = lista;
+    if (abierta) camino.push(new URLSearchParams([...lista, ['id', abierta]]));
+    const query = camino.at(-1)!;
+
+    const url = this.enLaUrl();
+    const sube = this.hondura(query) - this.hondura(url);
+    let debajo = this.pagina().debajo ?? 0;
+    const saltando = this.saltando;
+    this.saltando = false;
+    const enChat = url.has('id');
+    // Falta llegar a una página que se pidió: al llegar se vuelve a pasar por aquí.
+    if (this.angosto() && !saltando && this.capas.yendo()) return;
+    if (this.angosto() && !saltando && !enChat && sube > 0) {
+      // De los WhatsApp directo a un chat (un aviso): debajo queda su lista.
+      for (const q of camino.slice(-sube)) {
+        const estado = { debajo: ++debajo };
+        if (this.capas.ocupar()) this.location.replaceState('/conversaciones', q.toString(), estado);
+        else this.location.go('/conversaciones', q.toString(), estado);
+      }
       return;
     }
-    const debajo = this.pagina().debajo ?? 0;
-    // De los WhatsApp directo a un chat (un aviso): debajo queda su lista.
-    if (sube === 2) this.location.go('/conversaciones', lista.toString(), { debajo: debajo + 1 });
-    this.location.go('/conversaciones', query.toString(), { debajo: debajo + sube });
+    if (this.angosto() && !saltando) {
+      // El menú donde se eligió todavía tiene su página: cuando se quite, se vuelve a pasar por aquí.
+      if (this.capas.porQuitar()) return;
+      // Se quitó desde la pantalla el filtro, la búsqueda o el chat: es lo mismo que «atrás». Con un chat abierto al lado de la lista,
+      // filtrar no suma ni quita páginas: la suya siempre es una, y al cerrarlo la lista de debajo se pone al día.
+      const sobran = Math.min(debajo, enChat ? Number(!abierta) : -sube);
+      if (sobran > 0) return this.capas.retroceder(sobran);
+    }
+    this.location.replaceState('/conversaciones', query.toString(), saltando ? { debajo: debajo + 1 } : this.location.getState());
   }
 
   /** En el celular el teclado tapa la página en vez de achicarla: el chat toma el alto que queda a la vista. */
@@ -1089,7 +1398,13 @@ export class BandejaConversaciones implements OnInit {
     const vista = globalThis.visualViewport;
     if (!vista) return;
     const medir = () => {
+      // Con los dedos se amplió la página: lo que se ve es un trozo, no una pantalla más baja.
+      if (vista.scale > 1.01) return;
+      const teclado = Math.round(window.innerHeight - vista.height);
+      if (teclado > ALTO_TECLADO_PX) raiz.style.setProperty('--alto-teclado', `${teclado}px`);
+      raiz.classList.toggle('poco-alto', vista.height < 260);
       raiz.style.setProperty('--alto-visible', `${vista.height}px`);
+      this.acomodando = Date.now() + ACOMODA_MS;
       raiz.style.setProperty('--corrido', `${vista.offsetTop}px`);
     };
     medir();
@@ -1101,6 +1416,9 @@ export class BandejaConversaciones implements OnInit {
     });
   }
 }
+
+/** Esa URL no es la de todos los chats de un WhatsApp, sino la de una parte: los archivados, un filtro de «Más» o una búsqueda. */
+const apartado = (query: URLSearchParams) => VISTAS_EN_MAS.includes(query.get('vista') as IdVistaBandeja) || !!query.get('q') || !!query.get('solo');
 
 /** El texto de un mensaje del equipo que no salió, si nadie lo volvió a mandar después. */
 function repetible(m: MensajeBandeja, despues: readonly MensajeBandeja[]): string | null {

@@ -4,6 +4,7 @@ import type { CambioMarcas, ConversacionBandejaApi } from '../../core/conversaci
 import { Icono } from '../../shared/icono';
 import { NOMBRE_CANAL, canalDe, esDeRed } from '../redes/automatizaciones/conversacion-red';
 import { CabezaMenu } from './cabeza-menu';
+import { conHojas } from './capas';
 import { ConversacionAbierta } from './conversacion-abierta';
 import type { CuentaChat } from './cuentas';
 import { FotoChat } from './foto-chat';
@@ -12,17 +13,17 @@ import { nombreDeChat, telefonoDeChat } from './identidad';
 /**
  * La cabecera del chat abierto: con quién se habla. Quién responde lo dice la franja de encima del cuadro para escribir.
  *
- * A qué WhatsApp escribió solo se dice donde no se ve la lista de ese WhatsApp: en el celular, que además pinta la cabecera de su
- * color, y en «Todos juntos». Se dice con una frase: «Ventas · +51…» parecería el número de Ventas, y es el de la persona.
+ * A qué WhatsApp escribió solo se dice donde no se ve la lista de ese WhatsApp: en el celular y en «Todos juntos». Su nombre va de su
+ * color y se dice con una frase: «Ventas · +51…» parecería el número de Ventas, y es el de la persona.
  */
 @Component({
   selector: 'app-cabecera-chat',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, CabezaMenu, FotoChat],
-  host: { '[class.de-color]': 'deColor() && !!cuenta()', '[class.con-lista]': 'conLista()', '[attr.data-cuenta]': 'cuenta()?.color' },
+  host: { '[class.con-lista]': 'conLista()', '[attr.data-cuenta]': 'cuenta()?.color' },
   template: `
     @let c = chat();
-    <button type="button" class="redondo volver" (click)="volver.emit()" aria-label="Volver a los chats"><app-icono nombre="volver" /></button>
+    <button type="button" class="redondo volver" (click)="volver.emit()" aria-label="Volver a los chats"><app-icono nombre="atras" /></button>
     <button type="button" class="quien" (click)="ficha.emit()" [attr.aria-expanded]="fichaAbierta()" title="Ver información del contacto">
       <app-foto-chat [chat]="c" />
       <span class="textos">
@@ -38,44 +39,42 @@ import { nombreDeChat, telefonoDeChat } from './identidad';
       <div class="menu-chat" cdkMenu>
         <app-cabeza-menu titulo="Opciones del chat" />
         <button type="button" cdkMenuItem (cdkMenuItemTriggered)="ficha.emit()"><app-icono nombre="persona" />Información del contacto</button>
-        @if (puedeDevolver()) {
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ fijada: !c.fijada })"><app-icono nombre="fijar" />{{ c.fijada ? 'Desfijar chat' : 'Fijar chat' }}</button>
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ leida: false })"><app-icono nombre="chat" />Marcar como no leído</button>
+        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ archivada: !c.archivada })"><app-icono nombre="archivar" />{{ c.archivada ? 'Desarchivar chat' : 'Archivar chat' }}</button>
+        @let devolver = puedeDevolver() && !enFranja()('DEVOLVER');
+        @let resuelve = puedeResolver() && !enFranja()('CERRAR');
+        @if (devolver || puedeTomar() || resuelve || computadora()) { <hr class="aparte" /> }
+        @if (devolver) {
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="abierta.atender('DEVOLVER')"><app-icono nombre="bot" />Que siga el bot</button>
         }
         @if (puedeTomar()) {
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="abierta.atender('TOMAR')"><app-icono [nombre]="c.state === 'AUTOMATICA' ? 'silencio' : 'persona'" />{{ tomar() }}</button>
         }
-        @if (puedeResolver()) {
+        @if (resuelve) {
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="resolver.emit()"><app-icono nombre="visto" />Marcar resuelto</button>
         }
-        <hr class="aparte" />
-        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ fijada: !c.fijada })">
-          <app-icono nombre="fijar" />{{ c.fijada ? 'Desfijar' : 'Fijar arriba' }}
-        </button>
-        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ leida: false })"><app-icono nombre="chat" />Marcar como no leído</button>
-        <button type="button" cdkMenuItem (cdkMenuItemTriggered)="marcar.emit({ archivada: !c.archivada })">
-          <app-icono nombre="archivar" />{{ c.archivada ? 'Desarchivar' : 'Archivar' }}
-        </button>
+        @if (computadora()) { <button type="button" cdkMenuItem (cdkMenuItemTriggered)="cerrar.emit()"><app-icono nombre="cerrar" />Cerrar chat</button> }
       </div>
     </ng-template>
   `,
   styles: `
     :host { display: flex; align-items: center; gap: 0.25rem; flex: none; min-height: 3.75rem; padding: 0.25rem 0.5rem 0.25rem 0.75rem; background: var(--superficie); border-bottom: 1px solid var(--borde); }
-    .redondo { display: grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto-sec); }
+    .redondo { display: grid; place-items: center; flex: none; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: var(--texto); }
+    /* Se pulsan todo el día: el color cambia al instante, y lo ancho no se encoge. */
+    .redondo { transition: transform var(--dur-rapida) var(--ease-out); }
+    .quien { transition: none; }
+    .quien:active { transform: none; background: var(--fila-pulsada); }
     .redondo app-icono { width: 1.375rem; height: 1.375rem; }
     .volver { display: none; }
-    .volver app-icono { width: 1.625rem; height: 1.625rem; }
     .quien { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; min-height: 3.125rem; padding: 0 0.25rem; border: 0; border-radius: 0.5rem; background: none; color: inherit; text-align: left; font-weight: 400; }
     app-foto-chat { --foto: 2.5rem; }
     .textos { display: grid; min-width: 0; }
-    .cv-hilo-titulo { overflow: hidden; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
-    .donde { overflow: hidden; font-size: var(--fs-xs); line-height: 1.3; color: var(--texto-sec); text-overflow: ellipsis; white-space: nowrap; }
+    .cv-hilo-titulo { overflow: hidden; font-size: 1rem; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+    .donde { overflow: hidden; font-size: 0.8125rem; line-height: 1.3; color: var(--texto-sec); text-overflow: ellipsis; white-space: nowrap; }
     .de b { color: var(--cuenta-texto); font-weight: 600; }
     .telefono + .de::before { content: ' · '; }
     .telefono { font-variant-numeric: tabular-nums; }
-    /* En el celular la cabecera es del color del WhatsApp que se abrió, como en su lista. */
-    :host(.de-color) { border-bottom: 0; background: var(--cuenta); color: #fff; }
-    :host(.de-color) :is(.redondo, .donde, .de b) { color: #fff; }
-    :host(.de-color) :focus-visible { outline-color: #fff; }
     @container chats (max-width: 700px) {
       :host { gap: 0; padding: 0.25rem; }
       .volver { display: grid; }
@@ -86,9 +85,6 @@ import { nombreDeChat, telefonoDeChat } from './identidad';
     }
     /* En una tableta la lista de al lado ya dice de qué WhatsApp es. */
     @container chats (min-width: 700.02px) { :host(.con-lista) .de { display: none; } }
-    @media (hover: hover) and (pointer: fine) {
-      :host(.de-color) button:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
-    }
   `,
 })
 export class CabeceraChat {
@@ -97,17 +93,20 @@ export class CabeceraChat {
   readonly chat = input.required<ConversacionBandejaApi>();
   /** A qué WhatsApp escribió, si hace falta decirlo. */
   readonly cuenta = input<CuentaChat | null>(null);
-  /** Pintada del color de esa cuenta. */
-  readonly deColor = input(false);
   /** Al lado está la lista de esa cuenta, si caben las dos. */
   readonly conLista = input(false);
   readonly fichaAbierta = input(false);
+  /** Qué ofrece ya la franja de quién responde: no se repite aquí. */
+  readonly enFranja = input<(accion: 'DEVOLVER' | 'CERRAR') => boolean>(() => false);
 
   readonly volver = output<void>();
   readonly ficha = output<void>();
   readonly marcar = output<CambioMarcas>();
   readonly resolver = output<void>();
+  /** Solo donde el chat está al lado de la lista: en el celular ya está la flecha. */
+  readonly cerrar = output<void>();
 
+  protected readonly computadora = () => !conHojas();
   protected readonly nombre = computed(() => nombreDeChat(this.chat()));
   /** Su teléfono o, si no hay nada que añadir al nombre, por qué. En una red no hay teléfono: se dice cuál es. */
   protected readonly detalle = computed(() => {

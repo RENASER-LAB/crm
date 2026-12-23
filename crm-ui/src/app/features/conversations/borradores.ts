@@ -14,6 +14,15 @@ export function leerBorradores(almacen: () => Storage = () => sessionStorage): R
   }
 }
 
+/** Se cerró la sesión: no queda nada de los clientes en este equipo. */
+export function olvidarBorradores(almacen: () => Storage = () => sessionStorage): void {
+  try {
+    almacen().removeItem(CLAVE_BORRADORES);
+  } catch {
+    // Sin almacenamiento no había nada guardado.
+  }
+}
+
 /** Los borradores con este cambiado; sin texto, se quita. Si el navegador no deja guardar, siguen en memoria. */
 export function guardarBorrador(
   actuales: Record<string, string>,

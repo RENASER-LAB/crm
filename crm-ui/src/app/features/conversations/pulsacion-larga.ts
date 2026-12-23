@@ -1,5 +1,6 @@
 import { CdkContextMenuTrigger } from '@angular/cdk/menu';
 import { DestroyRef, Directive, ElementRef, inject, output } from '@angular/core';
+import { ignorarLaSoltura } from './toques';
 
 /** Cuánto hay que mantener pulsado en el celular para abrir las opciones. */
 export const PULSACION_LARGA_MS = 450;
@@ -7,18 +8,19 @@ export const PULSACION_LARGA_MS = 450;
 /**
  * Mantener pulsado abre las opciones, como en WhatsApp: `<… [cdkContextMenuTriggerFor]="menu" appPulsacionLarga (pulsado)="…">`.
  *
- * Android avisa solo de la pulsación larga (`contextmenu`) y el menú se abre por su cuenta; el iPhone no, y ahí se cuenta el
- * tiempo. Se abre al soltar: si se abriera antes, el toque que termina caería fuera del menú y lo cerraría.
+ * Se abren con el dedo todavía puesto. Android además avisa por su cuenta (`contextmenu`), un poco después; el iPhone, no. Al soltar,
+ * el navegador puede mandar un clic a lo que haya quedado debajo del dedo: el fondo que cierra la hoja o una de sus opciones. Ese clic
+ * no es de nadie (`ignorarLaSoltura`).
  */
 @Directive({
   selector: '[appPulsacionLarga]',
   host: {
     '(pointerdown)': 'empieza($event)',
     '(pointermove)': 'seMueve($event)',
-    '(pointerup)': 'termina()',
+    '(pointerup)': 'olvida()',
     '(pointercancel)': 'olvida()',
-    '(contextmenu)': 'olvida()',
-    '(click)': 'toca()',
+    '(contextmenu)': 'avisaElSistema()',
+    '(click)': 'pulsado.emit()',
   },
 })
 export class PulsacionLarga {
@@ -28,8 +30,6 @@ export class PulsacionLarga {
   private readonly menu = inject(CdkContextMenuTrigger);
   private espera: ReturnType<typeof setTimeout> | undefined;
   private donde: { x: number; y: number } | null = null;
-  private larga = false;
-  private ignorar = false;
 
   constructor() {
     const elemento = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -40,10 +40,13 @@ export class PulsacionLarga {
 
   protected empieza(e: PointerEvent): void {
     this.olvida();
-    this.ignorar = false;
     if (e.pointerType !== 'touch' || this.menu.disabled) return;
-    this.donde = { x: e.clientX, y: e.clientY };
-    this.espera = setTimeout(() => (this.larga = true), PULSACION_LARGA_MS);
+    const donde = { x: e.clientX, y: e.clientY };
+    this.donde = donde;
+    this.espera = setTimeout(() => {
+      ignorarLaSoltura();
+      this.menu.open(donde);
+    }, PULSACION_LARGA_MS);
   }
 
   /** El dedo nunca está del todo quieto: hasta 8 px sigue siendo una pulsación; más es desplazarse. */
@@ -51,26 +54,14 @@ export class PulsacionLarga {
     if (this.donde && Math.hypot(e.clientX - this.donde.x, e.clientY - this.donde.y) > 8) this.olvida();
   }
 
-  protected termina(): void {
-    const donde = this.larga ? this.donde : null;
+  /** Android se adelantó a la espera: el menú lo abre CDK con este mismo aviso. */
+  protected avisaElSistema(): void {
+    if (this.donde && !this.menu.disabled) ignorarLaSoltura();
     this.olvida();
-    if (!donde) return;
-    this.ignorar = true;
-    // Después del clic que cierra la pulsación, si el navegador lo manda.
-    setTimeout(() => {
-      this.ignorar = false;
-      this.menu.open(donde);
-    }, 30);
   }
 
   protected olvida(): void {
     clearTimeout(this.espera);
-    this.larga = false;
     this.donde = null;
-  }
-
-  protected toca(): void {
-    if (this.ignorar) this.ignorar = false;
-    else this.pulsado.emit();
   }
 }

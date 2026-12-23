@@ -23,7 +23,8 @@ const CABEN = 6;
   host: { '[class.columna]': 'columna()' },
   template: `
     <header>
-      <div class="titulo" role="heading" [attr.aria-level]="columna() ? 2 : 1">Tus WhatsApp</div>
+      <!-- En la columna es el nombre de la navegación: un título ahí iría antes que el de la lista, que es el de la página. -->
+      <div class="titulo" id="tus-whatsapp" [attr.role]="columna() ? null : 'heading'" [attr.aria-level]="columna() ? null : 1">Tus WhatsApp</div>
       <ng-content select=".redondo" />
     </header>
     @if (!columna()) {
@@ -35,8 +36,10 @@ const CABEN = 6;
         </button>
       }
     }
-    <nav aria-label="Tus WhatsApp">
+    <nav aria-labelledby="tus-whatsapp" [attr.aria-busy]="siluetas() > 0">
       <ul>
+        <!-- Todavía no llegan: se guarda su sitio para que nada salte. -->
+        @for (s of vacias(); track $index) { <li class="cuenta silueta" aria-hidden="true"><span class="celular"></span><span class="datos"><span class="nombre">&nbsp;</span></span></li> }
         @for (k of cuentas(); track k.clave; let i = $index) {
           @let n = conteo.de(k.id);
           <li [class.aparte]="k.red !== 'whatsapp' && cuentas()[i - 1]?.red === 'whatsapp'">
@@ -47,11 +50,13 @@ const CABEN = 6;
                 <span class="nombre" [title]="k.nombre">{{ k.nombre }}</span>
                 @if (k.detalle) { <span class="numero">{{ k.detalle }}</span> }
                 @if (n.esperan) { <span class="esperan">{{ n.esperan > 99 ? '99+' : n.esperan }} por responder</span> }
+                @if (porRevisar()[k.clave]; as r) { <span class="revisar">{{ r }} sin confirmar</span> }
               </span>
               @if (n.sinLeer) { <span class="globo"><span aria-hidden="true">{{ n.sinLeer > 99 ? '99+' : n.sinLeer }}</span><span class="sr-only">{{ n.sinLeer }} sin leer</span></span> }
             </button>
           </li>
         }
+        @if (!siluetas()) {
         <li class="aparte">
           <button type="button" class="cuenta" [class.activa]="columna() && elegida() === todos" [attr.aria-current]="columna() && elegida() === todos ? 'true' : null"
                   data-cuenta="todos" (click)="elegir.emit(todos)">
@@ -63,11 +68,12 @@ const CABEN = 6;
             </span>
           </button>
         </li>
+        }
       </ul>
     </nav>
     <ng-content select=".bloqueo" />
     <footer>
-      @if (celular()) { <a routerLink="/inicio"><app-icono nombre="volver" />Volver al CRM</a> }
+      @if (celular()) { <a routerLink="/inicio"><app-icono nombre="atras" />Volver al CRM</a> }
       @else { <button type="button" (click)="menuCrm.abrir()"><app-icono nombre="menu" />Menú del CRM</button> }
     </footer>
   `,
@@ -75,7 +81,7 @@ const CABEN = 6;
     :host { --fondo: var(--superficie); display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--fondo); }
     header { display: flex; align-items: center; gap: 0.5rem; flex: none; min-height: 3.75rem; padding: 0 0.5rem 0 1rem; }
     .titulo { flex: 1; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; }
-    .buscar { display: flex; align-items: center; gap: 0.75rem; flex: none; min-height: 2.75rem; margin: 0 1rem 0.625rem; padding: 0 1rem; border: 0; border-radius: var(--r-full); background: var(--chat-campo); color: var(--texto-sec); font-weight: 400; text-align: left; }
+    .buscar { display: flex; align-items: center; gap: 0.75rem; flex: none; min-height: 2.75rem; margin: 0 1rem 0.625rem; padding: 0 1rem; border: 0; border-radius: var(--r-full); background: var(--superficie-2); color: var(--texto-sec); font-weight: 400; text-align: left; }
     .te-toca { display: flex; align-items: center; gap: 0.75rem; flex: none; min-height: 2.75rem; margin: 0 1rem 0.5rem; padding: 0.375rem 0.75rem 0.375rem 1rem; border: 0; border-radius: 0.75rem; background: var(--aviso-fondo); color: var(--aviso-texto); font-size: var(--fs-sm); font-weight: 450; text-align: left; }
     .te-toca span { flex: 1; }
 
@@ -83,22 +89,25 @@ const CABEN = 6;
     nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: linear-gradient(transparent, var(--fondo) 60%) bottom / 100% 2rem no-repeat local, linear-gradient(transparent, var(--sombra-pie)) bottom / 100% 0.75rem no-repeat; }
     ul { margin: 0; padding: 0; list-style: none; }
     .aparte { margin-top: 0.375rem; padding-top: 0.375rem; border-top: 1px solid var(--borde); }
-    .cuenta { position: relative; display: flex; align-items: center; gap: 0.875rem; width: 100%; min-height: 4.75rem; padding: 0.625rem 1rem; border: 0; border-radius: 0; background: none; color: inherit; font-weight: 400; text-align: left; user-select: none; }
-    .cuenta:active { transform: none; background: var(--superficie-2); }
+    .cuenta { position: relative; display: flex; align-items: center; gap: 0.875rem; width: 100%; min-height: 4.75rem; padding: 0.625rem 1rem; border: 0; border-radius: 0; background: none; color: inherit; font-weight: 400; text-align: left; user-select: none; transition: none; }
+    .cuenta:active, :host(.columna) .cuenta:active { transform: none; background: var(--fila-pulsada); }
     .cuenta:focus-visible, footer :focus-visible { outline-offset: -2px; }
     .celular { display: grid; place-items: center; flex: none; width: 3.0625rem; height: 3.0625rem; border-radius: 0.875rem; background: var(--cuenta); color: #fff; }
     .celular app-icono { width: 1.625rem; height: 1.625rem; }
+    .silueta .celular, .silueta .nombre { background: color-mix(in srgb, var(--texto) 8%, transparent); }
+    .silueta .nombre { width: 60%; border-radius: var(--r-sm); }
     .datos { display: grid; flex: 1; min-width: 0; }
     .nombre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 1.0625rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
     .numero { overflow: hidden; font-size: var(--fs-xs); line-height: 1.4; color: var(--texto-sec); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .esperan { font-size: var(--fs-xs); font-weight: 650; line-height: 1.4; color: var(--urge-texto); }
+    .revisar { color: var(--mal-texto); font-size: var(--fs-xs); font-weight: 650; line-height: 1.4; }
     .globo { display: grid; place-items: center; flex: none; min-width: 1.375rem; height: 1.375rem; padding: 0 0.375rem; border-radius: var(--r-full); background: var(--chat-globo); color: var(--sobre-globo); font-size: 0.8125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
     footer { flex: none; padding: 0.375rem 0.5rem calc(0.375rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--borde); }
     footer :is(a, button) { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border: 0; border-radius: 0.5rem; background: none; color: var(--texto-sec); font-size: var(--fs-sm); font-weight: 500; text-align: left; text-decoration: none; }
 
     /* La columna de la computadora: más apretada, para que ocho números quepan sin desplazarse. */
-    :host(.columna) { --fondo: var(--chat-campo); border-right: 1px solid var(--borde-fuerte); }
+    :host(.columna) { --fondo: var(--superficie-2); border-right: 1px solid var(--borde); }
     :host(.columna) .titulo { font-size: 1.0625rem; font-weight: 650; }
     :host(.columna) .cuenta { gap: 0.625rem; min-height: 3.25rem; padding: 0.4rem 0.75rem; }
     :host(.columna) .celular { width: 2.25rem; height: 2.25rem; border-radius: 0.625rem; }
@@ -122,8 +131,13 @@ export class CuentasChat {
   readonly elegida = input('');
   /** Al lado de los chats, en la computadora; si no, a pantalla completa. */
   readonly columna = input(false);
+  /** Cuántas cuentas había la última vez, mientras no se sabe cuáles hay ahora. */
+  readonly siluetas = input(0);
+  protected readonly vacias = computed(() => Array.from({ length: this.siluetas() }, (_, i) => i));
   /** Cuántas personas esperan respuesta, entre todas las cuentas. */
   readonly porResponder = input(0);
+  /** Por la clave de cada cuenta, cuántos chats tienen un mensaje que no se sabe si llegó. */
+  readonly porRevisar = input<Readonly<Record<string, number>>>({});
 
   readonly elegir = output<string>();
   readonly buscar = output<void>();

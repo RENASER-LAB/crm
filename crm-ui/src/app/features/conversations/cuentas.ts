@@ -80,6 +80,26 @@ export function nombrarCuentas(cuentas: readonly CuentaChat[]): string {
   return cuentas.length > 2 ? `otras ${cuentas.length} cuentas` : cuentas.map((k) => k.corto).join(' y ');
 }
 
+/** Cuántas cuentas había la última vez, en este navegador; 0 si ninguna o una sola. */
+const CLAVE_CUANTAS = 'crm.chats.cuantas';
+
+export function cuantasGuardadas(): number {
+  try {
+    const n = Number(localStorage.getItem(CLAVE_CUANTAS));
+    return n > 1 ? Math.min(n, 12) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function guardarCuantas(n: number): void {
+  try {
+    localStorage.setItem(CLAVE_CUANTAS, String(n));
+  } catch {
+    // Modo privado: la próxima vez se empieza sin saberlo.
+  }
+}
+
 export function cuentaGuardada(): string {
   try {
     return localStorage.getItem(CLAVE_NUMERO) ?? '';

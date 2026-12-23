@@ -1,4 +1,4 @@
-import { Component, computed, inject, resource, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { BandejaApi } from '../../core/conversaciones/bandeja-api';
 import { Numero, NumerosApi, etiquetaNumero } from '../../core/numeros/numeros-api';
 import { EventoAdminResumen, GestionEventos } from '../../core/eventos/gestion-eventos';
@@ -46,7 +46,7 @@ export function ordenarPorFecha(eventos: EventoAdminResumen[]): EventoAdminResum
           >
             <option value="">Todos los números</option>
             @for (n of numeros(); track n.id) {
-              <option [value]="n.id">{{ etiqueta(n) }}</option>
+              <option [value]="n.id" [selected]="n.id === cuentaId()">{{ etiqueta(n) }}</option>
             }
           </select>
         </label>
@@ -55,7 +55,7 @@ export function ordenarPorFecha(eventos: EventoAdminResumen[]): EventoAdminResum
         type="button"
         class="primary exp-boton"
         (click)="descargar()"
-        [disabled]="descargando()"
+        [attr.aria-disabled]="descargando() || null"
       >
         {{ descargando() ? 'Descargando…' : 'Descargar' }}
       </button>
@@ -96,6 +96,9 @@ export function ordenarPorFecha(eventos: EventoAdminResumen[]): EventoAdminResum
       width: 100%;
       min-width: 0;
     }
+    /* No se apaga con «disabled»: perdería el foco y no se sabría que terminó. */
+    .exp-boton { border-radius: var(--r-full); background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+    .exp-boton[aria-disabled] { opacity: 0.6; cursor: progress; }
     .exp-aviso {
       flex: 1 0 100%;
       margin: 0;
@@ -135,7 +138,9 @@ export class ExportarContactos {
     loader: () => this.numerosApi.listar().catch(() => [] as Numero[]),
   });
   protected readonly numeros = computed(() => this.listaNumeros.value() ?? []);
-  protected readonly cuentaId = signal('');
+  /** El que se está viendo: es el que se quiere exportar. */
+  readonly numero = input('');
+  protected readonly cuentaId = linkedSignal(() => this.numero());
   protected readonly eventoId = signal('');
   protected readonly descargando = signal(false);
   protected readonly aviso = signal<{ tipo: 'info' | 'error'; texto: string } | null>(null);

@@ -49,7 +49,7 @@ describe('ScorecardChip (spec 043, U-02)', () => {
   });
 
   it('sin calificar y coach apagado se dicen con palabras', async () => {
-    expect((await pintar({ ...BASE, estado: 'SIN_CALIFICAR', total: null })).textContent).toContain('Sin calificar');
+    expect((await pintar({ ...BASE, estado: 'SIN_CALIFICAR', total: null })).textContent).toContain('Aún sin nota');
   });
 
   it('coach apagado no muestra puntaje', async () => {

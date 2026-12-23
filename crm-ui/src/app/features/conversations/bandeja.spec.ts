@@ -9,10 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import type { ConversacionBandejaApi, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import { PaseApi, PaseHumano } from '../../core/conversaciones/pase-api';
+import { BajarChat } from './bajar-chat';
 import { BandejaConversaciones, ESPERA_BUSQUEDA_MS, mezclar } from './bandeja';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { CLAVE_NUMERO, TODOS } from './cuentas';
 import { EnvioConversacion } from './envio';
+import { MenuCrm } from './menu-crm';
 
 export const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const minutosAtras = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
@@ -41,6 +43,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
   const consultar = vi.fn();
   const total = signal(2);
   const esperan = signal<ConversacionBandejaApi[]>([]);
+  const sinConexion = signal(false);
 
   const el = () => f.nativeElement as HTMLElement;
   const texto = (selector: string) => el().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
@@ -102,6 +105,8 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     esperan.set([]);
     sessionStorage.clear();
     localStorage.removeItem(CLAVE_NUMERO);
+    localStorage.removeItem('crm.chats.cuantas');
+    sinConexion.set(false);
     paseDePrueba = null;
     TestBed.configureTestingModule({
       providers: [
@@ -109,7 +114,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: PaseApi, useValue: { leer: vi.fn(async () => paseDePrueba) } },
-        { provide: AtencionPendiente, useValue: { total, items: esperan, sinConexion: signal(false), listo: signal(true), consultar } },
+        { provide: AtencionPendiente, useValue: { total, items: esperan, sinConexion, listo: signal(true), consultar } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -394,7 +399,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
     await paso();
-    delMenu('Opciones de Rosa Quispe', 'Fijar arriba');
+    delMenu('Opciones de Rosa Quispe', 'Fijar chat');
     expect(el().querySelector('.cv-fila')?.textContent).toContain('Fijado');
     const req = await pedido(marcas());
     expect(req.request.method).toBe('PATCH');
@@ -402,7 +407,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     req.flush({}, { status: 503, statusText: 'x' });
     await paso();
     expect(el().querySelector('.cv-fila')?.textContent).not.toContain('Fijado');
-    expect(el().querySelector('.nota.mala')?.textContent).toContain('El bot no responde');
+    expect(el().querySelector('.nota.mala')?.textContent).toContain('No se pudo guardar el cambio');
 
     delMenu('Opciones de Rosa Quispe', 'Archivar');
     const archivar = await pedido(marcas());
@@ -474,14 +479,14 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(burbujas.map((b) => b.querySelector('.autor, .sr-only')?.textContent?.trim())).toEqual(['La persona:', 'Bot', 'El equipo:']);
     expect(burbujas[0].querySelector('.entrega')).toBeNull();
     expect(burbujas[1].querySelector('.entrega')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Leído');
-    expect(burbujas[2].querySelector('.entrega')?.textContent).toContain('Sin confirmar');
+    expect(burbujas[2].querySelector('.entrega')?.textContent).toContain('No sabemos si llegó');
     expect(el().querySelector('.cv-fila.activa')).not.toBeNull();
     // Cada vez que cambia quien habla, su burbuja lleva la cola.
     expect(burbujas.map((b) => b.classList.contains('primera'))).toEqual([true, true, true]);
 
     pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
     const enlaces = [...el().querySelectorAll<HTMLAnchorElement>('app-ficha-chat a')];
-    expect(enlaces.map((a) => a.textContent?.trim())).toEqual(['Ver en Contactos', 'Programar seguimiento']);
+    expect(enlaces.map((a) => a.textContent?.trim())).toEqual(['Ver en Contactos', 'Recordarme escribirle']);
     expect(enlaces[0].getAttribute('href')).toBe('/contactos/k1');
     expect(enlaces[1].getAttribute('href')).toBe(`/contactos/k1?seguimiento=nuevo&conversacion=${ID(1)}`);
     expect(texto('app-ficha-chat dl')).toContain('Te toca responder');
@@ -536,8 +541,15 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     (await pedido(lista)).flush({ code: 'bandeja_no_disponible', message: 'timeout 3000ms' }, { status: 503, statusText: 'No disponible' });
     await paso();
     const aviso = el().querySelector('.nota.mala')!.textContent!;
-    expect(aviso).toContain('El bot no responde');
+    // Aquí nadie escribió nada que se pueda perder: se dice qué falló y cómo seguir.
+    expect(aviso).toContain('No se pudieron cargar los chats.');
+    expect(aviso).not.toContain('Lo que escribiste');
     expect(aviso).not.toContain('timeout');
+    pulsar(boton('Reintentar'));
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    expect(el().querySelector('.nota.mala')).toBeNull();
+    expect(el().querySelectorAll('.cv-fila')).toHaveLength(1);
   });
 
   it('los mensajes nuevos no mueven el hilo mientras se escribe: aparece «1 mensaje nuevo»', async () => {
@@ -825,13 +837,8 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       expect(texto('app-ficha-chat dl')).toContain('Te escribe aKelin Merma');
       expect(el().querySelector('.cv-mensajes')?.textContent).toContain('mensaje 20');
       expect(abierta.borradores()[ID(1)]).toBe('Solo para Renaser');
-      // Con un mensaje saliendo no se cambia de WhatsApp: se dice por qué.
+      // Un mensaje que está saliendo no impide cambiar de WhatsApp: el clic cuenta a la primera.
       abierta.envioEnCurso.set(true);
-      pulsar(cuenta('Renaser'));
-      expect(abierta.conversacion()?.conversation_id).toBe(ID(2));
-      expect(texto('.chat .aviso')).toContain('Espera a que termine el envío');
-      expect(localStorage.getItem(CLAVE_NUMERO)).toBe('k1');
-      abierta.envioEnCurso.set(false);
       pulsar(cuenta('Renaser'));
       expect(abierta.conversacion()).toBeNull();
       (await pedido(deCuenta('r1'))).flush({ items: [primero] });
@@ -1023,6 +1030,300 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
         expect(pantalla()).toBe('Chats');
         expect(el().querySelector('.barra a[aria-label="Volver al CRM"]')?.getAttribute('href')).toBe('/inicio');
       });
+
+      describe('lo que se arregló en la ronda 1 de QA', () => {
+        const rato = async (ms = 130) => {
+          await new Promise((r) => setTimeout(r, ms));
+          await paso();
+        };
+        const contestar = async (pred: (r: HttpRequest<unknown>) => boolean, items: unknown[]) => {
+          (await pedido(pred)).flush({ items, next_cursor: null, archivadas_total: 1 });
+          await paso();
+        };
+        afterEach(() => {
+          for (const p of [lista, conteo]) http.match(p).forEach((r) => !r.cancelled && r.flush({ items: [] }));
+        });
+        async function enKelin(): Promise<void> {
+          await montar({}, NUMEROS);
+          pulsar(cuenta('Kelin Merma'));
+          await contestar(deCuenta('k1'), [deKelin()]);
+        }
+
+        it('«atrás» en Archivados vuelve a los chats, y otra vez, a los WhatsApp', async () => {
+          await enKelin();
+          pulsar(boton('Archivados'));
+          await contestar((r) => deCuenta('k1')(r) && r.params.get('archivadas') === 'true', []);
+          expect(location.path()).toContain('vista=archivadas');
+          location.back();
+          await contestar((r) => deCuenta('k1')(r) && r.params.get('archivadas') === 'false', [deKelin()]);
+          expect(pantalla()).toBe('Kelin Merma');
+          expect(el().querySelector('button.aparte')).toBeNull();
+          location.back();
+          await paso();
+          expect(pantalla()).toBe('Tus WhatsApp');
+        });
+
+        it('la flecha de Archivados quita esa página, no suma otra', async () => {
+          await enKelin();
+          pulsar(boton('Archivados'));
+          await contestar(deCuenta('k1'), []);
+          pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
+          await contestar(deCuenta('k1'), [deKelin()]);
+          await rato();
+          expect(location.path()).toBe('/conversaciones?numero=k1');
+          location.back();
+          await paso();
+          expect(pantalla()).toBe('Tus WhatsApp');
+        });
+
+        it('con los emojis abiertos se entra a la ficha: «atrás» vuelve al chat, sin emojis y sin páginas de más', async () => {
+          await montar({}, NUMEROS);
+          pulsar(cuenta('Kelin Merma'));
+          await contestar(deCuenta('k1'), [deKelin({ conversation_id: ID(1) })]);
+          await abrirPrimera();
+          await contestar(mismaPersona, []);
+          const enElChat = location.path();
+          pulsar(el().querySelector<HTMLButtonElement>('.cara')!);
+          await paso();
+          expect(el().querySelector('.emojis')).not.toBeNull();
+          pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
+          await rato();
+          expect(el().querySelector('.emojis')).toBeNull();
+          // Tab da la vuelta dentro de la ficha, que tapa el chat.
+          const ficha = el().querySelector<HTMLElement>('app-ficha-chat')!;
+          document.body.append(el());
+          const paradas = [...ficha.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')];
+          paradas.at(-1)!.focus();
+          paradas.at(-1)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+          expect(document.activeElement).toBe(paradas[0]);
+          paradas[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+          expect(document.activeElement).toBe(paradas.at(-1));
+          el().remove();
+          location.back();
+          await rato();
+          expect(el().querySelector('app-ficha-chat')).toBeNull();
+          expect(el().querySelector('.emojis')).toBeNull();
+          expect(location.path()).toBe(enElChat);
+          location.back();
+          await rato();
+          expect(pantalla()).toBe('Kelin Merma');
+          expect(el().querySelector('app-cabecera-chat')).toBeNull();
+        });
+
+        it('una búsqueda suma una sola página, no una por letra', async () => {
+          await enKelin();
+          const campo = el().querySelector<HTMLInputElement>('input[type="search"]')!;
+          for (const q of ['lu', 'luis']) {
+            campo.value = q;
+            campo.dispatchEvent(new Event('input'));
+            await rato(ESPERA_BUSQUEDA_MS + 30);
+            await contestar((r) => deCuenta('k1')(r) && r.params.get('search') === q, [deKelin()]);
+          }
+          location.back();
+          await contestar(deCuenta('k1'), [deKelin()]);
+          expect(campo.value).toBe('');
+          expect(pantalla()).toBe('Kelin Merma');
+        });
+
+        /** Con un chat abierto al lado de la lista (celular acostado o tableta), a Archivados y de vuelta. */
+        async function filtrarConChat(veces: number): Promise<void> {
+          await montar({}, NUMEROS);
+          pulsar(cuenta('Kelin Merma'));
+          await contestar(deCuenta('k1'), [deKelin({ conversation_id: ID(1) })]);
+          await abrirPrimera();
+          await contestar(mismaPersona, []);
+          for (let i = 0; i < veces; i++) {
+            pulsar(boton('Archivados'));
+            await contestar(deCuenta('k1'), []);
+            pulsar(el().querySelector<HTMLButtonElement>('button.aparte')!);
+            await contestar(deCuenta('k1'), [deKelin({ conversation_id: ID(1) })]);
+            await rato();
+          }
+          expect(el().querySelector('app-cabecera-chat')).not.toBeNull();
+        }
+
+        it('S1: filtrar con un chat abierto no deja «atrás» sin efecto: el primero cierra el chat', async () => {
+          await filtrarConChat(2);
+          location.back();
+          await rato();
+          expect(el().querySelector('app-cabecera-chat')).toBeNull();
+          expect(pantalla()).toBe('Kelin Merma');
+          location.back();
+          await rato();
+          expect(pantalla()).toBe('Tus WhatsApp');
+        });
+
+        it('S1: y la flecha «Volver a tus WhatsApp» llega a la primera', async () => {
+          await filtrarConChat(2);
+          pulsar(el().querySelector<HTMLButtonElement>('[aria-label="Volver a tus WhatsApp"]')!);
+          await rato();
+          expect(pantalla()).toBe('Tus WhatsApp');
+          expect(location.path()).toBe('/conversaciones');
+        });
+
+        it('S1: con el filtro todavía puesto, «atrás» cierra el chat, después quita el filtro y después sale', async () => {
+          await montar({}, NUMEROS);
+          pulsar(cuenta('Kelin Merma'));
+          await contestar(deCuenta('k1'), [deKelin({ conversation_id: ID(1) })]);
+          await abrirPrimera();
+          await contestar(mismaPersona, []);
+          pulsar(boton('Archivados'));
+          await contestar(deCuenta('k1'), []);
+          location.back();
+          await rato();
+          expect(el().querySelector('app-cabecera-chat')).toBeNull();
+          expect(el().querySelector('button.aparte')).not.toBeNull();
+          location.back();
+          await contestar(deCuenta('k1'), []);
+          expect(el().querySelector('button.aparte')).toBeNull();
+          expect(pantalla()).toBe('Kelin Merma');
+          location.back();
+          await rato();
+          expect(pantalla()).toBe('Tus WhatsApp');
+        });
+
+        it('S3: de los Archivados de uno a otro WhatsApp y de vuelta: ningún «atrás» sin efecto', async () => {
+          await enKelin();
+          pulsar(boton('Archivados'));
+          await contestar(deCuenta('k1'), []);
+          const { irALoUrgente, cuentas: todas } = f.componentInstance as unknown as { irALoUrgente(c: unknown[]): void; cuentas(): { id: string }[] };
+          for (const id of ['r1', 'k1']) {
+            const otra = todas().find((k) => k.id === id)!;
+            (f.componentInstance as unknown as { conteo: { anotar(x: unknown[], ids: null): void } }).conteo.anotar([{ cuentaId: id, no_leidas: 1, esperan: 1 }], null);
+            irALoUrgente.call(f.componentInstance, [otra]);
+            f.detectChanges();
+            await contestar(deCuenta(id), []);
+            await rato();
+          }
+          expect(pantalla()).toBe('Kelin Merma');
+          location.back();
+          await rato();
+          expect(pantalla()).toBe('Tus WhatsApp');
+        });
+
+        it('S6: al lado de los WhatsApp, sin elegir ninguno, no se pide elegir un chat que no se ve', async () => {
+          total.set(0);
+          await montar({}, NUMEROS);
+          expect(texto('app-sin-chat')).toBe('Elige un WhatsApp para ver sus chats.');
+        });
+
+        it('con un solo número, «atrás» en Archivados no se sale de Conversaciones', async () => {
+          await montar({}, [NUMEROS[0]]);
+          await contestar(lista, [deRenaser()]);
+          pulsar(boton('Archivados'));
+          await contestar(lista, []);
+          location.back();
+          await contestar(lista, [deRenaser()]);
+          expect(location.path()).toBe('/conversaciones');
+          expect(el().querySelector('button.aparte')).toBeNull();
+        });
+
+        it('de la ficha al chat de otro WhatsApp: la ficha se cierra y «atrás» vuelve al chat de antes', async () => {
+          const aqui = deKelin({ conversation_id: ID(1), interlocutor: '51999888777' });
+          const alli = deRenaser({ conversation_id: ID(2) });
+          await montar({}, NUMEROS);
+          pulsar(cuenta('Kelin Merma'));
+          await contestar(deCuenta('k1'), [aqui]);
+          await abrirPrimera();
+          await contestar(mismaPersona, [aqui, alli]);
+          pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
+          await paso();
+          expect(el().querySelector('.chat')!.hasAttribute('inert')).toBe(true);
+          pulsar(el().querySelector<HTMLButtonElement>('app-ficha-chat .otro')!);
+          (await pedido(hilo(ID(2)))).flush({ items: [mensaje(20)], next_cursor: null });
+          await contestar(deCuenta('r1'), [alli]);
+          expect(el().querySelector('app-ficha-chat')).toBeNull();
+          expect(texto('.cv-mensajes')).toContain('mensaje 20');
+          location.back();
+          (await pedido((r) => lista(r) && r.params.get('pending') === 'true')).flush({ items: [aqui] });
+          (await pedido(hilo())).flush({ items: [mensaje(5)], next_cursor: null });
+          await paso();
+          expect(texto('.cv-mensajes')).toContain('mensaje 5');
+          expect(el().querySelector('app-ficha-chat')).toBeNull();
+        });
+      });
+    });
+
+    describe('lo que se arregló en la ronda 1 de QA', () => {
+      const avisoCuenta = () => el().querySelector('app-aviso-cuenta')!;
+      afterEach(() => http.match(lista).forEach((r) => !r.cancelled && r.flush({ items: [], next_cursor: null })));
+
+      it('si los números no cargan se dice, se puede reintentar y la lista no cambia al llegar', async () => {
+        await montar({}, 'falla');
+        (await pedido(lista)).flush({ items: [deRenaser(), deKelin()], next_cursor: null });
+        await paso();
+        expect(texto('.lista')).toContain('No se pudieron cargar tus números.');
+        pulsar(boton('Reintentar'));
+        (await pedido((r) => r.url === '/api/admin/numeros-whatsapp')).flush(NUMEROS);
+        await paso();
+        expect(texto('.lista')).not.toContain('No se pudieron cargar');
+        expect(cuentas().length).toBeGreaterThan(1);
+        expect(el().querySelectorAll('.cv-fila')).toHaveLength(2);
+      });
+
+      it('mientras cargan, la columna guarda el sitio de los WhatsApp que había', async () => {
+        localStorage.setItem('crm.chats.cuantas', '3');
+        f = TestBed.createComponent(BandejaConversaciones);
+        f.componentRef.setInput('consulta', convertToParamMap({}));
+        f.detectChanges();
+        expect(el().querySelectorAll('app-cuentas-chat .silueta')).toHaveLength(3);
+        (await pedido((r) => r.url === '/api/admin/numeros-whatsapp')).flush(NUMEROS);
+        (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
+        await paso();
+        expect(el().querySelectorAll('app-cuentas-chat .silueta')).toHaveLength(0);
+        expect(localStorage.getItem('crm.chats.cuantas')).toBe('2');
+      });
+
+      it('el nombre de la columna no es un título antes del de la página', async () => {
+        await montar({ numero: 'r1' }, NUMEROS);
+        expect(el().querySelector('app-cuentas-chat [role="heading"]')).toBeNull();
+        const nav = el().querySelector('app-cuentas-chat nav')!;
+        expect(el().querySelector('#' + nav.getAttribute('aria-labelledby'))!.textContent).toContain('Tus WhatsApp');
+      });
+
+      it('el aviso de otra cuenta no se va mientras se tiene el ratón encima', async () => {
+        esperan.set([deRenaser()]);
+        total.set(1);
+        await montar({ numero: 'r1' }, NUMEROS);
+        (await pedido(deCuenta('r1'))).flush({ items: [deRenaser()], next_cursor: null });
+        await paso();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+          esperan.set([deKelin(), deRenaser()]);
+          total.set(2);
+          TestBed.tick();
+          f.detectChanges();
+          expect(avisoCuenta().classList).toContain('visible');
+          avisoCuenta().dispatchEvent(new Event('mouseenter'));
+          TestBed.tick();
+          vi.advanceTimersByTime(20_000);
+          f.detectChanges();
+          expect(avisoCuenta().classList).toContain('visible');
+          avisoCuenta().dispatchEvent(new Event('mouseleave'));
+          TestBed.tick();
+          vi.advanceTimersByTime(9_000);
+          f.detectChanges();
+          expect(avisoCuenta().classList).not.toContain('visible');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('«Solo de Instagram» va en la URL y se recupera al entrar con ella', async () => {
+        const ig = (r: HttpRequest<unknown>) => lista(r) && r.params.get('red') === 'INSTAGRAM';
+        await montar({ numero: TODOS, solo: 'instagram:' }, NUMEROS, [INSTAGRAM]);
+        (await pedido(ig)).flush({ items: [], next_cursor: null });
+        await paso();
+        expect(decodeURIComponent(TestBed.inject(Location).path())).toContain('solo=instagram:');
+      });
+
+      it('exportar sabe de qué número son los chats que se ven', async () => {
+        await montar({ numero: 'k1' }, NUMEROS);
+        const pedidos: unknown[] = [];
+        f.componentInstance.exportar.subscribe((n: unknown) => pedidos.push(n));
+        delMenu('Más opciones', 'Exportar');
+        expect(pedidos).toEqual(['k1']);
+      });
     });
   });
 
@@ -1062,7 +1363,7 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     pulsar(botones[0]);
     expect(mandar).toHaveBeenCalledWith({ type: 'text', body: 'mensaje 6' }, 'mensaje 6');
     // Una segunda pulsación, con el primero todavía saliendo, no manda otro.
-    f.debugElement.injector.get(EnvioConversacion).cola.set([{ contenido: { type: 'text', body: 'mensaje 6' }, texto: 'mensaje 6', desde: 6, estado: 'enviando' }]);
+    f.debugElement.injector.get(EnvioConversacion).cola.set([{ contenido: { type: 'text', body: 'mensaje 6' }, texto: 'mensaje 6', desde: 6, estado: 'enviando', clave: 'k' }]);
     botones[0].click();
     expect(mandar).toHaveBeenCalledOnce();
     // Con el reintento ya en el hilo, no se ofrece otra vez.
@@ -1071,18 +1372,18 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     expect(el().querySelector('.reintentar')).toBeNull();
   });
 
-  it('el aviso de un envío sin confirmar se quita en cuanto se verifica', async () => {
+  it('con un envío sin confirmar se abre otro chat, y la fila del primero lo dice', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion(), conversacion({ conversation_id: ID(2) })], next_cursor: null });
     await paso();
     await abrirPrimera();
-    const abierta = f.debugElement.injector.get(ConversacionAbierta);
-    abierta.envioIncierto.set({} as never);
+    f.debugElement.injector.get(ConversacionAbierta).envioIncierto.set({} as never);
     f.detectChanges();
     pulsar(el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1]);
-    expect(el().querySelector('p.bloqueo')?.textContent).toContain('No sabemos si salió lo último');
-    abierta.envioIncierto.set(null);
+    (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
     await paso();
+    expect(el().querySelectorAll('.cv-fila')[1].classList).toContain('activa');
+    expect(el().querySelectorAll('.cv-fila')[0].textContent).toContain('No sabemos si llegó tu mensaje');
     expect(el().querySelector('p.bloqueo')).toBeNull();
   });
 
@@ -1095,8 +1396,289 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
     (await pedido((r) => r.url.endsWith('/atencion'))).flush(null, { status: 0, statusText: 'Unknown Error' });
     await paso();
     expect(texto('app-turno-chat')).toContain('No sabemos si se hizo');
-    expect(boton('Verificar')).toBeTruthy();
+    expect(boton('Comprobar')).toBeTruthy();
     expect(el().querySelector('.tira')).toBeNull();
+  });
+
+  describe('lo que se arregló en la ronda 1 de QA', () => {
+    const luis = (extra: Partial<ConversacionBandejaApi> = {}) =>
+      conversacion({ conversation_id: ID(2), interlocutor: '51911222333', contacto: { id: 'k2', nombre: 'Luis' }, ...extra });
+    async function conDos(primera: Partial<ConversacionBandejaApi> = {}): Promise<void> {
+      await montar();
+      document.body.append(el());
+      (await pedido(lista)).flush({ items: [conversacion(primera), luis()], next_cursor: null });
+      await paso();
+    }
+    const atencion = (r: HttpRequest<unknown>) => r.url.endsWith('/atencion');
+    afterEach(() => {
+      http.match(lista).forEach((r) => !r.cancelled && r.flush({ items: [], next_cursor: null }));
+      http.match(hilo()).forEach((r) => !r.cancelled && r.flush({ items: [], next_cursor: null }));
+      f?.nativeElement.remove();
+    });
+
+    it('con un mensaje saliendo, pulsar otro chat lo abre a la primera y no salta después', async () => {
+      await conDos();
+      await abrirPrimera();
+      const abierta = f.debugElement.injector.get(ConversacionAbierta);
+      abierta.envioEnCurso.set(true);
+      f.detectChanges();
+      pulsar(el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1]);
+      expect(texto('.cv-hilo-titulo')).toBe('Luis');
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      await paso();
+      expect(texto('.cv-hilo-titulo')).toBe('Luis');
+    });
+
+    it('el buscador nunca enseña algo que la lista no está buscando', async () => {
+      await conDos();
+      const campo = el().querySelector<HTMLInputElement>('input[type="search"]')!;
+      campo.value = 'rosa';
+      campo.dispatchEvent(new Event('input'));
+      f.detectChanges();
+      // Antes de que la búsqueda salga se elige un filtro.
+      pulsar(boton('No leídos'));
+      (await pedido(lista)).flush({ items: [], next_cursor: null });
+      await new Promise((r) => setTimeout(r, ESPERA_BUSQUEDA_MS + 50));
+      await paso();
+      expect(campo.value).toBe('');
+      http.expectNone((r) => lista(r) && r.params.has('search'));
+    });
+
+    it('archivar avisa y se puede deshacer', async () => {
+      await conDos();
+      delMenu('Opciones de Rosa Quispe', 'Archivar');
+      (await pedido(marcas())).flush({});
+      (await pedido(lista)).flush({ items: [luis()], next_cursor: null, archivadas_total: 1 });
+      await paso();
+      const aviso = el().querySelector('app-aviso-breve')!;
+      expect(aviso.classList).toContain('visible');
+      expect(aviso.textContent).toContain('Chat archivado');
+      pulsar(boton('Deshacer', aviso));
+      const deshacer = await pedido(marcas());
+      expect(deshacer.request.body).toEqual({ archivada: false });
+      deshacer.flush({});
+      await paso();
+      expect(aviso.classList).not.toContain('visible');
+    });
+
+    it('el clic que cierra un menú no abre además el chat de debajo', async () => {
+      await conDos();
+      abrirMenu('Opciones de Rosa Quispe');
+      pulsar(el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1]);
+      await paso();
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+      expect(texto('.cv-hilo-titulo')).toBeNull();
+      http.expectNone(hilo(ID(2)));
+    });
+
+    it('un doble clic en «Marcar resuelto» no cierra la pregunta', async () => {
+      await conDos({ state: 'TOMADA', responsable: 'CONSOLA', pending: false });
+      await abrirPrimera();
+      delMenu('Opciones del chat', 'Marcar resuelto');
+      const velo = () => el().querySelector<HTMLElement>('app-dialogo .velo');
+      velo()!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+      f.detectChanges();
+      expect(velo()).not.toBeNull();
+      velo()!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      f.detectChanges();
+      expect(velo()).toBeNull();
+    });
+
+    it('«Que siga el bot» dice qué pasó y se puede deshacer; el foco pasa al cuadro de escribir', async () => {
+      await conDos({ state: 'TOMADA', responsable: 'CONSOLA', pending: false });
+      await abrirPrimera();
+      boton('Que siga el bot').focus();
+      pulsar(boton('Que siga el bot'));
+      (await pedido(atencion)).flush({ conversation_id: ID(1), state: 'AUTOMATICA', revision: 4 });
+      await paso();
+      await paso();
+      expect(texto('.chat .aviso')).toContain('Ahora responde el bot.');
+      expect(document.activeElement).toBe(el().querySelector('textarea'));
+      pulsar(boton('Deshacer', el().querySelector('.chat .aviso')!));
+      const req = await pedido(atencion);
+      expect(req.request.body).toMatchObject({ action: 'TOMAR' });
+      req.flush({ conversation_id: ID(1), state: 'TOMADA', revision: 5 });
+      await paso();
+    });
+
+    it('lo que ya ofrece la franja no se repite en «⋮»', async () => {
+      await conDos({ state: 'TOMADA', responsable: 'CONSOLA', pending: false });
+      await abrirPrimera();
+      expect(abrirMenu('Opciones del chat').map((x) => x.textContent!.trim())).not.toContain('Que siga el bot');
+    });
+
+    it('si los mensajes no cargan se dice qué falló y se puede reintentar', async () => {
+      await conDos();
+      pulsar(el().querySelector<HTMLButtonElement>('.cv-fila')!);
+      (await pedido(hilo())).flush({}, { status: 503, statusText: 'x' });
+      await paso();
+      expect(texto('.cv-mensajes')).toContain('No se pudieron cargar los mensajes.');
+      expect(texto('.cv-mensajes')).not.toContain('Lo que escribiste');
+      pulsar(boton('Reintentar', el().querySelector('.cv-mensajes')!));
+      (await pedido(hilo())).flush({ items: [mensaje(5)], next_cursor: null });
+      await paso();
+      expect(texto('.cv-mensajes')).toContain('mensaje 5');
+    });
+
+    it('sin internet se dice también en el chat, y al volver se quita lo que ya no es cierto', async () => {
+      await conDos();
+      await abrirPrimera();
+      const conRed = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      window.dispatchEvent(new Event('offline'));
+      f.detectChanges();
+      expect(texto('.chat [role="status"]')).toBe('Sin internet. Los mensajes nuevos no aparecerán hasta que vuelva.');
+      // La lista lo dice una sola vez.
+      expect([...el().querySelectorAll('.lista [role="status"]')].map((x) => x.textContent!.trim())).toEqual(['Sin conexión. Lo que ves puede no estar al día.']);
+      conRed.mockReturnValue(true);
+      window.dispatchEvent(new Event('online'));
+      f.detectChanges();
+      expect(texto('.chat')).not.toContain('Sin internet');
+      (await pedido(lista)).flush({ items: [conversacion(), luis()], next_cursor: null });
+      (await pedido(hilo())).flush({ items: [mensaje(5)], next_cursor: null });
+      conRed.mockRestore();
+    });
+
+    it('la información del contacto es un diálogo con nombre, y el foco entra y vuelve', async () => {
+      await conDos();
+      await abrirPrimera();
+      const quien = el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!;
+      quien.focus();
+      pulsar(quien);
+      await paso();
+      const ficha = el().querySelector<HTMLElement>('app-ficha-chat')!;
+      expect(ficha.getAttribute('role')).toBe('dialog');
+      expect(ficha.getAttribute('aria-label')).toBe('Información del contacto');
+      expect(ficha.contains(document.activeElement)).toBe(true);
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      f.detectChanges();
+      await paso();
+      expect(el().querySelector('app-ficha-chat')).toBeNull();
+      expect(document.activeElement).toBe(quien);
+    });
+
+    it('los mensajes que llegan y los estados de la lista se anuncian', async () => {
+      await montar();
+      expect(texto('.lista [role="status"]')).toBe('Cargando los chats…');
+      (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+      await paso();
+      await abrirPrimera();
+      // Los que ya estaban al abrir no se leen; los que lleguen después, sí.
+      expect(el().querySelector('[role="log"]')!.getAttribute('aria-live')).toBe('off');
+      await vi.waitFor(async () => {
+        await paso();
+        expect(el().querySelector('[role="log"][aria-live="polite"] .cv-mensajes')).not.toBeNull();
+      });
+    });
+
+    it('sin ningún chat no se pide elegir uno', async () => {
+      total.set(0);
+      await montar();
+      (await pedido(lista)).flush({ items: [], next_cursor: null });
+      await paso();
+      expect(texto('app-sin-chat')).toBe('Cuando alguien te escriba, su chat aparecerá aquí.');
+    });
+
+    it('en la lista, Tab para una sola vez y las flechas pasan de un chat a otro', async () => {
+      await conDos();
+      const filas = [...el().querySelectorAll<HTMLButtonElement>('.cv-fila')];
+      expect(filas.map((x) => x.tabIndex)).toEqual([0, -1]);
+      expect([...el().querySelectorAll<HTMLButtonElement>('app-fila-chat .opciones')].every((x) => x.tabIndex === -1)).toBe(true);
+      filas[0].focus();
+      filas[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+      f.detectChanges();
+      expect(document.activeElement).toBe(filas[1]);
+      expect(filas.map((x) => x.tabIndex)).toEqual([-1, 0]);
+    });
+
+    it('al subir un poco sale un botón para bajar', async () => {
+      await conDos();
+      await abrirPrimera();
+      const caja = el().querySelector<HTMLElement>('.hilo')!;
+      Object.defineProperties(caja, { scrollHeight: { value: 3000 }, clientHeight: { value: 500 } });
+      const mover = (a: number) => {
+        caja.scrollTop = a;
+        caja.dispatchEvent(new Event('scroll'));
+        f.detectChanges();
+      };
+      const bajar = () => el().querySelector<HTMLButtonElement>('[aria-label="Bajar al último mensaje"]');
+      mover(2400);
+      expect(bajar()).toBeNull();
+      mover(1000);
+      pulsar(bajar()!);
+      expect(caja.scrollTop).toBe(3000);
+      expect(bajar()).toBeNull();
+    });
+
+    it('los mensajes que llegan mientras se lee más arriba se cuentan en el botón para bajar', async () => {
+      const b = TestBed.createComponent(BajarChat);
+      const boton = () => (b.nativeElement as HTMLElement).querySelector('button')!;
+      b.componentRef.setInput('nuevos', 0);
+      b.detectChanges();
+      expect(boton().getAttribute('aria-label')).toBe('Bajar al último mensaje');
+      b.componentRef.setInput('nuevos', 3);
+      b.detectChanges();
+      expect(boton().textContent).toContain('3 mensajes nuevos');
+      b.destroy();
+      await montar();
+      (await pedido(lista)).flush({ items: [], next_cursor: null });
+      await paso();
+    });
+
+    describe('los menús, con el orden y los nombres de WhatsApp', () => {
+      const nombres = (menu: string) => abrirMenu(menu).map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+
+      it('el de cada chat', async () => {
+        await conDos();
+        expect(nombres('Opciones de Rosa Quispe')).toEqual(['Archivar chat', 'Fijar chat', 'Marcar como no leído']);
+      });
+
+      it('el del chat abierto, y «Cerrar chat» lo cierra', async () => {
+        await conDos({ state: 'TOMADA', responsable: 'CONSOLA', pending: false });
+        await abrirPrimera();
+        const opciones = nombres('Opciones del chat');
+        expect(opciones.slice(0, 4)).toEqual(['Información del contacto', 'Fijar chat', 'Marcar como no leído', 'Archivar chat']);
+        expect(opciones.at(-1)).toBe('Cerrar chat');
+        pulsar([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)!);
+        await paso();
+        expect(el().querySelector('app-cabecera-chat')).toBeNull();
+      });
+
+      it('el de la lista', async () => {
+        await conDos();
+        const opciones = nombres('Más opciones');
+        expect(opciones.slice(0, 2)).toEqual(['Chats antiguos', 'Exportar a Excel']);
+        expect(opciones[2]).toMatch(/^Modo (oscuro|claro)$/);
+      });
+    });
+
+    it('Escape cierra primero la información del contacto y después el chat, y el foco vuelve a la lista', async () => {
+      await conDos();
+      await abrirPrimera();
+      pulsar(el().querySelector<HTMLButtonElement>('app-cabecera-chat .quien')!);
+      await paso();
+      const escape = async () => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        f.detectChanges();
+        await paso();
+      };
+      await escape();
+      expect(el().querySelector('app-ficha-chat')).toBeNull();
+      expect(el().querySelector('app-cabecera-chat')).not.toBeNull();
+      await escape();
+      expect(el().querySelector('app-cabecera-chat')).toBeNull();
+      expect((document.activeElement as HTMLElement).classList.contains('cv-fila')).toBe(true);
+    });
+
+    it('la espera de quien insiste se cuenta desde que el bot pidió ayuda, igual que en su información', async () => {
+      paseDePrueba = { motivo: 'captura_pago', motivo_texto: null, resumen: [], abierto_en: minutosAtras(44.5), estado: 'ABIERTO', alertas: [] };
+      total.set(1);
+      esperan.set([conversacion({ last_activity: minutosAtras(5.5), pase: { motivo: 'captura_pago' } })]);
+      await montar();
+      (await pedido(lista)).flush({ items: [], next_cursor: null });
+      await paso();
+      await paso();
+      expect(texto('app-sin-chat .espera')).toContain('espera hace 44 min');
+    });
   });
 
   describe('el hilo', () => {
@@ -1141,6 +1723,283 @@ describe('Los chats de Conversaciones (specs 011 y 052)', () => {
       caja.scrollTop = 1300;
       caja.dispatchEvent(new Event('scroll'));
       expect(hiloDe.alFondo).toBe(false);
+    });
+  });
+
+  describe('lo que se arregló en la ronda 2 de QA', () => {
+    const luis = (extra: Partial<ConversacionBandejaApi> = {}) =>
+      conversacion({ conversation_id: ID(2), interlocutor: '51911222333', contacto: { id: 'k2', nombre: 'Luis' }, ...extra });
+    const primeraPagina = (r: HttpRequest<unknown>) => lista(r) && r.params.get('limit') === '30';
+    const localizar = (r: HttpRequest<unknown>) => lista(r) && r.params.get('limit') === '100';
+    const abierta = () => TestBed.inject(ConversacionAbierta);
+    const filas = () => [...el().querySelectorAll<HTMLButtonElement>('.cv-fila')];
+    const escape = async (desde: Element = document.body) => {
+      desde.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await paso();
+    };
+    async function conDos(primera: Partial<ConversacionBandejaApi> = {}, cursor: string | null = null): Promise<void> {
+      await montar();
+      document.body.append(el());
+      (await pedido(lista)).flush({ items: [conversacion(primera), luis()], next_cursor: cursor });
+      await paso();
+    }
+    async function abrirLuis(): Promise<void> {
+      pulsar(filas().find((x) => x.textContent!.includes('Luis'))!);
+      (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+      await paso();
+    }
+    async function sinConfirmarRosa(): Promise<void> {
+      await conDos();
+      await abrirPrimera();
+      abierta().envioIncierto.set({} as never);
+      f.detectChanges();
+      await abrirLuis();
+    }
+    const breve = () => el().querySelector('app-aviso-breve')!;
+    afterEach(() => {
+      for (const p of [lista, hilo(), hilo(ID(2)), hilo(ID(9)), (r: HttpRequest<unknown>) => r.url.endsWith('/marcas')]) {
+        http.match(p).forEach((r) => !r.cancelled && r.flush({ items: [], next_cursor: null }));
+      }
+      f?.nativeElement.remove();
+    });
+
+    describe('A1: lo que pulsa la persona manda sobre el enlace que todavía carga', () => {
+      async function llegarTarde(hacer: () => void): Promise<void> {
+        await montar({ id: ID(9) });
+        (await pedido(primeraPagina)).flush({ items: [conversacion(), luis()], next_cursor: null });
+        const tarde = await pedido(localizar);
+        await paso();
+        hacer();
+        await paso();
+        tarde.flush({ items: [conversacion({ conversation_id: ID(9), contacto: { id: 'k9', nombre: 'Milagros' } })] });
+        await paso();
+        await paso();
+      }
+
+      it('con otro chat elegido, el del enlace no se abre', async () => {
+        await llegarTarde(() => pulsar(filas()[1]));
+        expect(texto('.cv-hilo-titulo')).toBe('Luis');
+        expect(TestBed.inject(Location).path()).toContain(ID(2));
+        http.expectNone(hilo(ID(9)));
+      });
+
+      it('escribiendo en el buscador, tampoco', async () => {
+        await llegarTarde(() => {
+          const campo = el().querySelector<HTMLInputElement>('input[type="search"]')!;
+          campo.value = 'ro';
+          campo.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        expect(texto('.cv-hilo-titulo')).toBeNull();
+        http.expectNone(hilo(ID(9)));
+      });
+
+      it('sin tocar nada, sí se abre, y su fila se acerca a la vista', async () => {
+        const acercar = vi.fn();
+        Element.prototype.scrollIntoView = acercar;
+        await montar({ id: ID(2) });
+        const tarde = await pedido(localizar);
+        (await pedido(primeraPagina)).flush({ items: [conversacion(), luis()], next_cursor: null });
+        tarde.flush({ items: [luis()] });
+        await paso();
+        await paso();
+        expect(texto('.cv-hilo-titulo')).toBe('Luis');
+        expect(acercar).toHaveBeenCalledWith({ block: 'nearest' });
+        delete (Element.prototype as Partial<Element>).scrollIntoView;
+      });
+    });
+
+    it('M1: el aviso de lo que falta confirmar sigue después de «Deshacer», y se cierra con la ✕', async () => {
+      await sinConfirmarRosa();
+      expect(breve().textContent).toContain('No sabemos si llegó tu mensaje a Rosa Quispe');
+      delMenu('Opciones de Luis', 'Archivar');
+      (await pedido(marcas(ID(2)))).flush({});
+      await paso();
+      expect(breve().textContent).toContain('Chat archivado');
+      (f.componentInstance as unknown as { cerrarAviso(): void }).cerrarAviso();
+      f.detectChanges();
+      expect(breve().classList).toContain('visible');
+      expect(breve().textContent).toContain('Rosa Quispe');
+      pulsar(breve().querySelector<HTMLButtonElement>('.cruz')!);
+      expect(breve().classList).not.toContain('visible');
+    });
+
+    it('M2: con un envío sin confirmar a la vista, la lista y el chat se siguen poniendo al día', async () => {
+      await conDos();
+      await abrirPrimera();
+      const incierta = {} as never;
+      abierta().envioIncierto.set(incierta);
+      void (f.componentInstance as unknown as { sondear(): Promise<void> }).sondear();
+      (await pedido(lista)).flush({ items: [luis({ contacto: { id: 'k2', nombre: 'Luis Nuevo' } }), conversacion()], next_cursor: null });
+      (await pedido(hilo())).flush({ items: [mensaje(5), mensaje(6), mensaje(7)], next_cursor: null });
+      await paso();
+      expect(texto('.lista')).toContain('Luis Nuevo');
+      expect(texto('.cv-mensajes')).toContain('mensaje 7');
+      expect(abierta().envioIncierto()).toBe(incierta);
+    });
+
+    it('M3: Escape con el menú del CRM abierto cierra el menú, no el chat', async () => {
+      await conDos();
+      await abrirPrimera();
+      const menu = TestBed.inject(MenuCrm);
+      menu.abrir();
+      await escape();
+      expect(menu.abierto()).toBe(false);
+      expect(texto('.cv-hilo-titulo')).toBe('Rosa Quispe');
+    });
+
+    it('M3: Escape cierra la ventana aunque el foco se haya ido, y el chat sigue', async () => {
+      await conDos({ state: 'TOMADA', responsable: 'CONSOLA', pending: false });
+      await abrirPrimera();
+      delMenu('Opciones del chat', 'Marcar resuelto');
+      await paso();
+      (document.activeElement as HTMLElement | null)?.blur();
+      await escape();
+      expect(el().querySelector('app-dialogo')).toBeNull();
+      expect(texto('.cv-hilo-titulo')).toBe('Rosa Quispe');
+    });
+
+    it('M4: «Deshacer» espera a que termine de archivarse: manda lo último que se pidió', async () => {
+      await conDos();
+      delMenu('Opciones de Rosa Quispe', 'Archivar');
+      const archivar = await pedido(marcas());
+      await paso();
+      pulsar(boton('Deshacer', breve()));
+      await paso();
+      http.expectNone(marcas());
+      archivar.flush({});
+      const deshacer = await pedido(marcas());
+      expect(deshacer.request.body).toEqual({ archivada: false });
+      deshacer.flush({});
+      await paso();
+    });
+
+    it('M4: si falla lo primero pero después se pidió otra cosa, vale lo último y no se avisa', async () => {
+      await conDos();
+      delMenu('Opciones de Rosa Quispe', 'Fijar chat');
+      const fijar = await pedido(marcas());
+      delMenu('Opciones de Rosa Quispe', 'Desfijar chat');
+      fijar.flush({}, { status: 500, statusText: 'x' });
+      const desfijar = await pedido(marcas());
+      expect(desfijar.request.body).toEqual({ fijada: false });
+      desfijar.flush({});
+      await paso();
+      expect(el().querySelector('.fijada')).toBeNull();
+      expect(texto('.lista')).not.toContain('No se pudo guardar');
+    });
+
+    it('M5 y M6: el aviso de «Que siga el bot» no promete volver a «Por responder», y se va si ya no es cierto', async () => {
+      await conDos();
+      await abrirPrimera();
+      delMenu('Opciones del chat', 'Que siga el bot');
+      const atencion = (r: HttpRequest<unknown>) => r.url.endsWith('/atencion');
+      (await pedido(atencion)).flush({ conversation_id: ID(1), state: 'TOMADA', revision: 4 });
+      (await pedido(atencion)).flush({ conversation_id: ID(1), state: 'AUTOMATICA', revision: 5 });
+      await paso();
+      const aviso = () => texto('.chat .aviso');
+      expect(aviso()).toContain('Responder yo');
+      expect(aviso()).not.toContain('Deshacer');
+      // Se escribe: el chat vuelve a ser del equipo.
+      void abierta().renovarToma(abierta().sesion());
+      (await pedido(atencion)).flush({ conversation_id: ID(1), state: 'TOMADA', revision: 6 });
+      await paso();
+      expect(aviso()).toBeNull();
+    });
+
+    it('B4: el sondeo no descarta los mensajes anteriores que vienen en camino', async () => {
+      await conDos();
+      await abrirPrimera([mensaje(5), mensaje(6)], 'cursor');
+      pulsar(boton('Ver mensajes anteriores'));
+      const anteriores = await pedido(hilo());
+      await abierta().cargarHilo({ silencioso: true });
+      http.expectNone(hilo());
+      anteriores.flush({ items: [mensaje(3), mensaje(4)], next_cursor: null });
+      await paso();
+      expect(texto('.cv-mensajes')).toContain('mensaje 3');
+    });
+
+    it('B5: si «Cargar más» falla se dice junto al botón', async () => {
+      await conDos({}, 'mas');
+      pulsar(boton('Cargar más'));
+      (await pedido(lista)).flush({}, { status: 500, statusText: 'x' });
+      await paso();
+      expect(boton('Cargar más').previousElementSibling?.textContent).toContain('No se pudieron cargar más chats.');
+    });
+
+    it('B6: pulsar el chat que ya está abierto deja escribir', async () => {
+      await conDos();
+      await abrirPrimera();
+      filas()[0].focus();
+      pulsar(filas()[0]);
+      expect(document.activeElement).toBe(el().querySelector('textarea'));
+    });
+  });
+
+  describe('lo que se arregló en la ronda 3 de QA', () => {
+    afterEach(() => {
+      for (const p of [lista, hilo()]) http.match(p).forEach((r) => !r.cancelled && r.flush({ items: [], next_cursor: null }));
+      f?.nativeElement.remove();
+    });
+    async function conRosa(extra: Partial<ConversacionBandejaApi> = {}): Promise<void> {
+      await montar();
+      document.body.append(el());
+      (await pedido(lista)).flush({ items: [conversacion(extra)], next_cursor: null });
+      await paso();
+    }
+
+    it('M1: tras «Ver resumen» se sigue escribiendo; con el teclado, el foco se queda en el botón', async () => {
+      paseDePrueba = { motivo: 'captura_pago', motivo_texto: null, resumen: ['Quiere pagar'], abierto_en: minutosAtras(9), estado: 'ABIERTO', alertas: [] };
+      await conRosa({ pase: { motivo: 'captura_pago' } });
+      await abrirPrimera();
+      await paso();
+      const ver = boton('Ver resumen', el().querySelector('app-turno-chat')!);
+      const clic = (detail: number) => {
+        ver.focus();
+        ver.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+        f.detectChanges();
+      };
+      clic(1);
+      expect(texto('.resumen')).toBe('Quiere pagar');
+      expect(document.activeElement).toBe(el().querySelector('textarea'));
+      clic(0);
+      expect(el().querySelector('.resumen')).toBeNull();
+      expect(document.activeElement).toBe(ver);
+    });
+
+    it('S2: al pasar del teclado a los emojis se sigue en el último mensaje; si sube la persona, no', async () => {
+      const vista = Object.assign(new EventTarget(), { scale: 1, height: 700, offsetTop: 0 });
+      vi.stubGlobal('visualViewport', vista);
+      await conRosa();
+      await abrirPrimera();
+      const caja = el().querySelector<HTMLElement>('.hilo')!;
+      Object.defineProperties(caja, { scrollHeight: { value: 500 }, clientHeight: { value: 300 } });
+      const mover = (a: number) => {
+        caja.scrollTop = a;
+        caja.dispatchEvent(new Event('scroll'));
+      };
+      const hiloDe = f.componentInstance as unknown as { alFondo: boolean };
+      mover(200);
+      // El teclado se va: por un instante cabe todo y el navegador lo pone arriba. Cuando avisa, los emojis ya ocupan su sitio.
+      vista.dispatchEvent(new Event('resize'));
+      mover(0);
+      expect(hiloDe.alFondo).toBe(true);
+      expect(caja.scrollTop).toBe(500);
+      mover(200);
+      caja.dispatchEvent(new Event('touchmove'));
+      mover(0);
+      expect(hiloDe.alFondo).toBe(false);
+      expect(caja.scrollTop).toBe(0);
+    });
+
+    it('B2: «Deshacer» archivar devuelve también el fijado, que el servidor quita al archivar', async () => {
+      await conRosa({ fijada: true });
+      delMenu('Opciones de Rosa Quispe', 'Archivar');
+      (await pedido(marcas())).flush({});
+      await paso();
+      pulsar(boton('Deshacer', el().querySelector('app-aviso-breve')!));
+      const deshacer = await pedido(marcas());
+      expect(deshacer.request.body).toEqual({ archivada: false, fijada: true });
+      deshacer.flush({});
+      await paso();
     });
   });
 

@@ -76,7 +76,7 @@ export function datosConocidos(p: PlantillaDisponible, nombre: string | null): R
     :host { display: grid; gap: 0.625rem; padding: 0 1rem 0.5rem; }
     :host > button { justify-self: start; }
     ul { display: grid; gap: 0.625rem; margin: 0; padding: 0; list-style: none; }
-    li { display: grid; gap: var(--e-2); padding: 0.875rem; border-radius: 0.875rem; background: var(--chat-campo); }
+    li { display: grid; gap: var(--e-2); padding: 0.875rem; border-radius: 0.875rem; background: var(--superficie-2); }
     h3 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
     .texto { margin: 0; color: var(--texto-sec); font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
     .acciones { display: flex; flex-wrap: wrap; gap: 0 0.5rem; margin: 0; }

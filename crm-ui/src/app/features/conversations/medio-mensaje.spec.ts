@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import { MedioMensaje } from './medio-mensaje';
 
@@ -21,6 +21,14 @@ describe('MedioMensaje', () => {
     f.detectChanges();
   }
   beforeEach(() => TestBed.configureTestingModule({}));
+  afterEach(() => vi.unstubAllGlobals());
+  /** Falla la imagen, y el CRM contesta eso al preguntarle. */
+  async function fallar(estado: number | 'sin red'): Promise<void> {
+    vi.stubGlobal('fetch', vi.fn(() => (estado === 'sin red' ? Promise.reject(new TypeError()) : Promise.resolve(new Response(null, { status: estado })))));
+    el().querySelector('img')!.dispatchEvent(new Event('error'));
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+  }
 
   it('imagen: miniatura perezosa con la URL del CRM y un alt en llano', () => {
     pintar(mensaje({ type: 'image', image: { id: 'x' } }));
@@ -77,12 +85,33 @@ describe('MedioMensaje', () => {
     expect(a.textContent).toContain('PDF · Descargar');
   });
 
-  it('si la carga falla dice «Ya no está disponible» y quita el archivo', () => {
+  it('si Meta ya no lo tiene (404 o 410) dice «Ya no está disponible», sin ofrecer reintentar', async () => {
+    for (const estado of [404, 410]) {
+      pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+      await fallar(estado);
+      expect(el().textContent).toContain('Ya no está disponible');
+      expect(el().querySelector('img, button')).toBeNull();
+    }
+  });
+
+  it('un fallo pasajero dice «No se pudo cargar» y «Reintentar» lo vuelve a pedir', async () => {
+    for (const estado of [500, 503, 'sin red'] as const) {
+      pintar(mensaje({ type: 'image', image: { id: 'x' } }));
+      await fallar(estado);
+      expect(el().textContent).toContain('No se pudo cargar');
+      expect(el().textContent).not.toContain('Ya no está disponible');
+      el().querySelector<HTMLButtonElement>('button')!.click();
+      f.detectChanges();
+      expect(el().querySelector('img.miniatura')?.getAttribute('src')).toBe(URL_BASE);
+    }
+  });
+
+  it('al volver internet se reintenta solo', async () => {
     pintar(mensaje({ type: 'image', image: { id: 'x' } }));
-    el().querySelector('img')!.dispatchEvent(new Event('error'));
+    await fallar('sin red');
+    window.dispatchEvent(new Event('online'));
     f.detectChanges();
-    expect(el().textContent).toContain('Ya no está disponible');
-    expect(el().querySelector('img')).toBeNull();
+    expect(el().querySelector('img.miniatura')).not.toBeNull();
   });
 
   it('un mensaje saliente no pinta archivo', () => {

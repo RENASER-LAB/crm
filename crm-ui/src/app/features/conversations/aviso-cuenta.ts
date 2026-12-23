@@ -1,9 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-api';
 import { Icono } from '../../shared/icono';
 import { iconoDeRed } from '../redes/automatizaciones/red-icono';
 import type { CuentaChat } from './cuentas';
 import { nombreDeChat } from './identidad';
+
+/** Cuánto dura: hay que leer un nombre y decidir. */
+export const DURA_LLAMADO_MS = 8_000;
 
 export interface LlamadoDeOtra {
   chat: ConversacionBandejaApi;
@@ -20,7 +23,10 @@ export interface LlamadoDeOtra {
   selector: 'app-aviso-cuenta',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icono],
-  host: { role: 'status', '[class.visible]': 'visible()' },
+  host: {
+    role: 'status', '[class.visible]': 'visible()',
+    '(mouseenter)': 'encima.set(true)', '(mouseleave)': 'encima.set(false)', '(focusin)': 'encima.set(true)', '(focusout)': 'encima.set(false)',
+  },
   template: `
     @if (llamado(); as l) {
       <div class="tarjeta" [attr.data-cuenta]="l.cuenta.color" [attr.inert]="visible() ? null : ''">
@@ -53,6 +59,17 @@ export class AvisoCuenta {
   readonly visible = input(false);
   readonly ver = output<void>();
   readonly cerrar = output<void>();
+
+  /** Con el ratón o el foco encima no se va: se está leyendo o a punto de pulsar. */
+  protected readonly encima = signal(false);
+
+  constructor() {
+    effect((alLimpiar) => {
+      if (!this.llamado() || !this.visible() || this.encima()) return;
+      const t = setTimeout(() => this.cerrar.emit(), DURA_LLAMADO_MS);
+      alLimpiar(() => clearTimeout(t));
+    });
+  }
 
   protected readonly nombre = computed(() => (this.llamado() ? nombreDeChat(this.llamado()!.chat) : ''));
   protected readonly icono = computed(() => (this.llamado()?.cuenta.red === 'whatsapp' ? 'celular' : iconoDeRed(this.llamado()?.cuenta.red)));

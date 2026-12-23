@@ -147,8 +147,7 @@ export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & P
 const LIMA = { timeZone: 'America/Lima' } as const;
 const HORA = new Intl.DateTimeFormat('es-PE', { ...LIMA, hour: '2-digit', minute: '2-digit', hour12: false });
 const DIA_SEMANA = new Intl.DateTimeFormat('es-PE', { ...LIMA, weekday: 'long' });
-const DIA_LARGO = new Intl.DateTimeFormat('es-PE', { ...LIMA, weekday: 'long', day: 'numeric', month: 'long' });
-const DIA_CORTO = new Intl.DateTimeFormat('es-PE', { ...LIMA, day: '2-digit', month: '2-digit', year: '2-digit' });
+const DIA_LARGO = new Intl.DateTimeFormat('es-PE', { ...LIMA, day: 'numeric', month: 'numeric', year: 'numeric' });
 const CLAVE_DIA = new Intl.DateTimeFormat('en-CA', LIMA);
 
 /** El día de Lima de un instante, para comparar: `2026-12-16`. */
@@ -174,10 +173,10 @@ export function horaDeLista(instante: string | null | undefined, ahora: number):
   const dias = diasAtras(instante, ahora);
   if (dias <= 0) return HORA.format(new Date(instante));
   if (dias === 1) return 'Ayer';
-  return dias < 7 ? mayuscula(DIA_SEMANA.format(new Date(instante))) : DIA_CORTO.format(new Date(instante));
+  return dias < 7 ? mayuscula(DIA_SEMANA.format(new Date(instante))) : DIA_LARGO.format(new Date(instante));
 }
 
-/** El separador de días del hilo, como en WhatsApp: «Hoy», «Ayer», «Lunes» o, desde hace una semana, «Lunes, 14 de diciembre». */
+/** El separador de días del hilo, como en WhatsApp: «Hoy», «Ayer», «Lunes» o, desde hace una semana, «14/12/2026». */
 export function diaDeMensaje(instante: string, ahora: number): string {
   const dias = diasAtras(instante, ahora);
   if (dias <= 0) return 'Hoy';
@@ -273,7 +272,7 @@ const ENTREGA: Record<ClaveEntrega, EstadoEntrega> = {
     ayuda: 'WhatsApp no lo entregó. Puedes volver a escribirle.',
   },
   'sin-confirmar': {
-    clave: 'sin-confirmar', texto: 'Sin confirmar', simbolo: '?', tono: 'aviso', problema: true,
+    clave: 'sin-confirmar', texto: 'No sabemos si llegó', simbolo: '?', tono: 'aviso', problema: true,
     ayuda: 'No sabemos si salió. No se reenvía solo: revisa antes de volver a escribir.',
   },
 };
@@ -372,6 +371,15 @@ const POR_CODIGO: Record<string, string> = {
 /** El fallo en palabras de la consola: por el código del bot si se conoce, si no por cómo falló. */
 export function textoDeFallo(fallo: Pick<FalloBandeja, 'codigo' | 'message'>): string {
   return (fallo.codigo && POR_CODIGO[fallo.codigo]) || fallo.message;
+}
+
+/**
+ * Por qué no se pudo cargar algo, para ponerlo al lado de «Reintentar». Los textos de `textoDeFallo` son para lo que se envía: aquí
+ * nadie ha escrito nada que se pueda perder.
+ */
+export function textoDeCarga(que: string, fallo: Pick<FalloBandeja, 'status' | 'message'>): string {
+  // Con la sesión vencida o sin permiso, reintentar no sirve: se dice qué hacer.
+  return [401, 403, 502].includes(fallo.status) ? fallo.message : `No se pudieron cargar ${que}.`;
 }
 
 // ------------------------------------------------------------------ archivos (spec 048)

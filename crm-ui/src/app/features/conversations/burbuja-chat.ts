@@ -75,7 +75,7 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
     }
   `,
   styles: `
-    :host { position: relative; display: block; min-width: 5.5rem; max-width: min(65%, 38rem); padding: 0.375rem 0.5625rem 0.4375rem; border-radius: 0.5rem; background: var(--chat-entrante); box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); font-size: var(--fs-base); line-height: 1.4; }
+    :host { position: relative; display: block; min-width: 5.5rem; max-width: min(65%, 38rem); padding: 0.375rem 0.5625rem 0.4375rem; border-radius: 0.5rem; background: var(--chat-entrante); box-shadow: 0 1px 0.5px rgb(0 0 0 / 0.1); font-size: 0.8875rem; line-height: 1.4; }
     :host(.saliente) { --texto-sec: var(--chat-sec); background: var(--chat-saliente); }
     /* La cola. */
     :host(.primera) { border-start-start-radius: 0; }
@@ -86,7 +86,7 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
     :host(.problema.saliente) { outline: 1px solid var(--chat-mal); border-start-end-radius: 0.5rem; }
     :host(.problema)::before { display: none; }
 
-    .autor { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.1rem; color: var(--acento-texto); font-size: var(--fs-xs); font-weight: 650; line-height: 1.4; }
+    .autor { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.1rem; color: var(--texto-sec); font-size: 0.75rem; font-weight: 500; line-height: 1.4; }
     .autor app-icono, .plantilla app-icono { width: 1rem; height: 1rem; }
     .plantilla { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.15rem; color: var(--texto-sec); font-size: 0.8125rem; }
     /* La hora flota al final: se queda en el último renglón si cabe y, si no, baja a uno propio. */
@@ -95,7 +95,7 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
     app-medio-mensaje.a-la-vista ~ .final { width: 0; min-width: 100%; }
     .cv-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
     .cv-texto a { color: var(--chat-enlace); text-decoration: underline; text-underline-offset: 2px; }
-    .hora { float: right; display: inline-flex; align-items: center; gap: 0.25rem; height: 1rem; margin: 0.4rem 0 -0.25rem 0.75rem; color: var(--texto-sec); font-size: 0.75rem; font-variant-numeric: tabular-nums; line-height: 1rem; }
+    .hora { float: right; display: inline-flex; align-items: center; gap: 0.25rem; height: 1rem; margin: 0.4rem 0 -0.25rem 0.75rem; color: var(--texto-sec); font-size: 0.6875rem; font-variant-numeric: tabular-nums; line-height: 1rem; }
     .importado { font-style: italic; }
     .entrega { display: inline-flex; align-items: center; gap: 0.25rem; }
     .entrega app-icono { width: 1.0625rem; height: 1.0625rem; }
@@ -111,8 +111,12 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
     .opciones app-icono { width: 1.125rem; height: 1.125rem; transform: rotate(90deg); }
     .opciones:focus-visible, .opciones[aria-expanded='true'] { opacity: 1; pointer-events: auto; }
     @media (hover: hover) and (pointer: fine) { :host(:hover) .opciones { opacity: 1; pointer-events: auto; } }
-    @media (pointer: coarse) { :host { -webkit-touch-callout: none; user-select: none; } }
-    @container chats (max-width: 700px) { :host { max-width: 82%; } }
+    @media (pointer: coarse) {
+      :host { -webkit-touch-callout: none; user-select: none; }
+      /* Con el dedo no está: queda solo para el lector de pantalla. */
+      .opciones { width: 1px; min-height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+    }
+    @container chats (max-width: 700px) { :host { max-width: 82%; font-size: 1rem; } }
   `,
 })
 export class BurbujaChat {

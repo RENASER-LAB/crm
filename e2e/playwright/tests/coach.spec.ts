@@ -6,7 +6,7 @@ import { abrirFicha, buscarEnLaBandeja, CUENTA_EXTERNA, entrarEnLaConsola, SECRE
 
 // Coach (spec 043, R24 a R28) visto desde la consola real, con los componentes reales de crm-ui. Pila de pila-grupos.py: CRM dev con el
 // coach habilitado (informe y medición de 48 h cada minuto), bot real con el juez falso (sin gastar cuota) y canal falso.
-//   1. Bandeja: la conversación cerrada muestra su puntaje con los criterios (R24); con el coach apagado dice «Sin calificar».
+//   1. Bandeja: la conversación cerrada muestra su puntaje con los criterios (R24); con el coach apagado dice «Aún sin nota».
 //   2. /experimentos: dos variantes con sus envíos, medidos y cuántos avanzaron por variante (R25).
 //   3. /coach: el informe trae 3 cambios; aprobar uno crea una versión nueva del agente y revertir deja las instrucciones de antes (R26, R27).
 //   4. /tablero: las cifras de la campaña (gratuita y de pago), cargar el gasto y ver el costo por venta (R28).
@@ -115,12 +115,12 @@ test('coach: puntaje en la Bandeja, pruebas A/B, informe con aprobar y revertir,
       .toBeGreaterThan(0);
   }
 
-  await test.step('R24: con el coach apagado la conversación dice «Sin calificar»; al encenderlo y cerrarse, muestra su puntaje con sus criterios', async () => {
+  await test.step('R24: con el coach apagado la conversación dice «Aún sin nota»; al encenderlo y cerrarse, muestra su puntaje con sus criterios', async () => {
     const filas = await buscarEnLaBandeja(page, personas.g.slice(-8));
     await expect(filas.first()).toBeVisible({ timeout: 60_000 });
     await filas.first().click();
     await abrirFicha(page);
-    await expect(page.getByText('Sin calificar').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Aún sin nota').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-puntaje]')).toHaveCount(0);
 
     // Marca → «Coach»: se encienden los dos interruptores y se guarda.

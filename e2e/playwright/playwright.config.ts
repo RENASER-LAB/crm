@@ -10,6 +10,8 @@ if (!baseURL) {
 
 export default defineConfig({
   testDir: 'tests',
+  // Esa trae su propio servidor simulado y su configuración: `playwright.pantalla.config.ts`.
+  testIgnore: 'conversaciones-pantalla.spec.ts',
   // Una sola ejecución por clon: los tests comparten la base del trabajo.
   workers: 1,
   fullyParallel: false,

@@ -158,7 +158,7 @@ describe('la franja que dice quién responde', () => {
     expect(boton('Que siga el bot')!.disabled).toBe(false);
   });
 
-  it('si se pierde la respuesta, «Verificar» manda la MISMA revisión y la MISMA clave', async () => {
+  it('si se pierde la respuesta, «Comprobar» manda la MISMA revisión y la MISMA clave', async () => {
     await montar(delBot());
     void abierta.atender('TOMAR');
     const primera = await pedido(atencion);
@@ -167,12 +167,12 @@ describe('la franja que dice quién responde', () => {
 
     expect(dice()).toBe('No sabemos si se hizo');
     expect(el().textContent).toContain('Se cortó la conexión al pausar el bot.');
-    expect(botones()).toEqual(['Verificar']);
+    expect(botones()).toEqual(['Comprobar']);
     expect(abierta.ocupada()).toBe(true);
     // Mientras tanto la conversación cambió de revisión: el intento no cambia.
     abierta.actualizar(conversacion({ revision: 5 }));
 
-    boton('Verificar')!.click();
+    boton('Comprobar')!.click();
     const segunda = await pedido(atencion);
     expect(segunda.request.body).toEqual(primera.request.body);
     expect(segunda.request.headers.get('Idempotency-Key')).toBe(primera.request.headers.get('Idempotency-Key'));

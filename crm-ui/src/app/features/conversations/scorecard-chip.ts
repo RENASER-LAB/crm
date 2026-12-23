@@ -16,7 +16,7 @@ import { Etiqueta } from '../../shared/ui/etiqueta';
       } @else if (d.estado === 'COACH_APAGADO') {
         <app-etiqueta texto="Coach apagado" tono="neutro" />
       } @else if (d.estado === 'SIN_CALIFICAR' || d.total === null) {
-        <app-etiqueta texto="Sin calificar" tono="neutro" />
+        <app-etiqueta texto="Aún sin nota" tono="neutro" />
       } @else {
         @let t = tramo()!;
         <span data-puntaje>
