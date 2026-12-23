@@ -87,6 +87,8 @@ class Cola:
                      OR (%(modo)s='general' AND (SELECT max(m.created_at) FROM mensaje m
                          WHERE m.conversacion_id=c.id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')
                          <=now()-((a.agente_espera_s + %(margen)s) * interval '1 second')
+                         -- Con bot de respaldo, el worker general nunca se adelanta al agente.
+                         AND a.espera_humano_s=0
                          -- Con espera de primera respuesta, el respaldo tampoco se adelanta al agente.
                          AND (a.primera_espera_s=0
                               OR EXISTS(SELECT 1 FROM mensaje s WHERE s.conversacion_id=c.id
@@ -107,6 +109,25 @@ class Cola:
                          AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
                          AND m.secuencia>c.procesada_hasta)
                         <=now()-(a.primera_espera_s * interval '1 second'))
+                -- Bot de respaldo (23 dic): la persona del número contesta primero. Si la última salida
+                -- es del bot (Kelin no entró), espera `espera_seguimiento_s`; si no, `espera_humano_s`,
+                -- desde el primer mensaje pendiente. Lo automático del celular no cuenta como salida.
+                AND (a.espera_humano_s=0
+                     OR (SELECT min(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                         AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
+                         AND m.secuencia>c.procesada_hasta)
+                        <=now()-(CASE WHEN (SELECT e.origen='RESPUESTA' FROM mensaje s
+                                            LEFT JOIN envio e ON e.mensaje_id=s.id
+                                            WHERE s.conversacion_id=c.id AND s.direccion='SALIENTE'
+                                            AND NOT coalesce((s.contenido->>'automatico')::boolean, false)
+                                            ORDER BY s.secuencia DESC LIMIT 1) IS TRUE
+                                      -- y Kelin no escribió en esa espera (un aviso de pago no la acorta)
+                                      AND NOT EXISTS(SELECT 1 FROM mensaje k WHERE k.conversacion_id=c.id
+                                          AND k.direccion='SALIENTE' AND k.contenido->>'eco'='true'
+                                          AND NOT coalesce((k.contenido->>'automatico')::boolean, false)
+                                          AND k.created_at>now()-(a.espera_humano_s * interval '1 second'))
+                                      THEN a.espera_seguimiento_s ELSE a.espera_humano_s END
+                                 * interval '1 second'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
                 {
                     "burst": self.almacen.settings.burst_seconds,

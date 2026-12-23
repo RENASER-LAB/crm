@@ -47,6 +47,11 @@ CAMPOS_EDITABLES = (
     "cierre",
     # Solo habla si el mensaje es del evento (lista vacía: responde todo).
     "palabras_activacion",
+    # Minutos que el bot se calla cuando el dueño contesta desde el celular (NULL: la general).
+    "pausa_celular_min",
+    # Bot de respaldo: la persona del número contesta primero (0 = apagado).
+    "espera_humano_s",
+    "espera_seguimiento_s",
 )
 # Estos propósitos responden por su guía y el cerebro de su marca: sin guía no hay qué responder (spec 038).
 PROPOSITOS_CON_GUIA = ("VENTAS", "SEGUIMIENTO", "SOPORTE")
@@ -75,6 +80,9 @@ def vista(c: dict) -> dict:
         "primera_espera_s": c.get("primera_espera_s", 0),
         "cierre": c.get("cierre"),
         "palabras_activacion": c.get("palabras_activacion") or [],
+        "pausa_celular_min": c.get("pausa_celular_min"),
+        "espera_humano_s": c.get("espera_humano_s", 0),
+        "espera_seguimiento_s": c.get("espera_seguimiento_s", 0),
         "estado": c["estado"],
         "principal": c["principal"],
         "coexistencia": c["coexistencia"],

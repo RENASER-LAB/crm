@@ -1993,6 +1993,9 @@ paths:
                 primeraEsperaS: { type: integer, minimum: 0, maximum: 600, description: 'Incidente I-008: segundos que espera el bot desde el primer mensaje de un chat al que todavía no contestó. 0 = al toque' }
                 cierre: { type: string, nullable: true, maxLength: 300, description: 'Incidente I-008: mensaje que sale unos segundos después de la primera respuesta, si esa respuesta no pregunta nada. En blanco lo quita' }
                 palabrasActivacion: { type: array, nullable: true, maxItems: 50, items: { type: string, minLength: 2, maxLength: 60 }, description: 'Si tiene palabras, el bot solo responde mensajes del evento (palabra clave, frase o código de campaña, botón suyo o conversación abierta). Vacía o null: responde todo' }
+                pausaCelularMin: { type: integer, nullable: true, minimum: 1, maximum: 10080, description: 'Minutos que el bot se calla en un chat cuando el dueño contesta desde el celular; cada mensaje suyo la reinicia. null: 12 h' }
+                esperaHumanoS: { type: integer, minimum: 0, maximum: 7200, description: 'Bot de respaldo: segundos para que conteste la persona del número antes que el bot; 0 lo apaga' }
+                esperaSeguimientoS: { type: integer, minimum: 0, maximum: 3600, description: 'Bot de respaldo: espera cuando la última salida del chat es del bot' }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/NumeroWhatsApp' } } } }
         '400': { description: if_match_invalido }
@@ -4933,6 +4936,9 @@ components:
         primeraEsperaS: { type: integer, minimum: 0, maximum: 600, description: 'Incidente I-008: espera antes de la primera respuesta de un chat' }
         cierre: { type: string, nullable: true, maxLength: 300, description: 'Incidente I-008: mensaje que sigue a la primera respuesta' }
         palabrasActivacion: { type: array, items: { type: string }, description: 'Palabras que activan al bot; vacía: responde todo' }
+        pausaCelularMin: { type: integer, nullable: true, description: 'Pausa del bot cuando contestan desde el celular (min); null: 12 h' }
+        esperaHumanoS: { type: integer, description: 'Bot de respaldo: espera para la persona (s); 0 apagado' }
+        esperaSeguimientoS: { type: integer, description: 'Bot de respaldo: espera si el bot ya conversa (s)' }
         revision: { type: integer }
     ArchivoDelAsistente:
       type: object

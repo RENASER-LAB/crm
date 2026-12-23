@@ -61,7 +61,7 @@ public class NumerosWhatsAppController {
     /** Lo único que se puede editar de un número; lo demás lo fija el sistema. */
     private static final List<String> EDITABLES = List.of("nombre", "numeroVisible", "proposito", "bienvenida", "guia", "estado",
             "asistenteNombre", "asistenteTono", "agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones",
-            "primeraEsperaS", "cierre", "palabrasActivacion");
+            "primeraEsperaS", "cierre", "palabrasActivacion", "pausaCelularMin", "esperaHumanoS", "esperaSeguimientoS");
     /** Los ajustes del agente (spec 041): cambiarlos pide el permiso {@code agente:encender}, salvo apagarlo. */
     private static final List<String> DEL_AGENTE = List.of("agenteIa", "agenteEsperaS", "agenteTopeDia", "agenteInstrucciones");
     private static final int AGENTE_COMPLEMENTO_MAXIMO = 3000;
@@ -246,6 +246,21 @@ public class NumerosWhatsAppController {
             }
             if (texto.isEmpty()) cambio.putNull("cierre"); else cambio.put("cierre", texto);
         }
+        for (Object[] f : new Object[][] {{"espera_humano_s", 7200, "La espera para que conteste una persona"},
+                {"espera_seguimiento_s", 3600, "La espera cuando el bot ya conversa"}}) {
+            String campo = (String) f[0];
+            if (!cambio.has(campo)) continue;
+            JsonNode v = cambio.get(campo);
+            if (!v.isIntegralNumber() || v.asInt() < 0 || v.asInt() > (int) f[1]) {
+                return rechazo(422, "respaldo_invalido", f[2] + " va de 0 a " + f[1] + " segundos.");
+            }
+        }
+        if (cambio.has("pausa_celular_min") && !cambio.get("pausa_celular_min").isNull()) {
+            JsonNode v = cambio.get("pausa_celular_min");
+            if (!v.isIntegralNumber() || v.asInt() < 1 || v.asInt() > 10080) {
+                return rechazo(422, "pausa_invalida", "La pausa cuando contestan desde el celular va de 1 a 10080 minutos (o vacía: 12 horas).");
+            }
+        }
         if (cambio.has("palabras_activacion")) {
             JsonNode v = cambio.get("palabras_activacion");
             if (v.isNull()) {
@@ -313,6 +328,9 @@ public class NumerosWhatsAppController {
             case "agenteInstrucciones" -> "agente_instrucciones";
             case "primeraEsperaS" -> "primera_espera_s";
             case "palabrasActivacion" -> "palabras_activacion";
+            case "pausaCelularMin" -> "pausa_celular_min";
+            case "esperaHumanoS" -> "espera_humano_s";
+            case "esperaSeguimientoS" -> "espera_seguimiento_s";
             default -> campo;
         };
     }
@@ -454,6 +472,12 @@ public class NumerosWhatsAppController {
         if (b.path("primera_espera_s").isIntegralNumber()) n.put("primeraEsperaS", b.path("primera_espera_s").asInt());
         if (b.has("cierre")) {
             if (b.path("cierre").isString()) n.put("cierre", b.path("cierre").asString()); else n.putNull("cierre");
+        }
+        if (b.path("espera_humano_s").isIntegralNumber()) n.put("esperaHumanoS", b.path("espera_humano_s").asInt());
+        if (b.path("espera_seguimiento_s").isIntegralNumber()) n.put("esperaSeguimientoS", b.path("espera_seguimiento_s").asInt());
+        if (b.has("pausa_celular_min")) {
+            if (b.path("pausa_celular_min").isIntegralNumber()) n.put("pausaCelularMin", b.path("pausa_celular_min").asInt());
+            else n.putNull("pausaCelularMin");
         }
         if (b.path("palabras_activacion").isArray()) {
             ArrayNode palabras = n.putArray("palabrasActivacion");
