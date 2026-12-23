@@ -54,8 +54,30 @@ from renaser_conversacion.workers.turnos import Turnos
 
 INTERVALO_ALERTAS_S = 15
 INTERVALO_PUBLICADOR_S = 15
+# Archivos del chat saliendo a la vez (spec 053), siempre de chats distintos: uno que Meta tarda en bajar no
+# deja esperando a los demás.
+ARCHIVOS_A_LA_VEZ = 2
 
 logger = logging.getLogger("renaser.worker")
+
+
+async def despachar_archivos(almacen, envios: Despachador):
+    """La fila de los archivos del chat (spec 053), aparte del ciclo: mientras el canal baja uno grande, el
+    bot sigue contestando a los demás."""
+    while True:
+        try:
+            if not await asyncio.to_thread(almacen.listo) or not await asyncio.to_thread(envios.una_vez):
+                await asyncio.sleep(0.5)
+        except Exception:
+            logger.warning("Fila de archivos detenida temporalmente; se reintenta")
+            await asyncio.sleep(1)
+
+
+def filas_de_archivos(almacen, canal) -> list[asyncio.Task]:
+    return [
+        asyncio.create_task(despachar_archivos(almacen, Despachador(almacen, canal, archivos=True)))
+        for _ in range(ARCHIVOS_A_LA_VEZ)
+    ]
 
 
 async def main():
@@ -147,7 +169,9 @@ async def main():
     mantenimiento = 0.0
     ultima_alerta = 0.0
     ultimo_publicador = 0.0
-    envios = Despachador(almacen, canal_configurado(settings))
+    envios = Despachador(almacen, canal_configurado(settings), archivos=False)
+    canal_archivos = canal_configurado(settings, timeout_s=settings.archivo_timeout_s)
+    tareas_archivos = filas_de_archivos(almacen, canal_archivos)
     # Las plantillas aprobadas en Meta pasan solas a `plantilla_autorizada` (sin esto no sale ningún
     # recordatorio del CRM).
     plantillas = PlantillasMeta(almacen, settings, registro_configurado(settings))
@@ -206,6 +230,8 @@ async def main():
                 logger.warning("Worker detenido temporalmente; reintento sin efectos en memoria")
                 await asyncio.sleep(1)
     finally:
+        for tarea in tareas_archivos:
+            tarea.cancel()
         if tarea_coach:
             tarea_coach.cancel()
         if crm:

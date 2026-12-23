@@ -23,6 +23,10 @@ import { Icono } from '../../shared/icono';
 import { Dialogo } from '../../shared/ui/dialogo';
 import { FILTRO_RED, esDeRed, motivoVentanaDeRed } from '../redes/automatizaciones/conversacion-red';
 import { iconoDeRed } from '../redes/automatizaciones/red-icono';
+import { AdjuntosChat } from './archivos/adjuntos';
+import { ArchivoEnCaminoChat } from './archivos/archivo-en-camino';
+import { archivoDe, datosDe } from './archivos/en-camino';
+import { SubidasDeChat } from './archivos/subidas';
 import { AvisoBreve, Breve } from './aviso-breve';
 import { AvisoCuenta, LlamadoDeOtra } from './aviso-cuenta';
 import { BajarChat } from './bajar-chat';
@@ -42,7 +46,7 @@ import { FiltrosChat, Origen } from './filtros-chat';
 import { FondoChat } from './fondo-chat';
 import { nombreDeChat } from './identidad';
 import { MenuCrm } from './menu-crm';
-import { autorMensaje, claveDeDia, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, textoCopiable, textoDeCarga, textoDeFallo } from './presentacion';
+import { autorMensaje, claveDeDia, cuerpoMensaje, diaDeMensaje, estadoEntrega, minutosDeVentana, nombrarEnvio, sePuedeSeguir, textoCopiable, textoDeCarga, textoDeFallo, ventanaAbierta } from './presentacion';
 import { PulsacionLarga } from './pulsacion-larga';
 import { PendienteChat } from './pendiente-chat';
 import { ALTO_TECLADO_PX, Responder } from './responder';
@@ -82,8 +86,10 @@ interface Renglon {
   primera: boolean;
   /** El texto que se copia; nulo si no tiene. */
   copiable: string | null;
-  /** El texto que se puede volver a mandar: es del equipo, no salió y la ventana sigue abierta. */
+  /** El texto, o el archivo, que se puede volver a mandar: es del equipo, no salió y la ventana sigue abierta. */
   repetible: string | null;
+  /** No se sabe si llegó y detiene lo demás: se puede dejar de esperar. */
+  enDuda: boolean;
 }
 
 /**
@@ -100,7 +106,7 @@ interface Renglon {
   selector: 'app-bandeja-conversaciones',
   imports: [
     RouterLink, CdkContextMenuTrigger, CdkMenu, CdkMenuItem, CdkMenuTrigger, PulsacionLarga, Icono, Dialogo, CapaDeDialogo, CabezaMenu,
-    CuentasChat, BarraLista, FiltrosChat, FilaChat, AvisoCuenta, AvisoBreve, CabeceraChat, FondoChat, BurbujaChat, PendienteChat, BajarChat, TurnoChat, Responder, FichaChat, SinChat,
+    CuentasChat, BarraLista, FiltrosChat, FilaChat, AvisoCuenta, AvisoBreve, CabeceraChat, FondoChat, BurbujaChat, PendienteChat, BajarChat, TurnoChat, AdjuntosChat, ArchivoEnCaminoChat, Responder, FichaChat, SinChat,
   ],
   providers: [ConteoCuentas],
   // Escribir donde sea ya es estar en algo: un enlace que todavía carga no puede cambiar el chat.
@@ -207,11 +213,14 @@ interface Renglon {
                   @for (r of renglones(); track r.m.message_id) {
                     @if (r.dia) { <li class="separador"><span>{{ r.dia }}</span></li> }
                     @if (r.nuevos) { <li class="separador sin-leer"><span>{{ r.nuevos === 1 ? '1 mensaje no leído' : r.nuevos + ' mensajes no leídos' }}</span></li> }
-                    <li [class.saliente]="r.m.direction === 'SALIENTE'" [class.primera]="r.primera">
+                    <li [class.saliente]="r.m.direction === 'SALIENTE'" [class.primera]="r.primera" [class.en-duda]="r.enDuda">
                       <app-burbuja-chat [mensaje]="r.m" [conversacionId]="c.conversation_id" [primera]="r.primera" [copiable]="r.copiable" [menu]="menuMensaje"
                                         [cdkContextMenuTriggerFor]="menuMensaje" cdkContextMenuTriggerTransformOriginOn=".menu-chat" [cdkContextMenuTriggerData]="{ texto: r.copiable }" [cdkContextMenuDisabled]="!r.copiable" appPulsacionLarga />
                       @if (r.repetible; as t) {
-                        <button type="button" class="reintentar" (click)="reintentar(t)" [disabled]="abierta.ocupada()">Reintentar</button>
+                        <button type="button" class="reintentar" (click)="reintentar(t, r.m)" [disabled]="abierta.ocupada()">Reintentar</button>
+                      }
+                      @if (r.enDuda) {
+                        <button type="button" class="reintentar" (click)="preguntarSiSeguir(r.m)" [disabled]="siguiendo()">Seguir sin esperar</button>
                       }
                     </li>
                   } @empty {
@@ -220,8 +229,16 @@ interface Renglon {
                     } @else { <li class="vacio">{{ abierta.cargandoHilo() ? 'Cargando el chat…' : 'Todavía no hay mensajes.' }}</li> }
                   }
                   @for (p of envio.cola(); track p) {
-                    <li class="saliente primera">
-                      <app-pendiente-chat class="pendiente" [texto]="p.texto" [incierto]="p.estado === 'sin-confirmar'" [espera]="!!abierta.envioIncierto()" />
+                    @if (!p.archivo) {
+                      <li class="saliente primera">
+                        <app-pendiente-chat class="pendiente" [texto]="p.texto" [incierto]="p.estado === 'sin-confirmar'" [espera]="!!abierta.envioIncierto()" />
+                      </li>
+                    }
+                  }
+                  @for (a of abierta.sesion().archivos(); track a.datos.archivo_id) {
+                    <li class="saliente" [class.primera]="$first || a.estado === 'fallo'">
+                      <app-archivo-en-camino [archivo]="a" [conversacionId]="c.conversation_id" [ahora]="ahora()" [primera]="$first || a.estado === 'fallo'" [incierto]="incierto() === a.datos.archivo_id" [espera]="!!abierta.envioIncierto()" [vencida]="vencida()"
+                                             (plantilla)="responderEl.elegirPlantilla()" (cancelar)="subidas.cancelar(a.datos.archivo_id)" (reintentar)="subidas.reintentar(a.datos.archivo_id)" />
                     </li>
                   }
                 </ol>
@@ -230,7 +247,8 @@ interface Renglon {
             @if (nuevos() > 0 || lejos()) { <app-bajar-chat [nuevos]="nuevos()" (bajar)="verNuevos()" /> }
           </div>
           <app-turno-chat #turno [ahora]="ahora()" (resolver)="preguntarSiResuelto()" (alCuadro)="escribirle()" />
-          <app-responder [ahora]="ahora()" [motivo]="ventanaDeRed()" [persona]="c.contacto?.nombre ?? c.nombre ?? null" />
+          <app-adjuntos-chat #adjuntos [ahora]="ahora()" [persona]="nombre(c)" (terminado)="escribirle()" />
+          <app-responder #responderEl [ahora]="ahora()" [motivo]="ventanaDeRed()" [persona]="c.contacto?.nombre ?? c.nombre ?? null" (pedirArchivos)="adjuntos.elegir($event)" />
         } @else if (listos()) {
           <app-sin-chat [esperan]="esperando()" [sinChats]="sinChats()" [sinElegir]="eligiendo()" [total]="pendientes.total()" [ahora]="ahora()" [cuentas]="conCuentas() ? cuentas() : []"
                         (abrir)="abrir($event)" (verTodas)="irALoUrgente([])" />
@@ -252,6 +270,16 @@ interface Renglon {
         <p class="botones">
           <button type="button" (click)="resolviendo.set(false)">Cancelar</button>
           <button type="button" class="primary" data-foco (click)="resolver()">Sí, resuelto</button>
+        </p>
+      </app-dialogo>
+    }
+
+    @if (enDuda(); as m) {
+      <app-dialogo appCapa titulo="¿Seguir sin esperar?" (cerrar)="enDuda.set(null)">
+        <p class="pregunta">No sabemos si llegó {{ nombrarEnvio(m) }}. Puede que sí. Si sigues, no se manda otra vez y sale lo que estaba esperando. Después puedes preguntarle si le llegó.</p>
+        <p class="botones">
+          <button type="button" (click)="enDuda.set(null)">Cancelar</button>
+          <button type="button" class="primary" data-foco (click)="seguirSinEsperar(m)">Seguir sin esperar</button>
         </p>
       </app-dialogo>
     }
@@ -286,6 +314,9 @@ export class BandejaConversaciones implements OnInit {
 
   protected readonly abierta = inject(ConversacionAbierta);
   protected readonly envio = inject(EnvioConversacion);
+  protected readonly subidas = inject(SubidasDeChat);
+  /** El archivo que se mandó y no se sabe si llegó. */
+  protected readonly incierto = computed(() => this.envio.cola().find((m) => m.estado === 'sin-confirmar')?.archivo?.archivo_id);
   protected readonly pendientes = inject(AtencionPendiente);
   private readonly conteo = inject(ConteoCuentas);
   private readonly bandeja = inject(BandejaApi);
@@ -383,6 +414,13 @@ export class BandejaConversaciones implements OnInit {
   /** La ficha no cabe al lado del chat y lo tapa: lo de atrás no recibe el foco. Son los anchos de `bandeja.scss`. */
   protected readonly tapa = computed(() => this.conFicha() && !!this.abierta.conversacion() && (this.angosto() || this.ancho() < (this.conCuentas() ? 1360 : 1180)));
   protected readonly resolviendo = signal(false);
+  /** El mensaje que se quiere dejar de esperar, mientras se confirma. */
+  protected readonly enDuda = signal<MensajeBandeja | null>(null);
+  protected readonly siguiendo = signal(false);
+  protected readonly nombrarEnvio = nombrarEnvio;
+  protected readonly nombre = nombreDeChat;
+  /** Pasaron las 24 horas: solo se le puede mandar una plantilla. */
+  protected readonly vencida = computed(() => !ventanaAbierta(this.abierta.ventanaHasta(), this.ahora()));
   protected readonly nuevos = signal(0);
   /** Se subió: lo último ya no se ve. */
   protected readonly lejos = signal(false);
@@ -493,7 +531,8 @@ export class BandejaConversaciones implements OnInit {
     const ahora = this.ahora();
     const nuevo = this.primerNoLeido();
     const mensajes = this.abierta.mensajes();
-    const conVentana = minutosDeVentana(this.abierta.conversacion()?.window_until, ahora) !== null;
+    const conVentana = minutosDeVentana(this.abierta.ventanaHasta(), ahora) !== null;
+    const nuestro = this.abierta.conversacion()?.responsable === 'CONSOLA';
     let dia = '';
     let quien = '';
     return mensajes.map((m, i) => {
@@ -504,7 +543,7 @@ export class BandejaConversaciones implements OnInit {
       const primera = cambia || nuevos > 0 || suyo !== quien;
       dia = suDia;
       quien = suyo;
-      return { m, dia: cambia ? diaDeMensaje(m.occurred_at, ahora) : null, nuevos, primera, copiable: textoCopiable(m), repetible: conVentana ? repetible(m, mensajes.slice(i + 1)) : null };
+      return { m, dia: cambia ? diaDeMensaje(m.occurred_at, ahora) : null, nuevos, primera, copiable: textoCopiable(m), repetible: conVentana ? repetible(m, mensajes.slice(i + 1)) : null, enDuda: nuestro && sePuedeSeguir(m, ahora) };
     });
   });
 
@@ -664,7 +703,7 @@ export class BandejaConversaciones implements OnInit {
     });
     // Lo que se acaba de escribir se ve, aunque se estuviera leyendo más arriba.
     effect(() => {
-      const cuantos = this.envio.cola().length;
+      const cuantos = this.envio.cola().filter((m) => !m.archivo).length + this.abierta.sesion().archivos().length;
       if (cuantos > this.enCola) untracked(() => this.verNuevos());
       this.enCola = cuantos;
     });
@@ -692,6 +731,19 @@ export class BandejaConversaciones implements OnInit {
       observador.observe(hilo);
       observador.observe(contenido);
       alLimpiar(() => observador.disconnect());
+    });
+
+    // En cuanto se cierra la ventana, todo lo dice a la vez: sin esto, «Te quedan 1 min» seguiría medio minuto más.
+    effect((alLimpiar) => {
+      const falta = Date.parse(this.abierta.ventanaHasta() ?? '') - this.ahora();
+      if (!(falta > 0 && falta < 60_000)) return;
+      const t = setTimeout(() => this.ahora.set(Date.now()), falta + 20);
+      alLimpiar(() => clearTimeout(t));
+    });
+    // Se pasó a otro chat con la pregunta abierta.
+    effect(() => {
+      this.abiertaId();
+      untracked(() => this.enDuda.set(null));
     });
 
     const reloj = setInterval(() => void this.sondear(), SONDEO_BANDEJA_MS);
@@ -1144,7 +1196,7 @@ export class BandejaConversaciones implements OnInit {
     // En el celular la ficha los tapa: «atrás» debe volver al chat, no a ellos.
     if (this.angosto()) this.responder()?.cerrarEmojis();
     this.conFicha.set(true);
-    this.capaFicha = this.capas.abrir('ficha', () => this.ocultarFicha(), yaEnHistorial);
+    this.capaFicha = this.capas.abrir('ficha', () => this.ocultarFicha(), { yaEnHistorial });
   }
 
   protected cerrarFicha(): void {
@@ -1208,7 +1260,8 @@ export class BandejaConversaciones implements OnInit {
   }
 
   /** Dos pulsaciones seguidas mandan uno solo. */
-  protected reintentar(texto: string): void {
+  protected reintentar(texto: string, m: MensajeBandeja): void {
+    if (archivoDe(m)) return this.subidas.reenviar(m);
     if (!this.envio.cola().some((m) => m.texto === texto)) void this.envio.mandar({ type: 'text', body: texto }, texto);
   }
 
@@ -1225,6 +1278,21 @@ export class BandejaConversaciones implements OnInit {
   protected resolver(): void {
     this.resolviendo.set(false);
     void this.abierta.atender('CERRAR');
+  }
+
+  protected preguntarSiSeguir(m: MensajeBandeja): void {
+    ignorarElDobleClic();
+    this.enDuda.set(m);
+  }
+
+  protected async seguirSinEsperar(m: MensajeBandeja): Promise<void> {
+    this.enDuda.set(null);
+    this.siguiendo.set(true);
+    try {
+      await this.abierta.seguirSinEsperar(m);
+    } finally {
+      this.siguiendo.set(false);
+    }
   }
 
   // ---------------------------------------------------------------- hilo
@@ -1426,7 +1494,8 @@ function repetible(m: MensajeBandeja, despues: readonly MensajeBandeja[]): strin
   const texto = textoDe(m);
   return texto && !despues.some((x) => x.direction === 'SALIENTE' && textoDe(x) === texto) ? texto : null;
 }
-const textoDe = (m: MensajeBandeja) => (m.content['type'] === 'text' ? cuerpoMensaje(m).trim() : '');
+/** De un archivo, el propio archivo: solo si el CRM todavía lo tiene. */
+const textoDe = (m: MensajeBandeja) => (m.content['type'] === 'text' ? cuerpoMensaje(m).trim() : datosDe(m) ? `archivo ${archivoDe(m)}` : '');
 
 const instante = (c: ConversacionBandejaApi) => Date.parse(c.last_activity ?? '') || 0;
 

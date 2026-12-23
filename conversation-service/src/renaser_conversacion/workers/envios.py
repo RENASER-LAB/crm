@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from renaser_conversacion.dominio import asistente
 from renaser_conversacion.dominio.atencion import inicio_ventana_humana
 from renaser_conversacion.dominio.contratos import AutorizacionRef
+from renaser_conversacion.dominio.envio_dudoso import frena
 from renaser_conversacion.dominio.modelos import ahora, digest
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.dominio.vinculo_red import suprimida
@@ -29,9 +30,24 @@ def motivo_aviso_final(razon: str | None, aut: dict | None, momento, version: in
     return razon
 
 
+# Los archivos del chat (spec 053) salen por su propia fila: Meta puede tardar en bajarlos y nadie más espera.
+# En un mismo chat, lo que el equipo escribió antes sale antes, vaya por la fila que vaya.
+ES_ARCHIVO = "(e.contenido ? 'archivo_id')"
+SIN_ADELANTARSE = """NOT EXISTS(SELECT 1 FROM envio previo WHERE previo.conversacion_id=e.conversacion_id
+    AND previo.estado='PENDIENTE' AND previo.origen='MANUAL' AND e.origen='MANUAL'
+    AND previo.created_at<e.created_at
+    AND (previo.contenido ? 'archivo_id')<>(e.contenido ? 'archivo_id'))"""
+
+
 class Despachador:
-    def __init__(self, almacen, canal, remoto=None):
-        self.almacen, self.canal = almacen, canal
+    def __init__(self, almacen, canal, remoto=None, archivos: bool | None = None):
+        """`archivos`: True despacha solo los archivos del chat, False todo lo demás y None, todo."""
+        self.almacen, self.canal, self.archivos = almacen, canal, archivos
+        self.fila = (
+            "true"
+            if archivos is None
+            else f"{ES_ARCHIVO if archivos else 'NOT ' + ES_ARCHIVO} AND {SIN_ADELANTARSE}"
+        )
         # Redes sociales (spec 014): el portero ejecuta lo que el bot decide. Sin él, solo WhatsApp.
         self.remoto = remoto if remoto is not None else remoto_configurado()
         self._anunciados: set = set()
@@ -105,8 +121,13 @@ class Despachador:
             except Exception:
                 continue  # el indicador es un adorno: nunca frena un envío
 
+    def _reserva_s(self, envio: dict) -> int:
+        ajustes = self.almacen.settings
+        return ajustes.archivo_lease_s if "archivo_id" in envio["contenido"] else ajustes.lease_seconds
+
     def una_vez(self) -> bool:
-        self.anunciar_escritura()
+        if not self.archivos:
+            self.anunciar_escritura()
         with self.almacen.conexion() as conn:
             conn.execute("""UPDATE envio SET estado='INCIERTO',motivo='lease_despacho_vencido',
                 revision=revision+1
@@ -116,10 +137,10 @@ class Despachador:
             # orden de siempre.
             # Spec 045: un aviso de EX (`ex:`) no sale mientras espera la confirmación de activación (`exa:`)
             # de su conversación, aunque las dos se encolaran en la misma transacción.
-            envio = conn.execute("""SELECT e.* FROM envio e WHERE e.estado='PENDIENTE'
+            envio = conn.execute(f"""SELECT e.* FROM envio e WHERE e.estado='PENDIENTE' AND {self.fila}
                 AND (e.no_antes_de IS NULL OR e.no_antes_de<=now())
                 AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=e.conversacion_id
-                  AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                  AND {frena("otro")})
                 AND NOT (e.idempotency_key LIKE 'ex:%' AND EXISTS(SELECT 1 FROM envio conf
                   WHERE conf.conversacion_id=e.conversacion_id AND conf.estado='PENDIENTE'
                   AND conf.idempotency_key LIKE 'exa:%'))
@@ -149,9 +170,9 @@ class Despachador:
                 (envio["conversacion_id"],),
             ).fetchone()
             envio = conn.execute(
-                """SELECT * FROM envio WHERE id=%s AND estado='PENDIENTE'
+                f"""SELECT * FROM envio WHERE id=%s AND estado='PENDIENTE'
                 AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=%s
-                    AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                    AND {frena("otro")})
                 AND NOT (idempotency_key LIKE 'ex:%%' AND EXISTS(SELECT 1 FROM envio conf
                     WHERE conf.conversacion_id=%s AND conf.estado='PENDIENTE'
                     AND conf.idempotency_key LIKE 'exa:%%'))
@@ -286,7 +307,7 @@ class Despachador:
             conn.execute(
                 """UPDATE envio SET estado='DESPACHANDO',worker_token=%s,
                 lease_until=now()+(%s * interval '1 second'),revision=revision+1 WHERE id=%s""",
-                (token, self.almacen.settings.lease_seconds, envio["id"]),
+                (token, self._reserva_s(envio), envio["id"]),
             )
         # La llamada externa sucede después del commit. Un resultado desconocido jamás se reintenta a ciegas.
         encolado = False
@@ -332,8 +353,10 @@ class Despachador:
                 )
                 return True
             conn.execute(
-                """UPDATE envio SET estado=%s,provider_id=%s,motivo=%s,lease_until=NULL,
+                # En un INCIERTO, `lease_until` guarda desde cuándo no se sabe (`envio_dudoso.DUDOSO_DESDE`).
+                """UPDATE envio SET estado=%s,provider_id=%s,motivo=%s,
+                lease_until=CASE WHEN %s THEN now() END,
                 revision=revision+1 WHERE id=%s AND worker_token=%s AND estado='DESPACHANDO'""",
-                (estado, provider_id, motivo, envio["id"], token),
+                (estado, provider_id, motivo, estado == "INCIERTO", envio["id"], token),
             )
         return True

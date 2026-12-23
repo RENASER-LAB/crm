@@ -118,6 +118,27 @@ public interface BandejaConversacion {
         throw new NoDisponible("este cliente del bot no maneja el resumen del coach");
     }
 
+    /**
+     * {@code GET /v1/conversaciones/{id}/archivos} (spec 053): si a ese chat se le puede mandar un archivo ahora. Un bot anterior no conoce la ruta:
+     * contesta 404 sin {@code code}.
+     */
+    default Respuesta permisoDeArchivos(UUID conversacion) {
+        throw new NoDisponible("este cliente del bot no maneja los archivos del chat");
+    }
+
+    /** {@code POST /v1/conversaciones/vigentes} (spec 053): de esas conversaciones (hasta 200), las que siguen en el historial. */
+    default Respuesta vigentes(java.util.Collection<UUID> conversaciones) {
+        throw new NoDisponible("este cliente del bot no maneja los archivos del chat");
+    }
+
+    /**
+     * {@code POST /v1/conversaciones/{id}/mensajes/{mensaje}/seguir} (spec 053): dejar de esperar la confirmación de un mensaje del equipo. No lo
+     * vuelve a mandar. Un bot anterior no conoce la ruta: contesta 404 sin {@code code}.
+     */
+    default Respuesta seguirSinEsperar(UUID conversacion, UUID mensaje) {
+        throw new NoDisponible("este cliente del bot no maneja los envíos en duda");
+    }
+
     /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
     Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
 
@@ -391,6 +412,25 @@ public interface BandejaConversacion {
         @Override
         public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) {
             return llamar("POST", "/v1/conversaciones/" + conversacion + "/mensajes", Map.of(), solicitud, clave);
+        }
+
+        @Override
+        public Respuesta permisoDeArchivos(UUID conversacion) {
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/archivos", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta vigentes(java.util.Collection<UUID> conversaciones) {
+            var cuerpo = json.createObjectNode();
+            var ids = cuerpo.putArray("ids");
+            conversaciones.forEach(c -> ids.add(c.toString()));
+            return llamar("POST", "/v1/conversaciones/vigentes", Map.of(), cuerpo, null);
+        }
+
+        @Override
+        public Respuesta seguirSinEsperar(UUID conversacion, UUID mensaje) {
+            return llamar("POST", "/v1/conversaciones/" + conversacion + "/mensajes/" + mensaje + "/seguir", Map.of(),
+                    json.createObjectNode().put("operador_id", operador().toString()), null);
         }
 
         @Override

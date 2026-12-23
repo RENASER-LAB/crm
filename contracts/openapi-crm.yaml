@@ -1808,6 +1808,75 @@ paths:
         '429': { $ref: '#/components/responses/BandejaRechazo' }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/mensajes/{mensajeId}/seguir:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: mensajeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Dejar de esperar la confirmación de un envío del equipo (specs/053)
+      description: >-
+        Solo para un envío del equipo que lleva 2 minutos o más sin que WhatsApp confirme si llegó (dudoso_desde en el historial), y solo
+        quien atiende el chat. No manda nada otra vez: suelta lo que esperaba detrás y deja devolver el chat al bot. Queda registrado quién
+        lo hizo. Si el aviso de WhatsApp llega después, el estado del mensaje se corrige igual. Repetirlo no cambia nada.
+      responses:
+        '200': { description: 'ResultadoEnvio del bot, con su estado de siempre', content: { application/json: { schema: { type: object } } } }
+        '403': { description: 'operador_no_responsable o responsable_ajeno: el chat lo atiende otra persona', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '404': { description: 'envio_no_disponible: no es un envío de este chat', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'envio_reciente (todavía no pasan 2 minutos), envio_no_manual (es del bot o de una campaña) o bot_sin_seguir (el bot todavía es el anterior)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/archivos:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Anotar un archivo antes de subirlo (specs/053)
+      description: >-
+        Comprueba el tipo, el peso y que a ese chat se le pueda mandar un archivo ahora (solo WhatsApp, ventana de 24 h abierta, sin baja),
+        y lo ata a esa conversación. El id lo pone el navegador (UUIDv7): repetirlo devuelve cómo va. Para mandarlo se usa POST
+        /api/bandeja/conversaciones/{id}/mensajes con content { type: archivo, archivo_id, caption? }; un enlace, un medio o una cabecera
+        de archivo que vengan del navegador dan 422 contenido_no_permitido. El historial trae content.archivo { nombre, tipo, bytes, ancho,
+        alto, segundos } en cada mensaje con archivo_id, y nunca su enlace; se ve en GET …/mensajes/{archivo_id}/medio?archivo=true, que
+        admite Range.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ArchivoDeChatNuevo' } } } }
+      responses:
+        '200': { description: 'Anotado, o el que ya estaba', content: { application/json: { schema: { $ref: '#/components/schemas/ArchivoDeChatEstado' } } } }
+        '409': { description: 'ventana_cerrada, baja_vigente, archivo_distinto (el id ya se usó para otro) o bot_sin_archivos (el bot todavía es el anterior)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'tipo_no_aceptado, archivo_muy_pesado, archivo_vacio, archivo_invalido o solo_whatsapp', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/archivos/{archivoId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: archivoId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Subir los bytes de un archivo anotado (specs/053)
+      description: Los bytes tal cual en el cuerpo, sin multipart. Se comprueba que pesen lo declarado y que por dentro sean de ese tipo. Repetirlo con el archivo ya listo no lo cambia.
+      requestBody: { required: true, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: 'Listo para mandar', content: { application/json: { schema: { $ref: '#/components/schemas/ArchivoDeChatEstado' } } } }
+        '400': { description: 'subida_incompleta: se cortó o dejó de avanzar. Tras 15 segundos sin recibir nada pierde su turno y ya no se guarda; el servidor también puede contestar 408 sin código', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '404': { description: 'archivo_no_encontrado: no está anotado en este chat', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'subida_en_curso o archivo_cancelado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'contenido_distinto, tamano_distinto, foto_muy_grande, foto_no_aceptada, video_no_aceptado o audio_no_aceptado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '502': { description: 'almacen_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: 'subidas_ocupadas', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+    delete:
+      summary: Cancelar un archivo que todavía no se mandó (specs/053)
+      responses:
+        '204': { description: 'Cancelado, o ya no estaba' }
+        '409': { description: 'archivo_ya_enviado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /archivos/chat/{id}:
+    get:
+      summary: El archivo que baja WhatsApp para mandarlo (specs/053)
+      description: Público, pero solo con el enlace que firma el CRM y en plazo. Sin firma válida, 404. Admite Range.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: exp, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: firma, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Los bytes del archivo, content: { '*/*': { schema: { type: string, format: binary } } } }
+        '206': { description: El tramo pedido, content: { '*/*': { schema: { type: string, format: binary } } } }
+        '404': { description: 'Firma inválida, vencida o archivo borrado' }
   /api/bandeja/conversaciones/{id}/atencion:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
@@ -4494,6 +4563,25 @@ components:
         enEspera: { type: integer, description: 'Pendientes: en la tanda o esperando el calendario de contacto' }
         respondieron: { type: integer, nullable: true, description: 'Quienes tocaron «Sí, inscribirme» o «Ahora no». Solo en invitaciones a un evento (invitacion_evento): en cualquier otra difusión no hay botón ligado y es null (no 0)' }
         motivos: { type: object, additionalProperties: { type: integer }, description: 'Solo en el detalle de una difusión: motivo y cuántos' }
+    ArchivoDeChatNuevo:
+      type: object
+      required: [archivo_id, clase, tipo, nombre, bytes]
+      properties:
+        archivo_id: { type: string, format: uuid, description: 'UUIDv7 que pone el navegador; el mismo en cada reintento' }
+        clase: { type: string, enum: [image, video, audio, document] }
+        tipo: { type: string, description: 'image/jpeg, image/png · video/mp4, video/3gpp · audio/ogg, audio/mpeg, audio/mp4, audio/aac, audio/amr · PDF, DOC(X), XLS(X), PPT(X), TXT' }
+        nombre: { type: string }
+        bytes: { type: integer, format: int64, description: 'Hasta 5 MB una foto, 16 MB un video o un audio y 100 MB un documento' }
+        nota_de_voz: { type: boolean, default: false, description: 'Solo audio/ogg con Opus de un canal' }
+        ancho: { type: integer }
+        alto: { type: integer }
+        segundos: { type: integer }
+    ArchivoDeChatEstado:
+      type: object
+      required: [archivo_id, estado]
+      properties:
+        archivo_id: { type: string, format: uuid }
+        estado: { type: string, enum: [SUBIENDO, LISTO] }
     ErrorConCodigo:
       type: object
       required: [code, message]

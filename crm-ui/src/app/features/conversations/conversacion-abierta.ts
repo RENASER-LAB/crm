@@ -8,12 +8,15 @@ import {
   ConversacionBandejaApi,
   EstadoAtencion,
   IntentoAtencion,
+  MensajeBandeja,
   falloDe,
   prepararAtencion,
 } from '../../core/conversaciones/bandeja-api';
+import { etiquetaDeArchivo } from './archivos/en-camino';
+import { ArchivosLocales } from './archivos/locales';
 import { guardarBorrador, leerBorradores, olvidarBorradores } from './borradores';
 import { guardarEnvio, leerEnvios } from './envios-guardados';
-import { textoDeCarga, textoDeFallo } from './presentacion';
+import { envioEnDuda, textoDeCarga, textoDeDuda, textoDeFallo } from './presentacion';
 import { EstadoDeEnvio, SesionChat, deLaSesion } from './sesion-chat';
 
 /**
@@ -29,6 +32,7 @@ import { EstadoDeEnvio, SesionChat, deLaSesion } from './sesion-chat';
 export class ConversacionAbierta {
   private readonly bandeja = inject(BandejaApi);
   private readonly pendientes = inject(AtencionPendiente);
+  private readonly locales = inject(ArchivosLocales);
 
   private readonly vista = signal(new SesionChat(null));
   /** Las de los chats que se dejaron con algo pendiente. */
@@ -37,6 +41,7 @@ export class ConversacionAbierta {
   readonly sesion = this.vista.asReadonly();
 
   readonly conversacion = deLaSesion(this.vista, (s) => s.conversacion);
+  readonly ventanaHasta = computed(() => this.vista().ventanaHasta());
   /** La última toma con su prueba (sujeto y autorización). Vale mientras la revisión no cambie. */
   readonly atencion = deLaSesion(this.vista, (s) => s.atencion);
   readonly mensajes = deLaSesion(this.vista, (s) => s.mensajes);
@@ -82,7 +87,7 @@ export class ConversacionAbierta {
     return r;
   });
   /** Los chats que no se están viendo y tienen algo que revisar: la pantalla lo recuerda mientras quede alguno. */
-  readonly porRevisar = computed(() => this.guardadas().filter((s) => s !== this.vista() && s.pendiente() && !s.enCurso()));
+  readonly porRevisar = computed(() => this.guardadas().filter((s) => s !== this.vista() && s.pendiente() && !s.enCurso() && !s.subiendo()));
 
   /** Lo guardado en la pestaña, por chat. */
   private envios_ = leerEnvios();
@@ -99,12 +104,15 @@ export class ConversacionAbierta {
 
   /** La página se recargó con mensajes en camino: vuelven a su chat por comprobar. No se manda ninguno. */
   private recuperar(): void {
-    this.guardadas.set(Object.values(this.envios_).map(({ chat, cola }) => {
+    this.guardadas.set(Object.values(this.envios_).map(({ chat, cola, perdidos = [] }) => {
       const s = new SesionChat(chat);
       // Salen de uno en uno: el que ya se pidió, si lo hay, es el primero.
       s.cola.set(cola.map((m, i) => ({ ...m, estado: i === 0 ? 'sin-confirmar' : 'enviando' })));
-      s.envioIncierto.set(cola[0].solicitud ?? 'sin-armar');
-      s.errorEnvio.set('Se recargó la página y no sabemos si llegó. Pulsa «Comprobar»: no se mandará dos veces.');
+      s.archivos.set(cola.flatMap((m) => (m.archivo && m.contenido.type === 'archivo'
+        ? [{ datos: m.archivo, leyenda: m.contenido.caption ?? '', contenido: null, desde: m.desde, clave: m.clave, estado: 'mandando' as const, avance: 1, motivo: null }] : [])));
+      if (cola.length) s.envioIncierto.set(cola[0].solicitud ?? 'sin-armar');
+      const faltan = perdidos.length ? `Se recargó la página y no se mandó: ${perdidos.join(', ')}. Vuelve a elegir${perdidos.length > 1 ? 'los' : 'lo'}.` : '';
+      s.errorEnvio.set([cola.length ? 'Se recargó la página y no sabemos si llegó. Pulsa «Comprobar»: no se mandará dos veces.' : '', faltan].filter(Boolean).join(' '));
       return s;
     }));
   }
@@ -113,19 +121,22 @@ export class ConversacionAbierta {
   recordar(s: SesionChat): void {
     const chat = s.conversacion();
     if (!chat || s.olvidada) return;
-    const cola = s.cola().filter((m) => m.estado !== 'aceptado').map(({ contenido, texto, desde, clave, solicitud }) => ({ contenido, texto, desde, clave, solicitud }));
-    this.envios_ = guardarEnvio(this.envios_, chat.conversation_id, { chat, cola });
+    const cola = s.cola().filter((m) => m.estado !== 'aceptado').map(({ contenido, texto, desde, clave, solicitud, archivo }) => ({ contenido, texto, desde, clave, solicitud, archivo }));
+    const perdidos = s.archivos().filter((a) => a.estado !== 'mandando').map((a) => etiquetaDeArchivo(a.datos));
+    this.envios_ = guardarEnvio(this.envios_, chat.conversation_id, { chat, cola, perdidos });
   }
 
   private olvidar(): void {
     for (const s of [...this.guardadas(), this.vista()]) {
       s.olvidada = true;
       s.cola.set([]);
+      s.archivos.set([]);
       if (s.id) this.envios_ = guardarEnvio(this.envios_, s.id, null);
     }
     this.guardadas.set([]);
     this.vista.set(new SesionChat(null));
     this.borradores.set({});
+    this.locales.olvidar();
     olvidarBorradores();
   }
 
@@ -143,6 +154,8 @@ export class ConversacionAbierta {
       conocida.cursorAnteriores.set(null);
     }
     this.pasarA(conocida ?? new SesionChat(c));
+    // Lo que se perdió al recargar ya está a la vista: no hace falta volver a decirlo.
+    if (conocida && !conocida.ocupada()) this.recordar(conocida);
     void this.cargarHilo({ reemplazar: true });
   }
 
@@ -152,8 +165,8 @@ export class ConversacionAbierta {
 
   private pasarA(s: SesionChat): void {
     const deja = this.vista();
-    // De un error que ya se leyó no queda nada pendiente: lo escrito está en su borrador.
-    this.guardadas.update((g) => [...g.filter((x) => x !== s && x !== deja), ...(deja.id && deja.ocupada() ? [deja] : [])]);
+    // De un error que ya se leyó no queda nada pendiente: lo escrito está en su borrador. Un archivo que no salió, en cambio, solo está ahí.
+    this.guardadas.update((g) => [...g.filter((x) => x !== s && x !== deja), ...(deja.id && (deja.ocupada() || deja.subiendo() || deja.sinSalir()) ? [deja] : [])]);
     this.vista.set(s);
   }
 
@@ -320,6 +333,30 @@ export class ConversacionAbierta {
     }
   }
 
+  /** Lo que detiene el chat no está saliendo: no se sabe si llegó. Esperar no lo arregla, y se dice de otro modo. */
+  porDuda(s: SesionChat): string | null {
+    const m = envioEnDuda(s.mensajes());
+    return m && textoDeDuda(m, Date.now());
+  }
+
+  /** Dejar de esperar ese mensaje (spec 053): no se manda otra vez, y lo que iba detrás sale. Se puede repetir sin problema. */
+  async seguirSinEsperar(m: MensajeBandeja, s: SesionChat = this.vista()): Promise<void> {
+    if (!s.id) return;
+    s.error.set(null);
+    s.aviso.set(null);
+    s.devuelto.set(false);
+    try {
+      await this.bandeja.seguirSinEsperar(s.id, m.message_id);
+      s.aviso.set('Listo, ya puedes seguir. Ese mensaje no se mandó otra vez.');
+    } catch (e) {
+      const f = falloDe(e);
+      s.error.set(f.incierto ? 'Se cortó la conexión y no sabemos si se hizo. Vuelve a pulsar «Seguir sin esperar».' : textoDeFallo(f));
+    }
+    await Promise.all([this.refrescar(s), this.cargarHilo({ silencioso: true }, s)]);
+    this.cambio();
+    this.terminar(s);
+  }
+
   private async intentar(intento: IntentoAtencion, accion: AccionAtencion, s: SesionChat, reintento = false): Promise<boolean> {
     const antes = s.conversacion()!;
     try {
@@ -328,7 +365,7 @@ export class ConversacionAbierta {
       this.aplicar(estado, s);
       s.aviso.set(
         accion === 'TOMAR' && estado.state === 'PENDIENTE_HUMANO'
-          ? 'Hay un mensaje del bot saliendo ahora mismo. Lo que escribas sale en cuanto termine.'
+          ? (this.porDuda(s) ?? 'Hay un mensaje del bot saliendo ahora mismo. Lo que escribas sale en cuanto termine.')
           : accion === 'DEVOLVER' ? 'Ahora responde el bot.' : null, // lo demás lo dice la franja (`turno-chat.ts`), que ya cambió
       );
       s.devuelto.set(accion === 'DEVOLVER');
@@ -348,8 +385,9 @@ export class ConversacionAbierta {
         const igual = fresca && fresca.state === antes.state && fresca.responsable === antes.responsable;
         if (fallo.codigo === 'revision_obsoleta' && igual && !reintento) return this.intentar(prepararAtencion(fresca, accion), accion, s, true);
         this.cambio();
+        if (fallo.codigo === 'despacho_pendiente') await this.cargarHilo({ silencioso: true }, s);
       }
-      s.error.set(textoDeFallo(fallo));
+      s.error.set((fallo.codigo === 'despacho_pendiente' && this.porDuda(s)) || textoDeFallo(fallo));
       return false;
     }
   }

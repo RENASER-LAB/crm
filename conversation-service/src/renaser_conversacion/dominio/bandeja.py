@@ -19,14 +19,18 @@ from renaser_conversacion.dominio.atencion import (
     ventana_humana,
 )
 from renaser_conversacion.dominio.contratos import (
+    ConversacionesVigentes,
     MarcasConversacion,
     MensajeListado,
     NoLeidasDeCuenta,
+    PermisoDeArchivos,
     ResultadoEnvio,
     ResumenConversacion,
 )
+from renaser_conversacion.dominio.envio_dudoso import DUDOSO_DESDE
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.pases import pases
 
@@ -99,6 +103,7 @@ def _mensaje(m):
         source=m["origen"] or "WHATSAPP",
         execution=m["estado"],
         delivery=m["delivery"],
+        dudoso_desde=m["dudoso_desde"],
         eco=bool((m["contenido"] or {}).get("eco")),
     )
 
@@ -297,7 +302,7 @@ class Bandeja:
             ultimos = {
                 m["id"]: _mensaje(m)
                 for m in conn.execute(
-                    """SELECT m.*,e.origen,e.estado,e.delivery FROM mensaje m
+                    f"""SELECT m.*,e.origen,e.estado,e.delivery,{DUDOSO_DESDE} FROM mensaje m
                     LEFT JOIN envio e ON e.mensaje_id=m.id WHERE m.id=ANY(%s::uuid[])""",
                     ([c["ultimo_mensaje_id"] for c in pagina if c["ultimo_mensaje_id"]],),
                 ).fetchall()
@@ -398,7 +403,7 @@ class Bandeja:
         with self.almacen.conexion() as conn:
             cargar_conversacion(conn, actor, conversation_id, "chat:read")
             rows = conn.execute(
-                """SELECT m.*,e.origen,e.estado,e.delivery FROM mensaje m
+                f"""SELECT m.*,e.origen,e.estado,e.delivery,{DUDOSO_DESDE} FROM mensaje m
                 LEFT JOIN envio e ON e.mensaje_id=m.id
                 WHERE m.conversacion_id=%s AND (%s::bigint IS NULL OR m.secuencia<%s)
                 ORDER BY m.secuencia DESC LIMIT %s""",
@@ -413,7 +418,7 @@ class Bandeja:
             }
 
     @staticmethod
-    def _resultado(row):
+    def resultado(row):
         return ResultadoEnvio(
             envio_id=row["id"],
             execution=row["estado"],
@@ -422,6 +427,50 @@ class Bandeja:
             reason=row["motivo"],
             revision=row["revision"],
         )
+
+    @staticmethod
+    def _archivo_libre(conn, c, cuenta, contenido):
+        """Un archivo del chat (spec 053) sale una sola vez, aunque llegue con otra clave: solo se repite si
+        el envío anterior no salió (RECHAZADO) o WhatsApp confirmó que no llegó. La conversación ya está
+        bloqueada, así que dos pedidos a la vez no pasan los dos."""
+        archivo_id = getattr(contenido, "archivo_id", None)
+        if archivo_id is None:
+            return
+        if cuenta["proveedor"] != "whatsapp":
+            raise ErrorDominio("solo_whatsapp", "Los archivos solo se mandan por WhatsApp", 422)
+        if conn.execute(
+            """SELECT 1 FROM envio WHERE conversacion_id=%s AND contenido->>'archivo_id'=%s
+            AND estado<>'RECHAZADO' AND delivery IS DISTINCT FROM 'failed' LIMIT 1""",
+            (c["id"], str(archivo_id)),
+        ).fetchone():
+            raise ErrorDominio("archivo_ya_enviado", "Ese archivo ya se mandó")
+
+    def permiso_de_archivos(self, actor, conversation_id):
+        """Lo que impediría mandar un archivo ahora, para decirlo antes de subirlo (spec 053). No autoriza
+        nada: el envío se vuelve a revisar entero."""
+        with self.almacen.conexion() as conn:
+            c = cargar_conversacion(conn, actor, conversation_id, "chat:send")
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
+            hasta = ventana_humana(c)
+            motivo = None
+            if cuenta["proveedor"] != "whatsapp":
+                motivo = "solo_whatsapp"
+            elif suprimida(conn, c["ambito"], c["interlocutor"]):
+                motivo = "baja_vigente"
+            elif hasta is None or hasta <= ahora():
+                motivo = "ventana_cerrada"
+            return PermisoDeArchivos(permitido=motivo is None, motivo=motivo, window_until=hasta)
+
+    def vigentes(self, actor, ids):
+        """Cuáles de esas conversaciones siguen existiendo en el ámbito de quien pregunta, las vea o no. El
+        CRM borra los archivos de las que ya no están; perder el acceso a una cuenta no es haberla borrado."""
+        if "chat:read" not in actor["scopes"]:
+            raise ErrorDominio("sin_permiso", "Sin permiso para esta acción", 403)
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                "SELECT id FROM conversacion WHERE ambito=%s AND id=ANY(%s::uuid[])", (actor["ambito"], ids)
+            ).fetchall()
+        return ConversacionesVigentes(vigentes=[f["id"] for f in filas])
 
     def enviar(self, actor, conversation_id, body, clave):
         if not clave or len(clave) > 256:
@@ -447,10 +496,12 @@ class Bandeja:
             if previo:
                 if previo["payload_hash"] != huella or previo["operador_envio"] != responsable:
                     raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
-                return self._resultado(previo)
+                return self.resultado(previo)
             acreditado = sujeto(conn, c)
             if acreditado is None or acreditado != body.subject_ref:
                 raise ErrorDominio("sujeto_no_acreditado", "El sujeto no corresponde al último mensaje", 422)
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
+            self._archivo_libre(conn, c, cuenta, body.content)
             aut = conn.execute(
                 "SELECT * FROM autorizacion_envio WHERE id=%s FOR SHARE", (body.authorization_ref.id,)
             ).fetchone()
@@ -462,7 +513,6 @@ class Bandeja:
                 raise ErrorDominio("sin_autorizacion", "Autorización de atención humana requerida", 403)
             if body.valid_until > aut["valid_until"]:
                 raise ErrorDominio("vigencia_invalida", "El envío excede la vigencia autorizada", 422)
-            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
             suprimido = bool(
                 conn.execute(
                     "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
@@ -585,4 +635,4 @@ class Bandeja:
                     "revision": c["revision"] + 1,
                 },
             )
-            return self._resultado(row)
+            return self.resultado(row)

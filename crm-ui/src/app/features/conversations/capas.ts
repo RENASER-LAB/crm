@@ -52,22 +52,30 @@ export class Capas {
     this.olvidar();
   }
 
-  /** `yaEnHistorial`: se volvió a una página del navegador que ya la tenía abierta. */
-  abrir(nombre: string, cerrar: () => void, yaEnHistorial = false): Capa | null {
-    if (!this.encendida || !this.location || !esCelular()) return null;
+  /** `yaEnHistorial`: se volvió a una página del navegador que ya la tenía abierta. `siempre`: también en la computadora, si al salir se perdería algo. */
+  abrir(nombre: string, cerrar: () => void, { yaEnHistorial = false, siempre = false } = {}): Capa | null {
+    if (!this.encendida || !this.location || !(siempre || esCelular())) return null;
     const capa: Capa = { nombre, cerrar, paginas: 1 };
     this.abiertas.push(capa);
     if (yaEnHistorial) return capa;
-    const estado = { ...(this.location.getState() as object | null), capa: nombre };
+    // Hay un «atrás» en camino (el del menú donde se eligió): su página se suma al llegar. Antes, ese «atrás» se la llevaría a ella.
+    if (this.propios > 0) capa.paginas = 0;
+    else this.sumar(capa);
+    return capa;
+  }
+
+  private sumar(capa: Capa): void {
+    capa.paginas = 1;
+    const location = this.location!;
+    const estado = { ...(location.getState() as object | null), capa: capa.nombre };
     // Salió de un menú que se acaba de cerrar: ocupa su página, y las que falten quitar se irán con ella.
     if (this.sobran) {
       capa.paginas = this.sobran;
       this.noQuitar();
-      this.location.replaceState(this.location.path(), '', estado);
+      location.replaceState(location.path(), '', estado);
     } else {
-      this.location.go(this.location.path(), '', estado);
+      location.go(location.path(), '', estado);
     }
-    return capa;
   }
 
   /** Se cerró con su botón, o al elegir algo. */
@@ -80,6 +88,8 @@ export class Capas {
       encima.paginas += capa.paginas;
       return;
     }
+    // Se cerró antes de que su página llegara a sumarse.
+    if (!capa.paginas) return;
     const donde = this.location!.path();
     this.sobran += capa.paginas;
     clearTimeout(this.espera);
@@ -115,6 +125,7 @@ export class Capas {
   saltar(capa: Capa | null): boolean {
     if (!capa || this.abiertas.at(-1) !== capa) return false;
     this.abiertas.pop();
+    if (!capa.paginas) return false;
     // Lo que se cerró debajo no tiene ya con qué irse: se queda con lo que siga abierto.
     const debajo = this.abiertas.at(-1);
     if (debajo) debajo.paginas += capa.paginas - 1;
@@ -130,7 +141,7 @@ export class Capas {
   pasarDeLargo(): boolean {
     const nombre = (this.location?.getState() as { capa?: string } | null)?.capa;
     // La ficha sí se vuelve a abrir: lo hace la bandeja.
-    if (!this.encendida || !esCelular() || !nombre || nombre === 'ficha' || this.sobran || this.abiertas.some((c) => c.nombre === nombre)) return false;
+    if (!this.encendida || !nombre || nombre === 'ficha' || this.sobran || this.abiertas.some((c) => c.nombre === nombre)) return false;
     this.retroceder();
     return true;
   }
@@ -151,7 +162,7 @@ export class Capas {
   /** «Atrás» del navegador: cierra lo último que se abrió. Verdadero si lo pidió la propia pantalla: ahí no hay nada que cerrar. */
   atras(): boolean {
     if (this.propios > 0) {
-      this.propios--;
+      if (--this.propios === 0) for (const capa of this.abiertas) if (!capa.paginas) this.sumar(capa);
       return true;
     }
     // Se pulsó justo cuando se iba a quitar esa página: ya se quitó.

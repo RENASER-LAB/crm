@@ -143,6 +143,7 @@ def test_imagen_sin_medio_resuelto_se_rechaza_sin_llamar():
     ("estado", "cuerpo", "motivo"),
     [
         (400, {"error": {"whatsappApiError": {"code": 131047}}}, "ventana_24h_cerrada"),
+        (400, {"error": {"whatsappApiError": {"code": 131053}}}, "archivo_no_aceptado"),
         (400, {"whatsappApiError": {"code": 132001}}, "plantilla_inexistente"),
         (422, {"error": {"code": "X"}}, "ycloud_rechazo"),
         (401, {"error": {"code": "UNAUTHORIZED"}}, "ycloud_credencial_invalida"),

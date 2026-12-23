@@ -70,6 +70,8 @@ export interface MensajeBandeja {
   execution?: string | null;
   /** Lo que dijo WhatsApp después: sent, delivered, read, failed. */
   delivery?: string | null;
+  /** Desde cuándo no se sabe si llegó un envío del equipo que detiene el chat (spec 053). Nulo si no lo detiene; un bot anterior no lo manda. */
+  dudoso_desde?: string | null;
   /** Lo escribió el dueño del número desde su celular (eco), no el bot ni la consola. */
   eco?: boolean;
   /** Si es una plantilla, lo que leyó la persona (spec 049). Lo agrega el CRM; sin texto guardado, no viene. */
@@ -114,7 +116,9 @@ export interface EstadoAtencion {
 
 export type ContenidoEnvio =
   | { type: 'text'; body: string }
-  | { type: 'template'; name: string; language: string; variables?: Record<string, string> };
+  | { type: 'template'; name: string; language: string; variables?: Record<string, string> }
+  /** Un archivo ya subido a ese chat (spec 053). El CRM pone el enlace que baja WhatsApp. */
+  | { type: 'archivo'; archivo_id: string; caption?: string };
 
 /** `SolicitudEnvio` del bot sin `account_id` (lo pone el CRM). */
 export interface SolicitudEnvio {
@@ -430,6 +434,11 @@ export class BandejaApi {
       }),
     );
     return r as ResultadoEnvio;
+  }
+
+  /** Dejar de esperar la confirmación de un mensaje (spec 053). No lo manda otra vez, y repetirlo deja lo mismo. */
+  async seguirSinEsperar(id: string, mensajeId: string): Promise<void> {
+    await this.llamar(() => firstValueFrom(this.http.post(`/api/bandeja/conversaciones/${encodeURIComponent(id)}/mensajes/${encodeURIComponent(mensajeId)}/seguir`, null)));
   }
 
   /**

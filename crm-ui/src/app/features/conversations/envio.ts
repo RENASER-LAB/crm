@@ -8,7 +8,9 @@ import {
   falloDe,
   prepararEnvio,
 } from '../../core/conversaciones/bandeja-api';
+import type { DatosDeArchivo } from '../../core/conversaciones/archivos-api';
 import { nuevoId } from '../../shared/id';
+import { ArchivoEnCamino, archivoDe, etiquetaDeArchivo } from './archivos/en-camino';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { SesionChat, deLaSesion } from './sesion-chat';
 import { cuerpoMensaje, textoDeFallo, tomaVigente, ventanaAbierta } from './presentacion';
@@ -34,6 +36,8 @@ export interface MensajeEnCola {
   clave: string;
   /** Lo último que se le pidió al bot con este mensaje, mientras no conteste. */
   solicitud?: SolicitudEnvio;
+  /** Si es un archivo ya subido (spec 053), sus datos. Su burbuja es la de `SesionChat.archivos`. */
+  readonly archivo?: DatosDeArchivo;
 }
 
 /**
@@ -45,7 +49,7 @@ export interface MensajeEnCola {
  * es también la `Idempotency-Key`.
  * - Si el bot lo RECHAZA porque la prueba era vieja (la persona acaba de escribir), no salió: se pide otra prueba y se rearma.
  * - Si se PIERDE la respuesta, no se sabe si salió: se para ese chat y «Comprobar» consulta la MISMA solicitud. Nunca sale dos veces.
- * - Si no sale, el texto vuelve al cuadro, junto con lo que estaba en cola.
+ * - Si no sale, el texto vuelve al cuadro, junto con lo que estaba en cola. Un archivo se queda en el chat, con «Reintentar».
  * - Antes de cada pedido se anota en la pestaña: si la página se recarga, queda por comprobar y nunca se manda solo.
  */
 @Injectable({ providedIn: 'root' })
@@ -64,7 +68,10 @@ export class EnvioConversacion {
     effect(() => {
       const s = this.abierta.sesion();
       const mensajes = s.mensajes();
-      untracked(() => s.cola().length && s.cola.update((c) => sinLosDelHilo(c, mensajes)));
+      untracked(() => {
+        if (s.cola().length) s.cola.update((c) => sinLosDelHilo(c, mensajes));
+        if (s.archivos().length) s.archivos.update((c) => c.filter((a) => !mensajes.some((m) => m.sequence > a.desde && archivoDe(m) === a.datos.archivo_id)));
+      });
     });
   }
 
@@ -80,11 +87,20 @@ export class EnvioConversacion {
     await this.vaciar(s);
   }
 
+  /** Un archivo ya subido a ESE chat sale por su misma cola, aunque se esté mirando otro. Quien lo llama ya enseña su burbuja. */
+  async mandarArchivo(s: SesionChat, a: ArchivoEnCamino): Promise<void> {
+    if (s.olvidada) return;
+    const contenido: ContenidoEnvio = { type: 'archivo', archivo_id: a.datos.archivo_id, ...(a.leyenda ? { caption: a.leyenda } : {}) };
+    s.cola.update((c) => [...c, { contenido, texto: etiquetaDeArchivo(a.datos), desde: a.desde, estado: 'enviando', clave: a.clave, archivo: a.datos }]);
+    this.abierta.recordar(s);
+    await this.vaciar(s);
+  }
+
   /** Vuelve a consultar el envío que quedó sin respuesta: la MISMA solicitud, la MISMA clave. Después sigue la cola. */
   async verificar(): Promise<void> {
     const s = this.abierta.sesion();
     const solicitud = s.envioIncierto();
-    const mensaje = s.cola().find((m) => m.estado === 'sin-confirmar');
+    const mensaje = mensajeIncierto(s);
     if (!solicitud || s.envioEnCurso()) return;
     if (solicitud === 'sin-armar') {
       // Nunca llegó a pedirse: comprobarlo es mandarlo, con la clave que ya tenía.
@@ -110,7 +126,11 @@ export class EnvioConversacion {
     const s = this.abierta.sesion();
     if (!s.envioIncierto() || s.envioEnCurso()) return;
     // Si nunca llegó a salir, su texto también vuelve al cuadro.
-    if (s.envioIncierto() !== 'sin-armar') s.cola.update((c) => c.filter((m) => m.estado !== 'sin-confirmar'));
+    if (s.envioIncierto() !== 'sin-armar') {
+      const id = mensajeIncierto(s)?.archivo?.archivo_id;
+      if (id) s.archivos.update((c) => c.filter((a) => a.datos.archivo_id !== id));
+      s.cola.update((c) => c.filter((m) => m.estado !== 'sin-confirmar'));
+    }
     s.envioIncierto.set(null);
     this.devolver(s, null);
   }
@@ -131,9 +151,7 @@ export class EnvioConversacion {
       for (let i = 0; i <= REARMES; i++) {
         const toma = await this.tomaParaEnviar(s);
         if (typeof toma === 'string') return this.devolver(s, toma);
-        if (m.contenido.type === 'text' && !ventanaAbierta(toma.window_until ?? s.conversacion()?.window_until, Date.now())) {
-          return this.devolver(s, textoDeFallo({ codigo: 'ventana_cerrada', message: '' }));
-        }
+        if (m.contenido.type !== 'template' && !ventanaAbierta(s.ventanaHasta(), Date.now())) return this.devolver(s, this.porQue(s, 'ventana_cerrada'));
         const armada = prepararEnvio(toma, m.contenido);
         if (!armada) return this.devolver(s, SIN_PERMISO);
         const solicitud: SolicitudEnvio = Object.freeze({ ...armada, request_id: m.clave });
@@ -170,7 +188,8 @@ export class EnvioConversacion {
         if (falloDe(e).codigo !== 'despacho_pendiente') throw e;
       }
     }
-    return 'El bot todavía está mandando un mensaje. Espera unos segundos y vuelve a enviarlo.';
+    await this.abierta.cargarHilo({ silencioso: true }, s);
+    return this.abierta.porDuda(s) ?? 'El bot todavía está mandando un mensaje. Espera unos segundos y vuelve a enviarlo.';
   }
 
   /** Manda una solicitud ya armada: igual al enviar y al verificar. `si`: qué se puede hacer cuando el bot la rechaza. */
@@ -184,7 +203,7 @@ export class EnvioConversacion {
       // La revisión subió con este mensaje: la próxima vez se renueva la toma.
       s.atencion.set(null);
       if (r.execution === 'RECHAZADO') {
-        this.devolver(s, `No salió: ${textoDeFallo({ codigo: r.reason ?? null, message: 'WhatsApp no aceptó el mensaje.' })}`);
+        this.devolver(s, `No salió: ${this.porQue(s, r.reason ?? null, 'WhatsApp no aceptó el mensaje.')}`);
       } else {
         marcar(s, m, 'aceptado');
         this.abierta.recordar(s);
@@ -201,32 +220,54 @@ export class EnvioConversacion {
         return 'fallo';
       }
       s.envioIncierto.set(null);
+      if (f.codigo === 'archivo_ya_enviado' && m?.archivo) {
+        // Salió con otra clave: no se manda otra vez. El hilo lo trae.
+        const id = m.archivo.archivo_id;
+        s.cola.update((c) => c.filter((x) => x !== m));
+        s.archivos.update((c) => c.filter((a) => a.datos.archivo_id !== id));
+        s.errorEnvio.set('Ese archivo ya se había mandado: no salió otra vez.');
+        this.abierta.recordar(s);
+        await this.abierta.cargarHilo({ silencioso: true }, s);
+        return 'ok';
+      }
       if (f.status === 409 || (f.codigo !== null && PRUEBA_VENCIDA.has(f.codigo))) {
         s.atencion.set(null);
         void this.abierta.cargarHilo({ silencioso: true }, s);
         const fresca = await this.abierta.refrescar(s);
         if (si === 'rearmar' && f.codigo !== null && PRUEBA_VENCIDA.has(f.codigo) && fresca?.responsable !== 'OTRA_PERSONA') return 'rearmar';
       }
-      this.devolver(s, si === 'comprobar' && NO_LO_RECONOCE.has(f.status) ? sinRastro(solicitud) : textoDeFallo(f));
+      this.devolver(s, si === 'comprobar' && NO_LO_RECONOCE.has(f.status) ? sinRastro(solicitud) : this.porQue(s, f.codigo, f.message));
       return 'fallo';
     }
+  }
+
+  private porQue(s: SesionChat, codigo: string | null, message = ''): string {
+    if (codigo === 'ventana_cerrada') s.venceVentana();
+    return textoDeFallo({ codigo, message });
   }
 
   /** No salió: lo escrito y lo que estaba en cola vuelven al cuadro DE SU CHAT, y se explica por qué. */
   private devolver(s: SesionChat, motivo: string | null): false {
     if (s.olvidada) return false;
-    const textos = s.cola()
-      .filter((m) => m.estado !== 'aceptado' && m.contenido.type === 'text')
-      .map((m) => m.texto);
+    const quedan = s.cola().filter((m) => m.estado !== 'aceptado');
+    const textos = quedan.filter((m) => m.contenido.type === 'text').map((m) => m.texto);
+    const archivos = new Map(quedan.filter((m) => m.archivo).map((m) => [m.archivo!.archivo_id, m]));
+    s.archivos.update((c) => c.map((a) => {
+      const m = archivos.get(a.datos.archivo_id);
+      // Lo que el bot rechazó no salió: lo que siga es otra solicitud. Lo que nunca se pidió conserva su clave.
+      return m ? { ...a, estado: 'fallo' as const, motivo: motivo ?? 'No se mandó.', clave: m.solicitud ? nuevoId() : m.clave } : a;
+    }));
     s.cola.update((c) => c.filter((m) => m.estado === 'aceptado'));
     const borrador = this.abierta.borradores()[s.id!] ?? '';
     if (textos.length) this.abierta.escribir([...textos, borrador].filter((t) => t.trim()).join('\n'), s.id);
-    s.errorEnvio.set(motivo);
+    // Lo de un archivo se dice en su burbuja.
+    s.errorEnvio.set(quedan.length > 0 && archivos.size === quedan.length ? null : motivo);
     this.abierta.recordar(s);
     return false;
   }
 }
 
+const mensajeIncierto = (s: SesionChat) => s.cola().find((m) => m.estado === 'sin-confirmar');
 const siguiente = (s: SesionChat) => s.cola().find((m) => m.estado === 'enviando');
 
 function marcar(s: SesionChat, m: MensajeEnCola | undefined, estado: MensajeEnCola['estado']): void {
@@ -238,10 +279,11 @@ const SIN_PERMISO = 'El bot no dio permiso para responder a esta conversación. 
 /** Al comprobar, el bot contesta como si fuera un envío nuevo: ya no tiene guardada esa clave. */
 const NO_LO_RECONOCE = new Set([404, 409, 410, 422]);
 const sinRastro = (x: SolicitudEnvio) =>
-  `El bot ya no reconoce ese envío y no podemos saber si llegó. Revisa los mensajes: si no está, ${x.content.type === 'text' ? 'tu texto sigue en el cuadro para mandarlo otra vez' : 'elige la plantilla otra vez'}.`;
+  `El bot ya no reconoce ese envío y no podemos saber si llegó. Revisa los mensajes: si no está, ${x.content.type === 'text' ? 'tu texto sigue en el cuadro para mandarlo otra vez' : x.content.type === 'archivo' ? 'pulsa «Reintentar»' : 'elige la plantilla otra vez'}.`;
 
 const clave = (m: Pick<MensajeBandeja, 'content'>) => {
-  const c = m.content as { type?: string; name?: string };
+  const c = m.content as { type?: string; name?: string; archivo_id?: string };
+  if (c.archivo_id) return `archivo:${c.archivo_id}`;
   return c.type === 'template' ? `plantilla:${c.name}` : cuerpoMensaje(m).trim();
 };
 

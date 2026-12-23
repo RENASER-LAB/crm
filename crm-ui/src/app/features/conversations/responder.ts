@@ -1,14 +1,16 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, DestroyRef, ElementRef, Injector, ViewContainerRef, afterNextRender, computed, effect, inject, input, inputBinding, outputBinding, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, ViewContainerRef, afterNextRender, computed, effect, inject, input, inputBinding, outputBinding, signal, untracked, output, viewChild } from '@angular/core';
 import { Icono } from '../../shared/icono';
 import { Dialogo } from '../../shared/ui/dialogo';
 import { esDeRed } from '../redes/automatizaciones/conversacion-red';
+import type { OrigenDeArchivos } from './archivos/adjuntos';
+import { GrabarVoz } from './archivos/grabar-voz';
 import { CabezaMenu } from './cabeza-menu';
 import { Capa, CapaDeDialogo, Capas, conHojas } from './capas';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { EnvioConversacion } from './envio';
 import { ContenidoPlantilla, PlantillaAprobada } from './plantilla-aprobada';
-import { MAX_TEXTO_BANDEJA, estadoEntrega, largoTexto, ventanaAbierta } from './presentacion';
+import { MAX_TEXTO_BANDEJA, esPorLaVentana, estadoEntrega, largoTexto, ventanaAbierta } from './presentacion';
 import { MAX_LARGO_RAPIDA, RespuestasRapidasStore } from './respuestas-rapidas';
 
 /** Lo que se espera a que el teclado del celular termine de entrar o salir. */
@@ -32,9 +34,9 @@ const CERCA_DEL_MAXIMO = 200;
 @Component({
   selector: 'app-responder',
   host: { '[class.con-bloqueo]': 'ventanaCerrada()', '[class.con-emojis]': 'emojis()', '(keydown.escape)': 'alEscapar($event)' },
-  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, PlantillaAprobada],
+  imports: [CdkMenu, CdkMenuItem, CdkMenuTrigger, Icono, Dialogo, CapaDeDialogo, CabezaMenu, PlantillaAprobada, GrabarVoz],
   template: `
-    @if (envio.error(); as e) {
+    @if (error(); as e) {
       <p class="nota mala" role="alert">
         <span>{{ e }}</span>
         @if (abierta.envioIncierto()) {
@@ -99,6 +101,9 @@ const CERCA_DEL_MAXIMO = 200;
       }
       <!-- Un cuadro por chat: lo que se teclea en este es de este, aunque en ese mismo instante se esté pasando a otro. -->
       @for (chat of chats(); track chat) {
+      @if (grabando()) {
+        <app-grabar-voz [chat]="chat" (cerrar)="dejarDeGrabar()" />
+      } @else {
       <form class="caja" (submit)="$event.preventDefault(); enviar(chat)">
         <div class="interior">
         <button type="button" class="redondo mas" [class.sin-plantilla]="!conPlantillas()" [disabled]="!!abierta.envioIncierto()" [cdkMenuTriggerFor]="adjuntar" cdkMenuTriggerTransformOriginOn=".menu-chat" title="Agregar" aria-label="Agregar"><app-icono nombre="agregar" /></button>
@@ -116,10 +121,16 @@ const CERCA_DEL_MAXIMO = 200;
           @if (cerca()) { <span class="contador" [class.pasado]="largo() > max" role="status">{{ largo() }}/{{ max }}</span> }
         </div>
         </div>
+        <span class="accion">
+        @if (conVoz()) {
+          <button type="button" class="redondo voz" (click)="grabar()" [disabled]="abierta.incierta()" title="Nota de voz" aria-label="Grabar una nota de voz"><app-icono nombre="microfono" /></button>
+        }
         <button type="submit" class="redondo enviar" [disabled]="!puedeEnviar()" title="Enviar" aria-label="Enviar">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4.7c0-1 1-1.6 1.9-1.2l14.3 7.2c1 .5 1 2 0 2.5L5.9 20.5c-.9.4-1.9-.2-1.9-1.2l1-5.7 8.3-1.6L5 10.4z" /></svg>
         </button>
+        </span>
       </form>
+      }
       }
       @if (emojis()) {
         <div class="emojis" role="group" aria-label="Emojis">
@@ -141,6 +152,9 @@ const CERCA_DEL_MAXIMO = 200;
       <div class="menu-chat" cdkMenu>
         <app-cabeza-menu titulo="Agregar" />
         @if (conPlantillas()) {
+          <button type="button" cdkMenuItem (cdkMenuItemTriggered)="pedirArchivos.emit('fotos')"><app-icono class="circulo azul" nombre="imagen" />Fotos y videos</button>
+          @if (tactil) { <button type="button" cdkMenuItem (cdkMenuItemTriggered)="pedirArchivos.emit('camara')"><app-icono class="circulo rosa" nombre="camara" />Cámara</button> }
+          <button type="button" cdkMenuItem (cdkMenuItemTriggered)="pedirArchivos.emit('documento')"><app-icono class="circulo verde" nombre="documento" />Documento</button>
           <button type="button" cdkMenuItem (cdkMenuItemTriggered)="plantillas.set(true)" [cdkMenuItemDisabled]="abierta.ocupada()"><app-icono class="circulo morado" nombre="plantillas" />Plantilla</button>
         }
         <button type="button" cdkMenuItem (cdkMenuItemTriggered)="alternarMenu()"><app-icono class="circulo" nombre="rayo" />Respuestas rápidas</button>
@@ -177,6 +191,10 @@ const CERCA_DEL_MAXIMO = 200;
     .enviar svg { width: 1.375rem; height: 1.375rem; margin-left: 2px; }
     /* Sin nada escrito no hay qué mandar: no se ve, pero guarda su sitio para que el texto no salte. */
     .enviar:disabled { visibility: hidden; }
+    /* Sin nada escrito, el micrófono está en el sitio de enviar. */
+    .accion { display: grid; flex: none; > * { grid-area: 1 / 1; } }
+    .voz { width: 2.5rem; height: 2.5rem; margin: 0.125rem 0 0.125rem 0.375rem; transition: transform var(--dur-rapida) var(--ease-out); }
+    .voz:active:not(:disabled) { transform: scale(0.97); }
     .campo { position: relative; flex: 1; min-width: 0; display: flex; }
     .campo textarea {
       flex: 1; min-width: 0; min-height: 2.75rem; max-height: clamp(2.75rem, calc(var(--alto-visible, 100dvh) - 14.5rem), 9rem); padding: 0.625rem 0.5rem; border: 0; border-radius: 0.5rem;
@@ -196,6 +214,9 @@ const CERCA_DEL_MAXIMO = 200;
     .emojis > .sec { padding: 1rem; }
     .circulo { box-sizing: border-box; width: 2rem; height: 2rem; margin-left: -0.25rem; padding: 0.375rem; border-radius: 50%; background: #b4470c; color: #fff; }
     .circulo.morado { background: #7a3fc4; }
+    .circulo.azul { background: #1f5fbf; }
+    .circulo.rosa { background: #b8317f; }
+    .circulo.verde { background: #0a7568; }
 
     /* Con el teclado abierto queda menos alto a la vista: el cuadro donde se escribe no puede salirse. */
     .rapidas { display: grid; gap: var(--e-1); max-height: min(40dvh, max(2.75rem, calc(var(--alto-visible, 100dvh) - 13rem))); overflow-y: auto; padding: 0.625rem 0.375rem; border: 1px solid var(--borde); border-radius: 0.875rem; background: var(--chat-escribir); }
@@ -230,6 +251,8 @@ const CERCA_DEL_MAXIMO = 200;
       .enviar, .enviar:hover:not(:disabled) { width: 3rem; height: 3rem; margin: 0; }
       .enviar:disabled { visibility: visible; background: var(--chat-escribir); color: var(--texto-sec); opacity: 1; box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); }
       .enviar:disabled svg { opacity: 0.6; }
+      .voz, .voz:hover:not(:disabled) { width: 3rem; height: 3rem; margin: 0; background: var(--acento); color: var(--sobre-acento); }
+      .voz ~ .enviar:disabled { visibility: hidden; }
       /* En el sitio del teclado y de su mismo alto, debajo del cuadro: los mensajes siguen a la vista y nada salta al cambiar. */
       .emojis { position: static; width: auto; height: max(8rem, min(var(--alto-teclado, 19rem), calc(var(--alto-visible, 100dvh) - 17rem))); margin: 0 -0.375rem calc(-0.5rem - env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border-radius: 0; box-shadow: 0 -1px 0 var(--borde); transition: none; }
       @starting-style { .emojis { opacity: 1; transform: none; } }
@@ -254,6 +277,9 @@ export class Responder {
   /** Cómo se llama la persona, para las plantillas. */
   readonly persona = input<string | null>(null);
 
+  /** Se pidió elegir archivos: los enseña `archivos/adjuntos.ts`, encima del chat (spec 053). */
+  readonly pedirArchivos = output<OrigenDeArchivos>();
+
   protected readonly max = MAX_TEXTO_BANDEJA;
   protected readonly maxRapida = MAX_LARGO_RAPIDA;
   /** Pantalla táctil: Enter hace una línea nueva y se manda con el botón, como en WhatsApp. */
@@ -267,7 +293,7 @@ export class Responder {
   /** Los emojis pesan: se traen la primera vez que se abren. */
   protected traerSelector = () => import('./selector-emojis');
 
-  private readonly hasta = computed(() => this.abierta.atencion()?.window_until ?? this.abierta.conversacion()?.window_until);
+  private readonly hasta = this.abierta.ventanaHasta;
 
   protected readonly impedimento = computed(() => {
     const c = this.abierta.conversacion();
@@ -277,6 +303,8 @@ export class Responder {
     return this.hasta() ? null : 'Esta persona todavía no ha escrito a este número: desde aquí no se le puede escribir.';
   });
   protected readonly ventanaCerrada = computed(() => !ventanaAbierta(this.hasta(), this.ahora()));
+  /** Que pasaron las 24 horas ya lo dice la tarjeta de abajo, con lo que se puede hacer. */
+  protected readonly error = computed(() => (this.ventanaCerrada() && !this.abierta.envioIncierto() && esPorLaVentana(this.envio.error()) ? null : this.envio.error()));
   /** Con la ventana cerrada, lo último del chat ya es una plantilla que salió: ahora toca esperar a que conteste. */
   protected readonly plantillaEnviada = computed(() => {
     const m = this.abierta.mensajes().at(-1);
@@ -291,6 +319,10 @@ export class Responder {
   protected readonly largo = computed(() => largoTexto(this.abierta.borrador()));
   protected readonly cerca = computed(() => this.largo() > MAX_TEXTO_BANDEJA - CERCA_DEL_MAXIMO);
   protected readonly puedeEnviar = computed(() => this.largo() > 0 && this.largo() <= MAX_TEXTO_BANDEJA && !this.conBarra() && !this.abierta.incierta());
+
+  /** Las notas de voz, como los archivos, son de WhatsApp. */
+  protected readonly conVoz = computed(() => this.conPlantillas() && !this.abierta.borrador().trim());
+  protected readonly grabando = signal(false);
 
   /** «/hor» al empezar: busca entre las respuestas rápidas. */
   protected readonly conBarra = computed(() => this.abierta.borrador().startsWith('/') && !this.abierta.borrador().includes('\n'));
@@ -363,6 +395,8 @@ export class Responder {
         this.capaEmojis = null;
         this.cursor = null;
         this.plantillas.set(false);
+        // Al quitarse, apaga el micrófono y no manda nada.
+        this.grabando.set(false);
       });
     });
     // Donde flotan sobre los mensajes, un clic fuera los cierra. En el celular se quedan, como el teclado, mientras se leen los mensajes.
@@ -430,6 +464,17 @@ export class Responder {
     // Sin ninguna respuesta guardada, lo útil es agregar la primera.
     this.editando.set(this.rapidas.lista().length === 0);
     this.capa = this.capas.abrir('rapidas', () => this.ocultarRapidas());
+  }
+
+  protected grabar(): void {
+    this.cerrarRapidas();
+    this.cerrarEmojis();
+    this.grabando.set(true);
+  }
+
+  protected dejarDeGrabar(): void {
+    this.grabando.set(false);
+    afterNextRender(() => this.enfocar(), { injector: this.inyector });
   }
 
   protected cerrarRapidas(alRayo = false): void {
@@ -598,6 +643,11 @@ export class Responder {
     if (!document.execCommand?.('insertText', false, texto)) campo.value = nuevo;
     this.abierta.escribir(nuevo);
     campo.setSelectionRange(cursor, cursor);
+  }
+
+  /** Pasaron las 24 horas: lo que no salió solo puede ser una plantilla. */
+  elegirPlantilla(): void {
+    if (this.conPlantillas() && !this.abierta.ocupada()) this.plantillas.set(true);
   }
 
   /** El cursor, al cuadro. En el celular abriría el teclado encima del chat: ahí no se hace. */

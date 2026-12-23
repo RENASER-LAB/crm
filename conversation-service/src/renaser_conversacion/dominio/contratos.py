@@ -208,10 +208,17 @@ class ContenidoMedio(MedioEnlace):
 
     type: Literal["media"]
     caption: str | None = Field(default=None, min_length=1, max_length=1024)
+    # Spec 053: el archivo que el equipo mandó desde el chat. Es el mismo en cada reintento: con él un archivo
+    # sale una sola vez, y el despachador le da el tiempo que Meta necesita para bajarlo.
+    archivo_id: IdNuevo | None = None
+    # Nota de voz (OGG con Opus): WhatsApp la muestra con su onda y no como un audio adjunto.
+    voice: Literal[True] | None = None
 
     @model_validator(mode="after")
     def audio_sin_pie(self):
         validar_audio(self.kind, self.filename, self.caption)
+        if self.voice and self.kind != "audio":
+            raise ValueError("Solo un audio puede ser nota de voz")
         return self
 
 
@@ -300,6 +307,24 @@ class SolicitudEnvio(Contrato):
         ):
             raise ValueError("Cuenta/conversación no coincide con el sujeto acreditado")
         return self
+
+
+class PermisoDeArchivos(Contrato):
+    """Si a una conversación se le puede mandar ahora un archivo (spec 053). Se pregunta antes de subirlo."""
+
+    permitido: bool
+    motivo: Literal["solo_whatsapp", "ventana_cerrada", "baja_vigente"] | None = None
+    window_until: FechaUTC | None = None
+
+
+class ConsultaVigentes(Contrato):
+    ids: list[IdNuevo] = Field(min_length=1, max_length=200)
+
+
+class ConversacionesVigentes(Contrato):
+    """De las consultadas, las que siguen en el historial: las demás se borraron (retención o a pedido)."""
+
+    vigentes: list[IdNuevo]
 
 
 class ResultadoEnvio(Contrato):
@@ -799,6 +824,12 @@ class ComandoAtencion(Contrato):
     operador_id: IdNuevo | None = None
 
 
+class SeguirSinEsperar(Contrato):
+    """Dejar de esperar la confirmación de un envío del equipo (spec 053). El servicio dice quién atiende."""
+
+    operador_id: IdNuevo | None = None
+
+
 class EstadoAtencion(Contrato):
     conversation_id: IdNuevo
     state: Literal["AUTOMATICA", "PENDIENTE_HUMANO", "TOMADA", "CERRADA"]
@@ -894,6 +925,8 @@ class MensajeListado(Contrato):
     source: Texto
     execution: str | None = None
     delivery: str | None = None
+    # Spec 053: lo mandó el equipo, no se sabe si salió desde ese momento y frena lo que se escriba después.
+    dudoso_desde: FechaUTC | None = None
     # Spec 025: lo escribió el dueño desde la app WhatsApp Business de su celular, no el bot ni la consola.
     eco: bool = False
 

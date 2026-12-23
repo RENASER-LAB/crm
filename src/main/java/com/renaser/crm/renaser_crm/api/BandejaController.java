@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.api;
 
+import com.renaser.crm.renaser_crm.archivosdechat.ArchivosDeChat;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.CredencialRechazada;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.NoDisponible;
@@ -80,6 +81,7 @@ public class BandejaController {
     private final NumerosConversacion numeros;
     private final IndiceContactos indice;
     private final PlantillasEnElChat plantillasEnElChat;
+    private final ArchivosDeChat archivos;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final Clock reloj;
@@ -96,11 +98,12 @@ public class BandejaController {
     private record Estado(ObjectNode cuerpo, Instant hasta) { }
 
     public BandejaController(BandejaConversacion bot, NumerosConversacion numeros, IndiceContactos indice,
-                             PlantillasEnElChat plantillasEnElChat, JdbcClient jdbc, ObjectMapper json, Clock reloj) {
+                             PlantillasEnElChat plantillasEnElChat, ArchivosDeChat archivos, JdbcClient jdbc, ObjectMapper json, Clock reloj) {
         this.bot = bot;
         this.numeros = numeros;
         this.indice = indice;
         this.plantillasEnElChat = plantillasEnElChat;
+        this.archivos = archivos;
         this.jdbc = jdbc;
         this.json = json;
         this.reloj = reloj;
@@ -242,12 +245,18 @@ public class BandejaController {
         };
     }
 
-    /** Historial: los más recientes; «Ver mensajes anteriores» con el cursor. El del bot, con el texto de cada plantilla (spec 049). */
+    /**
+     * Historial: los más recientes; «Ver mensajes anteriores» con el cursor. El del bot, con el texto de cada plantilla (spec 049) y los datos de cada
+     * archivo mandado desde aquí (spec 053).
+     */
     @GetMapping("/conversaciones/{id}/mensajes")
     public ResponseEntity<JsonNode> mensajes(@PathVariable UUID id, @RequestParam(required = false) String cursor,
                                              @RequestParam(defaultValue = "50") int limit) {
         Respuesta r = bot.mensajes(id, cursor, limit);
-        return r.ok() ? sinCache(r.status(), plantillasEnElChat.agregar(r.cuerpo(), cuentaDeLaConversacion.get(id))) : error(r);
+        if (!r.ok()) return error(r);
+        JsonNode pagina = plantillasEnElChat.agregar(r.cuerpo(), cuentaDeLaConversacion.get(id));
+        archivos.describir(pagina.path("items"));
+        return sinCache(r.status(), pagina);
     }
 
     /**
@@ -380,7 +389,10 @@ public class BandejaController {
 
     // ------------------------------------------------------------------ escrituras
 
-    /** Responder: el CRM pone la cuenta y el origen MANUAL; el bot registra el envío como de la consola. */
+    /**
+     * Responder: el CRM pone la cuenta y el origen MANUAL; el bot registra el envío como de la consola. Un archivo (spec 053) llega por su id: el
+     * enlace lo pone el CRM y uno que venga del navegador no se acepta.
+     */
     @PostMapping("/conversaciones/{id}/mensajes")
     public ResponseEntity<JsonNode> responder(@PathVariable UUID id,
             @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
@@ -393,7 +405,31 @@ public class BandejaController {
         if (cuenta == null) cuenta = cuentaDelSujeto(cuerpo).orElse(bot.cuenta());
         solicitud.put("account_id", cuenta.toString());
         solicitud.put("origin", "MANUAL");
-        return pasar(bot.enviar(id, solicitud, clave));
+        JsonNode contenido = solicitud.path("content");
+        if (traeEnlace(contenido)) return rechazo(422, "contenido_no_permitido", "Un archivo se sube primero; no se manda con un enlace.");
+        if (!"archivo".equals(contenido.path("type").asString(""))) return pasar(bot.enviar(id, solicitud, clave));
+        ArchivosDeChat.Envio envio = archivos.preparar(id, contenido, clave);
+        solicitud.set("content", envio.contenido());
+        Respuesta r = bot.enviar(id, solicitud, clave);
+        if (!r.ok()) archivos.rechazado(envio, r);
+        return pasar(r);
+    }
+
+    /**
+     * Dejar de esperar la confirmación de un mensaje del equipo (spec 053): no lo vuelve a mandar, solo deja salir lo que espera detrás. El bot
+     * comprueba que sea del equipo, que lleve 2 minutos en duda y que el chat lo tenga la consola, y lo anota.
+     */
+    @PostMapping("/conversaciones/{id}/mensajes/{mensajeId}/seguir")
+    public ResponseEntity<JsonNode> seguirSinEsperar(@PathVariable UUID id, @PathVariable UUID mensajeId) {
+        Respuesta r = bot.seguirSinEsperar(id, mensajeId);
+        if (!r.ok() && r.codigo() == null) {
+            return rechazo(409, "bot_sin_seguir", "El bot se está actualizando y todavía no puede hacer esto. Vuelve a intentarlo en unos minutos.");
+        }
+        return pasar(r);
+    }
+
+    private static boolean traeEnlace(JsonNode contenido) {
+        return "media".equals(contenido.path("type").asString("")) || contenido.has("link") || contenido.has("header_media") || contenido.has("header_image");
     }
 
     private static Optional<UUID> cuentaDelSujeto(JsonNode cuerpo) {
@@ -619,6 +655,9 @@ public class BandejaController {
             if (n.path("ultimo_mensaje") instanceof ObjectNode ultimo) plantillasEnElChat.ponerTextos(List.of(ultimo), cuentaDelChat);
             salida.add(n);
         }
+        List<JsonNode> ultimos = new ArrayList<>();
+        salida.forEach(n -> ultimos.add(n.path("ultimo_mensaje")));
+        archivos.describir(ultimos);
         return salida;
     }
 

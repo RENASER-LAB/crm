@@ -65,6 +65,9 @@ RECHAZOS_DEFINITIVOS = {
     131047: "ventana_24h_cerrada",
     131026: "destinatario_no_disponible",
     131051: "tipo_no_soportado",
+    # WhatsApp no pudo bajar o no aceptó el archivo: el mensaje no salió (spec 053).
+    131052: "archivo_no_descargado",
+    131053: "archivo_no_aceptado",
     132000: "plantilla_parametros",
     132012: "plantilla_parametros",
     132001: "plantilla_inexistente",
@@ -85,6 +88,8 @@ def medio_por_enlace(medio: dict, caption: str | None = None) -> dict:
         objeto["caption"] = caption
     if medio.get("filename"):
         objeto["filename"] = medio["filename"]
+    if medio.get("voice"):
+        objeto["voice"] = True
     return objeto
 
 
@@ -283,19 +288,20 @@ class MetaCloud:
             pass
 
 
-def canal_configurado(settings):
-    """MetaFake salvo configuración explícita del canal real."""
+def canal_configurado(settings, timeout_s=None):
+    """MetaFake salvo configuración explícita del canal real. `timeout_s`: otra espera que la de siempre."""
     if settings.channel_mode != "meta":
         return MetaFake()
     import httpx
 
     from renaser_conversacion.infraestructura.ycloud import SelectorWhatsApp, ycloud_configurado
 
+    espera = timeout_s or settings.meta_timeout_s
     meta = MetaCloud(
         settings.meta_token.get_secret_value(),
         settings.meta_api_version,
         httpx.Client(),
-        settings.meta_timeout_s,
+        espera,
     )
     # Cada número sale por su intermediario (`cuenta_canal.via`): Meta directo o YCloud.
-    return SelectorWhatsApp(meta, ycloud_configurado(settings))
+    return SelectorWhatsApp(meta, ycloud_configurado(settings, timeout_s=espera))

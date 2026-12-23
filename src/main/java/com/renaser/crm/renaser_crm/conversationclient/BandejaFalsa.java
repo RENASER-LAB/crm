@@ -152,6 +152,33 @@ public final class BandejaFalsa implements BandejaConversacion {
     static final byte[] PNG_DE_PRUEBA = java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==");
 
+    @Override
+    public synchronized Respuesta permisoDeArchivos(UUID conversacion) {
+        Conv c = conversaciones.get(conversacion);
+        if (c == null) return error(404, "conversacion_no_disponible", "Conversación no disponible");
+        Instant hasta = c.ultimaEntrada.plus(Duration.ofHours(24));
+        boolean abierta = hasta.isAfter(reloj.instant());
+        return ok(json.createObjectNode().put("permitido", abierta).put("motivo", abierta ? null : "ventana_cerrada").put("window_until", hasta.toString()));
+    }
+
+    @Override
+    public synchronized Respuesta vigentes(java.util.Collection<UUID> ids) {
+        ObjectNode r = json.createObjectNode();
+        ArrayNode siguen = r.putArray("vigentes");
+        ids.stream().filter(conversaciones::containsKey).forEach(id -> siguen.add(id.toString()));
+        return ok(r);
+    }
+
+    /** La consola de prueba nunca deja un envío en duda: solo confirma los que ya terminaron. */
+    @Override
+    public synchronized Respuesta seguirSinEsperar(UUID conversacion, UUID mensaje) {
+        Conv c = conversaciones.get(conversacion);
+        ObjectNode m = c == null ? null : c.mensajes.stream().filter(x -> mensaje.toString().equals(x.path("message_id").asString())
+                && "SALIENTE".equals(x.path("direction").asString())).findFirst().orElse(null);
+        if (m == null) return error(404, "envio_no_disponible", "Envío no disponible");
+        return ok(json.createObjectNode().put("envio_id", mensaje.toString()).put("execution", m.path("execution").asString()).put("revision", 1));
+    }
+
     @Override public UUID cuenta() { return cuenta; }
 
     @Override public UUID operador() { return operador; }
@@ -583,6 +610,10 @@ public final class BandejaFalsa implements BandejaConversacion {
             }
         } else if (!ventanaAbierta) {
             return error(409, "ventana_cerrada", "Envío rechazado por la política: ventana_cerrada");
+        }
+        if (contenido.path("archivo_id").isString() && c.mensajes.stream().anyMatch(m -> contenido.path("archivo_id").asString()
+                .equals(m.path("content").path("archivo_id").asString()))) {
+            return error(409, "archivo_ya_enviado", "Ese archivo ya se mandó");
         }
         ObjectNode m = mensaje(c, "SALIENTE", contenido.deepCopy(), reloj.instant(), "MANUAL");
         m.put("execution", "PENDIENTE").putNull("delivery");

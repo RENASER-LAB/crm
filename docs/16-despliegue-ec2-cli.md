@@ -289,6 +289,23 @@ aws iam put-role-policy --role-name "$ROL" --policy-name renaser-testimonios \
   }'
 ```
 
+**Archivos del chat (spec 053): conviene dar también `s3:DeleteObject` sobre `campanas/chat/*`.** Lo que el equipo manda desde Conversaciones se
+guarda en `campanas/chat/<chat>/<archivo>`, que la política de arriba ya deja leer y escribir: no hace falta nada para que funcione. El CRM borra lo
+que se subió y no se mandó a las 24 horas, y lo mandado cuando el bot ya no conserva ese chat. Sin permiso de borrar, deja el objeto vacío (0 bytes):
+el contenido desaparece igual (si el cubo no guarda versiones), pero quedan objetos vacíos. Para que se borren del todo:
+
+```bash
+aws iam put-role-policy --role-name "$ROL" --policy-name renaser-archivos-del-chat \
+  --policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Action": ["s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::'"$BUCKET"'/campanas/chat/*"
+    }]
+  }'
+```
+
 **Variables** en el `.env` de la instancia:
 
 | Variable | |

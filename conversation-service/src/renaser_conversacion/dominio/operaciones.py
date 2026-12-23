@@ -32,6 +32,7 @@ from renaser_conversacion.dominio.dia_nombrado import (
     fecha_en_lima,
     sin_tildes,
 )
+from renaser_conversacion.dominio.envio_dudoso import frena
 from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
 from renaser_conversacion.dominio.modelos import (
     DatoCaptado,
@@ -1756,7 +1757,9 @@ class HerramientasNegocio:
                         WHERE s.ambito=n.ambito AND s.interlocutor=i.interlocutor)
                     OR (c.worker_token IS NULL AND c.ultima_entrada_secuencia<=c.procesada_hasta
                         AND NOT EXISTS(SELECT 1 FROM envio e WHERE e.conversacion_id=c.id
-                            AND e.estado IN ('PENDIENTE','DESPACHANDO','INCIERTO'))
+                            AND (e.estado='PENDIENTE' OR """
+                + frena("e")
+                + """))
                         -- El acuse de una operación con QR espera a que la imagen esté resuelta.
                         AND (n.estado<>'APLICADA' OR NOT("""
                 + ENTREGA_DE_ENTRADAS_SQL
@@ -1802,8 +1805,8 @@ class HerramientasNegocio:
             if convo["worker_token"] or convo["ultima_entrada_secuencia"] > convo["procesada_hasta"]:
                 return False
             if conn.execute(
-                """SELECT 1 FROM envio WHERE conversacion_id=%s
-                AND estado IN ('PENDIENTE','DESPACHANDO','INCIERTO')""",
+                f"""SELECT 1 FROM envio WHERE conversacion_id=%s
+                AND (estado='PENDIENTE' OR {frena()})""",
                 (convo["id"],),
             ).fetchone():
                 return False

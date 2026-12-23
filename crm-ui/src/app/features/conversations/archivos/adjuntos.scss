@@ -1,0 +1,114 @@
+/* Tapa el chat entero, con su cabecera: `.chat` es quien lo contiene. */
+:host { display: block; }
+
+.redondo {
+  display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border: 0; border-radius: var(--r-full); background: none; color: inherit;
+  transition: transform var(--dur-rapida) var(--ease-out);
+  &:active { transform: scale(0.97); }
+  app-icono { width: 1.5rem; height: 1.5rem; }
+}
+.detalle { margin: 0; color: var(--texto-sec); font-size: var(--fs-sm); }
+
+.reparos {
+  flex: none; background: var(--mal-fondo); color: var(--mal-texto); font-size: var(--fs-sm); line-height: 1.4;
+  ul { flex: 1; display: grid; gap: 0.25rem; min-width: 0; max-height: 7rem; margin: 0; padding: 0.625rem 1rem; overflow-y: auto; list-style: none; overflow-wrap: anywhere; }
+  &.suelto { display: flex; align-items: flex-start; margin: 0.375rem 0.75rem 0; border-radius: 0.875rem; app-icono { width: 1.125rem; height: 1.125rem; } }
+}
+
+.vista {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; min-height: 0; background: var(--superficie-2); color: var(--texto); outline: none;
+  transition: opacity 160ms var(--ease-out), transform 200ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(1rem); }
+}
+header {
+  display: flex; align-items: center; flex: none; min-height: 3.75rem; padding: 0 0.75rem;
+  .titulo { flex: 1; min-width: 0; margin: 0 2.75rem 0 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+}
+.escena {
+  display: grid; flex: 1; place-items: center; min-height: 0; padding: 0.75rem 1.5rem; overflow: hidden;
+  > :is(img, video) { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 0.25rem; }
+}
+.ficha {
+  display: grid; justify-items: center; gap: 0.375rem; max-width: 100%; text-align: center;
+  > app-icono { width: 4rem; height: 4rem; color: var(--texto-sec); }
+  b { max-width: 24rem; font-weight: 500; overflow-wrap: anywhere; }
+  .oir { margin: 0.5rem 0 1.25rem; text-align: left; }
+}
+.hoja-doc { display: grid; place-items: center; width: 5.5rem; height: 6.5rem; margin-bottom: 0.5rem; border-radius: 0.875rem; background: #b42318; color: #fff; app-icono { width: 3rem; height: 3rem; } }
+
+/* En la computadora: el texto arriba, y debajo las miniaturas con el botón verde al lado. */
+.pie { display: grid; grid-template: 'texto texto' auto 'tira mandar' auto / minmax(0, 1fr) auto; align-items: center; gap: 0.75rem 1rem; flex: none; padding: 0.5rem 1.5rem 1.25rem; }
+.texto {
+  grid-area: texto; justify-self: center; display: grid; align-items: center; width: min(42rem, 100%); min-height: 2.75rem; text-align: center;
+  textarea {
+    width: 100%; min-height: 2.75rem; max-height: 7rem; padding: 0.625rem 1.125rem; border: 0; border-radius: 1.375rem; background: var(--superficie); box-shadow: 0 1px 1px rgb(0 0 0 / 0.08);
+    color: var(--texto); font: inherit; font-size: var(--fs-base); line-height: 1.45; resize: none; field-sizing: content; overflow-y: auto;
+    &::placeholder { color: var(--texto-sec); opacity: 1; }
+    &:focus-visible { outline: none; }
+  }
+}
+.tira {
+  grid-area: tira; display: flex; gap: 0.5rem; min-width: 0; margin: 0; padding: 0.5rem; overflow-x: auto; list-style: none; scrollbar-width: thin;
+  &::before, &::after { content: ''; margin: auto; }
+  li { position: relative; flex: none; }
+}
+.mini {
+  position: relative; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; min-height: 0; padding: 0; border: 1px solid var(--borde-fuerte); border-radius: 0.5rem; background: var(--superficie); color: var(--texto-sec); overflow: hidden;
+  transition: transform var(--dur-rapida) var(--ease-out);
+  &:active { transform: scale(0.97); }
+  &.elegida { border-color: transparent; outline: 3px solid var(--acento); outline-offset: 0; }
+  :is(img, video) { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  app-icono { width: 1.5rem; height: 1.5rem; }
+  .ext, .dura { position: absolute; bottom: 2px; font-size: 0.625rem; font-weight: 600; line-height: 1.2; }
+  .dura { left: 4px; color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.9); font-variant-numeric: tabular-nums; }
+}
+.quitar {
+  position: absolute; top: -0.5rem; right: -0.5rem; display: grid; place-items: center; width: 1.375rem; height: 1.375rem; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--texto); color: var(--superficie);
+  &::after { content: ''; position: absolute; inset: -0.5rem -0.375rem -0.375rem; }
+  app-icono { width: 0.875rem; height: 0.875rem; }
+}
+.mandar, .mandar:hover:not(:disabled) {
+  grid-area: mandar; position: relative; display: grid; place-items: center; width: 3.5rem; height: 3.5rem; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--acento); color: var(--sobre-acento);
+  transition: transform var(--dur-rapida) var(--ease-out);
+  svg { width: 1.625rem; height: 1.625rem; margin-left: 2px; }
+}
+.mandar:active:not(:disabled) { transform: scale(0.97); }
+.mandar:disabled { opacity: 0.55; cursor: progress; }
+.cuantos { position: absolute; top: -0.25rem; right: -0.25rem; min-width: 1.375rem; padding: 0 0.3125rem; border-radius: var(--r-full); background: var(--texto); color: var(--superficie); font-size: 0.75rem; font-weight: 600; line-height: 1.375rem; font-variant-numeric: tabular-nums; }
+
+/* Al arrastrar algo encima. No atrapa el ratón: lo recibe el chat. */
+.soltar {
+  position: absolute; inset: 0; z-index: 5; display: grid; padding: 0.75rem; background: color-mix(in srgb, var(--superficie-2) 88%, transparent); pointer-events: none;
+  transition: opacity 120ms var(--ease-out);
+  @starting-style { opacity: 0; }
+  span { display: grid; place-content: center; justify-items: center; gap: 0.25rem; border: 2px dashed var(--acento); border-radius: 1rem; color: var(--texto-sec); font-size: var(--fs-sm); text-align: center; }
+  b { color: var(--texto); font-size: 1.125rem; font-weight: 600; }
+  app-icono { width: 2.75rem; height: 2.75rem; margin-bottom: 0.5rem; color: var(--acento-texto); }
+}
+
+/* En el celular, como en WhatsApp: siempre sobre negro, las miniaturas encima del texto y el botón a su lado. */
+@container chats (max-width: 700px) {
+  .vista {
+    --texto: #fafafa; --texto-sec: #b3b3b3; --superficie: #242626; --chat-escribir: #242626; --borde-fuerte: rgb(255 255 255 / 0.25); --acento: #21c063; --sobre-acento: #0a0a0a; --acento-texto: #d9fdd3; --mal-fondo: #3d1d1c; --mal-texto: #f59a8f;
+    background: #0b0c0c;
+  }
+  header { min-height: 3.5rem; padding: 0 0.375rem; }
+  .escena { padding: 0; > :is(img, video) { border-radius: 0; } }
+  .pie { grid-template: 'tira tira' auto 'texto mandar' auto / minmax(0, 1fr) auto; gap: 0.25rem 0.5rem; padding: 0.25rem 0.5rem calc(0.625rem + env(safe-area-inset-bottom)); }
+  .mandar, .mandar:hover:not(:disabled) { width: 3rem; height: 3rem; align-self: end; }
+  .reparos.suelto { margin-inline: 0.375rem; }
+}
+/* Un celular en horizontal: el texto, de dos líneas como mucho, con el botón siempre a su lado. */
+@media (max-height: 480px) {
+  header { min-height: 2.75rem; }
+  .pie { grid-template: 'tira tira' auto 'texto mandar' auto / minmax(0, 1fr) auto; gap: 0.25rem 0.5rem; padding: 0 0.75rem calc(0.375rem + env(safe-area-inset-bottom)); }
+  .tira { padding-block: 0.5rem 0.25rem; }
+  .texto { width: 100%; }
+  /* El fondo, en la caja: así no asoma media línea por arriba al pasar de dos. */
+  .texto:has(textarea) { padding-block: 0.5rem; border-radius: 1.375rem; background: var(--superficie); box-shadow: 0 1px 1px rgb(0 0 0 / 0.08); }
+  .texto textarea { min-height: 0; max-height: 2lh; padding-block: 0; border-radius: 0; background: none; box-shadow: none; }
+  .mandar, .mandar:hover:not(:disabled) { width: 3rem; height: 3rem; align-self: end; }
+}
+/* Con el teclado abierto casi no queda alto: el texto y el botón, y las miniaturas vuelven al cerrarlo. */
+:host-context(.poco-alto) .tira { display: none; }
+@media (prefers-reduced-motion: reduce) { .vista { transition: opacity 160ms var(--ease-out); @starting-style { transform: none; } } }
