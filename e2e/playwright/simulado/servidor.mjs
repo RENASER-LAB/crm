@@ -3,15 +3,16 @@
 // Uso a mano: node servidor.mjs <carpeta-dist-browser> <puerto> [cantidad-de-numeros: 1 a 8, por omisión 3]
 //
 //   /__reinicia?numeros=<n>              vuelve a los datos del principio, con esa cantidad de números
-//   /__llega?i=<n.º de chat>&t=<texto>   la persona escribe un mensaje nuevo
+//   /__llega?i=<n.º de chat>&t=<texto>   la persona escribe un mensaje nuevo; con &sticker=<nombre>, manda uno de `stickers/`
+//   /__stickers?guardados=<a,b>          los del equipo, el primero arriba: nombres de `stickers/` (sin nada, ninguno)
 //   /__enviados                          lo que se mandó desde la consola: a qué chat y qué texto (y qué archivo)
 //   /__archivos?modo=<modo>              cómo van los archivos: normal, lento, corta (la subida se corta), falla (WhatsApp no lo entrega),
-//                                        bot-anterior, ventana (se cerró mientras se elegía) o duda (no se sabe si llegó el próximo)
+//                                        bot-anterior, bot-sin-stickers, ventana (se cerró mientras se elegía) o duda (no se sabe si llegó el próximo)
 //   /__archivo?id=<id>                   los bytes que llegaron, tal cual
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const DIST = path.resolve(process.argv[2] ?? '.');
 const PUERTO = +(process.argv[3] ?? 4401);
@@ -30,6 +31,33 @@ let enviados = [];
 /** Lo que se subió: por su id, a qué chat, sus datos y sus bytes. */
 const archivos = new Map();
 let modo = 'normal';
+/** Dibujados para esto: `late` se mueve. */
+const deMuestra = (nombre) => fs.readFileSync(path.join(import.meta.dirname, 'stickers', path.basename(nombre) + '.webp'));
+/** Los del equipo, el último guardado primero, y los que se quitaron, que se pueden recuperar. */
+let stickers = [], quitados = [];
+const MUESTRAS = ['feliz', 'corazon', 'late', 'listo', 'taza', 'estrella', 'escribe'];
+const ponerStickers = (nombres) => { quitados = []; stickers = nombres.map((n) => hacerSticker(deMuestra(n))).map((s, i, l) => ({ ...s, _n: l.length - i })); };
+const hacerSticker = (b) => ({ id: randomUUID(), huella: createHash('sha256').update(b).digest('hex'), animado: b.toString('latin1', 12, 16) === 'VP8X' && !!(b[20] & 2), bytes: b.length, _b: b });
+const comoSticker = ({ _b, _n, ...s }) => s;
+/** El lienzo de un WebP, si lo dice su cabecera: VP8X, VP8L o VP8. */
+function medidas(b) {
+  const tipo = b.toString('latin1', 12, 16);
+  if (tipo === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  if (tipo === 'VP8L') { const n = b.readUInt32LE(21); return [(n & 0x3fff) + 1, ((n >>> 14) & 0x3fff) + 1]; }
+  return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+}
+/** Lo mismo que contesta el CRM: el que ya está, o el motivo. Los bytes que sobran no se guardan. */
+function guardarSticker(res, b) {
+  if (b.length < 30 || b.toString('latin1', 0, 4) !== 'RIFF' || b.readUInt32LE(4) + 8 > b.length) return json(res, 422, { code: 'contenido_distinto' });
+  b = b.subarray(0, b.readUInt32LE(4) + 8);
+  const s = { ...hacerSticker(b), _n: Math.max(0, ...[...stickers, ...quitados].map((x) => x._n)) + 1 };
+  if (medidas(b).some((n) => n !== 512)) return json(res, 422, { code: 'sticker_medidas' });
+  if (b.length > (s.animado ? 500 : 100) * 1024) return json(res, 422, { code: 'sticker_pesado' });
+  const ya = stickers.find((x) => x.huella === s.huella);
+  if (!ya) stickers.unshift(s);
+  return json(res, 200, comoSticker(ya ?? s));
+}
+ponerStickers(MUESTRAS);
 
 const E = 'ENTRANTE', S = 'SALIENTE';
 const EQUIPO = { source: 'MANUAL' };
@@ -154,7 +182,7 @@ const PASES = {
 const resumen = (c) => { const { _m, ...r } = c; const u = _m.at(-1), e = [..._m].reverse().find((m) => m.direction === E); return { ...r, ultimo_mensaje: u, last_activity: u.occurred_at, last_inbound: e?.occurred_at, window_until: e ? new Date(Date.parse(e.occurred_at) + D).toISOString() : null }; };
 const texto = (m) => m.content.body ?? m.content.image?.caption ?? '';
 const json = (res, st, b) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
-const TIPOS = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TIPOS = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 /** Entra sola: guarda una sesión inventada antes de que arranque la app. */
 const SESION = '<script>try{sessionStorage.setItem("renaser.sesion","Basic ZGVtbzpkZW1v")}catch(e){}</script>';
 
@@ -182,7 +210,7 @@ async function recibir(req, res, chat, id) {
   if (a.bytes.length !== a.datos.bytes) { a.bytes = null; return json(res, 400, { code: 'subida_incompleta' }); }
   json(res, 200, { archivo_id: id, estado: 'LISTO' });
 }
-const ETIQUETA = { image: 'Foto', video: 'Video', audio: 'Audio' };
+const ETIQUETA = { image: 'Foto', video: 'Video', audio: 'Audio', sticker: 'Sticker' };
 
 /** Lo que ya se mandó, por su clave. */
 const contestados = new Map();
@@ -190,11 +218,12 @@ const contestados = new Map();
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), p = u.pathname, q = u.searchParams;
   if (!p.startsWith('/api/')) {
-    if (p === '/__reinicia') { numeros = crearNumeros(+(q.get('numeros') ?? 3)); enviados = []; archivos.clear(); contestados.clear(); modo = 'normal'; sembrar(); return json(res, 200, { chats: chats.length }); }
+    if (p === '/__reinicia') { numeros = crearNumeros(+(q.get('numeros') ?? 3)); enviados = []; archivos.clear(); contestados.clear(); modo = 'normal'; ponerStickers(MUESTRAS); sembrar(); return json(res, 200, { chats: chats.length }); }
     if (p === '/__enviados') return json(res, 200, enviados);
     if (p === '/__archivos') { modo = q.get('modo') ?? modo; return json(res, 200, { modo, archivos: [...archivos].map(([id, a]) => ({ id, chat: a.chat, ...a.datos, llegaron: a.bytes?.length ?? 0, subidas: a.subidas })) }); }
     if (p === '/__archivo') { const a = archivos.get(q.get('id')); if (!a?.bytes) return json(res, 404, {}); res.writeHead(200, { 'content-type': a.datos.tipo }); return res.end(a.bytes); }
-    if (p === '/__llega') { const c = chats[+(q.get('i') ?? 0)]; c._m.push({ message_id: randomUUID(), sequence: c._m.length + 1, direction: E, content: { type: 'text', body: q.get('t') ?? 'Hola' }, occurred_at: hace(0), source: 'WHATSAPP' }); c.no_leidos++; c.archivada = false; c.revision++; return json(res, 200, { ok: true }); }
+    if (p === '/__stickers') { ponerStickers((q.get('guardados') ?? '').split(',').filter(Boolean)); return json(res, 200, stickers.map(comoSticker)); }
+    if (p === '/__llega') { const c = chats[+(q.get('i') ?? 0)], st = q.get('sticker'); c._m.push({ message_id: randomUUID(), sequence: c._m.length + 1, direction: E, content: st ? { type: 'sticker', sticker: { id: st, mime_type: 'image/webp' } } : { type: 'text', body: q.get('t') ?? 'Hola' }, occurred_at: hace(0), source: 'WHATSAPP' }); c.no_leidos++; c.archivada = false; c.revision++; return json(res, 200, { ok: true }); }
     // La app guarda su copia en el navegador (service worker) y enseñaría la versión anterior: la demo la borra y no guarda nada.
     if (p === '/ngsw.json') return json(res, 404, {});
     if (p === '/ngsw-worker.js') { res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }); return fs.createReadStream(path.join(DIST, 'safety-worker.js')).pipe(res); }
@@ -206,6 +235,7 @@ http.createServer(async (req, res) => {
   }
   const subida = req.method === 'PUT' && p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/archivos\/([^/]+)$/);
   if (subida) return recibir(req, res, subida[1], subida[2]);
+  if (p === '/api/bandeja/stickers' && req.method === 'POST') { const partes = []; for await (const t of req) partes.push(t); return guardarSticker(res, Buffer.concat(partes)); }
   let cuerpo = ''; for await (const t of req) cuerpo += t;
   const b = cuerpo ? JSON.parse(cuerpo) : {};
   if (p === '/api/admin/numeros-whatsapp') return json(res, 200, numeros);
@@ -213,6 +243,17 @@ http.createServer(async (req, res) => {
   if (p === '/api/bandeja/estado') return json(res, 200, { configurada: true, pausada: false });
   if (p === '/api/bandeja/cuentas-de-redes') return json(res, 200, { items: [{ id: IG, red: 'INSTAGRAM', usuario: 'renaser.pe' }] });
   if (p === '/api/bandeja/plantillas') return json(res, 200, { items: PLANTILLAS.map(([name, t]) => ({ name, language: 'es', variables: ['1'], texto: t, botones: [] })) });
+  if (p === '/api/bandeja/stickers') return json(res, 200, { items: stickers.map(comoSticker), tope: 200 });
+  const st = p.match(/^\/api\/bandeja\/stickers\/([^/]+)(\/\w+)?$/);
+  if (st) {
+    const s = [...stickers, ...quitados].find((x) => x.id === st[1]);
+    if (!s) return json(res, 404, { code: 'sticker_no_encontrado' });
+    if (st[2] === '/medio') { res.writeHead(200, { 'content-type': 'image/webp', 'cache-control': 'private, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' }); return res.end(s._b); }
+    const i = stickers.indexOf(s), j = quitados.indexOf(s);
+    if (req.method === 'DELETE' && i >= 0) quitados.push(...stickers.splice(i, 1));
+    if (st[2] === '/recuperar' && j >= 0) { stickers.push(...quitados.splice(j, 1)); stickers.sort((x, y) => y._n - x._n); }
+    res.writeHead(204); return res.end();
+  }
   if (p === '/api/bandeja/conversaciones') {
     let l = chats.map(resumen); const s = q.get('search')?.toLowerCase();
     const po = q.get('postulantes') ?? 'excluir'; if (po === 'solo') l = l.filter((c) => c.postulante); if (po === 'excluir') l = l.filter((c) => !c.postulante);
@@ -238,7 +279,7 @@ http.createServer(async (req, res) => {
       no_leidas_por_cuenta: [...numeros.map((n) => n.id), IG].map((id) => ({ cuentaId: id, no_leidas: visibles.filter((c) => c.cuentaId === id && (c.no_leidos || c.marcada_no_leida)).length, esperan: visibles.filter((c) => c.cuentaId === id && c.state === 'PENDIENTE_HUMANO').length })).filter((x) => x.no_leidas || x.esperan),
     });
   }
-  const m = p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/(\w[\w-]*)(?:\/([^/]+)(\/medio)?)?/);
+  const m = p.match(/^\/api\/bandeja\/conversaciones\/([^/]+)\/(\w[\w-]*)(?:\/([^/]+)(\/(?:medio|sticker))?)?/);
   if (m) {
     const c = chats.find((x) => x.conversation_id === m[1]); if (!c) return json(res, 404, { code: 'x' });
     // Un envío en duda detiene lo demás de su chat hasta que se confirma o se pulsa «Seguir sin esperar».
@@ -263,8 +304,22 @@ http.createServer(async (req, res) => {
       if (c.canal !== 'WHATSAPP') return json(res, 422, { code: 'solo_whatsapp' });
       const previo = archivos.get(b.archivo_id);
       if (previo && previo.chat !== c.conversation_id) return json(res, 409, { code: 'archivo_distinto' });
+      if (b.sticker_id) {
+        const s = [...stickers, ...quitados].find((x) => x.id === b.sticker_id);
+        if (modo === 'bot-sin-stickers') return json(res, 409, { code: 'bot_sin_stickers' });
+        if (modo === 'corta') return req.socket.destroy();
+        if (modo === 'lento') await new Promise((r) => setTimeout(r, 1500));
+        if (!s) return json(res, 404, { code: 'sticker_no_encontrado' });
+        // Como el CRM: el chat se queda con su copia.
+        if (!previo) archivos.set(b.archivo_id, { chat: c.conversation_id, datos: { ...b, nombre: 'Sticker' }, bytes: s._b, clave: null, subidas: 0 });
+        return json(res, 200, { archivo_id: b.archivo_id, estado: 'LISTO' });
+      }
       if (!previo) archivos.set(b.archivo_id, { chat: c.conversation_id, datos: b, bytes: null, clave: null, subidas: 0 });
       return json(res, 200, { archivo_id: b.archivo_id, estado: previo?.bytes ? 'LISTO' : 'SUBIENDO' });
+    }
+    if (m[4] === '/sticker') {
+      const de = q.has('archivo') ? archivos.get(m[3])?.bytes : c._m.find((x) => x.message_id === m[3])?.content.sticker;
+      return de ? guardarSticker(res, q.has('archivo') ? de : deMuestra(de.id)) : json(res, 404, { code: 'sticker_no_disponible' });
     }
     if (m[4] && q.has('archivo')) {
       const a = archivos.get(m[3]);
@@ -272,7 +327,8 @@ http.createServer(async (req, res) => {
       return servir(req, res, a.bytes, { 'content-type': a.datos.tipo, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(a.datos.clase === 'document' ? { 'content-disposition': 'attachment' } : {}) });
     }
     if (m[4]) {
-      const tipo = c._m.find((x) => x.message_id === m[3])?.content.type;
+      const { type: tipo, sticker } = c._m.find((x) => x.message_id === m[3])?.content ?? {};
+      if (sticker) return servir(req, res, deMuestra(sticker.id), { 'content-type': 'image/webp' });
       const cont = tipo === 'audio' ? VOZ : tipo === 'image' ? Buffer.from(FOTO) : Buffer.from('%PDF-1.4\n%%EOF'), ct = { audio: 'audio/wav', image: 'image/svg+xml' }[tipo] ?? 'application/pdf';
       return servir(req, res, cont, { 'content-type': ct });
     }

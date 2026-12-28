@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, input, output, signal, viewChild } from '@angular/core';
 import { Icono, NombreIcono } from '../../shared/icono';
 import { Emoji, GRUPOS_EMOJIS, buscarEmojis } from './emojis';
+import { moverConFlechas } from './flechas';
 
 export const CLAVE_EMOJIS = 'crm.chats.emojis';
 /** Tres renglones de la computadora. */
@@ -169,28 +170,7 @@ export class SelectorEmojis {
     return [...this.lista().nativeElement.querySelectorAll<HTMLElement>('[data-emoji]')];
   }
 
-  /** Las flechas recorren los cuadros; hacia arriba y abajo, al más cercano del renglón de al lado. */
   protected moverse(e: KeyboardEvent): void {
-    const paso = ({ ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[e.key];
-    if (!paso) return;
-    e.preventDefault();
-    const botones = this.botones();
-    const i = botones.indexOf(e.target as HTMLElement);
-    if (i < 0) return botones[0]?.focus();
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return botones[i + paso]?.focus();
-    const aqui = botones[i].getBoundingClientRect();
-    let mejor: HTMLElement | null = null;
-    let renglon = 0;
-    let lejos = Infinity;
-    for (let j = i + paso; botones[j]; j += paso) {
-      const caja = botones[j].getBoundingClientRect();
-      if (Math.abs(caja.top - aqui.top) < 2) continue;
-      if (!mejor) renglon = caja.top;
-      else if (Math.abs(caja.top - renglon) > 2) break;
-      const d = Math.abs(caja.left - aqui.left);
-      if (d < lejos) [mejor, lejos] = [botones[j], d];
-    }
-    if (mejor) mejor.focus();
-    else if (paso < 0) this.campo().nativeElement.focus();
+    moverConFlechas(e, this.botones(), () => this.campo().nativeElement.focus());
   }
 }

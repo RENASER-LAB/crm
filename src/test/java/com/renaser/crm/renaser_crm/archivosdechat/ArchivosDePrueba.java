@@ -84,6 +84,49 @@ public final class ArchivosDePrueba {
                 .put(parte.getBytes(StandardCharsets.UTF_16LE)).array();
     }
 
+    private static byte[] trozo(String nombre, byte[] dentro) {
+        return ByteBuffer.allocate(8 + dentro.length + (dentro.length & 1)).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                .put(nombre.getBytes(StandardCharsets.US_ASCII)).putInt(dentro.length).put(dentro).array();
+    }
+
+    private static byte[] riff(byte[]... trozos) {
+        var salida = new ByteArrayOutputStream();
+        salida.writeBytes("WEBP".getBytes(StandardCharsets.US_ASCII));
+        for (byte[] t : trozos) salida.writeBytes(t);
+        return trozo("RIFF", salida.toByteArray());
+    }
+
+    private static byte[] sinPerdida(int ancho, int alto, int largo) {
+        return trozo("VP8L", ByteBuffer.allocate(largo).order(java.nio.ByteOrder.LITTLE_ENDIAN).put((byte) 0x2f).putInt(ancho - 1 | alto - 1 << 14).array());
+    }
+
+    private static void tres(ByteBuffer b, int n) {
+        b.put((byte) n).put((byte) (n >> 8)).put((byte) (n >> 16));
+    }
+
+    /** Un sticker fijo; {@code relleno} son los bytes de su imagen. */
+    public static byte[] webp(int ancho, int alto, int relleno) {
+        return riff(sinPerdida(ancho, alto, relleno));
+    }
+
+    /** Uno que se mueve, con esos cuadros y cada uno con ese relleno. */
+    public static byte[] webpAnimado(int cuadros, int relleno) {
+        byte[][] trozos = new byte[cuadros + 2][];
+        var lienzo = ByteBuffer.allocate(10).put((byte) 0x12).put(new byte[3]);
+        tres(lienzo, 511);
+        tres(lienzo, 511);
+        trozos[0] = trozo("VP8X", lienzo.array());
+        trozos[1] = trozo("ANIM", new byte[6]);
+        for (int i = 0; i < cuadros; i++) {
+            byte[] imagen = sinPerdida(512, 512, relleno + (relleno & 1));
+            var cuadro = ByteBuffer.allocate(16 + imagen.length).put(new byte[6]);
+            tres(cuadro, 511);
+            tres(cuadro, 511);
+            trozos[i + 2] = trozo("ANMF", cuadro.putInt(0).put(imagen).array());
+        }
+        return riff(trozos);
+    }
+
     public static byte[] pdf(int largo) {
         return ByteBuffer.allocate(largo).put("%PDF-1.7\n".getBytes(StandardCharsets.US_ASCII)).array();
     }

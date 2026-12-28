@@ -142,9 +142,9 @@ public final class BandejaFalsa implements BandejaConversacion {
                 && "ENTRANTE".equals(m.path("direction").asString()));
         if (!existe) {
             byte[] cuerpo = "{\"code\":\"medio_no_disponible\"}".getBytes(StandardCharsets.UTF_8);
-            return new Medio(404, "application/json", String.valueOf(cuerpo.length), null, new java.io.ByteArrayInputStream(cuerpo));
+            return new Medio(404, "application/json", String.valueOf(cuerpo.length), null, null, new java.io.ByteArrayInputStream(cuerpo));
         }
-        return new Medio(200, "image/png", String.valueOf(PNG_DE_PRUEBA.length), "inline; filename=\"prueba.png\"",
+        return new Medio(200, "image/png", String.valueOf(PNG_DE_PRUEBA.length), "inline; filename=\"prueba.png\"", "image",
                 new java.io.ByteArrayInputStream(PNG_DE_PRUEBA));
     }
 
@@ -158,7 +158,9 @@ public final class BandejaFalsa implements BandejaConversacion {
         if (c == null) return error(404, "conversacion_no_disponible", "Conversación no disponible");
         Instant hasta = c.ultimaEntrada.plus(Duration.ofHours(24));
         boolean abierta = hasta.isAfter(reloj.instant());
-        return ok(json.createObjectNode().put("permitido", abierta).put("motivo", abierta ? null : "ventana_cerrada").put("window_until", hasta.toString()));
+        ObjectNode r = json.createObjectNode().put("permitido", abierta).put("motivo", abierta ? null : "ventana_cerrada").put("window_until", hasta.toString());
+        r.putArray("clases").add("image").add("video").add("audio").add("document").add("sticker");
+        return ok(r);
     }
 
     @Override

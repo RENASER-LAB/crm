@@ -208,6 +208,9 @@ async def medio(request: Request, conversation_id: IdConversacion, mensaje_id: I
     )
     archivo = await servicio.obtener(actor, conversation_id, mensaje_id, run_in_threadpool)
     cabeceras = dict(CABECERAS_SEGURAS)
+    if archivo.clase:
+        # El CRM solo guarda stickers en su colección. Sin esta cabecera sabe que el bot es el anterior.
+        cabeceras["X-Medio-Clase"] = archivo.clase
     if archivo.nombre or not archivo.inline:
         cabeceras["Content-Disposition"] = _disposicion(archivo.nombre, archivo.inline)
     return Response(archivo.datos, media_type=archivo.mime_seguro, headers=cabeceras)

@@ -28,6 +28,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "webp_enc.wasm",
+                "input": "node_modules/@jsquash/webp/codec/enc",
+                "output": "wasm"
               }
             ],
             "styles": [

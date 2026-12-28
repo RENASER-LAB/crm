@@ -13,7 +13,7 @@ const baseURL = `http://127.0.0.1:${puerto}`;
 
 export default defineConfig({
   testDir: 'tests',
-  testMatch: ['conversaciones-pantalla.spec.ts', 'archivos-pantalla.spec.ts'],
+  testMatch: ['conversaciones-pantalla.spec.ts', 'archivos-pantalla.spec.ts', 'stickers-pantalla.spec.ts'],
   // Todas las pruebas usan los mismos datos, que cada una deja como al principio.
   workers: 1,
   fullyParallel: false,

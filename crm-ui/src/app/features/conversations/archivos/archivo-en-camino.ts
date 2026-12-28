@@ -16,7 +16,8 @@ import { ArchivoEnCamino, comoMensaje, etiquetaDeArchivo } from './en-camino';
   template: `
     @let a = archivo();
     <app-burbuja-chat [mensaje]="mensaje()" [conversacionId]="conversacionId()" [primera]="primera()" [attr.aria-busy]="subiendo()">
-      @if (subiendo()) {
+      <!-- Un sticker no se sube: con el reloj de la hora basta. -->
+      @if (subiendo() && a.datos.clase !== 'sticker') {
         <span class="subida">
           <button type="button" (click)="cancelar.emit()" [attr.aria-label]="'Cancelar: ' + etiqueta()" title="Cancelar">
             <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" /><circle class="va" cx="24" cy="24" r="21" pathLength="100" [attr.stroke-dashoffset]="100 - avance()" /></svg>

@@ -56,15 +56,15 @@ vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
 
 ## Conversaciones sin CRM ni bot
 
-`tests/conversaciones-pantalla.spec.ts` y `tests/archivos-pantalla.spec.ts` (mandar fotos, documentos y notas de voz, con un micrófono falso de
-Chrome) prueban la pantalla de los chats en computadora (1440 × 900) y en celular (390 × 844, con toque).
+`tests/conversaciones-pantalla.spec.ts`, `tests/archivos-pantalla.spec.ts` (mandar fotos, documentos y notas de voz, con un micrófono falso de
+Chrome) y `tests/stickers-pantalla.spec.ts` (mandar, guardar y crear stickers) prueban la pantalla de los chats en computadora (1440 × 900) y en celular (390 × 844, con toque).
 No necesita el CRM, el bot, bases de datos ni las variables de arriba: `simulado/servidor.mjs` sirve la consola ya compilada y contesta
 como el CRM, con personas y mensajes inventados. Nada sale a internet.
 
 ```bash
 cd crm-ui && npx ng build          # la consola que se va a probar
 cd ../e2e/playwright
-npm run test:pantalla              # las dos pantallas
+npm run test:pantalla              # todas, en los dos tamaños
 npm run test:pantalla -- --project=celular
 ```
 

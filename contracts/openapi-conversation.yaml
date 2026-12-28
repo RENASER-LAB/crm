@@ -6565,6 +6565,7 @@ components:
           - video
           - document
           - audio
+          - sticker
           title: Kind
         link:
           type: string
@@ -8518,6 +8519,23 @@ components:
             format: date-time
           - type: 'null'
           title: Window Until
+        clases:
+          items:
+            type: string
+            enum:
+            - image
+            - video
+            - document
+            - audio
+            - sticker
+          type: array
+          title: Clases
+          default:
+          - image
+          - video
+          - document
+          - audio
+          - sticker
       additionalProperties: false
       type: object
       required:

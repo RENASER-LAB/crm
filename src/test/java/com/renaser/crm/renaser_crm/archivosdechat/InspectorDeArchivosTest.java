@@ -46,6 +46,7 @@ class InspectorDeArchivosTest {
             Map.entry(JPEG, jpeg(4000, 3000, 3)), Map.entry(PNG, png(800, 600, 8, 6)), Map.entry(MP4, mp4("mp42", "avc1", "mp4a")),
             Map.entry(TRES_GP, mp4("3gp4", "avc1", null)), Map.entry(OGG, ogg("OpusHead", 1)), Map.entry(MP3, texto("ID3\3 y lo demás")),
             Map.entry(M4A, mp4("M4A ", null, "mp4a")), Map.entry(AAC, bytes(0xff, 0xf1, 0x50, 0x80)), Map.entry(AMR, texto("#!AMR\n....")),
+            Map.entry(WEBP, ArchivosDePrueba.webp(512, 512, 200)),
             Map.entry(PDF, pdf(200)), Map.entry(DOC, ole("WordDocument")), Map.entry(XLS, ole("Workbook")), Map.entry(PPT, ole("PowerPoint Document")),
             Map.entry(DOCX, ooxml("word/")), Map.entry(XLSX, ooxml("xl/")), Map.entry(PPTX, ooxml("ppt/")), Map.entry(TXT, texto("Hola, señora\r\n\tAdiós")));
 

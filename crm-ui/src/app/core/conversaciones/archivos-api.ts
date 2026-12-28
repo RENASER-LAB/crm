@@ -5,7 +5,7 @@ import { Sesion } from '../auth/sesion';
 import { FalloBandeja, falloDe, mensajePorEstado } from './bandeja-api';
 
 /** Lo que WhatsApp deja mandar, con sus nombres en la API. */
-export type ClaseDeArchivo = 'image' | 'video' | 'audio' | 'document';
+export type ClaseDeArchivo = 'image' | 'video' | 'audio' | 'document' | 'sticker';
 
 export interface DatosDeArchivo {
   /** UUIDv7 que pone el navegador: el mismo en cada reintento. */
@@ -18,6 +18,8 @@ export interface DatosDeArchivo {
   readonly ancho?: number;
   readonly alto?: number;
   readonly segundos?: number;
+  /** Un sticker del equipo: no se sube, el CRM lo copia al chat (spec 055). */
+  readonly sticker_id?: string;
 }
 export type EstadoDeSubida = 'SUBIENDO' | 'LISTO';
 

@@ -15,6 +15,8 @@ public enum TipoDeArchivo {
     M4A("audio", "audio/mp4", "m4a"),
     AAC("audio", "audio/aac", "aac"),
     AMR("audio", "audio/amr", "amr"),
+    /** Fijo o animado; el tope de cada uno lo mira {@link StickerWebp}. */
+    WEBP("sticker", "image/webp", "webp"),
     PDF("document", "application/pdf", "pdf"),
     DOC("document", "application/msword", "doc"),
     DOCX("document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
@@ -54,13 +56,14 @@ public enum TipoDeArchivo {
         return switch (clase) {
             case "image" -> 5 * MB;
             case "document" -> TOPE;
+            case "sticker" -> StickerWebp.TOPE_ANIMADO;
             default -> 16 * MB;
         };
     }
 
     /** Lo que se lee en un aviso: «5 MB». */
     public String topeEnPalabras() {
-        return tope() / MB + " MB";
+        return tope() < MB ? tope() / 1024 + " KB" : tope() / MB + " MB";
     }
 
     public static Optional<TipoDeArchivo> de(String clase, String mime) {

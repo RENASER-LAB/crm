@@ -25,7 +25,7 @@ import { FILTRO_RED, esDeRed, motivoVentanaDeRed } from '../redes/automatizacion
 import { iconoDeRed } from '../redes/automatizaciones/red-icono';
 import { AdjuntosChat } from './archivos/adjuntos';
 import { ArchivoEnCaminoChat } from './archivos/archivo-en-camino';
-import { archivoDe, datosDe } from './archivos/en-camino';
+import { ArchivoEnCamino, archivoDe, datosDe } from './archivos/en-camino';
 import { SubidasDeChat } from './archivos/subidas';
 import { AvisoBreve, Breve } from './aviso-breve';
 import { AvisoCuenta, LlamadoDeOtra } from './aviso-cuenta';
@@ -39,7 +39,7 @@ import { ConteoCuentas } from './conteo-cuentas';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { CuentaChat, TODOS, consultaDeCuenta, cuantasGuardadas, cuentaDeChat, cuentaGuardada, cuentasDe, guardarCuantas, guardarCuenta, nombrarCuentas } from './cuentas';
 import { CuentasChat } from './cuentas-chat';
-import { EnvioConversacion } from './envio';
+import { EnvioConversacion, MensajeEnCola } from './envio';
 import { FichaChat, OtroChat } from './ficha-chat';
 import { FilaChat } from './fila-chat';
 import { FiltrosChat, Origen } from './filtros-chat';
@@ -228,18 +228,17 @@ interface Renglon {
                       <li class="vacio" role="alert">{{ e }} <button type="button" (click)="abierta.cargarHilo({ reemplazar: true })" [disabled]="abierta.cargandoHilo()">Reintentar</button></li>
                     } @else { <li class="vacio">{{ abierta.cargandoHilo() ? 'Cargando el chat…' : 'Todavía no hay mensajes.' }}</li> }
                   }
-                  @for (p of envio.cola(); track p) {
-                    @if (!p.archivo) {
+                  @for (x of saliendo(); track x.clave) {
+                    @if (x.p; as p) {
                       <li class="saliente primera">
                         <app-pendiente-chat class="pendiente" [texto]="p.texto" [incierto]="p.estado === 'sin-confirmar'" [espera]="!!abierta.envioIncierto()" />
                       </li>
+                    } @else if (x.a; as a) {
+                      <li class="saliente" [class.primera]="x.primera">
+                        <app-archivo-en-camino [archivo]="a" [conversacionId]="c.conversation_id" [ahora]="ahora()" [primera]="x.primera" [incierto]="incierto() === a.datos.archivo_id" [espera]="!!abierta.envioIncierto()" [vencida]="vencida()"
+                                               (plantilla)="responderEl.elegirPlantilla()" (cancelar)="subidas.cancelar(a.datos.archivo_id)" (reintentar)="subidas.reintentar(a.datos.archivo_id)" />
+                      </li>
                     }
-                  }
-                  @for (a of abierta.sesion().archivos(); track a.datos.archivo_id) {
-                    <li class="saliente" [class.primera]="$first || a.estado === 'fallo'">
-                      <app-archivo-en-camino [archivo]="a" [conversacionId]="c.conversation_id" [ahora]="ahora()" [primera]="$first || a.estado === 'fallo'" [incierto]="incierto() === a.datos.archivo_id" [espera]="!!abierta.envioIncierto()" [vencida]="vencida()"
-                                             (plantilla)="responderEl.elegirPlantilla()" (cancelar)="subidas.cancelar(a.datos.archivo_id)" (reintentar)="subidas.reintentar(a.datos.archivo_id)" />
-                    </li>
                   }
                 </ol>
               </div>
@@ -317,6 +316,22 @@ export class BandejaConversaciones implements OnInit {
   protected readonly subidas = inject(SubidasDeChat);
   /** El archivo que se mandó y no se sabe si llegó. */
   protected readonly incierto = computed(() => this.envio.cola().find((m) => m.estado === 'sin-confirmar')?.archivo?.archivo_id);
+  /** Lo que está saliendo, en el orden en que va a llegar: los textos y los archivos, cada uno con su burbuja. */
+  protected readonly saliendo = computed(() => {
+    const cola = this.envio.cola();
+    const archivos = this.abierta.sesion().archivos();
+    const sinEntrar = archivos.filter((a) => !cola.some((m) => m.archivo?.archivo_id === a.datos.archivo_id));
+    const todo: { clave: unknown; p?: MensajeEnCola; a?: ArchivoEnCamino; primera: boolean }[] = [];
+    const poner = (a: ArchivoEnCamino) => todo.push({ clave: a.datos.archivo_id, a, primera: !todo.at(-1)?.a || a.estado === 'fallo' });
+    for (const p of cola) {
+      // Lo escrito después de un sticker que todavía no entra en la cola va debajo de él.
+      if (p.tras) sinEntrar.splice(0, sinEntrar.findIndex((a) => a.datos.archivo_id === p.tras) + 1).forEach(poner);
+      if (!p.archivo) todo.push({ clave: p, p, primera: true });
+      else archivos.filter((a) => a.datos.archivo_id === p.archivo!.archivo_id).forEach(poner);
+    }
+    sinEntrar.forEach(poner);
+    return todo;
+  });
   protected readonly pendientes = inject(AtencionPendiente);
   private readonly conteo = inject(ConteoCuentas);
   private readonly bandeja = inject(BandejaApi);

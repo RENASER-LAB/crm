@@ -4,6 +4,7 @@ import asyncio
 import threading
 from datetime import timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from test_api_conversaciones import cargar, cliente, operador, solicitud, tomar  # noqa: F401
 
@@ -65,6 +66,31 @@ def test_el_mismo_archivo_no_sale_dos_veces_ni_con_otra_clave(almacen, cuenta, c
     assert mandar(cliente, c, pedido(cliente, c, t, contenido(archivo))).status_code == 409
 
 
+def test_un_sticker_sale_una_vez_por_la_fila_de_archivos_y_en_orden(almacen, cuenta, cliente):  # noqa: F811
+    """Un sticker es un archivo más: misma fila, mismo orden y las mismas garantías."""
+    c, t = preparar(almacen, cliente)
+    sticker = contenido(nuevo_id(), kind="sticker")
+    cuerpo, clave = pedido(cliente, c, t, sticker), str(nuevo_id())
+    assert mandar(cliente, c, cuerpo, clave).status_code == 202
+    assert mandar(cliente, c, cuerpo, clave).status_code == 202
+    assert mandar(cliente, c, pedido(cliente, c, t, sticker)).json()["code"] == "archivo_ya_enviado"
+    assert mandar(cliente, c, pedido(cliente, c, t, {"type": "text", "body": "después"})).status_code == 202
+    canal = MetaFake()
+    normal, archivos = (Despachador(almacen, canal, archivos=cual) for cual in (False, True))
+    assert not normal.una_vez()
+    assert archivos.una_vez() and normal.una_vez()
+    assert not archivos.una_vez()
+    assert [x.get("kind", x["type"]) for x in canal.enviados.values()] == ["sticker", "text"]
+
+
+@pytest.mark.parametrize("cambio", [{"archivo_id": None}, {"caption": "hola"}, {"filename": "s.webp"}])
+def test_un_sticker_mal_armado_no_entra_en_la_cola(almacen, cuenta, cliente, cambio):  # noqa: F811
+    c, t = preparar(almacen, cliente)
+    r = mandar(cliente, c, pedido(cliente, c, t, contenido(nuevo_id(), kind="sticker") | cambio))
+    assert r.status_code == 422 and r.json()["code"] == "peticion_invalida"
+    assert not envios(almacen)
+
+
 def test_incierto_no_se_repite_y_rechazado_o_no_entregado_si(almacen, cuenta, cliente):  # noqa: F811
     c, t = preparar(almacen, cliente)
     archivo = nuevo_id()
@@ -87,6 +113,8 @@ def test_permiso_segun_ventana_baja_y_red(almacen, cuenta, cliente, operador):  
     url = f"/v1/conversaciones/{c['id']}/archivos"
     r = cliente.get(url).json()
     assert r["permitido"] is True and r["motivo"] is None and r["window_until"]
+    # Así sabe el CRM que este bot ya manda stickers: el anterior no trae la lista.
+    assert "sticker" in r["clases"]
     with almacen.conexion() as conn:
         conn.execute("UPDATE conversacion SET ultima_entrada=now()-interval '25 hours',revision=revision+1")
     assert cliente.get(url).json()["motivo"] == "ventana_cerrada"
@@ -99,11 +127,8 @@ def test_permiso_segun_ventana_baja_y_red(almacen, cuenta, cliente, operador):  
     assert cliente.get(url).json()["motivo"] == "baja_vigente"
     with almacen.conexion() as conn:
         conn.execute("UPDATE cuenta_canal SET proveedor='instagram',revision=revision+1")
-    assert cliente.get(url).json() | {"window_until": None} == {
-        "permitido": False,
-        "motivo": "solo_whatsapp",
-        "window_until": None,
-    }
+    r = cliente.get(url).json()
+    assert (r["permitido"], r["motivo"]) == (False, "solo_whatsapp")
     assert cliente.get(f"/v1/conversaciones/{nuevo_id()}/archivos").status_code == 404
 
 

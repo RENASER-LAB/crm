@@ -40,6 +40,33 @@ def test_solo_un_audio_puede_ser_nota_de_voz(kind):
         valido(kind=kind, voice=True)
 
 
+def test_un_sticker_sale_solo_con_su_enlace_por_los_dos_proveedores():
+    contenido = valido(kind="sticker", archivo_id=ARCHIVO)
+    for cuerpo in (cuerpo_mensaje(envio(contenido)), cuerpo_ycloud(envio(contenido))):
+        assert cuerpo["type"] == "sticker"
+        assert cuerpo["sticker"] == {"link": ENLACE}
+
+
+@pytest.mark.parametrize(
+    "extra", [{"caption": "Hola"}, {"filename": "s.webp"}, {"voice": True}, {"archivo_id": None}]
+)
+def test_un_sticker_va_sin_pie_ni_nombre_ni_voz_y_solo_desde_el_chat(extra):
+    with pytest.raises(ValidationError):
+        valido(**({"kind": "sticker", "archivo_id": ARCHIVO} | extra))
+
+
+def test_un_sticker_no_va_en_la_cabecera_de_una_plantilla():
+    with pytest.raises(ValidationError):
+        ADAPTADOR.validate_python(
+            {
+                "type": "template",
+                "name": "x",
+                "language": "es",
+                "header_media": {"kind": "sticker", "link": ENLACE},
+            }
+        )
+
+
 def test_el_archivo_id_se_guarda_pero_no_viaja_a_whatsapp():
     contenido = valido(kind="document", filename="guía.pdf", caption="Mira", archivo_id=ARCHIVO)
     assert contenido["archivo_id"] == ARCHIVO

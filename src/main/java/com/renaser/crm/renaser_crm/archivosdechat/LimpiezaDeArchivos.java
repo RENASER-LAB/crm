@@ -41,12 +41,14 @@ public class LimpiezaDeArchivos {
 
     private final ArchivosDeChatJdbc repositorio;
     private final ArchivosDeChat archivos;
+    private final Stickers stickers;
     private final BandejaConversacion bot;
     private final Clock reloj;
 
-    public LimpiezaDeArchivos(ArchivosDeChatJdbc repositorio, ArchivosDeChat archivos, BandejaConversacion bot, Clock reloj) {
+    public LimpiezaDeArchivos(ArchivosDeChatJdbc repositorio, ArchivosDeChat archivos, Stickers stickers, BandejaConversacion bot, Clock reloj) {
         this.repositorio = repositorio;
         this.archivos = archivos;
+        this.stickers = stickers;
         this.bot = bot;
         this.reloj = reloj;
     }
@@ -56,6 +58,7 @@ public class LimpiezaDeArchivos {
     @SchedulerLock(name = "limpiarArchivosDelChat", lockAtMostFor = "PT30M", lockAtLeastFor = "PT30S")
     public void alPasarElTiempo() {
         limpiar(reloj.instant());
+        stickers.limpiar(reloj.instant());
         borrarTemporales(reloj.instant());
     }
 

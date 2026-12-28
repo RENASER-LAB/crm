@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ArchivosApi, DatosDeArchivo } from '../../../core/conversaciones/archivos-api';
 import { FalloBandeja, MensajeBandeja, falloDe } from '../../../core/conversaciones/bandeja-api';
+import { StickerGuardado, urlDeSticker } from '../../../core/conversaciones/stickers-api';
 import { nuevoId } from '../../../shared/id';
 import { ConversacionAbierta } from '../conversacion-abierta';
 import { EnvioConversacion } from '../envio';
@@ -44,12 +45,25 @@ export class SubidasDeChat {
   mandar(chat: string, listos: readonly ArchivoListo[]): boolean {
     const s = this.abierta.sesion();
     if (s.id !== chat || !listos.length) return false;
-    const desde = s.mensajes().at(-1)?.sequence ?? 0;
-    const nuevos = listos.map((l): ArchivoEnCamino => {
+    return this.sumar(s, listos.map((l) => {
       const datos: DatosDeArchivo = { archivo_id: nuevoId(), ...l.datos };
       this.locales.poner(datos.archivo_id, l.contenido);
-      return { datos, leyenda: datos.clase === 'audio' ? '' : l.leyenda.trim(), contenido: l.contenido, desde, clave: nuevoId(), estado: 'espera', avance: 0, motivo: null };
-    });
+      return nuevo(s, datos, datos.clase === 'audio' ? '' : l.leyenda.trim(), l.contenido);
+    }));
+  }
+
+  /** Un sticker del equipo (spec 055): es un archivo más, solo que no hay nada que subir. */
+  mandarSticker(chat: string, sticker: StickerGuardado): boolean {
+    const s = this.abierta.sesion();
+    if (s.id !== chat) return false;
+    const datos: DatosDeArchivo = {
+      archivo_id: nuevoId(), clase: 'sticker', tipo: 'image/webp', nombre: 'sticker.webp', bytes: sticker.bytes, nota_de_voz: false, ancho: 512, alto: 512, sticker_id: sticker.id,
+    };
+    this.locales.apuntar(datos.archivo_id, urlDeSticker(sticker.id));
+    return this.sumar(s, [nuevo(s, datos, '', null)]);
+  }
+
+  private sumar(s: SesionChat, nuevos: readonly ArchivoEnCamino[]): boolean {
     if (!s.envioIncierto()) s.errorEnvio.set(null);
     s.archivos.update((c) => [...c, ...nuevos]);
     this.abierta.recordar(s);
@@ -66,6 +80,7 @@ export class SubidasDeChat {
     this.cortes.get(id)?.abort();
     this.locales.quitar(id);
     this.abierta.recordar(s);
+    void this.envio.seguirSin(s, id);
     // Si el envío anterior sí salió, el servidor no lo borra.
     void this.api.cancelar(s.id, id);
   }
@@ -111,9 +126,9 @@ export class SubidasDeChat {
     this.cortes.set(id, corte);
     cambiar(s, id, { estado: 'subiendo' });
     try {
-      for (let i = 0; contenido; i++) {
+      for (let i = 0; contenido || datos.sticker_id; i++) {
         try {
-          if ((await this.api.registrar(chat, datos)) === 'SUBIENDO' && !corte.signal.aborted) {
+          if ((await this.api.registrar(chat, datos)) === 'SUBIENDO' && contenido && !corte.signal.aborted) {
             await this.api.subir(chat, id, contenido, (avance) => {
               // Se cerró la sesión: no se sigue subiendo.
               if (s.olvidada) corte.abort();
@@ -140,12 +155,15 @@ export class SubidasDeChat {
       if (f.codigo === 'ventana_cerrada') s.venceVentana();
       cambiar(s, id, { estado: 'fallo', motivo: porQue(f) });
       this.abierta.recordar(s);
+      void this.envio.seguirSin(s, id);
     } finally {
       this.cortes.delete(id);
     }
   }
 }
 
+const nuevo = (s: SesionChat, datos: DatosDeArchivo, leyenda: string, contenido: Blob | null): ArchivoEnCamino =>
+  ({ datos, leyenda, contenido, desde: s.mensajes().at(-1)?.sequence ?? 0, clave: nuevoId(), estado: 'espera', avance: 0, motivo: null });
 const buscar = (s: SesionChat, id: string) => s.archivos().find((a) => a.datos.archivo_id === id);
 const siguiente = (s: SesionChat) => s.archivos().find((a) => a.estado === 'espera');
 

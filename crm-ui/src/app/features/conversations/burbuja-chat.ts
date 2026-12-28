@@ -112,6 +112,7 @@ export function iconoDeEntrega(e: Pick<EstadoEntrega, 'clave'>): NombreIcono {
     :host(.sola) .a-la-vista ~ .final .hora { margin-top: 0; }
     /* El sticker, igual, con la hora debajo en su propia pastilla. */
     :host(:has(> .suelto)) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+    :host(.problema:has(> .suelto)) { border-radius: 0.75rem; outline-offset: 0.25rem; }
     .suelto ~ .final .hora { height: 1.375rem; margin: 0.125rem 0 0; padding: 0 0.5rem; border-radius: var(--r-full); background: var(--chat-entrante); box-shadow: 0 1px 0.5px rgb(0 0 0 / 0.1); }
     :host(.saliente) .suelto ~ .final .hora { background: var(--chat-saliente); }
     .cv-texto { white-space: pre-wrap; overflow-wrap: anywhere; }

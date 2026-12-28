@@ -54,10 +54,19 @@ describe('MedioMensaje', () => {
     expect(el().querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('sticker: imagen sin botón ni marco', () => {
+  it('sticker: imagen sin marco que dice quién lo mandó; al tocarla se puede guardar', () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError())));
     pintar(mensaje({ type: 'sticker', sticker: { id: 'x' } }));
-    expect(el().querySelector('img.sticker')?.getAttribute('src')).toBe(URL_BASE);
-    expect(el().querySelector('button')).toBeNull();
+    const img = el().querySelector<HTMLImageElement>('img.sticker')!;
+    expect(img.getAttribute('src')).toBe(URL_BASE);
+    expect(img.alt).toBe('Sticker enviado por la persona');
+    el().querySelector<HTMLButtonElement>('button.tocar')!.click();
+    f.detectChanges();
+    expect(el().querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('Sticker');
+    expect(el().querySelector('app-guardar-sticker button')?.textContent).toContain('Guardar sticker');
+
+    pintar(mensaje({ type: 'media', kind: 'sticker', archivo_id: 'a1', archivo: { nombre: 'sticker.webp', tipo: 'image/webp', bytes: 10, ancho: 512, alto: 512, segundos: null } }, 'SALIENTE'));
+    expect(el().querySelector<HTMLImageElement>('img.sticker')!.alt).toBe('Sticker enviado por el equipo');
   });
 
   it('video: en el chat, su primera imagen y solo los metadatos; al tocarlo se ve grande, con controles', () => {
