@@ -82,7 +82,7 @@ export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content' | 'plantilla'>):
   const leyenda = texto(c['caption']) ?? texto(objeto(c['image'])?.['caption']);
   // Lo que se manda desde aquí, y la bienvenida del bot: `{ type: 'media', kind }`.
   if (tipo === 'media') {
-    const nombre = { image: 'Foto', video: 'Video', audio: c['voice'] === true ? 'Nota de voz' : 'Audio' }[c['kind'] as string]
+    const nombre = { image: 'Foto', video: 'Video', audio: c['voice'] === true ? 'Nota de voz' : 'Audio', sticker: 'Sticker' }[c['kind'] as string]
       ?? texto(objeto(c['archivo'])?.['nombre']) ?? texto(c['filename']) ?? 'Documento';
     return leyenda ? `${nombre}: ${leyenda}` : nombre;
   }
@@ -401,6 +401,14 @@ const POR_CODIGO: Record<string, string> = {
   archivo_cancelado: 'Ese archivo se canceló.',
   archivo_no_descargado: 'WhatsApp no pudo recoger el archivo. Vuelve a intentarlo.',
   archivo_no_aceptado: 'WhatsApp no aceptó ese archivo. Ábrelo, vuelve a guardarlo y mándalo otra vez.',
+  // Stickers (spec 055).
+  bot_sin_stickers: 'El bot se está actualizando y todavía no puede con los stickers. Vuelve a intentarlo en unos minutos.',
+  sticker_no_encontrado: 'Ese sticker ya no está entre los del equipo.',
+  sticker_no_disponible: 'Ese sticker ya no está disponible en WhatsApp: no se pudo guardar.',
+  no_es_sticker: 'Ese mensaje no es un sticker.',
+  sticker_medidas: 'WhatsApp solo deja mandar stickers de 512 × 512 puntos y este tiene otra medida: no se guardó.',
+  sticker_pesado: 'Ese sticker pesa más de lo que acepta WhatsApp: no se guardó.',
+  stickers_llenos: 'Ya hay 200 stickers. Quita alguno para guardar otro.',
   // «Seguir sin esperar» (spec 053).
   bot_sin_seguir: 'El bot se está actualizando y todavía no puede hacer esto. Vuelve a intentarlo en unos minutos.',
   envio_reciente: 'Todavía puede confirmarse solo. Espera un par de minutos.',
@@ -437,7 +445,7 @@ export function sePuedeSeguir(m: MensajeBandeja, ahora: number): boolean {
 /** «la foto de las 13:42». */
 export function nombrarEnvio(m: MensajeBandeja): string {
   const tipo = m.content['type'] === 'media' ? m.content['kind'] : null;
-  const que = { image: 'la foto', video: 'el video', audio: m.content['voice'] === true ? 'la nota de voz' : 'el audio', document: 'el documento' }[tipo as string] ?? 'el mensaje';
+  const que = { image: 'la foto', video: 'el video', audio: m.content['voice'] === true ? 'la nota de voz' : 'el audio', document: 'el documento', sticker: 'el sticker' }[tipo as string] ?? 'el mensaje';
   return `${que} de las ${horaDeMensaje(m.occurred_at)}`;
 }
 
@@ -507,7 +515,7 @@ export function medioDeMensaje(m: Pick<MensajeBandeja, 'content' | 'direction'>)
 
 function medioPropio(c: Datos): MedioMensaje | null {
   const id = texto(c['archivo_id']);
-  const tipo = { image: 'imagen', video: 'video', audio: 'audio', document: 'documento' }[c['kind'] as string] as TipoMedio | undefined;
+  const tipo = { image: 'imagen', video: 'video', audio: 'audio', document: 'documento', sticker: 'sticker' }[c['kind'] as string] as TipoMedio | undefined;
   if (c['type'] !== 'media' || !id || !tipo) return null;
   const a = objeto(c['archivo']);
   const numero = (v: unknown) => (typeof v === 'number' && v > 0 ? v : null);

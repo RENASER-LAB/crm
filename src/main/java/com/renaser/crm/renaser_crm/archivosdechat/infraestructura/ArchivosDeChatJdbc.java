@@ -20,7 +20,7 @@ public class ArchivosDeChatJdbc {
 
     private static final String COLUMNAS = """
             id, conversacion_id, clave, clase, nota_de_voz, nombre, mime, bytes, ancho, alto, segundos, estado, envio_clave, enlace_vence,
-            enviado_en, creado_en""";
+            enviado_en, creado_en, sticker_id""";
 
     private final JdbcClient jdbc;
 
@@ -38,9 +38,9 @@ public class ArchivosDeChatJdbc {
     }
 
     public void insertar(ArchivoDeChat a) {
-        jdbc.sql("insert into crm.chat_archivo (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("insert into crm.chat_archivo (" + COLUMNAS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(a.id(), a.conversacionId(), a.clave(), a.clase(), a.notaDeVoz(), a.nombre(), a.mime(), a.bytes(), a.ancho(), a.alto(),
-                        a.segundos(), a.estado(), a.envioClave(), fecha(a.enlaceVence()), fecha(a.enviadoEn()), fecha(a.creadoEn()))
+                        a.segundos(), a.estado(), a.envioClave(), fecha(a.enlaceVence()), fecha(a.enviadoEn()), fecha(a.creadoEn()), a.stickerId())
                 .update();
     }
 
@@ -122,6 +122,6 @@ public class ArchivosDeChatJdbc {
         return new ArchivoDeChat(rs.getObject("id", UUID.class), rs.getObject("conversacion_id", UUID.class), rs.getString("clave"),
                 rs.getString("clase"), rs.getBoolean("nota_de_voz"), rs.getString("nombre"), rs.getString("mime"), rs.getLong("bytes"),
                 entero(rs, "ancho"), entero(rs, "alto"), entero(rs, "segundos"), rs.getString("estado"), rs.getString("envio_clave"),
-                instante(rs, "enlace_vence"), instante(rs, "enviado_en"), instante(rs, "creado_en"));
+                instante(rs, "enlace_vence"), instante(rs, "enviado_en"), instante(rs, "creado_en"), rs.getObject("sticker_id", UUID.class));
     }
 }

@@ -33,6 +33,8 @@ export function etiquetaDeArchivo(d: Pick<DatosDeArchivo, 'clase' | 'nota_de_voz
       return 'Video';
     case 'audio':
       return d.nota_de_voz ? 'Nota de voz' : 'Audio';
+    case 'sticker':
+      return 'Sticker';
     default:
       return d.nombre;
   }

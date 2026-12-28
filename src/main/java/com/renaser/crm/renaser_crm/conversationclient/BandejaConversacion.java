@@ -285,8 +285,9 @@ public interface BandejaConversacion {
      * @param tipo        {@code Content-Type} del bot
      * @param longitud    {@code Content-Length} del bot, o {@code null}
      * @param disposicion {@code Content-Disposition} del bot, o {@code null}
+     * @param clase       {@code X-Medio-Clase} del bot (image, video, audio, sticker, document), o {@code null} si es un bot anterior (spec 055)
      */
-    record Medio(int status, String tipo, String longitud, String disposicion, java.io.InputStream cuerpo) {
+    record Medio(int status, String tipo, String longitud, String disposicion, String clase, java.io.InputStream cuerpo) {
     }
 
     default Medio medio(UUID conversacion, UUID mensaje) {
@@ -610,7 +611,7 @@ public interface BandejaConversacion {
             }
             return new Medio(status, r.headers().firstValue("Content-Type").orElse("application/octet-stream"),
                     r.headers().firstValue("Content-Length").orElse(null), r.headers().firstValue("Content-Disposition").orElse(null),
-                    r.body());
+                    r.headers().firstValue("X-Medio-Clase").orElse(null), r.body());
         }
 
         @Override

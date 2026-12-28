@@ -35,7 +35,7 @@ class SubidaTrabadaIT extends PruebaDeIntegracion {
     private Socket subir(byte[] cuerpo, int cuantos) throws IOException {
         UUID id = Uuid7.nuevo();
         repositorio.insertar(new ArchivoDeChat(id, CHAT, "campanas/chat/" + CHAT + "/" + id, "image", false, "a.jpg", "image/jpeg", cuerpo.length, null, null,
-                null, ArchivoDeChat.SUBIENDO, null, null, null, reloj.instant()));
+                null, ArchivoDeChat.SUBIENDO, null, null, null, reloj.instant(), null));
         Socket s = new Socket("127.0.0.1", puerto);
         s.setSoTimeout(20_000);
         s.getOutputStream().write(("PUT /api/bandeja/conversaciones/" + CHAT + "/archivos/" + id + " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/octet-stream\r\n"

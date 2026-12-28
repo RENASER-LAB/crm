@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.archivosdechat.web;
 
 import com.renaser.crm.renaser_crm.archivosdechat.ArchivosDeChat;
 import com.renaser.crm.renaser_crm.archivosdechat.ArchivosDeChat.Pedido;
+import com.renaser.crm.renaser_crm.archivosdechat.Stickers;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.ArchivoDeChat;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.TipoDeArchivo;
 import com.renaser.crm.renaser_crm.shared.RechazoConCodigoException;
@@ -32,13 +33,15 @@ import org.springframework.web.bind.annotation.RestController;
 class ArchivosDeChatController {
 
     private final ArchivosDeChat archivos;
+    private final Stickers stickers;
 
-    ArchivosDeChatController(ArchivosDeChat archivos) {
+    ArchivosDeChatController(ArchivosDeChat archivos, Stickers stickers) {
         this.archivos = archivos;
+        this.stickers = stickers;
     }
 
     record Solicitud(UUID archivo_id, String clase, String nombre, String tipo, long bytes, Boolean nota_de_voz, Integer ancho, Integer alto,
-                     Integer segundos) { }
+                     Integer segundos, UUID sticker_id) { }
 
     record Estado(UUID archivo_id, String estado) {
         static ResponseEntity<Estado> de(ArchivoDeChat a) {
@@ -46,9 +49,13 @@ class ArchivosDeChatController {
         }
     }
 
-    /** Antes de subir: comprueba el tipo, el peso y que a ese chat se le pueda escribir ahora. Repetirlo dice cómo va. */
+    /**
+     * Antes de subir: comprueba el tipo, el peso y que a ese chat se le pueda escribir ahora. Repetirlo dice cómo va. Con {@code sticker_id} no hay nada
+     * que subir: queda listo con una copia del sticker del equipo.
+     */
     @PostMapping("/archivos")
     ResponseEntity<Estado> registrar(@PathVariable UUID id, @RequestBody Solicitud s) {
+        if (s.sticker_id() != null) return Estado.de(stickers.ponerEnElChat(id, s.archivo_id(), s.sticker_id()));
         return Estado.de(archivos.registrar(id, new Pedido(s.archivo_id(), s.clase(), s.nombre(), s.tipo(), s.bytes(),
                 Boolean.TRUE.equals(s.nota_de_voz()), s.ancho(), s.alto(), s.segundos())));
     }
@@ -84,7 +91,7 @@ class ArchivosDeChatController {
         return ArchivoServido.de(archivos, a, rango);
     }
 
-    private static void descartar(InputStream cuerpo) {
+    static void descartar(InputStream cuerpo) {
         try {
             byte[] b = new byte[64 * 1024];
             long total = 0;

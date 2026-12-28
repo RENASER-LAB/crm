@@ -8,6 +8,7 @@ import { AtencionPendiente } from '../../../core/conversaciones/atencion-pendien
 import type { ConversacionBandejaApi, EstadoAtencion, MensajeBandeja, SolicitudEnvio } from '../../../core/conversaciones/bandeja-api';
 import { ConversacionAbierta } from '../conversacion-abierta';
 import { EnvioConversacion } from '../envio';
+import { leerEnvios } from '../envios-guardados';
 import { comoMensaje } from './en-camino';
 import { ArchivoListo, SubidasDeChat } from './subidas';
 
@@ -149,6 +150,107 @@ describe('Los archivos que se mandan desde el chat (spec 053)', () => {
     http.match(() => true).forEach((r) => r.flush({ items: [], next_cursor: null }));
     await vuelta();
     expect(crm.registrados.every((r) => r.chat === ROSA)).toBe(true);
+  });
+
+  it('un sticker del equipo se manda sin subir nada, y solo en el chat donde se tocó', async () => {
+    const sticker = { id: 's1', huella: 'h', animado: false, bytes: 9000 };
+    await abrir(ROSA);
+    await abrir(LUIS);
+    expect(subidas.mandarSticker(ROSA, sticker)).toBe(false);
+    crm.registrar.mockImplementationOnce(async (chat, datos) => { crm.registrados.push({ chat, datos }); return 'LISTO'; });
+    expect(subidas.mandarSticker(LUIS, sticker)).toBe(true);
+    // Se ve al instante, antes de que conteste el servidor.
+    expect(enCamino()).toMatchObject([{ datos: { clase: 'sticker', sticker_id: 's1' }, leyenda: '' }]);
+    const req = await pedido(deChat(LUIS, 'POST'));
+    expect((req.request.body as SolicitudEnvio).content).toEqual({ type: 'archivo', archivo_id: crm.registrados[0].datos.archivo_id });
+    expect(crm.registrados).toMatchObject([{ chat: LUIS, datos: { sticker_id: 's1', tipo: 'image/webp' } }]);
+    expect(crm.subidas).toEqual([]);
+    req.flush({ envio_id: 'e', execution: 'PENDIENTE', revision: 5 });
+    await trasEnvio(LUIS);
+    http.expectNone(deChat(LUIS, 'POST'));
+  });
+
+  describe('un texto escrito después de un sticker (spec 055)', () => {
+    const sticker = (id: string) => ({ id, huella: 'h', animado: false, bytes: 9000 });
+    /** Cada sticker entra en el chat cuando la prueba lo dice. */
+    const registros: { id: string; listo: () => void; falla: (e: unknown) => void }[] = [];
+    const texto = (body: string) => void envios.mandar({ type: 'text', body }, body);
+    async function sale(): Promise<string> {
+      const req = await pedido(deChat(ROSA, 'POST'));
+      const c = (req.request.body as SolicitudEnvio).content as { body?: string; archivo_id?: string };
+      req.flush({ envio_id: 'e', execution: 'PENDIENTE', revision: 5 });
+      (await pedido((r) => r.url === '/api/bandeja/conversaciones')).flush({ items: [chat(ROSA)] });
+      (await pedido(deChat(ROSA, 'GET'))).flush({ items: [], next_cursor: null });
+      abierta.atencion.set(toma(ROSA));
+      return c.body ?? crm.registrados.find((r) => r.datos.archivo_id === c.archivo_id)!.datos.sticker_id ?? 'foto';
+    }
+    beforeEach(async () => {
+      registros.length = 0;
+      crm.registrar.mockImplementation((chat, datos) => {
+        crm.registrados.push({ chat, datos });
+        if (!datos.sticker_id) return Promise.resolve('SUBIENDO' as const);
+        return new Promise((r, falla) => registros.push({ id: datos.sticker_id!, listo: () => r('LISTO' as never), falla }));
+      });
+      await abrir(ROSA);
+    });
+
+    it('sale detrás de él, aunque el sticker tarde: s1, uno, s2, dos', async () => {
+      subidas.mandarSticker(ROSA, sticker('s1'));
+      texto('uno');
+      subidas.mandarSticker(ROSA, sticker('s2'));
+      texto('dos');
+      await vuelta();
+      http.expectNone(deChat(ROSA, 'POST'));
+      registros[0].listo();
+      expect(await sale()).toBe('s1');
+      expect(await sale()).toBe('uno');
+      await vuelta();
+      http.expectNone(deChat(ROSA, 'POST'));
+      registros[1].listo();
+      expect([await sale(), await sale()]).toEqual(['s2', 'dos']);
+    });
+
+    it('si el sticker no sale o se cancela, el texto sale igual', async () => {
+      subidas.esperas = [];
+      subidas.mandarSticker(ROSA, sticker('s1'));
+      texto('uno');
+      await vuelta();
+      registros[0].falla(new HttpErrorResponse({ status: 409, error: { code: 'bot_sin_stickers' } }));
+      expect(await sale()).toBe('uno');
+      expect(enCamino()).toMatchObject([{ estado: 'fallo' }]);
+      subidas.mandarSticker(ROSA, sticker('s2'));
+      texto('dos');
+      await vuelta();
+      subidas.cancelar(enCamino()[1].datos.archivo_id);
+      expect(await sale()).toBe('dos');
+      registros[1].listo();
+      await vuelta();
+    });
+
+    it('detrás de una foto que sube, un texto sale como siempre; si hay un sticker en medio, sale todo en orden', async () => {
+      subidas.mandar(ROSA, [foto()]);
+      texto('sin esperar');
+      expect(await sale()).toBe('sin esperar');
+      subidas.mandarSticker(ROSA, sticker('s1'));
+      texto('después');
+      await vuelta();
+      crm.subidas[0].listo();
+      await vi.waitFor(() => expect(registros.length).toBe(1));
+      registros[0].listo();
+      expect([await sale(), await sale(), await sale()]).toEqual(['foto', 's1', 'después']);
+    });
+
+    it('si se recarga la página, el texto que esperaba queda por comprobar y no se manda solo', async () => {
+      subidas.mandarSticker(ROSA, sticker('s1'));
+      texto('uno');
+      await vuelta();
+      const guardado = Object.values(leerEnvios())[0];
+      expect(guardado.cola.map((m) => m.texto)).toEqual(['uno']);
+      expect(guardado.cola[0].solicitud).toBeUndefined();
+      expect(guardado.perdidos).toEqual(['Sticker']);
+      registros[0].listo();
+      expect([await sale(), await sale()]).toEqual(['s1', 'uno']);
+    });
   });
 
   it('lo elegido en un chat no se manda si ya se está viendo otro', async () => {

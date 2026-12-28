@@ -38,6 +38,8 @@ export interface MensajeEnCola {
   solicitud?: SolicitudEnvio;
   /** Si es un archivo ya subido (spec 053), sus datos. Su burbuja es la de `SesionChat.archivos`. */
   readonly archivo?: DatosDeArchivo;
+  /** El sticker que se tocó antes y todavía no entra en la cola (spec 055): hasta entonces este no sale. */
+  tras?: string;
 }
 
 /**
@@ -82,7 +84,9 @@ export class EnvioConversacion {
     s.errorEnvio.set(null);
     s.sinRed = false;
     const desde = s.mensajes().at(-1)?.sequence ?? 0;
-    s.cola.update((c) => [...c, { contenido, texto, desde, estado: 'enviando', clave: nuevoId() }]);
+    // Una foto o un video pueden tardar minutos: a esos no se los espera, salvo que haya un sticker detrás.
+    const tras = s.archivos().filter((a) => a.datos.clase === 'sticker' && (a.estado === 'espera' || a.estado === 'subiendo')).at(-1)?.datos.archivo_id;
+    s.cola.update((c) => [...c, { contenido, texto, desde, estado: 'enviando', clave: nuevoId(), tras }]);
     this.abierta.recordar(s);
     await this.vaciar(s);
   }
@@ -91,8 +95,19 @@ export class EnvioConversacion {
   async mandarArchivo(s: SesionChat, a: ArchivoEnCamino): Promise<void> {
     if (s.olvidada) return;
     const contenido: ContenidoEnvio = { type: 'archivo', archivo_id: a.datos.archivo_id, ...(a.leyenda ? { caption: a.leyenda } : {}) };
-    s.cola.update((c) => [...c, { contenido, texto: etiquetaDeArchivo(a.datos), desde: a.desde, estado: 'enviando', clave: a.clave, archivo: a.datos }]);
+    const m: MensajeEnCola = { contenido, texto: etiquetaDeArchivo(a.datos), desde: a.desde, estado: 'enviando', clave: a.clave, archivo: a.datos };
+    s.cola.update((c) => {
+      // Los archivos entran en el orden en que se eligieron: lo que espera a un sticker se escribió después de este.
+      const donde = c.findIndex((x) => x.tras);
+      return donde < 0 ? [...c, m] : [...c.slice(0, donde), m, ...c.slice(donde)];
+    });
     this.abierta.recordar(s);
+    await this.seguirSin(s, a.datos.archivo_id);
+  }
+
+  /** Ese sticker ya entró en la cola, o ya no va a entrar: lo escrito después no lo espera más. */
+  async seguirSin(s: SesionChat, id: string): Promise<void> {
+    s.cola.update((c) => c.map((m) => (m.tras === id ? Object.assign(m, { tras: undefined }) : m)));
     await this.vaciar(s);
   }
 
@@ -268,7 +283,11 @@ export class EnvioConversacion {
 }
 
 const mensajeIncierto = (s: SesionChat) => s.cola().find((m) => m.estado === 'sin-confirmar');
-const siguiente = (s: SesionChat) => s.cola().find((m) => m.estado === 'enviando');
+/** Uno que espera a un sticker detiene a los que van detrás: salen en orden. */
+const siguiente = (s: SesionChat) => {
+  const m = s.cola().find((x) => x.estado === 'enviando');
+  return m?.tras ? undefined : m;
+};
 
 function marcar(s: SesionChat, m: MensajeEnCola | undefined, estado: MensajeEnCola['estado']): void {
   if (m) s.cola.update((c) => c.map((x) => (x === m ? Object.assign(x, { estado }) : x)));

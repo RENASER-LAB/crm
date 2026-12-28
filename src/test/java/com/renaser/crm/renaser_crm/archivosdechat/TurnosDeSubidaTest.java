@@ -59,7 +59,7 @@ class TurnosDeSubidaTest {
     private UUID subiendo(long bytes) {
         UUID id = Uuid7.nuevo();
         when(repositorio.buscar(id)).thenReturn(Optional.of(new ArchivoDeChat(id, CHAT, "clave", "image", false, "a.jpg", "image/jpeg", bytes, null, null,
-                null, ArchivoDeChat.SUBIENDO, null, null, null, ahora)));
+                null, ArchivoDeChat.SUBIENDO, null, null, null, ahora, null)));
         when(repositorio.listo(any(), any(), any())).thenReturn(true);
         return id;
     }

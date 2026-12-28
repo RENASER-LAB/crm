@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { Icono } from '../../shared/icono';
 import { Capas } from './capas';
 import { NotaDeVoz } from './nota-de-voz';
@@ -9,13 +9,17 @@ import { NotaDeVoz } from './nota-de-voz';
   imports: [Icono],
   template: `
     <!-- \`dialog\` va encima de todo sin que lo recorte el chat, y el foco no sale de él. -->
-    <dialog #marco role="dialog" aria-modal="true" [attr.aria-label]="video() ? 'Video' : 'Foto'" (cancel)="$event.preventDefault(); cerrar.emit()" (keydown.escape)="$event.stopPropagation(); cerrar.emit()" (click)="cerrar.emit()">
+    <dialog #marco role="dialog" aria-modal="true" [attr.aria-label]="nombre() || (video() ? 'Video' : 'Foto')" (cancel)="$event.preventDefault(); cerrar.emit()" (keydown.escape)="$event.stopPropagation(); cerrar.emit()" (click)="cerrar.emit()">
       @if (video()) {
         <video class="grande" [src]="url()" controls autoplay playsinline (click)="$event.stopPropagation()"></video>
       } @else {
-        <img class="grande" [src]="url()" [alt]="alt()" (click)="$event.stopPropagation()" />
+        <!-- Un sticker no llena la pantalla: mientras llega solo se vería negro. -->
+        @if (nombre() && !llego()) { <p class="cargando" role="status">Cargando…</p> }
+        <img class="grande" [src]="url()" [alt]="alt()" (load)="llego.set(true)" (error)="llego.set(true)" (click)="$event.stopPropagation()" />
       }
-      <button type="button" class="cerrar" autofocus [attr.aria-label]="video() ? 'Cerrar el video' : 'Cerrar la foto'"><app-icono nombre="cerrar" /></button>
+      <!-- Lo que se puede hacer con ella, debajo. -->
+      <ng-content />
+      <button type="button" class="cerrar" autofocus [attr.aria-label]="nombre() ? 'Cerrar' : video() ? 'Cerrar el video' : 'Cerrar la foto'"><app-icono nombre="cerrar" /></button>
     </dialog>
   `,
   styles: `
@@ -24,6 +28,8 @@ import { NotaDeVoz } from './nota-de-voz';
     dialog::backdrop { background: none; }
     @starting-style { dialog[open] { opacity: 0; } }
     .grande { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+    .grande, .cargando { grid-area: 1 / 1; }
+    .cargando { margin: 0; color: rgb(255 255 255 / 0.75); font-size: var(--fs-sm); }
     .cerrar, .cerrar:hover:not(:disabled) { position: absolute; top: calc(0.5rem + env(safe-area-inset-top)); right: 0.5rem; display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; border-radius: var(--r-full); background: rgb(255 255 255 / 0.14); color: #fff; }
     .cerrar app-icono { width: 1.375rem; height: 1.375rem; }
   `,
@@ -32,7 +38,10 @@ export class FotoGrande {
   readonly url = input.required<string>();
   readonly alt = input('');
   readonly video = input(false);
+  /** Si no es ni una foto ni un video. */
+  readonly nombre = input('');
   readonly cerrar = output<void>();
+  protected readonly llego = signal(false);
   private readonly marco = viewChild.required<ElementRef<HTMLDialogElement>>('marco');
 
   constructor() {

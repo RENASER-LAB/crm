@@ -85,6 +85,10 @@ def test_un_sticker_se_devuelve_como_imagen(almacen, cuenta, api, consola):
     m = mensaje_con_medio(almacen, "w1", "sticker", {"id": "stk1", "mime_type": "image/webp"})
     r = api.get(ruta(m), headers=consola)
     assert (r.status_code, r.headers["content-type"]) == (200, "image/webp")
+    # El CRM solo guarda en la colección lo que el bot dice que es un sticker.
+    assert r.headers["x-medio-clase"] == "sticker"
+    foto = mensaje_con_medio(almacen, "w2", "image", {"id": "stk1", "mime_type": "image/webp"}, "51999999002")
+    assert api.get(ruta(foto), headers=consola).headers["x-medio-clase"] == "image"
 
 
 def test_un_video_y_un_audio_se_devuelven(almacen, cuenta, api, consola):

@@ -207,6 +207,8 @@ class ContenidoMedio(MedioEnlace):
     """Imagen, video o documento por enlace, con pie opcional. Mensaje libre: solo con la ventana abierta."""
 
     type: Literal["media"]
+    # Un sticker solo sale del chat, con su `archivo_id`: nada automático los manda.
+    kind: Literal["image", "video", "document", "audio", "sticker"]
     caption: str | None = Field(default=None, min_length=1, max_length=1024)
     # Spec 053: el archivo que el equipo mandó desde el chat. Es el mismo en cada reintento: con él un archivo
     # sale una sola vez, y el despachador le da el tiempo que Meta necesita para bajarlo.
@@ -219,6 +221,8 @@ class ContenidoMedio(MedioEnlace):
         validar_audio(self.kind, self.filename, self.caption)
         if self.voice and self.kind != "audio":
             raise ValueError("Solo un audio puede ser nota de voz")
+        if self.kind == "sticker" and (self.archivo_id is None or self.caption is not None):
+            raise ValueError("Un sticker sale solo del chat y va sin pie")
         return self
 
 
@@ -315,6 +319,14 @@ class PermisoDeArchivos(Contrato):
     permitido: bool
     motivo: Literal["solo_whatsapp", "ventana_cerrada", "baja_vigente"] | None = None
     window_until: FechaUTC | None = None
+    # Lo que este bot sabe mandar desde el chat. El CRM se actualiza antes: sin esta lista, no pide stickers.
+    clases: list[Literal["image", "video", "document", "audio", "sticker"]] = [
+        "image",
+        "video",
+        "document",
+        "audio",
+        "sticker",
+    ]
 
 
 class ConsultaVigentes(Contrato):

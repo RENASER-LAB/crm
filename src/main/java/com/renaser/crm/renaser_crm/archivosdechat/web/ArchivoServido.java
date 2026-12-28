@@ -19,7 +19,7 @@ import org.springframework.http.ResponseEntity;
  */
 final class ArchivoServido {
 
-    private static final String CSP = "sandbox; default-src 'none'";
+    static final String CSP = "sandbox; default-src 'none'";
 
     private ArchivoServido() { }
 

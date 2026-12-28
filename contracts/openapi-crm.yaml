@@ -1864,6 +1864,59 @@ paths:
       responses:
         '204': { description: 'Cancelado, o ya no estaba' }
         '409': { description: 'archivo_ya_enviado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  # ---- Stickers del equipo (specs/055). Mandar uno es anotar un archivo del chat con sticker_id. ----
+  /api/bandeja/stickers:
+    get:
+      summary: Los stickers del equipo, el último guardado primero (specs/055)
+      responses:
+        '200': { description: 'Todos: son 200 como mucho', content: { application/json: { schema: { type: object, required: [items, tope], properties: { items: { type: array, items: { $ref: '#/components/schemas/StickerDelEquipo' } }, tope: { type: integer } } } } } }
+    post:
+      summary: Guardar uno creado en el navegador (specs/055)
+      description: Los bytes tal cual en el cuerpo. WebP de 512 × 512, hasta 100 KB, o 500 KB si se mueve. Si ya estaba, devuelve el que hay.
+      requestBody: { required: true, content: { image/webp: { schema: { type: string, format: binary } } } }
+      responses:
+        '200': { description: 'Guardado, o el que ya estaba', content: { application/json: { schema: { $ref: '#/components/schemas/StickerDelEquipo' } } } }
+        '400': { description: 'subida_incompleta: se cortó', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'stickers_llenos', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'contenido_distinto (no es un WebP o está cortado), sticker_medidas o sticker_pesado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '502': { description: 'almacen_no_disponible', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/bandeja/stickers/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    delete:
+      summary: Quitarlo de los del equipo (specs/055)
+      description: Lo que ya se mandó con él se sigue viendo. Se puede recuperar durante 24 horas.
+      responses:
+        '204': { description: 'Quitado, o ya no estaba' }
+  /api/bandeja/stickers/{id}/recuperar:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Deshacer que se quitó (specs/055)
+      responses:
+        '204': { description: 'Vuelve a estar, en su sitio' }
+        '404': { description: 'sticker_no_encontrado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'stickers_llenos', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/bandeja/stickers/{id}/medio:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: La imagen de un sticker del equipo (specs/055)
+      responses:
+        '200': { description: Los bytes, content: { image/webp: { schema: { type: string, format: binary } } } }
+        '404': { description: 'sticker_no_encontrado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+  /api/bandeja/conversaciones/{id}/mensajes/{mensajeId}/sticker:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: mensajeId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Guardar entre los del equipo el sticker de un mensaje (specs/055)
+      description: Lo busca el servidor y comprueba que sea de ese chat y que sea un sticker. No guarda de quién vino.
+      parameters:
+        - { name: archivo, in: query, required: false, description: 'true: lo mandó el equipo y mensajeId es su archivo_id, como en …/medio', schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: 'Guardado, o el que ya estaba', content: { application/json: { schema: { $ref: '#/components/schemas/StickerDelEquipo' } } } }
+        '404': { description: 'sticker_no_disponible: no está en este chat o WhatsApp ya no lo da', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '409': { description: 'stickers_llenos', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '422': { description: 'no_es_sticker, contenido_distinto, sticker_medidas o sticker_pesado', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
+        '503': { description: 'sticker_no_disponible o bandeja_no_disponible: volver a intentarlo', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorConCodigo' } } } }
   /archivos/chat/{id}:
     get:
       summary: El archivo que baja WhatsApp para mandarlo (specs/053)
@@ -4576,6 +4629,16 @@ components:
         ancho: { type: integer }
         alto: { type: integer }
         segundos: { type: integer }
+        # El enum de `clase` es el publicado y no se cambia: con sticker_id, `clase` va en `sticker`.
+        sticker_id: { type: string, format: uuid, description: 'Spec 055: uno de los del equipo. clase es entonces sticker y tipo image/webp; el servidor pone los bytes y responde LISTO, sin subir nada. 422 sticker_no_encontrado si ya no está y 409 bot_sin_stickers si el bot todavía es el anterior' }
+    StickerDelEquipo:
+      type: object
+      required: [id, huella, animado, bytes]
+      properties:
+        id: { type: string, format: uuid }
+        huella: { type: string, description: 'SHA-256 de sus bytes, para saber si uno del chat ya está guardado' }
+        animado: { type: boolean }
+        bytes: { type: integer, format: int64 }
     ArchivoDeChatEstado:
       type: object
       required: [archivo_id, estado]

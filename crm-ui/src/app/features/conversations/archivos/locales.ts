@@ -16,8 +16,12 @@ export class ArchivosLocales {
   }
 
   poner(id: string, contenido: Blob): void {
-    if (this.urls().has(id)) return;
-    const todas = [...this.urls(), [id, URL.createObjectURL(contenido)] as [string, string]];
+    if (!this.urls().has(id)) this.apuntar(id, URL.createObjectURL(contenido));
+  }
+
+  /** Lo que ya tiene una dirección donde verse: un sticker del equipo. */
+  apuntar(id: string, url: string): void {
+    const todas = [...this.urls(), [id, url] as [string, string]];
     this.soltar(todas.slice(0, -MAXIMO));
     this.urls.set(new Map(todas.slice(-MAXIMO)));
   }

@@ -64,6 +64,10 @@ public final class InspectorDeArchivos {
                         && (inicio[1] & 0xe0) == 0xe0 && (inicio[1] & 0x06) == 0x02);
                 case AAC -> exigir(inicio.length > 2 && (inicio[0] & 0xff) == 0xff && (inicio[1] & 0xf6) == 0xf0);
                 case AMR -> exigir(empieza(inicio, 0, "#!AMR"));
+                case WEBP -> {
+                    StickerWebp.animado(Files.readAllBytes(archivo));
+                    return new Resultado(StickerWebp.LADO, StickerWebp.LADO);
+                }
                 case PDF -> exigir(new String(inicio, 0, Math.min(inicio.length, 1024), StandardCharsets.ISO_8859_1).contains("%PDF-"));
                 case DOC -> ole(archivo, inicio, "WordDocument");
                 case XLS -> ole(archivo, inicio, "Workbook", "Book");

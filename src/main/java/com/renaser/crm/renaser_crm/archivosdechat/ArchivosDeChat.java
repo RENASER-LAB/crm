@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.archivosdechat;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.ArchivoDeChat;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.InspectorDeArchivos;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.InspectorDeArchivos.NoValido;
+import com.renaser.crm.renaser_crm.archivosdechat.dominio.StickerWebp;
 import com.renaser.crm.renaser_crm.archivosdechat.dominio.TipoDeArchivo;
 import com.renaser.crm.renaser_crm.archivosdechat.infraestructura.ArchivosDeChatJdbc;
 import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion;
@@ -33,6 +34,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,6 +113,7 @@ public class ArchivosDeChat {
         if (p.bytes() > tipo.tope()) {
             throw new RechazoConCodigoException(422, "archivo_muy_pesado", "Ese archivo pesa demasiado: WhatsApp acepta hasta " + tipo.topeEnPalabras() + ".");
         }
+        if (tipo == TipoDeArchivo.WEBP) throw new RechazoConCodigoException(422, "sticker_no_encontrado", "Un sticker se manda desde los del equipo.");
         boolean voz = p.notaDeVoz();
         if (voz && tipo != TipoDeArchivo.OGG) throw new RechazoConCodigoException(422, "tipo_no_aceptado", "Una nota de voz va en OGG.");
         Optional<ArchivoDeChat> previo = repositorio.buscar(p.id());
@@ -118,13 +121,44 @@ public class ArchivosDeChat {
         exigirPermiso(conversacion);
         var nuevo = new ArchivoDeChat(p.id(), conversacion, "campanas/chat/" + conversacion + "/" + p.id(), tipo.clase(), voz, nombre(p.nombre(), tipo),
                 tipo.mime(), p.bytes(), entre(p.ancho(), 16_384), entre(p.alto(), 16_384), entre(p.segundos(), 86_400), ArchivoDeChat.SUBIENDO, null,
-                null, null, reloj.instant());
+                null, null, reloj.instant(), null);
         try {
             repositorio.insertar(nuevo);
             return nuevo;
         } catch (DuplicateKeyException e) {
             return elMismo(repositorio.buscar(p.id()).orElseThrow(ArchivosDeChat::noEsta), conversacion, tipo, p);
         }
+    }
+
+    /**
+     * Un sticker del equipo no se sube otra vez: el chat se queda con su propia copia y desde aquí es un archivo más. La copia dice de cuál es, así
+     * el mismo id nunca vale para otro.
+     */
+    ArchivoDeChat registrarSticker(UUID conversacion, UUID id, UUID sticker, Supplier<byte[]> suyo) {
+        if (id == null || id.version() != 7) throw new RechazoConCodigoException(422, "archivo_invalido", "Falta el identificador del archivo.");
+        TipoDeArchivo tipo = TipoDeArchivo.WEBP;
+        ArchivoDeChat a = repositorio.buscar(id).orElse(null);
+        if (a == null) {
+            if (!puede(exigirPermiso(conversacion), tipo.clase())) throw botSinStickers();
+            byte[] bytes = suyo.get();
+            a = new ArchivoDeChat(id, conversacion, "campanas/chat/" + conversacion + "/" + id, tipo.clase(), false, "Sticker", tipo.mime(),
+                    bytes.length, StickerWebp.LADO, StickerWebp.LADO, null, ArchivoDeChat.SUBIENDO, null, null, null, reloj.instant(), sticker);
+            try {
+                repositorio.insertar(a);
+            } catch (DuplicateKeyException e) {
+                a = repositorio.buscar(id).orElseThrow(ArchivosDeChat::noEsta);
+            }
+        }
+        if (!a.conversacionId().equals(conversacion) || !sticker.equals(a.stickerId()) || ArchivoDeChat.BORRANDO.equals(a.estado())) {
+            throw new RechazoConCodigoException(409, "archivo_distinto", "Ese archivo ya se usó. Vuelve a elegirlo.");
+        }
+        if (a.listo()) return a;
+        almacen.guardar(a.clave(), suyo.get(), a.mime());
+        boolean listo = repositorio.listo(id, null, null);
+        Optional<ArchivoDeChat> quedo = repositorio.buscar(id).filter(ArchivoDeChat::listo);
+        // Dos pedidos iguales a la vez dejan la misma copia; si no quedó ninguna, es que se canceló.
+        if (!listo && quedo.isEmpty()) borrar(a);
+        return quedo.orElseThrow(() -> new RechazoConCodigoException(409, "archivo_cancelado", "Ese archivo se canceló."));
     }
 
     private static ArchivoDeChat elMismo(ArchivoDeChat a, UUID conversacion, TipoDeArchivo tipo, Pedido p) {
@@ -135,13 +169,21 @@ public class ArchivosDeChat {
         return a;
     }
 
-    private void exigirPermiso(UUID conversacion) {
+    /** Un bot anterior no dice qué clases manda. */
+    private static boolean puede(JsonNode permiso, String clase) {
+        for (JsonNode c : permiso.path("clases")) {
+            if (clase.equals(c.asString(""))) return true;
+        }
+        return false;
+    }
+
+    private JsonNode exigirPermiso(UUID conversacion) {
         Respuesta r = delBot(() -> bot.permisoDeArchivos(conversacion));
         if (!r.ok()) {
             if (r.codigo() == null) throw botAnterior();
             throw new RechazoConCodigoException(r.status(), r.codigo(), r.cuerpo().path("message").asString("El bot rechazó la acción."));
         }
-        if (r.cuerpo().path("permitido").asBoolean(false)) return;
+        if (r.cuerpo().path("permitido").asBoolean(false)) return r.cuerpo();
         String motivo = r.cuerpo().path("motivo").asString("no_permitido");
         throw new RechazoConCodigoException("solo_whatsapp".equals(motivo) ? 422 : 409, motivo, switch (motivo) {
             case "solo_whatsapp" -> "Los archivos solo se pueden mandar por WhatsApp.";
@@ -157,7 +199,12 @@ public class ArchivosDeChat {
                 "El bot se está actualizando y todavía no puede mandar archivos. Vuelve a intentarlo en unos minutos.");
     }
 
-    private static <T> T delBot(java.util.function.Supplier<T> llamada) {
+    static RechazoConCodigoException botSinStickers() {
+        return new RechazoConCodigoException(409, "bot_sin_stickers",
+                "El bot se está actualizando y todavía no puede con los stickers. Vuelve a intentarlo en unos minutos.");
+    }
+
+    static <T> T delBot(Supplier<T> llamada) {
         try {
             return llamada.get();
         } catch (NoDisponible e) {
@@ -320,7 +367,7 @@ public class ArchivosDeChat {
         ArchivoDeChat a = idDe(pedido).flatMap(id -> deEsteChat(conversacion, id)).orElseThrow(ArchivosDeChat::noEsta);
         if (!a.listo()) throw new RechazoConCodigoException(409, "archivo_incompleto", "Ese archivo no terminó de subir. Vuelve a elegirlo.");
         // Todo lo que se puede rechazar aquí va antes de atarlo: atado, ya no se puede cancelar.
-        String pie = "audio".equals(a.clase()) ? "" : pedido.path("caption").asString("").strip();
+        String pie = "audio".equals(a.clase()) || esSticker(a) ? "" : pedido.path("caption").asString("").strip();
         if (pie.length() > 1024) throw new RechazoConCodigoException(422, "texto_muy_largo", "El texto de un archivo llega a 1024 letras.");
         Instant vence = a.enlaceVence();
         if (!clave.equals(a.envioClave())) {
@@ -345,7 +392,11 @@ public class ArchivosDeChat {
     public void rechazado(Envio e, Respuesta r) {
         String codigo = r.codigo() == null ? "" : r.codigo();
         if (!"idempotencia_conflicto".equals(codigo)) repositorio.soltar(e.antes(), e.clave());
-        if ("peticion_invalida".equals(codigo)) throw botAnterior();
+        if ("peticion_invalida".equals(codigo)) throw esSticker(e.antes()) ? botSinStickers() : botAnterior();
+    }
+
+    private static boolean esSticker(ArchivoDeChat a) {
+        return TipoDeArchivo.WEBP.clase().equals(a.clase());
     }
 
     // ------------------------------------------------------------------ ver

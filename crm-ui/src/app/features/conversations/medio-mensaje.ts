@@ -6,9 +6,10 @@ import { pesoLegible } from './archivos/tipos';
 import { FotoGrande } from './foto-grande';
 import { NotaDeVoz, duracionDeAudio } from './nota-de-voz';
 import { medioDeMensaje, urlDeArchivoPropio, urlDeMedio } from './presentacion';
+import { GuardarSticker } from './stickers/guardar-sticker';
 
 /**
- * El archivo de un mensaje en la conversación, el que mandó la persona (spec 048) o el equipo desde aquí (spec 053): imagen y sticker como imagen, video
+ * El archivo de un mensaje en la conversación, el que mandó la persona (spec 048) o el equipo desde aquí (spec 053): imagen y sticker como imagen (al tocar el sticker se puede guardar, spec 055), video
  * como su primera imagen con el botón de reproducir (se ve a pantalla completa, como la foto), audio como nota de voz, documento como una tarjeta con su nombre que lo descarga. El navegador lo pide al CRM con la misma sesión (`/api/bandeja/…/medio`),
  * y solo cuando el mensaje se acerca a la pantalla (`loading="lazy"`, `preload` mínimo). Las fotos y los videos guardan su sitio desde
  * antes de cargar: los mensajes no se mueven. Si Meta ya no lo tiene, dice «Ya no está disponible»; con cualquier otro fallo se puede
@@ -18,7 +19,7 @@ import { medioDeMensaje, urlDeArchivoPropio, urlDeMedio } from './presentacion';
   selector: 'app-medio-mensaje',
   // Las clases le dicen a la burbuja que no pinte marco: la foto, el video o el sticker van solos (`burbuja-chat.ts`).
   host: { '(window:online)': "fallo() === 'red' && reintentar()", '[class.a-la-vista]': "seVe() && (medio()?.tipo === 'imagen' || medio()?.tipo === 'video')", '[class.suelto]': "seVe() && medio()?.tipo === 'sticker'" },
-  imports: [FotoGrande, Icono, NotaDeVoz],
+  imports: [FotoGrande, GuardarSticker, Icono, NotaDeVoz],
   template: `
     @if (medio(); as md) {
       @if (falta() ? 'no-esta' : fallo(); as f) {
@@ -37,7 +38,7 @@ import { medioDeMensaje, urlDeArchivoPropio, urlDeMedio } from './presentacion';
             </button>
           }
           @case ('sticker') {
-            <img class="sticker" [src]="url()" alt="Sticker enviado por la persona" loading="lazy" (error)="alFallar()" />
+            <button type="button" class="tocar" (click)="ampliada.set(true)" [disabled]="!!md.propio?.subiendo"><img class="sticker" [src]="url()" [alt]="alt()" loading="lazy" (error)="alFallar()" /></button>
           }
           @case ('video') {
             <button type="button" class="ampliar video" [style.aspect-ratio]="proporcion()" (click)="ampliada.set(true)" [attr.aria-label]="'Ver el video' + (duracion() ? ', dura ' + duracion() : '')">
@@ -61,7 +62,9 @@ import { medioDeMensaje, urlDeArchivoPropio, urlDeMedio } from './presentacion';
       <!-- El avance de un archivo que está subiendo, encima de él. -->
       <ng-content />
       @if (ampliada()) {
-        <app-foto-grande [url]="url()" [alt]="alt()" [video]="md.tipo === 'video'" (cerrar)="ampliada.set(false)" />
+        <app-foto-grande [url]="url()" [alt]="alt()" [video]="md.tipo === 'video'" [nombre]="md.tipo === 'sticker' ? 'Sticker' : ''" (cerrar)="ampliada.set(false)">
+          @if (md.tipo === 'sticker') { <app-guardar-sticker [chat]="conversacionId()" [mensaje]="md.propio?.id ?? mensaje().message_id" [delEquipo]="!!md.propio" [url]="url()" /> }
+        </app-foto-grande>
       }
     }
   `,
@@ -71,9 +74,12 @@ import { medioDeMensaje, urlDeArchivoPropio, urlDeMedio } from './presentacion';
     .ampliar { position: relative; display: block; width: 100%; min-width: 2.75rem; min-height: 2.75rem; margin: 0; padding: 0; border: 0; border-radius: inherit; aspect-ratio: 4 / 5; overflow: hidden; cursor: pointer; }
     /* No deja ver el fondo del chat mientras carga, ni a través de una imagen transparente. */
     .ampliar, .ampliar:hover:not(:disabled) { background: color-mix(in srgb, var(--texto) 10%, var(--chat-entrante)); }
-    .ampliar:focus-visible, .documento:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 2px; }
+    .ampliar:focus-visible, .tocar:focus-visible, .documento:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 2px; }
     .miniatura { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 150ms var(--ease-out); }
     .miniatura.cargada { opacity: 1; }
+    .tocar, .tocar:hover:not(:disabled) { display: block; min-height: 0; padding: 0; border: 0; border-radius: 0.75rem; background: none; transition: transform var(--dur-rapida) var(--ease-out); }
+    .tocar:active:not(:disabled) { transform: scale(0.97); }
+    .tocar:disabled { opacity: 1; cursor: default; }
     .sticker { display: block; width: 7.5rem; height: 7.5rem; object-fit: contain; }
     .ampliar.video, .ampliar.video:hover:not(:disabled) { background: #0b141a; }
     .video video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
@@ -144,5 +150,9 @@ export class MedioMensaje {
     this.fallo.set(null);
   }
 
-  protected readonly alt = computed(() => this.leyenda() ?? (this.medio()?.propio ? 'Foto que mandaste' : 'Imagen enviada por la persona'));
+  protected readonly alt = computed(() => {
+    const { propio, tipo } = this.medio() ?? {};
+    if (tipo === 'sticker') return propio ? 'Sticker enviado por el equipo' : 'Sticker enviado por la persona';
+    return this.leyenda() ?? (propio ? 'Foto que mandaste' : 'Imagen enviada por la persona');
+  });
 }

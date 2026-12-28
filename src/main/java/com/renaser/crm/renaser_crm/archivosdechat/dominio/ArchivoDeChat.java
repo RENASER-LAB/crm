@@ -3,10 +3,10 @@ package com.renaser.crm.renaser_crm.archivosdechat.dominio;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Una fila de {@code crm.chat_archivo}: un archivo de un solo chat. */
+/** Una fila de {@code crm.chat_archivo}: un archivo de un solo chat. {@code stickerId}, si es la copia de uno del equipo (spec 055). */
 public record ArchivoDeChat(UUID id, UUID conversacionId, String clave, String clase, boolean notaDeVoz, String nombre, String mime, long bytes,
                             Integer ancho, Integer alto, Integer segundos, String estado, String envioClave, Instant enlaceVence,
-                            Instant enviadoEn, Instant creadoEn) {
+                            Instant enviadoEn, Instant creadoEn, UUID stickerId) {
 
     public static final String SUBIENDO = "SUBIENDO";
     public static final String LISTO = "LISTO";

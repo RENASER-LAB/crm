@@ -1,14 +1,17 @@
 import type { ClaseDeArchivo } from '../../../core/conversaciones/archivos-api';
 import { VIDEO_NO_SIRVE } from '../presentacion';
 
+/** Lo que se adjunta. Un sticker se manda desde su panel (spec 055). */
+type ClaseAdjunta = Exclude<ClaseDeArchivo, 'sticker'>;
+
 /**
  * Qué acepta WhatsApp y qué es de verdad cada archivo (spec 053). Se mira por sus bytes, como el servidor, para decirlo antes de subirlo y con
  * palabras de quien solo conoce WhatsApp. El servidor lo vuelve a comprobar todo.
  */
 const MB = 1024 * 1024;
-export const TOPE: Record<ClaseDeArchivo, number> = { image: 5 * MB, video: 16 * MB, audio: 16 * MB, document: 100 * MB };
+export const TOPE: Record<ClaseAdjunta, number> = { image: 5 * MB, video: 16 * MB, audio: 16 * MB, document: 100 * MB };
 /** Una foto más grande que esto no se achica en el navegador: no cabría en la memoria de un celular. */
-const FOTO_IMPOSIBLE = 60 * MB;
+export const FOTO_IMPOSIBLE = 60 * MB;
 export const MAX_ARCHIVOS = 10;
 /** Letras del texto que acompaña a un archivo. */
 export const MAX_PIE = 1024;
@@ -16,7 +19,7 @@ export const MAX_PIE = 1024;
 export const LADO_MAXIMO = 4096;
 
 export type Reconocido =
-  | { clase: ClaseDeArchivo; tipo: string; /** Hay que rehacerla en JPEG para que WhatsApp la acepte. */ rehacer?: boolean }
+  | { clase: ClaseAdjunta; tipo: string; /** Hay que rehacerla en JPEG para que WhatsApp la acepte. */ rehacer?: boolean }
   | { motivo: string };
 
 const OFFICE: Record<string, string> = {

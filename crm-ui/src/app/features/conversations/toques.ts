@@ -1,5 +1,5 @@
 /** Cuánto después del primer clic puede llegar el segundo de un doble clic. */
-const DOBLE_CLIC_MS = 500;
+export const DOBLE_CLIC_MS = 500;
 
 function tragar(e: Event): void {
   e.preventDefault();

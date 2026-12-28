@@ -61,6 +61,8 @@ class Archivo:
     mime: str
     nombre: str | None = None
     documento: bool = False
+    # image, video, audio, sticker o document: el tipo no distingue un sticker de una foto WebP.
+    clase: str | None = None
 
     @property
     def mime_seguro(self) -> str:
@@ -189,6 +191,7 @@ class MedioDeConsola:
             mime,
             nombre if isinstance(nombre, str) and nombre.strip() else None,
             documento=tipo == "document",
+            clase=tipo,
         )
         self.cache.guardar(str(mensaje["id"]), archivo)
         return archivo
