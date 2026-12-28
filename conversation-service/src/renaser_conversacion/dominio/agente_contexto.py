@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from renaser_conversacion.dominio.agente_guardas import ContextoGuardas
+from renaser_conversacion.dominio.agente_guardas import ContextoGuardas, montos_de
 from renaser_conversacion.dominio.agente_salida import HERRAMIENTAS
 from renaser_conversacion.dominio.generico import _norm, intenta_cambiar_las_instrucciones
 from renaser_conversacion.dominio.oferta_publicada import monto, precio_del_evento
@@ -330,6 +330,20 @@ def montos_de_entradas(turno: dict, entrada: dict | None) -> frozenset[Decimal]:
     return frozenset(resultado)
 
 
+def _entradas_del_evento(turno: dict, evento_id) -> list[dict]:
+    """Las campañas publicadas del evento como entradas: nombre («Lima · VIP (2 entradas)») y precio."""
+    entradas = []
+    for p in turno.get("publicaciones") or ():
+        f = _hechos(p)
+        if _contenido(p).get("type") != "CAMPANA" or f.get("variante_id"):
+            continue
+        if str(f.get("evento_id")) != str(evento_id) or not f.get("nombre"):
+            continue
+        precio = monto(f)
+        entradas.append({"nombre": str(f["nombre"])} | ({"precio": precio} if precio else {"gratis": True}))
+    return entradas[:12]
+
+
 def agendas_con_ref(turno: dict) -> list[dict]:
     """Las agendas de la marca con la referencia corta que ve el modelo (`a1`, `a2`…) y su id real."""
     return [
@@ -359,6 +373,10 @@ def hechos_de(turno: dict, entrada: dict | None, codigo: str | None, material: l
             "hora": _hora(evento),
             "lugar": _lugar(evento),
         }
+        # Todas las entradas del evento (ciudad, tipo y precio): el vendedor las ofrece y calcula totales.
+        entradas = _entradas_del_evento(turno, evento["_id"])
+        if entradas:
+            dato["entradas"] = entradas
         if entrada:
             dato["entrada"] = {
                 k: entrada[k] for k in ("gratis", "monto", "cupos") if entrada.get(k) is not None
@@ -476,7 +494,9 @@ def armar(
     guardas = ContextoGuardas(
         textos=tuple(visto),
         fuentes=frozenset(fuentes),
-        montos_entrada=montos_de_entradas(turno, entrada),
+        # Los precios del CEREBRO (preguntas frecuentes aprobadas, «US$90 (S/ 315)») también son publicados.
+        montos_entrada=montos_de_entradas(turno, entrada)
+        | frozenset(m for c in peticion.cerebro for m in montos_de(c.texto)),
     )
     return Armado(
         peticion=peticion,

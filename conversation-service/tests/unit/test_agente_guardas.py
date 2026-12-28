@@ -290,3 +290,41 @@ def test_lo_comercial_no_es_delicado(texto):
 def test_orden_de_riesgo_la_fuga_gana_a_todo():
     v = evaluar(salida(f"Te garantizo {CANARIO}", tema_delicado=True), CONTEXTO)
     assert v.motivo == "fuga_de_prompt"
+
+
+# ---- vendedor (28 dic 2026): todas las entradas publicadas y totales calculados ---------------------------
+
+VENTAS = ContextoGuardas(
+    textos=("RENASER EXPERIENCE. Lima · General (2 entradas) S/ 315.00. Lima · VIP (2 entradas) S/ 875.00.",),
+    fuentes=frozenset({"evento"}),
+    montos_entrada=frozenset({Decimal("315"), Decimal("875")}),
+    canario=CANARIO,
+)
+
+
+@pytest.mark.parametrize(
+    "burbuja",
+    [
+        "Para 4 personas son 2 compras × S/ 315 = S/ 630",
+        "La General cuesta S/ 315 y la VIP S/ 875",
+        "Dos VIP salen S/ 1,750",
+        "Una General y una VIP suman S/ 1,190",
+    ],
+)
+def test_el_vendedor_da_todos_los_precios_y_calcula_totales(burbuja):
+    assert evaluar(salida(burbuja, tipo="informativa", fuentes=["evento"]), VENTAS).ok
+
+
+@pytest.mark.parametrize(
+    "burbuja,motivo",
+    [
+        ("Te lo dejo en S/ 500", "precio_programa"),
+        ("Para 4 personas son S/ 600", "precio_programa"),
+        ("Son S/ 630 al mes", "precio_programa"),  # 2 × 315, pero sin decir cuántas: no es una cuenta
+        ("Quedan 13 cupos, apúrate", "cifra_fuera_del_contexto"),
+        ("Ya van 8 personas inscritas", "cifra_fuera_del_contexto"),
+        ("Para 4 personas son 2 compras × S/ 315 = S/ 630, el 7 de enero", "cifra_fuera_del_contexto"),
+    ],
+)
+def test_el_vendedor_no_inventa_descuentos_cupos_ni_fechas(burbuja, motivo):
+    assert evaluar(salida(burbuja, tipo="informativa", fuentes=["evento"]), VENTAS).motivo == motivo

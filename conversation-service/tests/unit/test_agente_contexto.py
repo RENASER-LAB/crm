@@ -277,3 +277,40 @@ def test_citar_la_hora_de_un_mensaje_anterior_no_es_una_cifra_inventada():
         tipo="conversacional", burbujas=["Retomando lo que me contaste ayer 10:00: tu tienda."]
     )
     assert evaluar(salida, a.guardas).ok
+
+
+def test_el_vendedor_recibe_todas_las_entradas_del_evento_con_su_precio():
+    """28 dic: para vender y calcular totales, el agente ve General y VIP de cada ciudad."""
+    evento = {
+        "contenido": {
+            "type": "EVENTO",
+            "facts": {"evento_id": "e-1", "slug": "exp", "nombre": "RENASER EXPERIENCE", "dias": []},
+        }
+    }
+
+    def campana(nombre, precio):
+        return {
+            "contenido": {
+                "type": "CAMPANA",
+                "facts": {
+                    "evento_id": "e-1",
+                    "nombre": nombre,
+                    "acceso": "PAGO",
+                    "precio": precio,
+                    "moneda": "PEN",
+                },
+            }
+        }
+
+    t = turno(
+        publicaciones=[
+            evento,
+            campana("Lima · General (2 entradas)", "315"),
+            campana("Lima · VIP (2 entradas)", "875"),
+        ]
+    )
+    a = armado(t)
+    entradas = a.peticion.hechos["evento"]["entradas"]
+    assert {"nombre": "Lima · General (2 entradas)", "precio": "S/ 315.00"} in entradas
+    assert {"nombre": "Lima · VIP (2 entradas)", "precio": "S/ 875.00"} in entradas
+    assert {Decimal("315"), Decimal("875")} <= a.guardas.montos_entrada

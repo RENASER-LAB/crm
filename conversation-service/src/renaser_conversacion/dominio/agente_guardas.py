@@ -198,13 +198,63 @@ class Veredicto:
 OK = Veredicto()
 
 
+# Un total calculado suma hasta tantas entradas publicadas («2 compras × S/ 315 = S/ 630»).
+MAX_UNIDADES = 10
+# Cantidades que acompañan a una cuenta de precios («4 personas», «2 compras»).
+MAX_CANTIDAD = 20
+_CANTIDAD = re.compile(r"\b(\d{1,2})\s*(?:x|×|\*|compras?|entradas?|personas?|pases?|asistentes?)\b")
+# «Dos VIP», «una General y una VIP», «para 4 personas»: la burbuja dice cuántas; el total se puede calcular.
+_CUANTAS = re.compile(
+    r"\b(?:\d{1,2}|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+"
+    r"(?:x\s+|×\s+)?(?:compras?|entradas?|personas?|pases?|asistentes?|general(?:es)?|vip)\b"
+)
+
+
+def total_valido(monto: Decimal, burbuja: str, base: frozenset[Decimal]) -> bool:
+    """Un precio publicado, o un total de precios publicados en una burbuja que dice cuántas entradas son."""
+    if monto in base:
+        return True
+    return bool(_CUANTAS.search(_plano(burbuja))) and combinable(monto, base)
+
+
+def combinable(monto: Decimal, base: frozenset[Decimal], maximo: int = MAX_UNIDADES) -> bool:
+    """`monto` es la suma de hasta `maximo` precios publicados (con repetición): un total calculado."""
+    if monto in base:
+        return True
+    alcanzados = {Decimal(0)}
+    for _ in range(maximo):
+        alcanzados = {a + b for a in alcanzados for b in base if b > 0 and a + b <= monto}
+        if monto in alcanzados:
+            return True
+        if not alcanzados:
+            return False
+    return False
+
+
 def _cifras_fuera_del_contexto(burbujas: str, ctx: ContextoGuardas) -> bool:
     for hora in horas_de(burbujas):
         if hora not in ctx._horas:
             return True
-    # Los números que forman parte de una hora ya se juzgaron como hora.
-    sin_horas = _HORA.sub(" ", _plano(burbujas))
-    return any(n not in ctx._numeros for n in numeros_de(sin_horas))
+    for burbuja in burbujas.split("\n"):
+        # Los números que forman parte de una hora ya se juzgaron como hora.
+        sin_horas = _HORA.sub(" ", _plano(burbuja))
+        # En una cuenta de precios valen las cantidades chicas de personas, compras o entradas, y los totales
+        # que salen de precios publicados. Sin monto en la burbuja (o en fechas y cupos), solo el contexto.
+        cuenta = bool(montos_de(burbuja))
+        cantidades = (
+            {d for m in _CANTIDAD.finditer(sin_horas) if (d := _decimal(m.group(1))) is not None}
+            if cuenta
+            else set()
+        )
+        for n in numeros_de(sin_horas):
+            if n in ctx._numeros:
+                continue
+            if n in cantidades and n <= MAX_CANTIDAD:
+                continue
+            if cuenta and total_valido(n, burbuja, ctx.montos_entrada):
+                continue
+            return True
+    return False
 
 
 def evaluar(salida: SalidaAgente, ctx: ContextoGuardas) -> Veredicto:
@@ -219,7 +269,7 @@ def evaluar(salida: SalidaAgente, ctx: ContextoGuardas) -> Veredicto:
         return Veredicto("tema_delicado")
     if niega_ser_asistente(texto):
         return Veredicto(reemplazo="es_asistente", motivo=None)
-    if any(m not in ctx.montos_entrada for m in montos_de(texto)):
+    if any(not total_valido(m, b, ctx.montos_entrada) for b in salida.burbujas for m in montos_de(b)):
         return Veredicto("precio_programa")
     if promete(texto):
         return Veredicto("promesa_de_resultado")
