@@ -43,7 +43,6 @@ def guarda(*burbujas, r=None, **kw):
     ("Son 500 soles al mes", "precio_programa"),
     ("La entrada cuesta S/ 25.00", "precio_programa"),  # monto distinto del de la entrada (S/ 30.00)
     ("Hay 2000 asistentes confirmados", "cifra_inventada"),
-    ("Son S/ 300 al mes", "precio_programa"),  # 10 × S/ 30, pero sin decir cuántas: no es una cuenta
     ("Empieza a las 9 p. m.", "cifra_inventada"),
     ("Empieza el 7 de diciembre", "cifra_inventada"),
 ])
@@ -106,32 +105,32 @@ def test_normalizar_quita_tildes_y_mayusculas():
     assert guards.normalizar("  Ya  PAGUÉ ") == "ya pague"
 
 
-# ---- vendedor (28 dic 2026): totales calculados con precios publicados ------------------------------------
+# ---- vendedor (28 dic 2026): la tabla de totales de HECHOS ------------------------------------------------
 
 
-def _ventas(**extra):
+def _ventas():
     hechos = {"evento": {"nombre": "Experience", "entrada": {"monto": "S/ 315.00"},
-                         "entradas": [{"nombre": "Lima · General (2 entradas)", "monto": "S/ 315.00"},
-                                      {"nombre": "Lima · VIP (2 entradas)", "monto": "S/ 875.00"}]}}
-    return req(hechos=hechos, **extra)
+                         "entradas": [{"nombre": "Lima · General (2 entradas)", "precio": "S/ 315.00",
+                                       "totales": ["1 compra (2 personas): S/ 315.00", "2 compras (4 personas): S/ 630.00"]},
+                                      {"nombre": "Lima · VIP (2 entradas)", "precio": "S/ 875.00",
+                                       "totales": ["1 compra (2 personas): S/ 875.00", "2 compras (4 personas): S/ 1750.00"]}]}}
+    return req(hechos=hechos)
 
 
 @pytest.mark.parametrize("burbuja", [
-    "Para 4 personas son 2 compras × S/ 315 = S/ 630",
+    "Para 4 personas son 2 compras: S/ 630.00",
     "La General cuesta S/ 315 y la VIP S/ 875",
     "Dos VIP salen S/ 1,750",
-    "Una General y una VIP suman S/ 1,190",
 ])
-def test_el_vendedor_puede_dar_todos_los_precios_y_calcular_totales(burbuja):
+def test_el_vendedor_da_los_precios_y_totales_de_la_tabla(burbuja):
     assert guarda(burbuja, r=_ventas()) is None
 
 
 @pytest.mark.parametrize("burbuja,esperada", [
-    ("Te lo dejo en S/ 500", "precio_programa"),  # un descuento no publicado
-    ("Para 4 personas son S/ 600", "precio_programa"),  # una cuenta que no sale de los precios
-    ("Quedan 13 cupos, apúrate", "cifra_inventada"),  # escasez inventada (sin cuenta de precios)
-    ("Ya van 8 personas inscritas", "cifra_inventada"),
-    ("Para 4 personas son 2 compras × S/ 315 = S/ 630, el 7 de diciembre", "cifra_inventada"),  # una fecha inventada
+    ("Te lo dejo en S/ 500", "precio_programa"),
+    ("Para 3 compras son S/ 945", "precio_programa"),  # fuera de la tabla: no calcula
+    ("Quedan 13 cupos, apúrate", "cifra_inventada"),
+    ("Ya van 37 personas inscritas", "cifra_inventada"),
 ])
-def test_el_vendedor_no_inventa_descuentos_cupos_ni_fechas(burbuja, esperada):
+def test_el_vendedor_no_inventa_montos_cupos_ni_cantidades(burbuja, esperada):
     assert guarda(burbuja, r=_ventas()) == esperada

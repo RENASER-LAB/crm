@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from renaser_conversacion.dominio.agente_guardas import ContextoGuardas, montos_de
+from renaser_conversacion.dominio.agente_guardas import ContextoGuardas
 from renaser_conversacion.dominio.agente_salida import HERRAMIENTAS
 from renaser_conversacion.dominio.generico import _norm, intenta_cambiar_las_instrucciones
 from renaser_conversacion.dominio.oferta_publicada import monto, precio_del_evento
@@ -330,18 +330,64 @@ def montos_de_entradas(turno: dict, entrada: dict | None) -> frozenset[Decimal]:
     return frozenset(resultado)
 
 
+# La tabla de totales llega hasta tantas compras: el vendedor no calcula montos, los lee de aquí.
+MAX_COMPRAS = 5
+_PERSONAS_POR_COMPRA = re.compile(r"\((\d{1,2})\s+entradas?\)", re.IGNORECASE)
+
+
+def _campanas_del_evento(turno: dict, evento_id) -> list[dict]:
+    return [
+        f
+        for p in turno.get("publicaciones") or ()
+        if _contenido(p).get("type") == "CAMPANA"
+        and not (f := _hechos(p)).get("variante_id")
+        and str(f.get("evento_id")) == str(evento_id)
+        and f.get("nombre")
+    ][:12]
+
+
+def _multiplo(facts: dict, compras: int) -> str | None:
+    """«S/ 630.00»: el precio publicado por `compras`, con el formato de siempre (`monto`)."""
+    try:
+        cantidad = Decimal(str(facts.get("precio")))
+    except InvalidOperation:
+        return None
+    return monto(facts | {"precio": str(cantidad * compras)}) if cantidad > 0 else None
+
+
 def _entradas_del_evento(turno: dict, evento_id) -> list[dict]:
-    """Las campañas publicadas del evento como entradas: nombre («Lima · VIP (2 entradas)») y precio."""
+    """Las campañas publicadas del evento como entradas: nombre («Lima · VIP (2 entradas)»), precio y la tabla
+    de totales por cantidad de compras, calculada aquí con el precio del CRM (el modelo no hace cuentas)."""
     entradas = []
-    for p in turno.get("publicaciones") or ():
-        f = _hechos(p)
-        if _contenido(p).get("type") != "CAMPANA" or f.get("variante_id"):
-            continue
-        if str(f.get("evento_id")) != str(evento_id) or not f.get("nombre"):
-            continue
+    for f in _campanas_del_evento(turno, evento_id):
         precio = monto(f)
-        entradas.append({"nombre": str(f["nombre"])} | ({"precio": precio} if precio else {"gratis": True}))
-    return entradas[:12]
+        if not precio:
+            entradas.append({"nombre": str(f["nombre"]), "gratis": True})
+            continue
+        por_compra = _PERSONAS_POR_COMPRA.search(str(f["nombre"]))
+        personas = int(por_compra.group(1)) if por_compra else 1
+        totales = [
+            f"{n} {'compra' if n == 1 else 'compras'} ({n * personas} "
+            f"{'persona' if n * personas == 1 else 'personas'}): {_multiplo(f, n)}"
+            for n in range(1, MAX_COMPRAS + 1)
+        ]
+        entradas.append({"nombre": str(f["nombre"]), "precio": precio, "totales": totales})
+    return entradas
+
+
+def totales_de_entradas(turno: dict, evento: dict | None) -> frozenset[Decimal]:
+    """Los montos de la tabla de totales del evento (precio × 1…MAX_COMPRAS), para el filtro de dinero."""
+    if not evento:
+        return frozenset()
+    resultado = set()
+    for f in _campanas_del_evento(turno, evento["_id"]):
+        try:
+            cantidad = Decimal(str(f.get("precio")))
+        except InvalidOperation:
+            continue
+        if cantidad > 0:
+            resultado |= {(cantidad * n).normalize() for n in range(1, MAX_COMPRAS + 1)}
+    return frozenset(resultado)
 
 
 def agendas_con_ref(turno: dict) -> list[dict]:
@@ -494,9 +540,9 @@ def armar(
     guardas = ContextoGuardas(
         textos=tuple(visto),
         fuentes=frozenset(fuentes),
-        # Los precios del CEREBRO (preguntas frecuentes aprobadas, «US$90 (S/ 315)») también son publicados.
+        # Los totales de la tabla de HECHOS («2 compras: S/ 630.00») salen de los precios del CRM.
         montos_entrada=montos_de_entradas(turno, entrada)
-        | frozenset(m for c in peticion.cerebro for m in montos_de(c.texto)),
+        | totales_de_entradas(turno, evento_del_turno(turno, codigo)),
     )
     return Armado(
         peticion=peticion,
