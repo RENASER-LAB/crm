@@ -124,6 +124,59 @@ def _monto_de_la_entrada(peticion: ConversacionRequest) -> str | None:
     return _canonico(encontrado.group(0)) if encontrado else None
 
 
+# Cuántas entradas puede sumar un total calculado («2 compras × S/ 315 = S/ 630»).
+MAX_UNIDADES = 10
+# Cantidades sueltas («2 compras», «4 personas») que el modelo puede usar al calcular.
+MAX_CANTIDAD = 20
+_CANTIDAD = re.compile(r"\b(\d{1,2})\s*(?:x|×|\*|compras?|entradas?|personas?|pases?|asistentes?)\b")
+_CUANTAS = re.compile(
+    r"\b(?:\d{1,2}|una?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+"
+    r"(?:x\s+|×\s+)?(?:compras?|entradas?|personas?|pases?|asistentes?|general(?:es)?|vip)\b"
+)
+
+
+def total_valido(monto: Decimal, burbuja: str, base: set[Decimal]) -> bool:
+    """Un precio publicado, o un total de precios publicados en una burbuja que dice cuántas entradas son."""
+    if monto in base:
+        return True
+    return bool(_CUANTAS.search(burbuja)) and combinable(monto, base)
+
+
+def _montos_publicados(peticion: ConversacionRequest) -> set[Decimal]:
+    """Los precios base que publicó el CRM: la entrada de HECHOS, las demás entradas del evento y los montos del
+    CEREBRO. Lo que escribió la persona no cuenta (no puede «fijar» un precio)."""
+    p = peticion
+    trozos = [json.dumps(p.hechos, ensure_ascii=False), *(c.texto for c in p.cerebro), p.instrucciones,
+              *p.textos.model_dump().values()]
+    texto = normalizar("\n".join(trozos))
+    base = {_decimal(m.group(1) or m.group(2)) for m in _DINERO.finditer(texto)}
+    if (entrada := _monto_de_la_entrada(peticion)) is not None:
+        base.add(_decimal(entrada))
+    return {b for b in base if b and b > 0}
+
+
+def _decimal(numero: str | None) -> Decimal | None:
+    canon = _canonico(numero or "") if numero else None
+    try:
+        return Decimal(canon) if canon is not None else None
+    except InvalidOperation:
+        return None
+
+
+def combinable(monto: Decimal, base: set[Decimal], maximo: int = MAX_UNIDADES) -> bool:
+    """`monto` es una suma de hasta `maximo` precios publicados (con repetición): un total que el modelo calculó."""
+    if monto in base:
+        return True
+    alcanzados = {Decimal(0)}
+    for _ in range(maximo):
+        alcanzados = {a + b for a in alcanzados for b in base if a + b <= monto}
+        if monto in alcanzados:
+            return True
+        if not alcanzados:
+            return False
+    return False
+
+
 def revisar(salida: SalidaConversacion, peticion: ConversacionRequest, canario: str) -> str | None:
     """El nombre de la primera guarda que la salida incumple, o None si pasa. Orden: lo más grave primero."""
     burbujas = [normalizar(b) for b in salida.burbujas]
@@ -136,10 +189,12 @@ def revisar(salida: SalidaConversacion, peticion: ConversacionRequest, canario: 
         return "niega_asistente"
     if _PAGO_VALIDADO.search(todo):
         return "pago_validado"
-    permitido = _monto_de_la_entrada(peticion)
-    for m in _DINERO.finditer(todo):
-        if _canonico(m.group(1) or m.group(2)) != permitido:
-            return "precio_programa"
+    publicados = _montos_publicados(peticion)
+    for b in burbujas:
+        for m in _DINERO.finditer(b):
+            monto = _decimal(m.group(1) or m.group(2))
+            if monto is None or not total_valido(monto, b, publicados):
+                return "precio_programa"
     if salida.tipo == "informativa" and not salida.fuentes and not salida.sin_dato:
         return "sin_fuente"
     if _testimonio_indebido(salida, peticion):
@@ -151,6 +206,20 @@ def revisar(salida: SalidaConversacion, peticion: ConversacionRequest, canario: 
     numeros_ctx = _numeros(resto_ctx) | _numeros(contexto)
     for b in burbujas:
         horas, resto = _horas(b)
-        if horas - horas_ctx or _numeros(resto) - numeros_ctx:
+        if horas - horas_ctx:
+            return "cifra_inventada"
+        # En una cuenta de precios («4 personas: 2 compras × S/ 315 = S/ 630») valen las cantidades chicas que
+        # acompañan a personas, compras o entradas, y los totales que salen de precios publicados. Fuera de una cuenta
+        # (sin monto en la burbuja), o en fechas y cupos, todo número debe estar en el contexto.
+        cuenta = bool(_DINERO.search(b))
+        cantidades = {c for m in _CANTIDAD.finditer(resto) if (c := _canonico(m.group(1)))} if cuenta else set()
+        for n in _numeros(resto) - numeros_ctx:
+            valor = _decimal(n)
+            if valor is None:
+                return "cifra_inventada"
+            if n in cantidades and valor <= MAX_CANTIDAD:
+                continue
+            if cuenta and total_valido(valor, b, publicados):
+                continue
             return "cifra_inventada"
     return None

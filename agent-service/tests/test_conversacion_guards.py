@@ -43,6 +43,7 @@ def guarda(*burbujas, r=None, **kw):
     ("Son 500 soles al mes", "precio_programa"),
     ("La entrada cuesta S/ 25.00", "precio_programa"),  # monto distinto del de la entrada (S/ 30.00)
     ("Hay 2000 asistentes confirmados", "cifra_inventada"),
+    ("Son S/ 300 al mes", "precio_programa"),  # 10 × S/ 30, pero sin decir cuántas: no es una cuenta
     ("Empieza a las 9 p. m.", "cifra_inventada"),
     ("Empieza el 7 de diciembre", "cifra_inventada"),
 ])
@@ -103,3 +104,34 @@ def test_las_horas_de_12_y_24_horas_son_la_misma():
 
 def test_normalizar_quita_tildes_y_mayusculas():
     assert guards.normalizar("  Ya  PAGUÉ ") == "ya pague"
+
+
+# ---- vendedor (28 dic 2026): totales calculados con precios publicados ------------------------------------
+
+
+def _ventas(**extra):
+    hechos = {"evento": {"nombre": "Experience", "entrada": {"monto": "S/ 315.00"},
+                         "entradas": [{"nombre": "Lima · General (2 entradas)", "monto": "S/ 315.00"},
+                                      {"nombre": "Lima · VIP (2 entradas)", "monto": "S/ 875.00"}]}}
+    return req(hechos=hechos, **extra)
+
+
+@pytest.mark.parametrize("burbuja", [
+    "Para 4 personas son 2 compras × S/ 315 = S/ 630",
+    "La General cuesta S/ 315 y la VIP S/ 875",
+    "Dos VIP salen S/ 1,750",
+    "Una General y una VIP suman S/ 1,190",
+])
+def test_el_vendedor_puede_dar_todos_los_precios_y_calcular_totales(burbuja):
+    assert guarda(burbuja, r=_ventas()) is None
+
+
+@pytest.mark.parametrize("burbuja,esperada", [
+    ("Te lo dejo en S/ 500", "precio_programa"),  # un descuento no publicado
+    ("Para 4 personas son S/ 600", "precio_programa"),  # una cuenta que no sale de los precios
+    ("Quedan 13 cupos, apúrate", "cifra_inventada"),  # escasez inventada (sin cuenta de precios)
+    ("Ya van 8 personas inscritas", "cifra_inventada"),
+    ("Para 4 personas son 2 compras × S/ 315 = S/ 630, el 7 de diciembre", "cifra_inventada"),  # una fecha inventada
+])
+def test_el_vendedor_no_inventa_descuentos_cupos_ni_fechas(burbuja, esperada):
+    assert guarda(burbuja, r=_ventas()) == esperada
