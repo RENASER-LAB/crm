@@ -332,7 +332,8 @@ def montos_de_entradas(turno: dict, entrada: dict | None) -> frozenset[Decimal]:
 
 # La tabla de totales llega hasta tantas compras: el vendedor no calcula montos, los lee de aquí.
 MAX_COMPRAS = 5
-_PERSONAS_POR_COMPRA = re.compile(r"\((\d{1,2})\s+entradas?\)", re.IGNORECASE)
+# «(2 entradas)» o «2x1» (tu entrada + 1 de regalo): cuántas personas cubre una compra.
+_PERSONAS_POR_COMPRA = re.compile(r"\((\d{1,2})\s+entradas?\)|\b(\d)\s*x\s*1\b", re.IGNORECASE)
 
 
 def _campanas_del_evento(turno: dict, evento_id) -> list[dict]:
@@ -365,7 +366,7 @@ def _entradas_del_evento(turno: dict, evento_id) -> list[dict]:
             entradas.append({"nombre": str(f["nombre"]), "gratis": True})
             continue
         por_compra = _PERSONAS_POR_COMPRA.search(str(f["nombre"]))
-        personas = int(por_compra.group(1)) if por_compra else 1
+        personas = int(por_compra.group(1) or por_compra.group(2)) if por_compra else 1
         totales = [
             f"{n} {'compra' if n == 1 else 'compras'} ({n * personas} "
             f"{'persona' if n * personas == 1 else 'personas'}): {_multiplo(f, n)}"

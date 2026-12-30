@@ -345,3 +345,22 @@ def test_con_la_tabla_el_vendedor_dice_el_total_y_no_inventa(monkeypatch):
     assert veredicto("Para 4 personas son 2 compras: S/ 630.00").ok
     assert veredicto("Te lo dejo en S/ 500").motivo == "precio_programa"
     assert veredicto("Quedan 13 cupos").motivo == "cifra_fuera_del_contexto"
+
+
+def test_una_entrada_2x1_cubre_a_dos_personas_en_la_tabla():
+    """30 dic: las entradas de Lima se llaman «General 2x1»: tu entrada + 1 de regalo."""
+    evento = {"contenido": {"type": "EVENTO", "facts": {"evento_id": "e-1", "nombre": "EXP", "dias": []}}}
+    campana = {
+        "contenido": {
+            "type": "CAMPANA",
+            "facts": {
+                "evento_id": "e-1",
+                "nombre": "Lima · General 2x1",
+                "acceso": "PAGO",
+                "precio": "315",
+                "moneda": "PEN",
+            },
+        }
+    }
+    entradas = armado(turno(publicaciones=[evento, campana])).peticion.hechos["evento"]["entradas"]
+    assert "2 compras (4 personas): S/ 630.00" in entradas[0]["totales"]
