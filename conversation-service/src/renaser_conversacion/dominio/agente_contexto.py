@@ -330,6 +330,67 @@ def montos_de_entradas(turno: dict, entrada: dict | None) -> frozenset[Decimal]:
     return frozenset(resultado)
 
 
+# La tabla de totales llega hasta tantas compras: el vendedor no calcula montos, los lee de aquí.
+MAX_COMPRAS = 5
+# «(2 entradas)» o «2x1» (tu entrada + 1 de regalo): cuántas personas cubre una compra.
+_PERSONAS_POR_COMPRA = re.compile(r"\((\d{1,2})\s+entradas?\)|\b(\d)\s*x\s*1\b", re.IGNORECASE)
+
+
+def _campanas_del_evento(turno: dict, evento_id) -> list[dict]:
+    return [
+        f
+        for p in turno.get("publicaciones") or ()
+        if _contenido(p).get("type") == "CAMPANA"
+        and not (f := _hechos(p)).get("variante_id")
+        and str(f.get("evento_id")) == str(evento_id)
+        and f.get("nombre")
+    ][:12]
+
+
+def _multiplo(facts: dict, compras: int) -> str | None:
+    """«S/ 630.00»: el precio publicado por `compras`, con el formato de siempre (`monto`)."""
+    try:
+        cantidad = Decimal(str(facts.get("precio")))
+    except InvalidOperation:
+        return None
+    return monto(facts | {"precio": str(cantidad * compras)}) if cantidad > 0 else None
+
+
+def _entradas_del_evento(turno: dict, evento_id) -> list[dict]:
+    """Las campañas publicadas del evento como entradas: nombre («Lima · VIP (2 entradas)»), precio y la tabla
+    de totales por cantidad de compras, calculada aquí con el precio del CRM (el modelo no hace cuentas)."""
+    entradas = []
+    for f in _campanas_del_evento(turno, evento_id):
+        precio = monto(f)
+        if not precio:
+            entradas.append({"nombre": str(f["nombre"]), "gratis": True})
+            continue
+        por_compra = _PERSONAS_POR_COMPRA.search(str(f["nombre"]))
+        personas = int(por_compra.group(1) or por_compra.group(2)) if por_compra else 1
+        totales = [
+            f"{n} {'compra' if n == 1 else 'compras'} ({n * personas} "
+            f"{'persona' if n * personas == 1 else 'personas'}): {_multiplo(f, n)}"
+            for n in range(1, MAX_COMPRAS + 1)
+        ]
+        entradas.append({"nombre": str(f["nombre"]), "precio": precio, "totales": totales})
+    return entradas
+
+
+def totales_de_entradas(turno: dict, evento: dict | None) -> frozenset[Decimal]:
+    """Los montos de la tabla de totales del evento (precio × 1…MAX_COMPRAS), para el filtro de dinero."""
+    if not evento:
+        return frozenset()
+    resultado = set()
+    for f in _campanas_del_evento(turno, evento["_id"]):
+        try:
+            cantidad = Decimal(str(f.get("precio")))
+        except InvalidOperation:
+            continue
+        if cantidad > 0:
+            resultado |= {(cantidad * n).normalize() for n in range(1, MAX_COMPRAS + 1)}
+    return frozenset(resultado)
+
+
 def agendas_con_ref(turno: dict) -> list[dict]:
     """Las agendas de la marca con la referencia corta que ve el modelo (`a1`, `a2`…) y su id real."""
     return [
@@ -359,6 +420,10 @@ def hechos_de(turno: dict, entrada: dict | None, codigo: str | None, material: l
             "hora": _hora(evento),
             "lugar": _lugar(evento),
         }
+        # Todas las entradas del evento (ciudad, tipo y precio): el vendedor las ofrece y calcula totales.
+        entradas = _entradas_del_evento(turno, evento["_id"])
+        if entradas:
+            dato["entradas"] = entradas
         if entrada:
             dato["entrada"] = {
                 k: entrada[k] for k in ("gratis", "monto", "cupos") if entrada.get(k) is not None
@@ -476,7 +541,9 @@ def armar(
     guardas = ContextoGuardas(
         textos=tuple(visto),
         fuentes=frozenset(fuentes),
-        montos_entrada=montos_de_entradas(turno, entrada),
+        # Los totales de la tabla de HECHOS («2 compras: S/ 630.00») salen de los precios del CRM.
+        montos_entrada=montos_de_entradas(turno, entrada)
+        | totales_de_entradas(turno, evento_del_turno(turno, codigo)),
     )
     return Armado(
         peticion=peticion,

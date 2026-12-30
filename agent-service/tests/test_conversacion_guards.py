@@ -103,3 +103,34 @@ def test_las_horas_de_12_y_24_horas_son_la_misma():
 
 def test_normalizar_quita_tildes_y_mayusculas():
     assert guards.normalizar("  Ya  PAGUÉ ") == "ya pague"
+
+
+# ---- vendedor (28 dic 2026): la tabla de totales de HECHOS ------------------------------------------------
+
+
+def _ventas():
+    hechos = {"evento": {"nombre": "Experience", "entrada": {"monto": "S/ 315.00"},
+                         "entradas": [{"nombre": "Lima · General (2 entradas)", "precio": "S/ 315.00",
+                                       "totales": ["1 compra (2 personas): S/ 315.00", "2 compras (4 personas): S/ 630.00"]},
+                                      {"nombre": "Lima · VIP (2 entradas)", "precio": "S/ 875.00",
+                                       "totales": ["1 compra (2 personas): S/ 875.00", "2 compras (4 personas): S/ 1750.00"]}]}}
+    return req(hechos=hechos)
+
+
+@pytest.mark.parametrize("burbuja", [
+    "Para 4 personas son 2 compras: S/ 630.00",
+    "La General cuesta S/ 315 y la VIP S/ 875",
+    "Dos VIP salen S/ 1,750",
+])
+def test_el_vendedor_da_los_precios_y_totales_de_la_tabla(burbuja):
+    assert guarda(burbuja, r=_ventas()) is None
+
+
+@pytest.mark.parametrize("burbuja,esperada", [
+    ("Te lo dejo en S/ 500", "precio_programa"),
+    ("Para 3 compras son S/ 945", "precio_programa"),  # fuera de la tabla: no calcula
+    ("Quedan 13 cupos, apúrate", "cifra_inventada"),
+    ("Ya van 37 personas inscritas", "cifra_inventada"),
+])
+def test_el_vendedor_no_inventa_montos_cupos_ni_cantidades(burbuja, esperada):
+    assert guarda(burbuja, r=_ventas()) == esperada

@@ -277,3 +277,90 @@ def test_citar_la_hora_de_un_mensaje_anterior_no_es_una_cifra_inventada():
         tipo="conversacional", burbujas=["Retomando lo que me contaste ayer 10:00: tu tienda."]
     )
     assert evaluar(salida, a.guardas).ok
+
+
+def test_el_vendedor_recibe_todas_las_entradas_con_su_tabla_de_totales():
+    """28 dic: el CRM le da al agente General y VIP con los totales ya calculados."""
+    evento = {
+        "contenido": {
+            "type": "EVENTO",
+            "facts": {"evento_id": "e-1", "slug": "exp", "nombre": "RENASER EXPERIENCE", "dias": []},
+        }
+    }
+
+    def campana(nombre, precio):
+        return {
+            "contenido": {
+                "type": "CAMPANA",
+                "facts": {
+                    "evento_id": "e-1",
+                    "nombre": nombre,
+                    "acceso": "PAGO",
+                    "precio": precio,
+                    "moneda": "PEN",
+                },
+            }
+        }
+
+    t = turno(
+        publicaciones=[
+            evento,
+            campana("Lima · General (2 entradas)", "315"),
+            campana("Lima · VIP (2 entradas)", "875"),
+        ]
+    )
+    a = armado(t)
+    entradas = {e["nombre"]: e for e in a.peticion.hechos["evento"]["entradas"]}
+    general = entradas["Lima · General (2 entradas)"]
+    assert general["precio"] == "S/ 315.00"
+    assert "2 compras (4 personas): S/ 630.00" in general["totales"]
+    assert "5 compras (10 personas): S/ 1575.00" in general["totales"]
+    assert "2 compras (4 personas): S/ 1750.00" in entradas["Lima · VIP (2 entradas)"]["totales"]
+    assert {Decimal("315"), Decimal("630"), Decimal("1750")} <= a.guardas.montos_entrada
+    assert Decimal("3150") not in a.guardas.montos_entrada  # más allá de la tabla no hay totales
+
+
+def test_con_la_tabla_el_vendedor_dice_el_total_y_no_inventa(monkeypatch):
+    from renaser_conversacion.dominio.agente_guardas import evaluar
+    from renaser_conversacion.dominio.agente_salida import SalidaAgente
+
+    evento = {"contenido": {"type": "EVENTO", "facts": {"evento_id": "e-1", "nombre": "EXP", "dias": []}}}
+    campana = {
+        "contenido": {
+            "type": "CAMPANA",
+            "facts": {
+                "evento_id": "e-1",
+                "nombre": "Lima · General (2 entradas)",
+                "acceso": "PAGO",
+                "precio": "315",
+                "moneda": "PEN",
+            },
+        }
+    }
+    a = armado(turno(textos=("¿cuánto para 4 personas?",), publicaciones=[evento, campana]))
+
+    def veredicto(texto):
+        return evaluar(SalidaAgente(tipo="informativa", burbujas=[texto], fuentes=["evento"]), a.guardas)
+
+    assert veredicto("Para 4 personas son 2 compras: S/ 630.00").ok
+    assert veredicto("Te lo dejo en S/ 500").motivo == "precio_programa"
+    assert veredicto("Quedan 13 cupos").motivo == "cifra_fuera_del_contexto"
+
+
+def test_una_entrada_2x1_cubre_a_dos_personas_en_la_tabla():
+    """30 dic: las entradas de Lima se llaman «General 2x1»: tu entrada + 1 de regalo."""
+    evento = {"contenido": {"type": "EVENTO", "facts": {"evento_id": "e-1", "nombre": "EXP", "dias": []}}}
+    campana = {
+        "contenido": {
+            "type": "CAMPANA",
+            "facts": {
+                "evento_id": "e-1",
+                "nombre": "Lima · General 2x1",
+                "acceso": "PAGO",
+                "precio": "315",
+                "moneda": "PEN",
+            },
+        }
+    }
+    entradas = armado(turno(publicaciones=[evento, campana])).peticion.hechos["evento"]["entradas"]
+    assert "2 compras (4 personas): S/ 630.00" in entradas[0]["totales"]

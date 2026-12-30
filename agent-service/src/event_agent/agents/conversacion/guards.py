@@ -136,9 +136,13 @@ def revisar(salida: SalidaConversacion, peticion: ConversacionRequest, canario: 
         return "niega_asistente"
     if _PAGO_VALIDADO.search(todo):
         return "pago_validado"
-    permitido = _monto_de_la_entrada(peticion)
+    # Los montos que valen son los de HECHOS tal cual: la entrada, las demás entradas del evento y su tabla de
+    # totales («2 compras (4 personas): S/ 630.00»), calculados por el sistema con los precios del CRM.
+    hechos = normalizar(json.dumps(peticion.hechos, ensure_ascii=False))
+    permitidos = {_monto_de_la_entrada(peticion)} | {_canonico(m.group(1) or m.group(2)) for m in _DINERO.finditer(hechos)}
+    permitidos.discard(None)
     for m in _DINERO.finditer(todo):
-        if _canonico(m.group(1) or m.group(2)) != permitido:
+        if _canonico(m.group(1) or m.group(2)) not in permitidos:
             return "precio_programa"
     if salida.tipo == "informativa" and not salida.fuentes and not salida.sin_dato:
         return "sin_fuente"
