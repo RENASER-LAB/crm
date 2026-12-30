@@ -239,13 +239,19 @@ bot() {
   # Secretos internos nuevos (portero ↔ bot ↔ CRM): se generan aquí, nunca viajan por el repo ni por el flujo.
   secretos_redes
   echo "-- bot con la imagen nueva (migra el esquema del bot si hace falta; el CRM no se reinicia)"
-  docker compose up -d conversation-api conversation-worker
+  # El trabajador del agente con IA usa la misma imagen: si el compose lo tiene, se actualiza junto con el bot
+  # (antes quedaba con la imagen vieja y los números con agente no recibían los arreglos; 30 dic 2026).
+  local servicios="conversation-api conversation-worker"
+  if docker compose config --services 2>/dev/null | grep -qx conversation-agente; then
+    servicios="$servicios conversation-agente"
+  fi
+  docker compose up -d $servicios
   if ! esperar_sano conversation-api; then
     echo "!! conversation-api no quedó sana en 5 minutos"; docker compose logs --tail 40 conversation-api
     if [ -n "${ANTERIOR_ID:-}" ]; then
       echo "-- volviendo a la imagen anterior del bot"
       docker tag "$ANTERIOR_ID" renaser-conversation:local
-      docker compose up -d conversation-api conversation-worker
+      docker compose up -d $servicios
     fi
     exit 1
   fi
